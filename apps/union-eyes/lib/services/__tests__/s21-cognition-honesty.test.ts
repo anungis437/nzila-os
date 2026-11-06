@@ -38,42 +38,15 @@ describe('Gate 0 batch B77: honest cognition inputs and outputs', () => {
     })
   })
 
-  describe('mitigation effectiveness reads an association, in a window, for one intervention', () => {
-    it('reads the next resilience baseline only, never another kind of entry', async () => {
-      loadCognitionMemory.mockResolvedValue({
-        entries: [
-          entry('m1', 'mitigation_comparison', '2026-01-01', 50),
-          entry('brief', 'decision_brief', '2026-01-03', 90),
-          entry('b1', 'resilience_baseline', '2026-01-10', 60),
-        ],
-      })
-      const report = await trackMitigationEffectiveness('org')
-      expect(report.outcomes).toHaveLength(1)
-      expect(report.outcomes[0]).toMatchObject({ resilienceAfter: 60, scoreChange: 10 })
-      expect(report.attribution).toBe('association_not_causation')
+  // The three B77 cases that read an association between typed scores were replaced when the tracker stopped restating two
+  // officer-typed resilience scores as the effect of an intervention
+  // (DEF-0B7-COGB-MEMORY-ENGINES-RESTATE-OFFICER-TYPED-ENTRIES-AS-MEASURED-CONDITION): it now refuses and reads no entry.
+  it('mitigation effectiveness refuses to compare officer-typed scores and reads no memory entry', async () => {
+    loadCognitionMemory.mockResolvedValue({
+      entries: [entry('m1', 'mitigation_comparison', '2026-01-01', 50), entry('b1', 'resilience_baseline', '2026-01-10', 60)],
     })
-
-    it('leaves an intervention unverified when the baseline is outside the 90-day window', async () => {
-      loadCognitionMemory.mockResolvedValue({
-        entries: [entry('m1', 'mitigation_comparison', '2026-01-01', 50), entry('b1', 'resilience_baseline', '2026-06-01', 80)],
-      })
-      const report = await trackMitigationEffectiveness('org')
-      expect(report.outcomes).toHaveLength(0)
-      expect(report.unverifiedInterventions[0]).toMatchObject({ id: 'm1', unverifiedReason: 'no_baseline_in_window' })
-    })
-
-    it('leaves an intervention unverified when another one was recorded before the baseline', async () => {
-      loadCognitionMemory.mockResolvedValue({
-        entries: [
-          entry('m1', 'mitigation_comparison', '2026-01-01', 50),
-          entry('m2', 'continuity_assessment', '2026-01-05', 52),
-          entry('b1', 'resilience_baseline', '2026-01-10', 70),
-        ],
-      })
-      const report = await trackMitigationEffectiveness('org')
-      expect(report.outcomes.map((o) => o.interventionId)).toEqual(['m2'])
-      expect(report.unverifiedInterventions[0]).toMatchObject({ id: 'm1', unverifiedReason: 'other_intervention_in_window' })
-    })
+    await expect(trackMitigationEffectiveness('org')).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' })
+    expect(loadCognitionMemory).not.toHaveBeenCalled()
   })
 
   it('stamps each saved memory entry as officer-asserted with its author, and refuses the reserved key and oversize input', () => {

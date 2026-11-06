@@ -43,9 +43,11 @@ describe('B47 cognition results state what they rest on', () => {
   })
 
   it('makes no personality claim from the absence of recorded activity (DEF-0B7-COGB-PERSONALITY-LABEL-ASSIGNED-FROM-ABSENCE-OF-DATA)', () => {
+    // Superseded by DEF-0B7-COGB-MEMORY-ENGINES-RESTATE-OFFICER-TYPED-ENTRIES-AS-MEASURED-CONDITION: the profiler now assigns no
+    // personality at all (it refuses), which is stronger than returning 'insufficient_data' for an organization with no activity.
     const source = read('lib/knowledge-transfer/maturity-personalities/personality-profiler.ts')
-    expect(source).toContain("if (totalInteractions < 2) return 'insufficient_data'")
-    expect(source).not.toContain("if (totalInteractions < 2) return 'resilience_fragile'")
+    expect(source).not.toContain("return 'resilience_fragile'")
+    expect(source).toContain('ApiError.notImplemented(')
   })
 
   it('bounds every derived-analysis read of published interviews (DEF-0B7-COGB-INTERVIEW-READS-UNBOUNDED)', () => {
