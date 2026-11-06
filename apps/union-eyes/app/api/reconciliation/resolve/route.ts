@@ -30,14 +30,15 @@ export const POST = withApi(
   },
   async ({ body, organizationId, userId }) => {
     if (!organizationId || !userId) throw ApiError.badRequest('Organization context required');
-    await withRLSContext({ organizationId, userId }, (tx) =>
-      requireLiveFinancialMandate(tx, { organizationId, userId, action: 'finance:reconcile', resourceId: body.exceptionId }),
-    );
-    const result = await resolveException(body.exceptionId, organizationId, {
-      status: body.resolution,
-      resolvedBy: userId,
-      notes: body.notes,
+    // The mandate check and the resolution are one tenant transaction (row-level security applies to the exception update and its audit).
+    return withRLSContext({ organizationId, userId }, async (tx) => {
+      await requireLiveFinancialMandate(tx, { organizationId, userId, action: 'finance:reconcile', resourceId: body.exceptionId });
+      return resolveException(
+        body.exceptionId,
+        organizationId,
+        { status: body.resolution, resolvedBy: userId, notes: body.notes },
+        tx,
+      );
     });
-    return result;
   },
 );

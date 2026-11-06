@@ -181,7 +181,7 @@ export async function closeBillingPeriod(
   if (period.isClosed) throw new Error(`Period ${period.label} is already closed`);
 
   // Guard: require completed reconciliation with no open exceptions
-  await requireReconciliation(billingPeriodId);
+  await requireReconciliation(billingPeriodId, period.organizationId);
 
   const [updated] = await db
     .update(billingPeriods)
@@ -816,7 +816,8 @@ export async function getInvoices(organizationId: string, limit = 50, offset = 0
     .offset(offset);
 }
 
-/** eader is the caller's tenant transaction when the read and its audit record must commit together; it defaults to the shared handle. */
+/** 
+eader is the caller's tenant transaction when the read and its audit record must commit together; it defaults to the shared handle. */
 export async function getInvoiceWithLineItems(invoiceId: string, organizationId: string, reader: Pick<typeof db, 'select'> = db) {
   const [invoice] = await reader
     .select()

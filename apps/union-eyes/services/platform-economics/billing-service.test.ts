@@ -236,7 +236,7 @@ describe('closeBillingPeriod', () => {
     state.updates.billingPeriods = [{ id: 'bp-1' }];
     const r = await closeBillingPeriod('bp-1', 'admin-1');
     expect(r.id).toBe('bp-1');
-    expect(requireReconciliation).toHaveBeenCalledWith('bp-1');
+    expect(requireReconciliation).toHaveBeenCalledWith('bp-1', 'org-1');
     expect(auditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'billing_period_closed' }),
     );
