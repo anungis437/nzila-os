@@ -8263,7 +8263,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "68d2701c973e6514bf6f5ecbff8023d77af173302a0564b10d029ca802ef99c8",
+    "sourcePlanDigest": "68606a1f73139e03a470038a4a5466c10801761075b5fdf2c1bf85e1947ebc96",
     "currentFunctions": [
       {
         "schema": "public",

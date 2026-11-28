@@ -222,7 +222,7 @@ export const ueIngestionBatchManifests = pgTable('ue_ingestion_batch_manifests',
         AND ${table.succeeded} + ${table.failed} + ${table.skipped} = ${table.recordCount})`),
   foreignKey({ name: 'ue_ingestion_batch_manifests_batch_fk', columns: [table.batchId], foreignColumns: [ingestionBatches.id] }),
   foreignKey({ name: 'ue_ingestion_batch_manifests_predecessor_fk', columns: [table.organizationId, table.predecessorBatchId], foreignColumns: [table.organizationId, table.batchId] }),
-  foreignKey({ name: 'ue_ingestion_batch_manifests_source_fk', columns: [table.organizationId, table.sourceManifestId], foreignColumns: [ueIngestionSourceManifests.organizationId, ueIngestionSourceManifests.id] }),
+  foreignKey({ name: 'ue_ingestion_batch_manifests_source_fk', columns: [table.sourceManifestId], foreignColumns: [ueIngestionSourceManifests.id] }),
 ]);
 
 export const ueIngestionRecordProvenance = pgTable('ue_ingestion_record_provenance', {

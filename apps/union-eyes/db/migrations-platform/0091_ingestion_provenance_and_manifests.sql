@@ -66,8 +66,11 @@ CREATE TABLE IF NOT EXISTS public.ue_ingestion_batch_manifests (
         AND succeeded + failed + skipped = record_count)),
   CONSTRAINT ue_ingestion_batch_manifests_batch_fk FOREIGN KEY (batch_id)
     REFERENCES public.ingestion_batches (id),
-  CONSTRAINT ue_ingestion_batch_manifests_source_fk FOREIGN KEY (organization_id, source_manifest_id)
-    REFERENCES public.ue_ingestion_source_manifests (organization_id, id)
+  -- A single-column reference: the manifest is optional, and the trigger below holds it to the batch's own organization
+  -- and source system (a composite key with organization_id would make the optional reference look mandatory to the V2
+  -- policy compiler, which checks each referencing column on its own).
+  CONSTRAINT ue_ingestion_batch_manifests_source_fk FOREIGN KEY (source_manifest_id)
+    REFERENCES public.ue_ingestion_source_manifests (id)
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS ue_ingestion_batch_manifests_org_batch_idx
@@ -177,6 +180,12 @@ BEGIN
       WHERE p.batch_id = NEW.predecessor_batch_id AND p.organization_id = NEW.organization_id AND p.source_system = NEW.source_system
     ) THEN
       RAISE EXCEPTION 'UE_INGESTION_PREDECESSOR_MISMATCH' USING ERRCODE = '23503';
+    END IF;
+    IF NEW.source_manifest_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.ue_ingestion_source_manifests s
+      WHERE s.id = NEW.source_manifest_id AND s.organization_id = NEW.organization_id AND s.source_system = NEW.source_system
+    ) THEN
+      RAISE EXCEPTION 'UE_INGESTION_SOURCE_MANIFEST_MISMATCH' USING ERRCODE = '23503';
     END IF;
     IF NEW.sealed_at IS NOT NULL THEN
       RAISE EXCEPTION 'UE_INGESTION_BATCH_MANIFEST_SEALED_ON_INSERT' USING ERRCODE = '42501';
