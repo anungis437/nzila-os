@@ -221,7 +221,7 @@ export const ueIngestionBatchManifests = pgTable('ue_ingestion_batch_manifests',
     OR (${table.sealedAt} IS NOT NULL AND ${table.outcome} IS NOT NULL AND ${table.succeeded} >= 0 AND ${table.failed} >= 0 AND ${table.skipped} >= 0
         AND ${table.succeeded} + ${table.failed} + ${table.skipped} = ${table.recordCount})`),
   foreignKey({ name: 'ue_ingestion_batch_manifests_batch_fk', columns: [table.batchId], foreignColumns: [ingestionBatches.id] }),
-  foreignKey({ name: 'ue_ingestion_batch_manifests_predecessor_fk', columns: [table.organizationId, table.predecessorBatchId], foreignColumns: [table.organizationId, table.batchId] }),
+  foreignKey({ name: 'ue_ingestion_batch_manifests_predecessor_fk', columns: [table.predecessorBatchId], foreignColumns: [table.batchId] }),
   foreignKey({ name: 'ue_ingestion_batch_manifests_source_fk', columns: [table.sourceManifestId], foreignColumns: [ueIngestionSourceManifests.id] }),
 ]);
 

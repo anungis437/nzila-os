@@ -8263,7 +8263,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "68606a1f73139e03a470038a4a5466c10801761075b5fdf2c1bf85e1947ebc96",
+    "sourcePlanDigest": "4c3b11366451e36234ad0deacbf0b3642844ca02e84212c081c5f68095303b8c",
     "currentFunctions": [
       {
         "schema": "public",
@@ -10815,42 +10815,6 @@
         "signature": "public.ue_v2_visible_parent_5f56aa46bfde721f(uuid)",
         "owner": "ue_v2_owner",
         "bodyDigest": "87aca2511237ef594b55b30d35e9429306b743c97f3c21b869d13075556cc1d0",
-        "language": "plpgsql",
-        "volatility": "s",
-        "definer": false,
-        "strict": true,
-        "leakproof": false,
-        "returns": "boolean",
-        "returnsSet": false,
-        "argumentNames": [
-          "parent_key"
-        ],
-        "argumentModes": null,
-        "allArgumentTypes": [
-          "uuid"
-        ],
-        "defaultCount": 0,
-        "defaults": null,
-        "config": [
-          "search_path=pg_catalog, pg_temp"
-        ],
-        "executeAcl": [
-          {
-            "role": "ue_v2_owner",
-            "grantable": false
-          },
-          {
-            "role": "union_eyes_runtime",
-            "grantable": false
-          }
-        ]
-      },
-      {
-        "schema": "public",
-        "name": "ue_v2_visible_parent_a1e78f115e049278",
-        "signature": "public.ue_v2_visible_parent_a1e78f115e049278(uuid)",
-        "owner": "ue_v2_owner",
-        "bodyDigest": "1e1f6ee5d69c939cb2df2494c1a7545ba52cd11428181e2f5e167ba682962b7f",
         "language": "plpgsql",
         "volatility": "s",
         "definer": false,

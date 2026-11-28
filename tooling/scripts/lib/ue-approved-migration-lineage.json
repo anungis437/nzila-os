@@ -961,7 +961,7 @@
       },
       {
         "tag": "0091_ingestion_provenance_and_manifests",
-        "sha256": "e1d6f30769cce0450557e5db83097e01242a8dc85213a742d015ef67f0c7bd0b",
+        "sha256": "b907c1cc703893c4aa35d1356f217fe135493bec335dbce4ae8cadfef6154a8c",
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-migration-provenance",
         "note": "MIG-02/03/05/07/09/11: immutable tenant-bound expected source manifests; one sealed manifest per import batch, chained to its predecessor (one root and one successor per batch); append-only per-record provenance with raw source values, mapped values, the exact record fingerprint and the import observation time; imported document evidence (declared digest, verification state, scan state) verified once. RLS is scoped (cache) 0064."

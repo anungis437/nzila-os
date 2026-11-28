@@ -76,11 +76,13 @@ CREATE TABLE IF NOT EXISTS public.ue_ingestion_batch_manifests (
 CREATE UNIQUE INDEX IF NOT EXISTS ue_ingestion_batch_manifests_org_batch_idx
   ON public.ue_ingestion_batch_manifests (organization_id, batch_id);
 --> statement-breakpoint
--- The predecessor is a batch manifest of the same organization (a composite self-reference).
+-- The predecessor is another batch manifest. The reference is single-column (as a composite with organization_id, the V2
+-- policy compiler would require a manifest to exist already, refusing the first batch); the guard trigger holds the
+-- predecessor to the same organization and source system.
 ALTER TABLE public.ue_ingestion_batch_manifests DROP CONSTRAINT IF EXISTS ue_ingestion_batch_manifests_predecessor_fk;
 --> statement-breakpoint
 ALTER TABLE public.ue_ingestion_batch_manifests ADD CONSTRAINT ue_ingestion_batch_manifests_predecessor_fk
-  FOREIGN KEY (organization_id, predecessor_batch_id) REFERENCES public.ue_ingestion_batch_manifests (organization_id, batch_id);
+  FOREIGN KEY (predecessor_batch_id) REFERENCES public.ue_ingestion_batch_manifests (batch_id);
 --> statement-breakpoint
 CREATE UNIQUE INDEX IF NOT EXISTS ue_ingestion_batch_manifests_successor_idx
   ON public.ue_ingestion_batch_manifests (predecessor_batch_id) WHERE predecessor_batch_id IS NOT NULL;
