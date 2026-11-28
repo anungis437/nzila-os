@@ -422,6 +422,8 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     // The same declaration is the same manifest.
     expect((await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: VERIFIED, caseIds: ['V-1'], expectedDocumentCount: 2, declaredBy: IMPORTER }))).manifestId).toBe(declared.manifestId)
     await expect(admin.query(`UPDATE ue_ingestion_source_manifests SET expected_document_count = 0 WHERE id = $1`, [declared.manifestId])).rejects.toThrow(/UE_INGESTION_RECORD_IMMUTABLE/)
+    // The declaration is audited once, in its own transaction; repeating it records nothing new.
+    expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.source_manifest.declared' AND resource_id = $2`, [ORG, declared.manifestId]))[0].n).toBe(1)
     const result = await importAs(ORG, [record(ORG, 'V-1', { documents: [
       { external_id: 'VD-1', name: 'Form.pdf', file_type: 'pdf', file_url: 'https://files.example.test/v1.pdf', sha256: sha('form bytes') },
       { external_id: 'VD-2', name: 'Letter.pdf', file_type: 'pdf', file_url: 'https://files.example.test/v2.pdf', sha256: sha('letter bytes') },
@@ -436,6 +438,7 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     const bytes = (text: string) => new TextEncoder().encode(text)
     expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-1'], bytes: bytes('form bytes'), verifiedBy: IMPORTER })))
       .toMatchObject({ status: 'verified', state: 'digest_verified', byteSize: 10 })
+    expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.document_content.verified' AND resource_id = $2`, [ORG, docIds['VD-1']]))[0].n).toBe(1)
     verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
     expect(verified.checks.map((c) => c.check)).toEqual(['document_content_unverified'])
     expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-2'], bytes: bytes('letter bytes'), verifiedBy: IMPORTER })))

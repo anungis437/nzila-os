@@ -10,6 +10,7 @@
 import { createHash } from 'crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db/db';
+import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 
 export type DocumentVerificationState = 'reference_only' | 'digest_verified' | 'digest_mismatch';
 
@@ -34,6 +35,12 @@ export async function verifyImportedDocumentContent(input: {
   `)) as unknown as Array<{ verification_state: DocumentVerificationState }>;
   if (updated[0]) {
     const state = updated[0].verification_state;
+    // The decision and its audit commit together (the caller's tenant transaction).
+    await persistAtomicAudit(db, {
+      organizationId: input.organizationId, action: 'ingestion.document_content.verified', resourceType: 'document',
+      resourceId: input.documentId, userId: input.verifiedBy,
+      details: { state, digest, byteSize: input.bytes.byteLength },
+    }, state === 'digest_verified' ? 'success' : 'failure');
     return { status: state === 'digest_verified' ? 'verified' : 'mismatch', state, digest, byteSize: input.bytes.byteLength };
   }
   const [row] = (await db.execute(sql`

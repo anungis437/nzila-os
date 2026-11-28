@@ -8,6 +8,7 @@
 import { createHash } from 'crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db/db';
+import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { canonicalImportJson } from './validation-pipeline';
 
 export interface SourceManifestDeclaration {
@@ -42,7 +43,15 @@ export async function declareSourceManifest(input: SourceManifestDeclaration): P
     ON CONFLICT (organization_id, source_system, manifest_digest) DO NOTHING
     RETURNING id::text
   `)) as unknown as Array<{ id: string }>;
-  if (inserted[0]) return { manifestId: inserted[0].id, digest };
+  if (inserted[0]) {
+    // The declaration and its audit commit together (the caller's tenant transaction).
+    await persistAtomicAudit(db, {
+      organizationId: input.organizationId, action: 'ingestion.source_manifest.declared', resourceType: 'ingestion_source_manifest',
+      resourceId: inserted[0].id, userId: input.declaredBy,
+      details: { sourceSystem: input.sourceSystem, digest, expectedCaseCount: sorted.length, expectedDocumentCount: input.expectedDocumentCount },
+    });
+    return { manifestId: inserted[0].id, digest };
+  }
   const [existing] = (await db.execute(sql`
     SELECT id::text FROM ue_ingestion_source_manifests
     WHERE organization_id = ${input.organizationId}::uuid AND source_system = ${input.sourceSystem} AND manifest_digest = ${digest}
