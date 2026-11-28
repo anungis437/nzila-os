@@ -21,7 +21,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
-import type { MappingRuleDefinition } from '@nzila/platform-integrations-types'
+import type { MappingRuleDefinition } from './inbound-mapping'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import type { CanonicalAuditEntry } from '@/lib/audit/canonical-audit-chain'

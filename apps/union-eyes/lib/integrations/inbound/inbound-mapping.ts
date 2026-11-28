@@ -6,7 +6,23 @@
  * supported; a rule that names any other operation fails the delivery rather than being half-applied. An error names the
  * target field and a code, never the source value.
  */
-import type { FieldMapping, MappingRuleDefinition } from '@nzila/platform-integrations-types'
+
+/** The stored rule: the same shape as the platform fabric's MappingRuleDefinition, restricted to what is interpreted here. */
+export interface FieldMapping {
+  readonly sourceField: string
+  readonly targetField: string
+  readonly operation: string
+  readonly config: Record<string, unknown>
+  readonly required: boolean
+}
+
+export interface MappingRuleDefinition {
+  readonly name: string
+  readonly description?: string
+  readonly sourceEntityType: string
+  readonly targetEntityType: string
+  readonly fields: readonly FieldMapping[]
+}
 
 export interface InboundMappingResult {
   readonly success: boolean

@@ -7,7 +7,7 @@
  * exist are kept. A mapping version is immutable: a change is a new version, and a receipt keeps the version it ran.
  */
 import { sql } from 'drizzle-orm'
-import type { MappingRuleDefinition } from '@nzila/platform-integrations-types'
+import type { MappingRuleDefinition } from './inbound-mapping'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import { canonicalJson, rowsOf, sha256 } from './durable-inbound-executor'
