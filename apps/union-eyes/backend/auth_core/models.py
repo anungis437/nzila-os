@@ -853,6 +853,10 @@ class OrganizationMembers(BaseModel):
     role = models.TextField()
     status = models.TextField(db_default='active')
     membership_number = models.TextField(null=True, blank=True)
+    # The member's stable identifier in an external system of record (platform 0089): whole or absent, one membership per
+    # (organization, source, external id). The database enforces both; the platform migration owns the columns.
+    external_member_source = models.CharField(max_length=100, null=True, blank=True)
+    external_member_id = models.CharField(max_length=255, null=True, blank=True)
     is_primary = models.BooleanField(default=False)
     member_category = models.CharField(
         choices=MEMBER_CATEGORY_CHOICES,
