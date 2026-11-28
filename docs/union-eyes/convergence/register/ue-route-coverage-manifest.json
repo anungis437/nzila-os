@@ -1,8 +1,8 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1044,
-  "mutating": 712,
+  "routes": 1048,
+  "mutating": 716,
   "kernel": 64,
   "byGuard": {
    "ADMIN_AUTH": 7,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 100,
    "SESSION_AUTH": 59,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 421,
+   "WITH_API": 425,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -31,11 +31,11 @@
    "ROLE_AUTH": 52,
    "SESSION_AUTH": 35,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 265
+   "WITH_API": 269
   },
   "mutatingByAudit": {
    "ATOMIC": 173,
-   "ATOMIC_SERVICE": 137,
+   "ATOMIC_SERVICE": 141,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 82,
    "EXEMPT_BALLOT_SECRECY": 2,
@@ -49,7 +49,7 @@
    "CRUD_TENANT_TX": 82,
    "NONE": 334,
    "SYSTEM_CONTEXT": 58,
-   "TENANT_TX": 237
+   "TENANT_TX": 241
   }
  },
  "routes": [
@@ -612,6 +612,54 @@
    "subordinate": null,
    "data": "TENANT_TX",
    "audit": "INTENT_OUTCOME"
+  },
+  {
+   "route": "admin/integrations/inbound/sources/[sourceKey]/deliveries/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/sources/[sourceKey]/mappings/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/sources/[sourceKey]/revoke/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/sources/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
   },
   {
    "route": "admin/job-classifications/[id]/route.ts",

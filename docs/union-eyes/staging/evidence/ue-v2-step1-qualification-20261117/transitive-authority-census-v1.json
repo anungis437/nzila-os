@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 921,
+    "mutationExports": 925,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 603,
+      "GUARDED_SESSION": 607,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 286,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 500,
+    "guardedWithRouteTest": 504,
     "guardedWithoutRouteTest": 103,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -267,6 +267,30 @@
     },
     {
       "route": "/api/admin/ingest",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/deliveries",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/mappings",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/revoke",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1
