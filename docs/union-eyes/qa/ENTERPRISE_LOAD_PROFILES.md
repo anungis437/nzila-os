@@ -57,8 +57,26 @@ An empty run is a failure, never a pass.
 
 ## 5. Results
 
-**No HTTP load run has been executed. No latency or error-rate number exists for any profile.** See the pull request that introduced this
-page for the provisioning measurement and the reason the 100-user run was not executed.
+**No HTTP load run has been executed. No latency or error-rate number exists for any profile.**
+
+The 100-user profile was **not** run. Two things it needs do not exist yet:
+
+- a mix runner holding 100 or more authenticated canonical principals (synthetic members are roster rows, not login users, and each
+  principal needs a password and MFA login, as the existing harness does for its six);
+- an owned Next.js production build served on loopback.
+
+Building both was more than this change could do within reason on the workstation. Reporting a database-only timing as a load result would
+have been misleading. The 500 and 1,000 profiles need a sized disposable environment and were not attempted.
+
+What was measured (2026-11-29, Apple-silicon workstation, PostgreSQL 16 in an owned local container): provisioning, not load.
+
+- `synthetic-national.ts apply --profile national --seed qualification-2026` provisioned the full national dataset into a fresh
+  `ue_native_*` clone in **3.3 s** (4.3 s wall clock including clone creation; peak memory 440 MB), as the real roles:
+  - 25 organizations;
+  - 12,750 members (12,500 national plus 250 unrelated);
+  - 5,100 cases (5,000 plus 100).
+- The clone was dropped afterwards.
+- The same command with a non-loopback template was refused before any connection.
 
 ## 6. What is still needed
 
