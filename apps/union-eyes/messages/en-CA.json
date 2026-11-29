@@ -207,6 +207,7 @@
     }
   },
   "common": {
+    "skipToMainContent": "Skip to main content",
     "appName": "Union Case Management",
     "daily": "Daily",
     "weekly": "Weekly",
