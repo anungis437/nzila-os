@@ -123,3 +123,23 @@ export const appendInstrumentBody = z.object({
   /** Named approvers. When empty, only holders of a live executive-office mandate with `approve` may decide. */
   namedApproverIds: z.array(zPrincipal).max(10).optional(),
 }).strict()
+
+export const proposeTrusteeshipBody = z.object({
+  trusteeUserId: zPrincipal,
+  scope: z.object({ powers: z.array(z.string().min(1).max(64)).min(1).max(32), unitIds: z.array(z.guid()).max(200).optional() }).strict(),
+  sourceInstrument: z.string().trim().min(3).max(500),
+  reason: z.string().trim().min(3).max(2000),
+  effectiveAt: zInstant,
+  expiresAt: zInstant,
+  suspendMandateIds: z.array(z.guid()).max(50),
+  namedApproverIds: z.array(zPrincipal).max(10).optional(),
+}).strict()
+
+export const trusteeshipEndRequestBody = z.object({ namedApproverIds: z.array(zPrincipal).max(10).optional() }).strict()
+
+export const endTrusteeshipBody = z.object({
+  approvalRequestId: z.guid(),
+  restore: z.array(z.guid()).max(50),
+  revoke: z.array(z.guid()).max(50),
+  reason: z.string().trim().min(3).max(2000),
+}).strict()

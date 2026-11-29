@@ -384,6 +384,12 @@ export async function* iterateRuntimeSecurityReports(
       instrument_kind: 'policy', instrument_key: 'synthetic', version: 1, content_sha256: 'a'.repeat(64),
       source_instrument: null, approved_by: null, approved_at: null,
     },
+    // Trusteeships (platform 0099): a pending trusteeship whose period follows its effective date.
+    ue_governance_trusteeships: {
+      status: 'pending', scope: '{}', effective_at: new Date(Date.now() - 86400000).toISOString(),
+      expires_at: new Date(Date.now() + 30 * 86400000).toISOString(), activated_at: null, activated_by: null,
+      ended_at: null, ended_by: null, restored_mandate_ids: null, revoked_mandate_ids: null,
+    },
   }
   for (const [name, overrides] of Object.entries(metadataOverrides))
     for (const row of proposed.get(name) ?? []) Object.assign(row, overrides)
