@@ -83,3 +83,6 @@ export { chartOfAccounts, chartOfAccountsRelations } from './erp';
 
 // syncStatusEnum - use erp.ts (primary definition)
 export { syncStatusEnum } from './erp';
+
+// Support (break-glass) access grants (platform 0100, RLS scoped 0073)
+export { ueSupportAccessGrants, type UeSupportAccessGrant } from './support-access';
