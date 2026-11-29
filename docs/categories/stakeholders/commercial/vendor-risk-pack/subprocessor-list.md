@@ -1,6 +1,8 @@
 # Subprocessor List
 
-Current subprocessors and scope align with docs/commercial/security-one-pager.md.
+> **Status (2026-11-29): incomplete, pending confirmation.** This list has not been generated from the deployed configuration. The codebase contains integrations with further third-party services (including Azure OpenAI, Azure Speech, Twilio, SendGrid, Upstash, HubSpot, Microsoft Graph, AWS S3/Textract, Google Vision/Calendar, Firebase and DocuSign). Which of these are enabled in the deployed service, and the region used for AI processing, are pending confirmation. Do not rely on this list for a procurement decision until it is regenerated from deployed configuration.
+
+See also the [security one-pager](security-one-pager.md) and the sub-processor table in the [DPA template](../../../platform-and-operations/procurement/dpa.md).
 
 | Subprocessor | Purpose | Data classification |
 |---|---|---|

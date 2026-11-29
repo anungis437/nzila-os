@@ -4,7 +4,7 @@
 **Version**: 1.0 | 2026-04-22  
 **Respondent**: Nzila OS Inc. — Platform Security
 
-> This document provides standard answers for union IT / privacy officer security questionnaires. All claims are cross-referenced to [docs/commercial/claims-ledger.md](../commercial/claims-ledger.md).
+> This document provides standard answers for union IT / privacy officer security questionnaires. All claims are cross-referenced to [claims-ledger.md](../../stakeholders/commercial/claims-ledger.md).
 
 ---
 
@@ -114,4 +114,4 @@ We run on Azure Container Apps in Canada Central with Azure's built-in redundanc
 ---
 
 *For follow-up questions, contact: <security@nzila.ca>*  
-*Claims cross-reference: [docs/commercial/claims-ledger.md](../commercial/claims-ledger.md)*
+*Claims cross-reference: [claims-ledger.md](../../stakeholders/commercial/claims-ledger.md)*
