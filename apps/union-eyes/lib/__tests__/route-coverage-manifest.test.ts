@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AUTH_MANDATORY_AUDIT_SERVICES, BALLOT_SECRECY_EXEMPT_ROUTES, COMPUTE_ONLY_ROUTES, READ_ONLY_POST_ROUTES, UNATTRIBUTABLE_WRITE_ROUTES, KERNEL_AUDITED_CALLS, auditGap, kernelPending, scanRoutes, summarize } from '../../scripts/lib/route-coverage-scan'
+import { AUTH_MANDATORY_AUDIT_SERVICES, BALLOT_SECRECY_EXEMPT_ROUTES, COMPUTE_ONLY_ROUTES, READ_ONLY_POST_ROUTES, UNATTRIBUTABLE_WRITE_ROUTES, KERNEL_AUDITED_CALLS, KERNEL_GOVERNANCE_AUDITED_CALLS, KERNEL_AUDITED_WRITERS, auditGap, kernelPending, scanRoutes, summarize } from '../../scripts/lib/route-coverage-scan'
 
 /**
  * Route-coverage manifest and ratchets (UE-CONV-K-008). Every app/api route is recorded with how it authenticates,
@@ -179,6 +179,28 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
     expect(lifecycle).toMatch(/export async function assignCase[\s\S]*?return insertRelationship\(/)
     expect(lifecycle).toMatch(/export async function revokeCaseAssignment[\s\S]*?await revokeRelationship\(/)
     expect(KERNEL_AUDITED_CALLS.length).toBeGreaterThan(0)
+  })
+
+  it('counts a governance lifecycle call as audited only while it reaches a writer that audits on the same executor', () => {
+    const store = join(__dirname, '..', 'authority', 'store')
+    const body = (file: string, name: string) => {
+      const text = readFileSync(join(store, file), 'utf8')
+      const start = text.indexOf(`export async function ${name}(`)
+      expect(start, `${file}:${name}`).toBeGreaterThan(-1)
+      const next = text.indexOf('\nexport ', start + 1)
+      return text.slice(start, next === -1 ? undefined : next)
+    }
+    for (const writer of KERNEL_AUDITED_WRITERS) expect(body('mutations.ts', writer), writer).toContain('auditAuthorityMutation(exec')
+    for (const [name, { file, reaches }] of Object.entries(KERNEL_GOVERNANCE_AUDITED_CALLS)) {
+      expect(KERNEL_AUDITED_CALLS, name).toContain(name)
+      for (const call of reaches) {
+        const callee = call.replace('(exec', '').replace('revokeDelegationRow', 'revokeDelegation')
+        expect(['auditAuthorityMutation', ...KERNEL_AUDITED_WRITERS, ...Object.keys(KERNEL_GOVERNANCE_AUDITED_CALLS)], `${name} -> ${callee}`).toContain(callee)
+        expect(body(file, name), `${name} must call ${call}`).toContain(call)
+      }
+    }
+    // revokeDelegationRow is lifecycle.ts's import alias of mutations.ts's revokeDelegation.
+    expect(readFileSync(join(store, 'lifecycle.ts'), 'utf8')).toMatch(/revokeDelegation as revokeDelegationRow,/)
   })
 
   it('exempts from per-ballot audit only the ballot-casting routes, and only while they cast a secret ballot', () => {
