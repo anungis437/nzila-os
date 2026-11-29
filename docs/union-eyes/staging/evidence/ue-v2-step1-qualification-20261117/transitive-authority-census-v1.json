@@ -7,14 +7,14 @@
     "mutationExports": 931,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 612,
+      "GUARDED_SESSION": 613,
       "PUBLIC_INTAKE_GUARDED": 4,
-      "PUBLIC_REGISTRY": 4,
+      "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 286,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 509,
+    "guardedWithRouteTest": 510,
     "guardedWithoutRouteTest": 103,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -3740,9 +3740,9 @@
       "testFiles": 0
     },
     {
-      "route": "/api/integrations/inbound/deliveries",
+      "route": "/api/integrations/inbound/webhooks",
       "method": "POST",
-      "class": "PUBLIC_REGISTRY",
+      "class": "GUARDED_SESSION",
       "testFiles": 1
     },
     {

@@ -7618,7 +7618,7 @@
       "system": [
         "SELECT"
       ],
-      "decision": "The signed inbound route (app/api/integrations/inbound/deliveries, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: publish a new mapping version (INSERT) and read the pinned one; a trigger refuses UPDATE and DELETE."
+      "decision": "The signed inbound route (app/api/integrations/inbound/webhooks, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: publish a new mapping version (INSERT) and read the pinned one; a trigger refuses UPDATE and DELETE."
     },
     {
       "table": "ue_integration_outbox",
@@ -7665,7 +7665,7 @@
       "system": [
         "SELECT"
       ],
-      "decision": "The signed inbound route (app/api/integrations/inbound/deliveries, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: an administrator authorizes a source (INSERT) and revokes it (UPDATE; a trigger makes revocation terminal and refuses DELETE)."
+      "decision": "The signed inbound route (app/api/integrations/inbound/webhooks, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: an administrator authorizes a source (INSERT) and revokes it (UPDATE; a trigger makes revocation terminal and refuses DELETE)."
     },
     {
       "table": "ue_policy_bindings",
@@ -8327,7 +8327,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "edb4878703de2140f20a7b5aef5ee90a6fe668c8386fb034b9e1fde82f68eae8",
+    "sourcePlanDigest": "efb2ba10a4ee8ecf5c760016d969f0d4d8a00310dead0ec60b4dd9ba4cd463e8",
     "currentFunctions": [
       {
         "schema": "public",

@@ -439,9 +439,10 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
         'x-ue-key-id': options.key ?? KEY, 'x-ue-timestamp': timestamp,
         'x-ue-signature': inbound!.signInboundDelivery(options.secret ?? SECRET, timestamp, rawBody),
       }
-      return inbound!.verifyInboundSignatureAndRecord({ headers: { get: (name: string) => headers[name] ?? null }, rawBody }, {
-        inSystemTx, resolveSecret: (ref) => secrets[ref] ?? null,
-      })
+      // The route's order: verify the signature (read only), then record the parsed body for the verified connection.
+      const deps = { inSystemTx, resolveSecret: (ref: string) => secrets[ref] ?? null }
+      return inbound!.verifyWebhookSignature({ headers: { get: (name: string) => headers[name] ?? null }, rawBody }, deps).then((verified) =>
+        verified.ok ? inbound!.recordVerifiedDelivery(verified.connection, JSON.parse(rawBody), deps) : { accepted: false, status: verified.status, code: verified.code })
     }
     await inTenantTx(ORG, (tx) => inbound!.authorizeInboundSource(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN }))
     await inTenantTx(ORG, (tx) => inbound!.publishMappingVersion(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN, sourceSchemaVersion: SCHEMA, rule: RULE as never }))

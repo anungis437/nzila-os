@@ -9082,7 +9082,7 @@
    "audit": "ATOMIC_SERVICE"
   },
   {
-   "route": "integrations/inbound/deliveries/route.ts",
+   "route": "integrations/inbound/webhooks/route.ts",
    "methods": [
     "POST"
    ],

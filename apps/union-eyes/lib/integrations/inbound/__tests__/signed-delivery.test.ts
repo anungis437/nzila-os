@@ -10,7 +10,16 @@ vi.mock('@/lib/integrations/credential-store', () => ({
   },
 }))
 
-const { hmacSha256Verifier, signInboundDelivery, verifyInboundSignatureAndRecord, managedSecretResolver } = await import('../signed-delivery')
+const { hmacSha256Verifier, signInboundDelivery, verifyWebhookSignature, recordVerifiedDelivery, managedSecretResolver } = await import('../signed-delivery')
+
+/** The route's order: verify the signature, parse the body, record it for the verified connection. */
+async function verifyThenRecord(request: { headers: { get(n: string): string | null }; rawBody: string }, deps: Parameters<typeof verifyWebhookSignature>[1]) {
+  const verified = await verifyWebhookSignature(request, deps)
+  if (!verified.ok) return { accepted: false, status: verified.status, code: verified.code }
+  let body: unknown
+  try { body = JSON.parse(request.rawBody) } catch { return { accepted: false, status: 400, code: 'INVALID_DELIVERY' } }
+  return recordVerifiedDelivery(verified.connection, body as never, deps)
+}
 
 const dialect = new PgDialect()
 const SECRET = Buffer.from('k'.repeat(40))
@@ -42,7 +51,7 @@ async function send(options: { cred?: Record<string, unknown> | undefined; rawBo
   const rawBody = options.rawBody ?? JSON.stringify(body)
   const headers = options.headers ?? { 'x-ue-key-id': 'key-0001', 'x-ue-timestamp': TS, 'x-ue-signature': signInboundDelivery(options.secret ?? SECRET, TS, rawBody) }
   const fake = fakeSystemTx('cred' in options ? options.cred : credential(), options.existing)
-  const result = await verifyInboundSignatureAndRecord({ headers: { get: (n: string) => headers[n] ?? null }, rawBody }, {
+  const result = await verifyThenRecord({ headers: { get: (n: string) => headers[n] ?? null }, rawBody }, {
     inSystemTx: fake.inSystemTx, resolveSecret: () => SECRET, now: () => NOW,
   })
   return { result, writes: fake.statements.filter((s) => s.includes('INSERT')).length, statements: fake.statements }

@@ -2,8 +2,8 @@
  * Signed machine delivery of inbound cases (platform 0092).
  *
  * A source signs each request with a credential an administrator registered for it: a key id (sent in the clear) and a
- * shared secret held only in managed configuration (env://UE_INTEGRATION_<NAME>). `verifyInboundSignatureAndRecord` decides
- * everything before it writes anything:
+ * shared secret held only in managed configuration (env://UE_INTEGRATION_<NAME>). `verifyWebhookSignature` and `recordVerifiedDelivery` decide
+ * everything before it writes anything (`verifyWebhookSignature`, then `recordVerifiedDelivery`):
  *   1. the signature headers are present and the timestamp is within the replay window;
  *   2. the key id names an active credential (system principal read): that credential, not the request, binds the
  *      delivery to one organization and one source;
@@ -80,7 +80,7 @@ export interface SignedDeliveryDeps {
   readonly now?: () => Date
 }
 
-interface CredentialRow {
+interface ConnectionRow {
   credential_id: string
   organization_id: string
   source_id: string
@@ -91,59 +91,101 @@ interface CredentialRow {
   adopted: boolean
 }
 
-export async function verifyInboundSignatureAndRecord(
+/** What a verified signature establishes: the organization and source come from the registered credential, never the body. */
+export interface VerifiedConnection {
+  readonly credentialId: string
+  readonly organizationId: string
+  readonly sourceId: string
+  readonly sourceKey: string
+}
+
+export type WebhookVerification =
+  | { ok: true; connection: VerifiedConnection }
+  | { ok: false; status: 401 | 413; code: 'SIGNATURE_REQUIRED' | 'SIGNATURE_EXPIRED' | 'SIGNATURE_INVALID' | 'CREDENTIAL_UNRESOLVABLE' | 'PAYLOAD_TOO_LARGE' }
+
+async function readConnection(tx: RLSTx, where: { keyId: string } | { credentialId: string }): Promise<ConnectionRow | undefined> {
+  const predicate = 'keyId' in where ? sql`c.key_id = ${where.keyId}` : sql`c.id = ${where.credentialId}::uuid`
+  return rowsOf<ConnectionRow>(await tx.execute(sql`
+    SELECT c.id::text AS credential_id, c.organization_id::text AS organization_id, c.source_id::text AS source_id,
+      s.source_key, c.secret_ref, c.status = 'active' AS credential_active, s.status = 'active' AS source_active,
+      EXISTS (SELECT 1 FROM ue_integration_mapping_adoptions a
+              WHERE a.organization_id = c.organization_id AND a.source_id = c.source_id) AS adopted
+    FROM ue_integration_source_credentials c
+    JOIN ue_integration_sources s ON s.organization_id = c.organization_id AND s.id = c.source_id
+    WHERE ${predicate}`))[0]
+}
+
+/**
+ * Authenticates a signed request: the signature headers are present, the timestamp is within the replay window, the key
+ * id names an active credential (read as the system principal), its secret resolves, and the signature verifies over
+ * `<timestamp>.<raw body>` in constant time. Reads only; writes nothing. An unknown key, a revoked key and a wrong
+ * signature are one answer, so nothing about other organizations' keys is disclosed.
+ */
+export async function verifyWebhookSignature(
   request: { headers: { get(name: string): string | null }; rawBody: string },
   deps: SignedDeliveryDeps,
-): Promise<SignedDeliveryResult> {
+): Promise<WebhookVerification> {
   const keyId = request.headers.get(SIGNATURE_HEADERS.keyId)?.trim() ?? ''
   const timestamp = request.headers.get(SIGNATURE_HEADERS.timestamp)?.trim() ?? ''
   const signature = request.headers.get(SIGNATURE_HEADERS.signature)?.trim() ?? ''
-  if (!keyId || !timestamp || !signature || !/^\d{9,12}$/.test(timestamp)) return refuse('SIGNATURE_REQUIRED')
-  if (Buffer.byteLength(request.rawBody, 'utf8') > MAX_DELIVERY_BYTES) return refuse('PAYLOAD_TOO_LARGE')
+  if (!keyId || !timestamp || !signature || !/^\d{9,12}$/.test(timestamp)) return { ok: false, status: 401, code: 'SIGNATURE_REQUIRED' }
+  if (Buffer.byteLength(request.rawBody, 'utf8') > MAX_DELIVERY_BYTES) return { ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' }
   const nowSeconds = Math.floor((deps.now ?? (() => new Date()))().getTime() / 1000)
-  if (Math.abs(nowSeconds - Number(timestamp)) > REPLAY_WINDOW_SECONDS) return refuse('SIGNATURE_EXPIRED')
+  if (Math.abs(nowSeconds - Number(timestamp)) > REPLAY_WINDOW_SECONDS) return { ok: false, status: 401, code: 'SIGNATURE_EXPIRED' }
+  const connection = await deps.inSystemTx((tx) => readConnection(tx, { keyId }))
+  if (!connection || !connection.credential_active) return { ok: false, status: 401, code: 'SIGNATURE_INVALID' }
+  const secret = (deps.resolveSecret ?? managedSecretResolver)(connection.secret_ref)
+  if (!secret) return { ok: false, status: 401, code: 'CREDENTIAL_UNRESOLVABLE' }
+  if (!(deps.verifier ?? hmacSha256Verifier).verify({ message: `${timestamp}.${request.rawBody}`, signature, secret })) {
+    return { ok: false, status: 401, code: 'SIGNATURE_INVALID' }
+  }
+  return {
+    ok: true,
+    connection: { credentialId: connection.credential_id, organizationId: connection.organization_id, sourceId: connection.source_id, sourceKey: connection.source_key },
+  }
+}
 
+/** The validated body of a delivery (the route validates it with its schema). */
+export interface DeliveryBody {
+  readonly source_key: string
+  readonly idempotency_key: string
+  readonly source_schema_version: string
+  readonly payload: Record<string, unknown>
+}
+
+/**
+ * Records a verified delivery in its connection's organization inbox. In the same system transaction as the insert it
+ * re-reads the credential, the source and the adoption, so a revocation between verification and recording is honoured.
+ * The body must name the connection's own source: a body cannot move a delivery to another source or organization.
+ */
+export async function recordVerifiedDelivery(
+  connection: VerifiedConnection,
+  body: DeliveryBody,
+  deps: Pick<SignedDeliveryDeps, 'inSystemTx'>,
+): Promise<SignedDeliveryResult> {
+  if (body.source_key !== connection.sourceKey) return refuse('SOURCE_MISMATCH')
+  const key = body.idempotency_key.trim()
+  const schema = body.source_schema_version.trim()
+  if (!key || key.length > 255 || !schema || schema.length > 50 || !body.payload || typeof body.payload !== 'object' || Array.isArray(body.payload)) {
+    return refuse('INVALID_DELIVERY')
+  }
+  const digest = sha256(canonicalJson(body.payload))
   return deps.inSystemTx(async (tx) => {
-    const [credential] = rowsOf<CredentialRow>(await tx.execute(sql`
-      SELECT c.id::text AS credential_id, c.organization_id::text AS organization_id, c.source_id::text AS source_id,
-        s.source_key, c.secret_ref, c.status = 'active' AS credential_active, s.status = 'active' AS source_active,
-        EXISTS (SELECT 1 FROM ue_integration_mapping_adoptions a
-                WHERE a.organization_id = c.organization_id AND a.source_id = c.source_id) AS adopted
-      FROM ue_integration_source_credentials c
-      JOIN ue_integration_sources s ON s.organization_id = c.organization_id AND s.id = c.source_id
-      WHERE c.key_id = ${keyId}`))
-    // An unknown key, a revoked key and a wrong signature are the same answer: nothing about other keys is disclosed.
-    if (!credential || !credential.credential_active) return refuse('SIGNATURE_INVALID')
-    const secret = (deps.resolveSecret ?? managedSecretResolver)(credential.secret_ref)
-    if (!secret) return refuse('CREDENTIAL_UNRESOLVABLE')
-    if (!(deps.verifier ?? hmacSha256Verifier).verify({ message: `${timestamp}.${request.rawBody}`, signature, secret })) {
-      return refuse('SIGNATURE_INVALID')
-    }
-
-    let body: { source_key?: unknown; idempotency_key?: unknown; source_schema_version?: unknown; payload?: unknown }
-    try { body = JSON.parse(request.rawBody) } catch { return refuse('INVALID_DELIVERY') }
-    if (!body || typeof body !== 'object') return refuse('INVALID_DELIVERY')
-    // The credential decides the organization and source; a body that names another source is refused, not redirected.
-    if (body.source_key !== credential.source_key) return refuse('SOURCE_MISMATCH')
-    if (!credential.source_active) return refuse('SOURCE_REVOKED')
-    if (!credential.adopted) return refuse('MAPPING_NOT_ADOPTED')
-    const key = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : ''
-    const schema = typeof body.source_schema_version === 'string' ? body.source_schema_version.trim() : ''
-    if (!key || key.length > 255 || !schema || schema.length > 50
-        || !body.payload || typeof body.payload !== 'object' || Array.isArray(body.payload)) return refuse('INVALID_DELIVERY')
-    const digest = sha256(canonicalJson(body.payload))
-
+    const current = await readConnection(tx, { credentialId: connection.credentialId })
+    if (!current || !current.credential_active || current.organization_id !== connection.organizationId) return refuse('SIGNATURE_INVALID')
+    if (!current.source_active) return refuse('SOURCE_REVOKED')
+    if (!current.adopted) return refuse('MAPPING_NOT_ADOPTED')
     const [inserted] = rowsOf<{ id: string }>(await tx.execute(sql`
       INSERT INTO ue_integration_inbound_deliveries
         (organization_id, source_id, credential_id, idempotency_key, source_schema_version, payload, payload_digest)
-      VALUES (${credential.organization_id}::uuid, ${credential.source_id}::uuid, ${credential.credential_id}::uuid, ${key},
+      VALUES (${connection.organizationId}::uuid, ${connection.sourceId}::uuid, ${connection.credentialId}::uuid, ${key},
         ${schema}, ${JSON.stringify(body.payload)}::jsonb, ${digest})
       ON CONFLICT (organization_id, source_id, idempotency_key) DO NOTHING
       RETURNING id::text`))
     if (inserted) return { accepted: true, status: 202, deliveryId: inserted.id, duplicate: false } as const
     const [existing] = rowsOf<{ id: string; payload_digest: string }>(await tx.execute(sql`
       SELECT id::text, payload_digest FROM ue_integration_inbound_deliveries
-      WHERE organization_id = ${credential.organization_id}::uuid AND source_id = ${credential.source_id}::uuid
+      WHERE organization_id = ${connection.organizationId}::uuid AND source_id = ${connection.sourceId}::uuid
         AND idempotency_key = ${key}`))
     if (!existing || existing.payload_digest !== digest) return refuse('IDEMPOTENCY_KEY_REUSED')
     return { accepted: true, status: 200, deliveryId: existing.id, duplicate: true } as const
