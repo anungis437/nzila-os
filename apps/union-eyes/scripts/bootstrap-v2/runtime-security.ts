@@ -379,6 +379,11 @@ export async function* iterateRuntimeSecurityReports(
     },
     // close by a thread member: no hold, so no hold reference.
     message_thread_lifecycle: { action: 'close', acted_via: 'thread_member', reference: null },
+    // Governance instrument versions (platform 0093): the first, unapproved version of a synthetic policy.
+    ue_governance_instrument_versions: {
+      instrument_kind: 'policy', instrument_key: 'synthetic', version: 1, content_sha256: 'a'.repeat(64),
+      source_instrument: null, approved_by: null, approved_at: null,
+    },
   }
   for (const [name, overrides] of Object.entries(metadataOverrides))
     for (const row of proposed.get(name) ?? []) Object.assign(row, overrides)

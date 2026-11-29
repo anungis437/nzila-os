@@ -98,6 +98,17 @@ export const authorityKernelEntries: StorageAuthorityEntry[] = [
   workaidTenant('ue_authority_workaid_shares', 'What the union has released toward counsel (categories or one authorised document). UPDATE is limited by trigger to invalidation, written in the same transaction as the revocation that causes it.', ['SELECT', 'INSERT', 'UPDATE']),
   workaidTenant('ue_authority_workaid_counsel_access', 'Append-only record of each manifest served to a verified counsel session. Insert-only; every UPDATE is refused by trigger.', ['SELECT', 'INSERT']),
   {
+    table: 'ue_governance_instrument_versions',
+    classification: 'TENANT_RLS_REQUIRED',
+    reason: 'Direct organization_id uuid NOT NULL, created by platform migration 0093 and protected by scoped 0066 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only versions of an organization\'s representation protocol, policies and interpretations. INSERT must be the next version and unapproved; UPDATE only records one approval by someone other than the author and refuses approving a version older than an approved one; DELETE refused (triggers). Reached only through lib/authority/store/governance-instruments.ts.',
+    supportingCapability: ['lib/authority/store/governance-instruments.ts', 'lib/representation/protocol-service.ts', 'app/api/admin/representation-protocol/route.ts', 'app/api/governance/instruments/[kind]/[key]/versions/route.ts', 'app/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve/route.ts'],
+    requiredRuntimePrivileges: ['SELECT', 'INSERT', 'UPDATE'],
+    requiredSystemPrivileges: [],
+    invocationAuthority: 'TENANT_USER',
+    dbExecutionPrincipal: 'TENANT_RUNTIME',
+    reviewPriority: 'NONE',
+  },
+  {
     ...workaidTenant(
       'ue_authority_workaid_consent_text_proposals',
       'A proposed consent text supplied by the institution. UPDATE is limited by trigger to adoption by a different executive or withdrawal by the proposer. Adoption is what inserts a current consent text. No wording is stored by the migration.',

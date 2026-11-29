@@ -110,3 +110,16 @@ export const proposeStewardBody = z.object({
 }).strict()
 
 export const endStewardBody = z.object({ reason: z.string().trim().min(3).max(2000) }).strict()
+
+/** Policies and authorized interpretations are versioned here; the representation protocol has its own administrator route. */
+export const ROUTE_INSTRUMENT_KINDS = ['policy', 'interpretation'] as const
+export const instrumentParams = z.object({
+  kind: z.enum(ROUTE_INSTRUMENT_KINDS),
+  key: z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,99}$/),
+})
+export const appendInstrumentBody = z.object({
+  content: z.record(z.string(), z.unknown()).refine((v) => JSON.stringify(v).length <= 100_000, 'content is too large'),
+  sourceInstrument: z.string().trim().min(3).max(500).optional(),
+  /** Named approvers. When empty, only holders of a live executive-office mandate with `approve` may decide. */
+  namedApproverIds: z.array(zPrincipal).max(10).optional(),
+}).strict()

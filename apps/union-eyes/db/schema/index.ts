@@ -177,3 +177,4 @@ export * from "./policy-lifecycle-schema";
 
 // Provider-neutral external representation authority for matter-scoped access.
 export * from "./representation-authority-schema";
+export * from "./governance-instrument-versions-schema";  // Append-only governance instrument versions (platform 0093)

@@ -431,6 +431,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "fix/ue-step1-integration-20261118",
         "note": "Forward-only database defaults for the Django BaseModel id/created_at/updated_at fields of the four case-scope relations (gen_random_uuid(), CURRENT_TIMESTAMP), exactly as the canonical V2 source plan installs them. Future inserts only; no row is changed."
+      },
+      {
+        "tag": "0066_governance_instrument_versions_rls_closure",
+        "sha256": "e800c1d5ae75da2510d6ddc34d4f5d5140bbcf51d6cc01bbb5d5127a7e44b4eb",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-instrument-versions",
+        "note": "Forward RLS for ue_governance_instrument_versions (platform 0093) via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
       }
     ],
     "platform": [
@@ -951,6 +958,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "a6ed0264eb6a9be1c0c791a4574e3d7c6a264fff",
         "note": "Inventory reconciliation only: existing founder-authored November 9 baseline ancestor source was present on main but absent from the additions registry. Its exact SQL bytes remain unchanged. Registration confers no runtime proof, no positive financial capability or release acceptance; the current base-release finance containment remains in force."
+      },
+      {
+        "tag": "0093_governance_instrument_versions",
+        "sha256": "9e8b01f8038368664d8b0c510d9e4eb1366a1a5893e15582611c9291f7a60f02",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-instrument-versions",
+        "note": "Append-only versions of an organization's representation protocol, policies and authorized interpretations (lane D, GOV-03/GOV-17): next-version and unapproved on insert, approve-once by someone other than the author, no approval of a version older than an approved one, no delete (triggers). No DML grants. RLS is scoped (cache) 0066."
       }
     ]
   }
