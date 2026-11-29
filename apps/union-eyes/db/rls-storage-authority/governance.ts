@@ -369,6 +369,17 @@ export const governanceEntries: StorageAuthorityEntry[] = [
     "election_organization_ownership",
     "Names the one organization that may see or supersede a council election, because council_elections has no organization column. A lookup joins it and filters organization_id.",
   ),
+  {
+    table: 'ue_governance_instrument_versions',
+    classification: 'TENANT_RLS_REQUIRED',
+    reason: 'Direct organization_id uuid NOT NULL, created by platform migration 0093 and protected by scoped 0066 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only versions of an organization\'s representation protocol, policies and interpretations. INSERT must be the next version and unapproved; UPDATE only records one approval by someone other than the author and refuses approving a version older than an approved one; DELETE refused (triggers). Reached only through lib/authority/store/governance-instruments.ts.',
+    supportingCapability: ['lib/authority/store/governance-instruments.ts', 'lib/representation/protocol-service.ts', 'app/api/admin/representation-protocol/route.ts', 'app/api/governance/instruments/[kind]/[key]/versions/route.ts', 'app/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve/route.ts'],
+    requiredRuntimePrivileges: ['SELECT', 'INSERT', 'UPDATE'],
+    requiredSystemPrivileges: [],
+    invocationAuthority: 'TENANT_USER',
+    dbExecutionPrincipal: 'TENANT_RUNTIME',
+    reviewPriority: 'NONE',
+  },
 ]
 
 /** Council-election supersession relations: platform 0033 and 0034, protected by scoped cache 0029. */
