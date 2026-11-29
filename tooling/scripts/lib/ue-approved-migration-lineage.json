@@ -438,6 +438,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-governance-instrument-versions",
         "note": "Forward RLS for ue_governance_instrument_versions (platform 0093) via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
+      },
+      {
+        "tag": "0072_governance_trusteeships_rls_closure",
+        "sha256": "43fead2f0de27e3e2e634434e5177a0b0fb5b5d4cf3e20cd43aa2b1b64cee1ac",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-trusteeship",
+        "note": "Forward RLS for ue_governance_trusteeships (platform 0099) via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
       }
     ],
     "platform": [
@@ -965,6 +972,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-governance-instrument-versions",
         "note": "Append-only versions of an organization's representation protocol, policies and authorized interpretations (lane D, GOV-03/GOV-17): next-version and unapproved on insert, approve-once by someone other than the author, no approval of a version older than an approved one, no delete (triggers). No DML grants. RLS is scoped (cache) 0066."
+      },
+      {
+        "tag": "0099_governance_trusteeships",
+        "sha256": "f7eff935e7f291a245e9ce6fd7b3f941fd2e6f83cc251502cb20512af55421a9",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-trusteeship",
+        "note": "Trusteeships (lane D, GOV-16/GOV-20/PSAC-05): temporary authority over an organization with an effective period and the officer mandates it suspends; activation and ending are kernel-approved, and ending must restore or revoke every suspended mandate explicitly (state CHECK). One live trusteeship per organization; transition-only updates; no delete. No DML grants. RLS is scoped (cache) 0072."
       }
     ]
   }

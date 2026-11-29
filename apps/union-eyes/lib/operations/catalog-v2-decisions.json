@@ -7562,6 +7562,17 @@
       "decision": "Known historical storage object has no current source authority; preserve rows and deny application grants."
     },
     {
+      "table": "ue_governance_trusteeships",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0099 and protected by scoped 0072 (FORCE RLS, ue_create_direct_org_rls_policy). Trusteeships: temporary authority over an organization with an effective period, the officer mandates it suspends and their explicit restoration or revocation at its end. UPDATE is limited by trigger to the pending->active and active->ended transitions; one pending or active trusteeship per organization; DELETE refused. Reached only through lib/authority/store/trusteeship.ts."
+    },
+    {
       "table": "ue_graph_node_alias",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
@@ -8232,7 +8243,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "eab123a10546771329bd843fce516b4ea9e9a0b90eb466180ab797490d61fd07",
+    "sourcePlanDigest": "db1662e49d7ef3ec6b98f43eb3d25bc318afb5fcf86c3702e2999a5f37e1046a",
     "currentFunctions": [
       {
         "schema": "public",

@@ -380,6 +380,17 @@ export const governanceEntries: StorageAuthorityEntry[] = [
     dbExecutionPrincipal: 'TENANT_RUNTIME',
     reviewPriority: 'NONE',
   },
+  {
+    table: 'ue_governance_trusteeships',
+    classification: 'TENANT_RLS_REQUIRED',
+    reason: 'Direct organization_id uuid NOT NULL, created by platform migration 0099 and protected by scoped 0072 (FORCE RLS, ue_create_direct_org_rls_policy). Trusteeships: temporary authority over an organization with an effective period, the officer mandates it suspends and their explicit restoration or revocation at its end. UPDATE is limited by trigger to the pending->active and active->ended transitions; one pending or active trusteeship per organization; DELETE refused. Reached only through lib/authority/store/trusteeship.ts.',
+    supportingCapability: ['lib/authority/store/trusteeship.ts', 'app/api/governance/trusteeships/route.ts', 'app/api/governance/trusteeships/[id]/activate/route.ts', 'app/api/governance/trusteeships/[id]/end-request/route.ts', 'app/api/governance/trusteeships/[id]/end/route.ts'],
+    requiredRuntimePrivileges: ['SELECT', 'INSERT', 'UPDATE'],
+    requiredSystemPrivileges: [],
+    invocationAuthority: 'TENANT_USER',
+    dbExecutionPrincipal: 'TENANT_RUNTIME',
+    reviewPriority: 'NONE',
+  },
 ]
 
 /** Council-election supersession relations: platform 0033 and 0034, protected by scoped cache 0029. */
