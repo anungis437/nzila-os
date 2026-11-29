@@ -506,4 +506,15 @@ export const organizationsMembershipEntries: StorageAuthorityEntry[] = [
     dbExecutionPrincipal: "TENANT_RUNTIME",
     reviewPriority: "HIGH",
   },
+  {
+    table: "ue_support_access_grants",
+    classification: "TENANT_RLS_REQUIRED",
+    reason: "Support (break-glass) access lifecycle (OPS-02): direct organization_id uuid NOT NULL, created by platform migration 0100 and protected by scoped 0073 (FORCE RLS, ue_create_direct_org_rls_policy). Every write is a tenant write: the organization's administrators request access for a named platform staff grantee, a second administrator decides, and either revokes, in the organization's own context. The system role only reads whether a grantee holds a live grant (platform support route, after the grantee's live platform mandate is verified). Rows are never deleted.",
+    supportingCapability: ["app/api/platform/support-access/route.ts","app/api/admin/support-access/route.ts","app/api/admin/support-access/[id]/route.ts","lib/support-access/support-access-service.ts"],
+    requiredRuntimePrivileges: ["SELECT","INSERT","UPDATE"],
+    requiredSystemPrivileges: ["SELECT"],
+    invocationAuthority: "MIXED",
+    dbExecutionPrincipal: "MIXED",
+    reviewPriority: "NONE",
+  },
 ]

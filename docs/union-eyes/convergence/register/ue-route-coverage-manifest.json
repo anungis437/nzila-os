@@ -1,9 +1,9 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1044,
-  "mutating": 712,
-  "kernel": 64,
+  "routes": 1047,
+  "mutating": 714,
+  "kernel": 65,
   "byGuard": {
    "ADMIN_AUTH": 7,
    "CAPABILITY_TOKEN": 15,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 100,
    "SESSION_AUTH": 59,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 421,
+   "WITH_API": 424,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -31,11 +31,11 @@
    "ROLE_AUTH": 52,
    "SESSION_AUTH": 35,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 265
+   "WITH_API": 267
   },
   "mutatingByAudit": {
    "ATOMIC": 173,
-   "ATOMIC_SERVICE": 137,
+   "ATOMIC_SERVICE": 139,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 82,
    "EXEMPT_BALLOT_SECRECY": 2,
@@ -47,7 +47,7 @@
   "mutatingByData": {
    "AMBIENT_DB": 1,
    "CRUD_TENANT_TX": 82,
-   "NONE": 334,
+   "NONE": 336,
    "SYSTEM_CONTEXT": 58,
    "TENANT_TX": 237
   }
@@ -1025,6 +1025,31 @@
    "subordinate": null,
    "data": "SYSTEM_CONTEXT",
    "audit": "READ_ONLY"
+  },
+  {
+   "route": "admin/support-access/[id]/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/support-access/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "ATOMIC_SERVICE"
   },
   {
    "route": "admin/system/cache/route.ts",
@@ -11445,6 +11470,18 @@
    "mutating": false,
    "guard": "WITH_API",
    "kernel": false,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "READ_ONLY"
+  },
+  {
+   "route": "platform/support-access/route.ts",
+   "methods": [
+    "GET"
+   ],
+   "mutating": false,
+   "guard": "WITH_API",
+   "kernel": true,
    "subordinate": null,
    "data": "NONE",
    "audit": "READ_ONLY"

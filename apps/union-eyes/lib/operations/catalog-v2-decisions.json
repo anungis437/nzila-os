@@ -7580,6 +7580,19 @@
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0012 and protected by scoped 0018 (FORCE RLS). Reached only through lib/knowledge-transfer/reasoning-sessions/session-manager.ts, which runs every statement inside withRLSContext({ organizationId }) on the tenant runtime identity. Runtime DML is SELECT, INSERT and UPDATE. No DELETE and no schema authority: the previous application-time CREATE TABLE was removed."
     },
     {
+      "table": "ue_support_access_grants",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "Support (break-glass) access lifecycle (OPS-02): direct organization_id uuid NOT NULL, created by platform migration 0100 and protected by scoped 0073 (FORCE RLS, ue_create_direct_org_rls_policy). Every write is a tenant write: the organization's administrators request access for a named platform staff grantee, a second administrator decides, and either revokes, in the organization's own context. The system role only reads whether a grantee holds a live grant (platform support route, after the grantee's live platform mandate is verified). Rows are never deleted."
+    },
+    {
       "table": "ue_v2_bootstrap_receipt",
       "classification": "CONTAINED_NO_AUTHORITY",
       "runtime": [],
@@ -8221,7 +8234,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "211ec1f8dfcfaef367231576611379245356e9b93255789bb7ef2cfa0834c9fb",
+    "sourcePlanDigest": "91abd9b32ec08436ce6124208b55f6bd4d4f65584be8ca487a85677829ed1b8b",
     "currentFunctions": [
       {
         "schema": "public",

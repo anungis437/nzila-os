@@ -431,6 +431,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "fix/ue-step1-integration-20261118",
         "note": "Forward-only database defaults for the Django BaseModel id/created_at/updated_at fields of the four case-scope relations (gen_random_uuid(), CURRENT_TIMESTAMP), exactly as the canonical V2 source plan installs them. Future inserts only; no row is changed."
+      },
+      {
+        "tag": "0073_support_access_grants_rls_closure",
+        "sha256": "c858858deca9a122d9dfeefa67b37ef8224ce68b0f87109ee9888da36b77abad",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-operational-assurance",
+        "note": "Row security for ue_support_access_grants (platform 0100): FORCE RLS + the direct-org tenant policy, same helper as 0059."
       }
     ],
     "platform": [
@@ -951,6 +958,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "a6ed0264eb6a9be1c0c791a4574e3d7c6a264fff",
         "note": "Inventory reconciliation only: existing founder-authored November 9 baseline ancestor source was present on main but absent from the additions registry. Its exact SQL bytes remain unchanged. Registration confers no runtime proof, no positive financial capability or release acceptance; the current base-release finance containment remains in force."
+      },
+      {
+        "tag": "0100_support_access_grants",
+        "sha256": "9b056bb5f959830e405ec14fd38fa5f66449572b1946b7ee2462003f17290e7b",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-operational-assurance",
+        "note": "OPS-02: new table ue_support_access_grants (support/break-glass access: an organization administrator requests read access for a named platform staff grantee, a second administrator decides, the grant ends at a database-clock expiry or on revocation; never deleted). RLS scoped 0073."
       }
     ]
   }
