@@ -575,6 +575,14 @@ export const ENV_PATTERNS: readonly EnvPattern[] = [
     description: 'Tenant integration credentials are resolved only from a validated managed reference; an absent value leaves the configuration disabled and unresolvable.',
   },
   {
+    file: 'lib/integrations/inbound/signed-delivery.ts',
+    key: 'name',
+    produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> inbound signing-secret reference',
+    capability: 'integrations',
+    whenMissing: 'fail-closed',
+    description: 'An inbound source\'s signing secret is resolved only from its registered managed reference; an absent or shorter-than-32-byte value refuses every request signed with that credential.',
+  },
+  {
     file: 'lib/services/rewards/shopify-secret-store.ts',
     key: 'match[1]',
     produces: 'UE_SHOPIFY_<NAME> from a validated env://UE_SHOPIFY_<NAME> webhook-secret reference',

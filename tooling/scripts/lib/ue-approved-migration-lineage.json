@@ -438,6 +438,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-durable-inbound-execution",
         "note": "Row security for the durable inbound integration relations (platform 0090): FORCE RLS + the direct-org tenant policy on all five, same helper as 0059/0060. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
+      },
+      {
+        "tag": "0065_inbound_signed_delivery_rls_closure",
+        "sha256": "747240d52e045a296f1ba2799cc5c3471f50a3c8bfd390b404c77bf004806c98",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-inbound-signed-delivery",
+        "note": "Row security for the signed-delivery relations (platform 0092): FORCE RLS + the direct-org tenant policy (runtime) and the system full-access policy on all four. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
       }
     ],
     "platform": [
@@ -965,6 +972,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-durable-inbound-execution",
         "note": "INT-01..16: durable inbound integration storage. ue_integration_sources (terminal revocation), ue_integration_mapping_versions (immutable, numbered), ue_integration_inbound_receipts (unique (organization, source, idempotency key) claim with fencing token and lease; terminal receipts immutable; a claim on a revoked source refused by trigger), ue_integration_identity_links (never retargeted or deleted, only marked stale) and ue_integration_outbox (published once). Composite (organization_id, source_id) keys bind every row to its organization's source. RLS is scoped (cache) 0063."
+      },
+      {
+        "tag": "0092_inbound_signed_delivery",
+        "sha256": "2873f18a9a93f2bd1d0a9c846d87e5a81c99d153d27203b97b5ec5007bf2d4cd",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-inbound-signed-delivery",
+        "note": "INT-04/10/12 and signed machine delivery: source signing credentials (key id + env:// managed secret reference, never the secret; terminal revocation), mapping adoptions (only an adopted version runs), the verified-delivery inbox (written by the signed route as the system principal only after every check; executed by an authorized operator) and quarantine resolutions (one audited decision per quarantined receipt). Guard triggers keep decisions immutable. RLS is scoped (cache) 0065."
       }
     ]
   }

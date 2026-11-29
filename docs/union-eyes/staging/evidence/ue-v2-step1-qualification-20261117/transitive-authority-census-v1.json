@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 925,
+    "mutationExports": 931,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 607,
+      "GUARDED_SESSION": 613,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 286,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 504,
+    "guardedWithRouteTest": 510,
     "guardedWithoutRouteTest": 103,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -272,7 +272,37 @@
       "testFiles": 1
     },
     {
+      "route": "/api/admin/integrations/inbound/credentials/[keyId]/revoke",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/deliveries/execute",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/quarantine/[receiptId]/resolve",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/credentials",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/admin/integrations/inbound/sources/[sourceKey]/deliveries",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/adopt",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1
@@ -3708,6 +3738,12 @@
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 0
+    },
+    {
+      "route": "/api/integrations/inbound/webhooks",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
     },
     {
       "route": "/api/integrations/shopify/credentials",

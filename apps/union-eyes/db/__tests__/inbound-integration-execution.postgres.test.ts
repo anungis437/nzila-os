@@ -70,6 +70,8 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
   let admin: pg.Client
   let client: ReturnType<typeof postgres>
   let inTenantTx: import('@/lib/integrations/inbound').InTenantTx
+  // The signed route's system principal: one transaction as union_eyes_system, as withSystemContext opens it.
+  let drizzleTx: <T>(work: (tx: never) => Promise<T>) => Promise<T>
 
   const payload = (id: string, extra: Record<string, unknown> = {}) => ({
     id, subject: `Case ${id}`, body: `Body of ${id}`, kind: 'contract', urgency: 'high', opened: '2026-01-10', ...extra,
@@ -104,6 +106,10 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
         await installNativeBusinessContext((statement) => tx.execute(statement), binding)
         return work(tx as never)
       }))
+    drizzleTx = (work) => db.transaction(async (tx) => {
+      await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_system'))
+      return work(tx as never)
+    })
     for (const [id, name] of [[ORG, 'Inbound Local'], [OTHER, 'Another Local']]) {
       await admin.query(
         `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
@@ -126,8 +132,13 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
       const published = await inTenantTx(org, (tx) => inbound!.publishMappingVersion(tx, { organizationId: org, sourceKey: SOURCE, actorId: ADMIN, sourceSchemaVersion: SCHEMA, rule: RULE as never }))
       expect(published.version).toBe(1)
       expect(published.ruleDigest).toMatch(/^[0-9a-f]{64}$/)
+      // Published is not adopted: nothing runs until an administrator adopts the version (platform 0092).
+      expect(await executor().execute(delivery(org, 'evt-unadopted', payload('C-UNADOPTED')))).toMatchObject({ kind: 'denied', code: 'MAPPING_NOT_ADOPTED', persisted: false })
+      expect(await inTenantTx(org, (tx) => inbound!.adoptMappingVersion(tx, { organizationId: org, sourceKey: SOURCE, version: 1, actorId: ADMIN }))).toEqual({ adopted: true })
+      expect(await inTenantTx(org, (tx) => inbound!.adoptMappingVersion(tx, { organizationId: org, sourceKey: SOURCE, version: 1, actorId: ADMIN }))).toEqual({ adopted: false })
     }
-    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action IN ('integration.source.authorized','integration.mapping.published')`, [ORG])).toBe(2)
+    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action IN ('integration.source.authorized','integration.mapping.published','integration.mapping.adopted')`, [ORG])).toBe(3)
+    expect(await count(`SELECT count(*)::int n FROM ue_integration_inbound_receipts WHERE idempotency_key = 'evt-unadopted'`)).toBe(0)
     await expect(admin.query(`UPDATE ue_integration_mapping_versions SET source_schema_version = 'v9' WHERE organization_id = $1`, [ORG])).rejects.toThrow(/UE_INTEGRATION_RECORD_IMMUTABLE/)
   })
 
@@ -343,6 +354,45 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
       VALUES (${ORG}::uuid, ${foreign.id}::uuid, 'evt-cross', ${'b'.repeat(64)}, 1, gen_random_uuid(), now())`)))
   })
 
+  it('resolves a quarantined receipt once, with its audit, and approves a link only through case authority (INT-04, INT-10)', async () => {
+    const receiptOf = async (key: string) => (await one(`SELECT id::text FROM ue_integration_inbound_receipts WHERE organization_id = $1 AND idempotency_key = $2`, [ORG, key])).id as string
+    const unlinked = await receiptOf('evt-unlinked')
+    const member = await receiptOf('evt-member')
+    const native = (await one(`SELECT id::text FROM grievances WHERE organization_id = $1 AND external_case_id = 'C-NATIVE'`, [ORG])).id as string
+    const resolve = (input: Record<string, unknown>, authority?: import('@/lib/integrations/inbound').CaseAuthority) =>
+      inTenantTx(ORG, (tx) => inbound!.resolveQuarantine(tx, { organizationId: ORG, reviewerId: ADMIN, ...input } as never, authority))
+    const resolutions = (receipt: string) => count(`SELECT count(*)::int n FROM ue_integration_quarantine_resolutions WHERE receipt_id = $1`, [receipt])
+
+    // Only an unlinked existing case can be approved; a member that never resolved cannot be linked by a reviewer.
+    expect(await resolve({ receiptId: member, decision: 'approved', reason: 'looks right', targetCaseId: native })).toEqual({ resolved: false, code: 'APPROVAL_NOT_SUPPORTED' })
+    expect(await resolve({ receiptId: member, decision: 'rejected', reason: '   ' })).toEqual({ resolved: false, code: 'REASON_REQUIRED' })
+    expect(await resolve({ receiptId: member, decision: 'rejected', reason: 'member not in this local' })).toMatchObject({ resolved: true, decision: 'rejected', identityLinkId: null })
+    expect(await resolve({ receiptId: member, decision: 'rejected', reason: 'again' })).toEqual({ resolved: false, code: 'ALREADY_RESOLVED' })
+    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'integration.quarantine.rejected' AND resource_id = $2`, [ORG, member])).toBe(1)
+
+    // The real kernel decides case authority: an administrator who is not a handler of the case may not link it.
+    expect(await resolve({ receiptId: unlinked, decision: 'approved', reason: 'same case', targetCaseId: native })).toEqual({ resolved: false, code: 'AUTHORITY_DENIED' })
+    // A case of another organization, or one the source never named, is not an eligible target.
+    const elsewhere = (await one(`SELECT id::text FROM grievances WHERE organization_id = $1 LIMIT 1`, [OTHER])).id as string
+    const allow: import('@/lib/integrations/inbound').CaseAuthority = async () => true
+    expect(await resolve({ receiptId: unlinked, decision: 'approved', reason: 'same case', targetCaseId: elsewhere }, allow)).toEqual({ resolved: false, code: 'TARGET_NOT_ELIGIBLE' })
+    expect(await resolutions(unlinked)).toBe(0)
+    expect(await count(`SELECT count(*)::int n FROM ue_integration_identity_links WHERE organization_id = $1 AND external_id = 'C-NATIVE'`, [ORG])).toBe(0)
+
+    // With case authority, approval links the external id to the existing case, with the decision and audit, in one transaction.
+    const approved = await resolve({ receiptId: unlinked, decision: 'approved', reason: 'entered by hand before the integration', targetCaseId: native }, allow)
+    expect(approved).toMatchObject({ resolved: true, decision: 'approved' })
+    const link = await one(`SELECT internal_id::text, created_by_receipt_id::text FROM ue_integration_identity_links WHERE organization_id = $1 AND external_id = 'C-NATIVE'`, [ORG])
+    expect(link).toEqual({ internal_id: native, created_by_receipt_id: unlinked })
+    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'integration.quarantine.approved' AND resource_id = $2`, [ORG, unlinked])).toBe(1)
+    // The quarantined receipt is the record of what arrived: it stays quarantined; the next delivery for the case matches it.
+    expect((await receipt(unlinked)).status).toBe('quarantined')
+    expect(expectReceipt(await executor().execute(delivery(ORG, 'evt-after-approval', payload('C-NATIVE'))))).toMatchObject({ status: 'completed', effect: 'existing', caseId: native })
+    await expect(admin.query(`UPDATE ue_integration_quarantine_resolutions SET reason = 'x' WHERE receipt_id = $1`, [unlinked])).rejects.toThrow(/UE_INTEGRATION_DECISION_IMMUTABLE/)
+    // Only a quarantined receipt can be resolved.
+    expect(await resolve({ receiptId: firstReceipt, decision: 'rejected', reason: 'no' })).toEqual({ resolved: false, code: 'NOT_QUARANTINED' })
+  })
+
   it('denies new ingest from a revoked source, at the database too, and keeps what it imported (INT-12)', async () => {
     const revoked = await inTenantTx(ORG, (tx) => inbound!.revokeInboundSource(tx, { organizationId: ORG, sourceKey: SOURCE, actorId: ADMIN, reason: 'contract ended' }))
     expect(revoked).toEqual({ revoked: true })
@@ -372,5 +422,75 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     expect(await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, async () => undefined)).toEqual({ published: 0, failed: 0 })
     expect(await count(`SELECT count(*)::int n FROM ue_integration_outbox WHERE organization_id = $1 AND published_at IS NULL`, [OTHER])).toBe(1)
     await expect(admin.query(`UPDATE ue_integration_outbox SET payload = '{}'::jsonb WHERE organization_id = $1`, [ORG])).rejects.toThrow(/UE_INTEGRATION_OUTBOX_IMMUTABLE/)
+  })
+
+  it('accepts a signed delivery only after every check, then executes it end to end through the operator inbox', async () => {
+    const SIGNED = `signed-${sfx}`
+    const KEY = `kid-${sfx}-a`
+    const KEY2 = `kid-${sfx}-b`
+    const SECRET = Buffer.from('s'.repeat(48))
+    const secrets: Record<string, Buffer> = { 'env://UE_INTEGRATION_LANE_E_TEST_A': SECRET, 'env://UE_INTEGRATION_LANE_E_TEST_B': SECRET }
+    const inSystemTx = <T,>(work: (tx: never) => Promise<T>) => drizzleTx(work)
+    const deliveries = () => count(`SELECT count(*)::int n FROM ue_integration_inbound_deliveries WHERE organization_id = $1`, [ORG])
+    const send = (body: Record<string, unknown>, options: { key?: string; secret?: Buffer; at?: number; headers?: boolean } = {}) => {
+      const rawBody = JSON.stringify(body)
+      const timestamp = String(options.at ?? Math.floor(Date.now() / 1000))
+      const headers: Record<string, string> = options.headers === false ? {} : {
+        'x-ue-key-id': options.key ?? KEY, 'x-ue-timestamp': timestamp,
+        'x-ue-signature': inbound!.signInboundDelivery(options.secret ?? SECRET, timestamp, rawBody),
+      }
+      // The route's order: verify the signature (read only), then record the parsed body for the verified connection.
+      const deps = { inSystemTx, resolveSecret: (ref: string) => secrets[ref] ?? null }
+      return inbound!.verifyWebhookSignature({ headers: { get: (name: string) => headers[name] ?? null }, rawBody }, deps).then((verified) =>
+        verified.ok ? inbound!.recordVerifiedDelivery(verified.connection, JSON.parse(rawBody), deps) : { accepted: false, status: verified.status, code: verified.code })
+    }
+    await inTenantTx(ORG, (tx) => inbound!.authorizeInboundSource(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN }))
+    await inTenantTx(ORG, (tx) => inbound!.publishMappingVersion(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN, sourceSchemaVersion: SCHEMA, rule: RULE as never }))
+    for (const [key, ref] of [[KEY, 'env://UE_INTEGRATION_LANE_E_TEST_A'], [KEY2, 'env://UE_INTEGRATION_LANE_E_TEST_B']]) {
+      expect(await inTenantTx(ORG, (tx) => inbound!.registerSourceCredential(tx, { organizationId: ORG, sourceKey: SIGNED, keyId: key, secretRef: ref, actorId: ADMIN }))).toHaveProperty('credentialId')
+    }
+    expect(await inTenantTx(ORG, (tx) => inbound!.registerSourceCredential(tx, { organizationId: ORG, sourceKey: SIGNED, keyId: `kid-${sfx}-c`, secretRef: 'plaintext-secret', actorId: ADMIN }))).toEqual({ refused: 'INVALID_SECRET_REF' })
+    const good = { source_key: SIGNED, idempotency_key: 'sig-1', source_schema_version: SCHEMA, payload: payload('S-1') }
+
+    // Everything is refused before anything is written.
+    expect(await send(good, { headers: false })).toMatchObject({ accepted: false, status: 401, code: 'SIGNATURE_REQUIRED' })
+    expect(await send(good, { at: Math.floor(Date.now() / 1000) - 3600 })).toMatchObject({ accepted: false, code: 'SIGNATURE_EXPIRED' })
+    expect(await send(good, { secret: Buffer.from('w'.repeat(48)) })).toMatchObject({ accepted: false, status: 401, code: 'SIGNATURE_INVALID' })
+    expect(await send(good, { key: `kid-${sfx}-unknown` })).toMatchObject({ accepted: false, status: 401, code: 'SIGNATURE_INVALID' })
+    expect(await send({ ...good, source_key: SOURCE })).toMatchObject({ accepted: false, status: 403, code: 'SOURCE_MISMATCH' })
+    expect(await send(good)).toMatchObject({ accepted: false, status: 409, code: 'MAPPING_NOT_ADOPTED' })
+    expect(await deliveries()).toBe(0)
+
+    await inTenantTx(ORG, (tx) => inbound!.adoptMappingVersion(tx, { organizationId: ORG, sourceKey: SIGNED, version: 1, actorId: ADMIN }))
+    const accepted = await send(good)
+    expect(accepted).toMatchObject({ accepted: true, status: 202, duplicate: false })
+    expect(await send(good)).toMatchObject({ accepted: true, status: 200, duplicate: true })
+    expect(await send({ ...good, payload: payload('S-1', { body: 'changed' }) })).toMatchObject({ accepted: false, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' })
+    expect(await deliveries()).toBe(1)
+    const stored = await one(`SELECT organization_id::text org, status, receipt_id FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)
+    expect(stored).toEqual({ org: ORG, status: 'pending', receipt_id: null })
+    const signedCases = () => count(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND source_system = $2 AND external_case_id = 'S-1'`, [ORG, SIGNED])
+    expect(await signedCases()).toBe(0)
+
+    // The operator executes the inbox: claim, case, link, audit, receipt and event commit together, then the delivery is marked.
+    const drained = await inbound!.executePendingDeliveries(inTenantTx, { organizationId: ORG, operatorId: ADMIN })
+    expect(drained).toMatchObject({ executed: 1, pending: 0 })
+    const outcome = expectReceipt(drained.outcomes[0].outcome)
+    expect(outcome).toMatchObject({ status: 'completed', effect: 'created', replayed: false })
+    expect(await one(`SELECT status, receipt_id::text receipt, executed_by FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)).toEqual({ status: 'executed', receipt: outcome.receiptId, executed_by: ADMIN })
+    expect(await signedCases()).toBe(1)
+    expect(await audits(ORG, 'integration.inbound.case_created', outcome.receiptId)).toBe(1)
+    expect(await outbox(outcome.receiptId)).toBe(1)
+    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'integration.inbound.delivery_executed' AND resource_id = $2`, [ORG, accepted.accepted ? accepted.deliveryId : ''])).toBe(1)
+    expect(await inbound!.executePendingDeliveries(inTenantTx, { organizationId: ORG, operatorId: ADMIN })).toMatchObject({ executed: 0, pending: 0 })
+    await expect(admin.query(`UPDATE ue_integration_inbound_deliveries SET payload = '{}'::jsonb WHERE idempotency_key = 'sig-1'`)).rejects.toThrow(/UE_INTEGRATION_DELIVERY_IMMUTABLE/)
+
+    // A revoked credential and a revoked source are refused, still before any write.
+    expect(await inTenantTx(ORG, (tx) => inbound!.revokeSourceCredential(tx, { organizationId: ORG, keyId: KEY, actorId: ADMIN }))).toEqual({ revoked: true })
+    expect(await send({ ...good, idempotency_key: 'sig-2' })).toMatchObject({ accepted: false, code: 'SIGNATURE_INVALID' })
+    await inTenantTx(ORG, (tx) => inbound!.revokeInboundSource(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN, reason: 'feed retired' }))
+    expect(await send({ ...good, idempotency_key: 'sig-3' }, { key: KEY2 })).toMatchObject({ accepted: false, status: 403, code: 'SOURCE_REVOKED' })
+    expect(await deliveries()).toBe(1)
+    await expect(admin.query(`UPDATE ue_integration_source_credentials SET status = 'active', revoked_at = NULL, revoked_by = NULL WHERE key_id = $1`, [KEY])).rejects.toThrow(/UE_INTEGRATION_CREDENTIAL_IMMUTABLE/)
   })
 })

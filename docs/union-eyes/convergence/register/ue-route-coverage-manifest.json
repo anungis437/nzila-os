@@ -1,8 +1,8 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1048,
-  "mutating": 716,
+  "routes": 1054,
+  "mutating": 722,
   "kernel": 64,
   "byGuard": {
    "ADMIN_AUTH": 7,
@@ -15,8 +15,8 @@
    "RETIRED": 239,
    "ROLE_AUTH": 100,
    "SESSION_AUTH": 59,
-   "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 425,
+   "WEBHOOK_SIGNATURE": 5,
+   "WITH_API": 430,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -30,12 +30,12 @@
    "RETIRED": 224,
    "ROLE_AUTH": 52,
    "SESSION_AUTH": 35,
-   "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 269
+   "WEBHOOK_SIGNATURE": 5,
+   "WITH_API": 274
   },
   "mutatingByAudit": {
    "ATOMIC": 173,
-   "ATOMIC_SERVICE": 141,
+   "ATOMIC_SERVICE": 147,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 82,
    "EXEMPT_BALLOT_SECRECY": 2,
@@ -48,8 +48,8 @@
    "AMBIENT_DB": 1,
    "CRUD_TENANT_TX": 82,
    "NONE": 334,
-   "SYSTEM_CONTEXT": 58,
-   "TENANT_TX": 241
+   "SYSTEM_CONTEXT": 59,
+   "TENANT_TX": 246
   }
  },
  "routes": [
@@ -614,7 +614,67 @@
    "audit": "INTENT_OUTCOME"
   },
   {
+   "route": "admin/integrations/inbound/credentials/[keyId]/revoke/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/deliveries/execute/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/quarantine/[receiptId]/resolve/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/sources/[sourceKey]/credentials/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
    "route": "admin/integrations/inbound/sources/[sourceKey]/deliveries/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/adopt/route.ts",
    "methods": [
     "POST"
    ],
@@ -9019,6 +9079,18 @@
    "kernel": false,
    "subordinate": null,
    "data": "NONE",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "integrations/inbound/webhooks/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WEBHOOK_SIGNATURE",
+   "kernel": false,
+   "subordinate": null,
+   "data": "SYSTEM_CONTEXT",
    "audit": "ATOMIC_SERVICE"
   },
   {
