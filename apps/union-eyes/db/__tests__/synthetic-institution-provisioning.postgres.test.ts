@@ -23,12 +23,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { installNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
 import type { RLSTx } from '@/lib/db/with-rls-context'
-import { CI_PROFILE, SYNTHETIC_PROVISIONING_SOURCE, buildSyntheticDataset, type SyntheticDataset } from '@/lib/provisioning/synthetic-dataset'
+import { CI_PROFILE, SYNTHETIC_PROVISIONING_SOURCE, buildSyntheticDataset, type SyntheticDataset } from '@/scripts/provisioning/synthetic-dataset'
 import {
   ProvisioningRefusedError,
   provisionSyntheticInstitution,
   type ProvisioningContexts,
-} from '@/lib/provisioning/provision-synthetic-institution'
+} from '@/scripts/provisioning/provision-synthetic-institution'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 type Role = 'union_eyes_runtime' | 'union_eyes_system'

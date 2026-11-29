@@ -8,7 +8,7 @@ change any gate. `UE_SAAS_OPERATIONAL_READINESS` still reads `NO_GO` (see
 
 ## 1. What it provisions
 
-[`apps/union-eyes/lib/provisioning/synthetic-dataset.ts`](../../../apps/union-eyes/lib/provisioning/synthetic-dataset.ts) builds a
+[`apps/union-eyes/scripts/provisioning/synthetic-dataset.ts`](../../../apps/union-eyes/scripts/provisioning/synthetic-dataset.ts) builds a
 deterministic dataset from a seed and a profile. Nothing in it names or describes a real institution.
 
 | Population | `national` profile | `ci` profile | Where it is written |
@@ -38,7 +38,7 @@ deterministic dataset from a seed and a profile. Nothing in it names or describe
 
 ## 2. How it is written
 
-[`provision-synthetic-institution.ts`](../../../apps/union-eyes/lib/provisioning/provision-synthetic-institution.ts) writes the plan in
+[`provision-synthetic-institution.ts`](../../../apps/union-eyes/scripts/provisioning/provision-synthetic-institution.ts) writes the plan in
 two phases, through injected contexts:
 
 1. **Platform phase, as `union_eyes_system`.** Each tenant's organizations are created in one transaction, with `parent_id`,
@@ -61,7 +61,7 @@ Bulk organization import (`/api/admin/organizations/bulk-import`) is **not** imp
 
 ## 3. Disposable databases only
 
-[`disposable-target.ts`](../../../apps/union-eyes/lib/provisioning/disposable-target.ts) is the check any runner of the full dataset must
+[`disposable-target.ts`](../../../apps/union-eyes/scripts/provisioning/disposable-target.ts) is the check any runner of the full dataset must
 pass first. It accepts only an owned native clone (`ue_native_*`) on a loopback host, named exactly by the caller, outside a production or
 staging runtime mode. There is no override. A command-line runner that uses it is not part of this change.
 

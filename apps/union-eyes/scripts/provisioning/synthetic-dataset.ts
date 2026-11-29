@@ -2,7 +2,7 @@
  * Deterministic synthetic institution dataset (institution-neutral).
  *
  * One seed and one profile always produce the same dataset, byte for byte: the same organization ids, slugs, external branch codes,
- * members, cases, bargaining groups and governance terms. Nothing here touches a database; lib/provisioning/provision-synthetic-institution.ts
+ * members, cases, bargaining groups and governance terms. Nothing here touches a database; scripts/provisioning/provision-synthetic-institution.ts
  * writes what this module plans.
  *
  * The shape is a generic national structure, not any real institution:

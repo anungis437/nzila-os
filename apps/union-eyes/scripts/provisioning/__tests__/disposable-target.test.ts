@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DisposableTargetRefusedError, assertDisposableTarget } from '@/lib/provisioning/disposable-target'
+import { DisposableTargetRefusedError, assertDisposableTarget } from '../disposable-target'
 
 const clone = 'ue_native_4242_abc_0123456789ab'
 const url = (host: string, db: string) => `postgresql://op:secret@${host}:55432/${db}`

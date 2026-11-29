@@ -9,7 +9,7 @@
  *   - Tenant phase, as the runtime role bound to each organization: members, cases, employers, bargaining groups and governance terms are
  *     inserted under the same row-level security as any tenant data, and every member and case is recorded in the ledger.
  *
- * Idempotent and deterministic: every row id comes from the seeded dataset (lib/provisioning/synthetic-dataset.ts), inserts skip ids that
+ * Idempotent and deterministic: every row id comes from the seeded dataset (scripts/provisioning/synthetic-dataset.ts), inserts skip ids that
  * already exist, and a re-run inserts nothing. It fails closed: an organization at a synthetic slug that this provisioning did not create,
  * or one whose hierarchy or branch code has drifted from the plan, is refused (the refusal is audited and nothing is written), and a row
  * the plan names that cannot be seen in its organization after the insert (an id or case number held elsewhere) aborts the transaction.
@@ -21,12 +21,13 @@
 import { sql, type SQL } from 'drizzle-orm'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import type { RLSTx } from '@/lib/db/with-rls-context'
+import { sqlIn } from '@/lib/db/sql-in'
 import {
   SYNTHETIC_PROVISIONING_SOURCE,
   type SyntheticDataset,
   type SyntheticOrganization,
   type SyntheticTenant,
-} from '@/lib/provisioning/synthetic-dataset'
+} from './synthetic-dataset'
 
 export interface ProvisioningContexts {
   /** One transaction as the platform system role. */
@@ -66,7 +67,6 @@ export interface TenantRowsResult {
 const rowsOf = <T,>(result: unknown): T[] => (Array.isArray(result) ? (result as T[]) : ((result as { rows?: T[] })?.rows ?? []))
 const exec = async <T,>(tx: RLSTx, statement: SQL): Promise<T[]> => rowsOf<T>(await tx.execute(statement))
 const json = (value: unknown) => sql`${JSON.stringify(value)}::jsonb`
-const uuidArray = (ids: readonly string[]) => sql`${`{${ids.join(',')}}`}::uuid[]`
 const textArray = (values: readonly string[]) => sql`${`{${values.map((v) => `"${v.replace(/["\\]/g, '\\$&')}"`).join(',')}}`}::text[]`
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
@@ -121,7 +121,7 @@ export async function provisionTenantOrganizations(
                  EXISTS (SELECT 1 FROM pilot_fixture_rows f WHERE f.organization_id = o.id AND f.resource_type = 'organization'
                           AND f.resource_id = o.id AND f.fixture_source = ${SYNTHETIC_PROVISIONING_SOURCE}) AS marked
             FROM organizations o
-           WHERE o.slug = ANY(${textArray(ordered.map((o) => o.slug))}) OR o.id = ANY(${uuidArray(ordered.map((o) => o.id))})`,
+           WHERE ${sqlIn(sql`o.slug`, ordered.map((o) => o.slug))} OR ${sqlIn(sql`o.id`, ordered.map((o) => o.id))}`,
     )
     const bySlug = new Map(existing.map((row) => [row.slug, row]))
     const byId = new Map(existing.map((row) => [row.id, row]))
@@ -206,7 +206,7 @@ async function countVisible(tx: RLSTx, table: 'organization_members' | 'grievanc
   if (!ids.length) return 0
   const [row] = await exec<{ n: number }>(
     tx,
-    sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)} WHERE organization_id = ${organizationId}::uuid AND id = ANY(${uuidArray(ids)})`,
+    sql`SELECT count(*)::int AS n FROM ${sql.identifier(table)} WHERE organization_id = ${organizationId}::uuid AND ${sqlIn(sql`id`, ids)}`,
   )
   return Number(row?.n ?? 0)
 }
