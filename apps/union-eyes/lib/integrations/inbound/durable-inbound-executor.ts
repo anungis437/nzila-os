@@ -48,7 +48,7 @@ export type ReceiptStatus = 'claimed' | 'completed' | 'rejected' | 'quarantined'
 
 /** What the caller is told. `persisted` is true only when it reads a receipt row that exists. */
 export type InboundOutcome =
-  | { readonly kind: 'denied'; readonly code: 'SOURCE_NOT_AUTHORIZED' | 'SOURCE_REVOKED' | 'MAPPING_NOT_PUBLISHED' | 'INVALID_DELIVERY'; readonly persisted: false }
+  | { readonly kind: 'denied'; readonly code: 'SOURCE_NOT_AUTHORIZED' | 'SOURCE_REVOKED' | 'MAPPING_NOT_ADOPTED' | 'INVALID_DELIVERY'; readonly persisted: false }
   | { readonly kind: 'conflict'; readonly code: 'IDEMPOTENCY_KEY_REUSED'; readonly receiptId: string; readonly persisted: true }
   | {
       readonly kind: 'receipt'
@@ -183,10 +183,13 @@ export class DurableInboundCaseExecutor {
       if (source.status !== 'active') return { kind: 'denied', code: 'SOURCE_REVOKED', persisted: false } as const
 
       const [mapping] = rowsOf<MappingRow>(await tx.execute(sql`
-        SELECT version, source_schema_version, rule FROM ue_integration_mapping_versions
-        WHERE organization_id = ${delivery.organizationId}::uuid AND source_id = ${source.id}::uuid
-        ORDER BY version DESC LIMIT 1`))
-      if (!mapping) return { kind: 'denied', code: 'MAPPING_NOT_PUBLISHED', persisted: false } as const
+        SELECT m.version, m.source_schema_version, m.rule FROM ue_integration_mapping_versions m
+        JOIN ue_integration_mapping_adoptions a
+          ON a.organization_id = m.organization_id AND a.source_id = m.source_id AND a.version = m.version
+        WHERE m.organization_id = ${delivery.organizationId}::uuid AND m.source_id = ${source.id}::uuid
+        ORDER BY m.version DESC LIMIT 1`))
+      // Only a version an administrator adopted runs: publishing alone changes nothing (platform 0092).
+      if (!mapping) return { kind: 'denied', code: 'MAPPING_NOT_ADOPTED', persisted: false } as const
 
       const token = randomUUID()
       const [inserted] = rowsOf<ReceiptRow>(await tx.execute(sql`

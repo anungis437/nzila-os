@@ -116,3 +116,84 @@ export const ueIntegrationOutbox = pgTable('ue_integration_outbox', {
   index('ue_integration_outbox_pending_idx').on(table.organizationId, table.publishedAt),
   foreignKey({ name: 'ue_integration_outbox_receipt_fk', columns: [table.organizationId, table.receiptId], foreignColumns: [ueIntegrationInboundReceipts.organizationId, ueIntegrationInboundReceipts.id] }),
 ])
+
+// ─── Signed delivery, mapping adoption and quarantine resolution (platform 0092, RLS scoped 0065) ───────────────────
+
+export const ueIntegrationSourceCredentials = pgTable('ue_integration_source_credentials', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  sourceId: uuid('source_id').notNull(),
+  keyId: varchar('key_id', { length: 100 }).notNull(),
+  secretRef: varchar('secret_ref', { length: 300 }).notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('active'),
+  createdBy: text('created_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  revokedBy: text('revoked_by'),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, (table) => [
+  uniqueIndex('ue_integration_source_credentials_key_idx').on(table.keyId),
+  uniqueIndex('ue_integration_source_credentials_org_id_idx').on(table.organizationId, table.id),
+  check('ue_integration_source_credentials_status_check', sql`${table.status} IN ('active', 'revoked')`),
+  check('ue_integration_source_credentials_key_check', sql`${table.keyId} ~ '^[A-Za-z0-9._-]{8,100}$'`),
+  check('ue_integration_source_credentials_ref_check', sql`${table.secretRef} ~ '^env://UE_INTEGRATION_[A-Z0-9_]{3,200}$'`),
+  check('ue_integration_source_credentials_revocation_check', sql`(${table.status} = 'active' AND ${table.revokedAt} IS NULL AND ${table.revokedBy} IS NULL)
+    OR (${table.status} = 'revoked' AND ${table.revokedAt} IS NOT NULL AND ${table.revokedBy} IS NOT NULL)`),
+  foreignKey({ name: 'ue_integration_source_credentials_source_fk', columns: [table.organizationId, table.sourceId], foreignColumns: [ueIntegrationSources.organizationId, ueIntegrationSources.id] }),
+])
+
+export const ueIntegrationMappingAdoptions = pgTable('ue_integration_mapping_adoptions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  sourceId: uuid('source_id').notNull(),
+  version: integer('version').notNull(),
+  adoptedBy: text('adopted_by').notNull(),
+  adoptedAt: timestamp('adopted_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('ue_integration_mapping_adoptions_version_idx').on(table.organizationId, table.sourceId, table.version),
+  foreignKey({ name: 'ue_integration_mapping_adoptions_version_fk', columns: [table.organizationId, table.sourceId, table.version], foreignColumns: [ueIntegrationMappingVersions.organizationId, ueIntegrationMappingVersions.sourceId, ueIntegrationMappingVersions.version] }),
+])
+
+export const ueIntegrationInboundDeliveries = pgTable('ue_integration_inbound_deliveries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  sourceId: uuid('source_id').notNull(),
+  credentialId: uuid('credential_id').notNull(),
+  idempotencyKey: varchar('idempotency_key', { length: 255 }).notNull(),
+  sourceSchemaVersion: varchar('source_schema_version', { length: 50 }).notNull(),
+  payload: jsonb('payload').notNull(),
+  payloadDigest: varchar('payload_digest', { length: 64 }).notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+  status: varchar('status', { length: 20 }).notNull().default('pending'),
+  receiptId: uuid('receipt_id'),
+  executedBy: text('executed_by'),
+  executedAt: timestamp('executed_at', { withTimezone: true }),
+}, (table) => [
+  uniqueIndex('ue_integration_inbound_deliveries_key_idx').on(table.organizationId, table.sourceId, table.idempotencyKey),
+  index('ue_integration_inbound_deliveries_pending_idx').on(table.organizationId, table.status, table.receivedAt),
+  check('ue_integration_inbound_deliveries_status_check', sql`${table.status} IN ('pending', 'executed')`),
+  check('ue_integration_inbound_deliveries_digest_check', sql`${table.payloadDigest} ~ '^[0-9a-f]{64}$'`),
+  check('ue_integration_inbound_deliveries_key_check', sql`length(btrim(${table.idempotencyKey})) > 0`),
+  check('ue_integration_inbound_deliveries_executed_check', sql`(${table.status} = 'pending' AND ${table.receiptId} IS NULL AND ${table.executedBy} IS NULL AND ${table.executedAt} IS NULL)
+    OR (${table.status} = 'executed' AND ${table.receiptId} IS NOT NULL AND ${table.executedBy} IS NOT NULL AND ${table.executedAt} IS NOT NULL)`),
+  foreignKey({ name: 'ue_integration_inbound_deliveries_source_fk', columns: [table.organizationId, table.sourceId], foreignColumns: [ueIntegrationSources.organizationId, ueIntegrationSources.id] }),
+  foreignKey({ name: 'ue_integration_inbound_deliveries_credential_fk', columns: [table.credentialId], foreignColumns: [ueIntegrationSourceCredentials.id] }),
+])
+
+export const ueIntegrationQuarantineResolutions = pgTable('ue_integration_quarantine_resolutions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  receiptId: uuid('receipt_id').notNull(),
+  decision: varchar('decision', { length: 20 }).notNull(),
+  reason: varchar('reason', { length: 1000 }).notNull(),
+  targetCaseId: uuid('target_case_id'),
+  identityLinkId: uuid('identity_link_id'),
+  resolvedBy: text('resolved_by').notNull(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('ue_integration_quarantine_resolutions_receipt_idx').on(table.receiptId),
+  check('ue_integration_quarantine_resolutions_decision_check', sql`${table.decision} IN ('approved', 'rejected')`),
+  check('ue_integration_quarantine_resolutions_reason_check', sql`length(btrim(${table.reason})) > 0`),
+  check('ue_integration_quarantine_resolutions_link_check', sql`(${table.decision} = 'approved' AND ${table.targetCaseId} IS NOT NULL AND ${table.identityLinkId} IS NOT NULL)
+    OR (${table.decision} = 'rejected' AND ${table.targetCaseId} IS NULL AND ${table.identityLinkId} IS NULL)`),
+  foreignKey({ name: 'ue_integration_quarantine_resolutions_receipt_fk', columns: [table.organizationId, table.receiptId], foreignColumns: [ueIntegrationInboundReceipts.organizationId, ueIntegrationInboundReceipts.id] }),
+])

@@ -91,4 +91,8 @@ export {
   ueIntegrationInboundReceipts,
   ueIntegrationIdentityLinks,
   ueIntegrationOutbox,
+  ueIntegrationSourceCredentials,
+  ueIntegrationMappingAdoptions,
+  ueIntegrationInboundDeliveries,
+  ueIntegrationQuarantineResolutions,
 } from './inbound-integration';

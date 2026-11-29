@@ -7573,6 +7573,19 @@
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: a link is written in the receipt's transaction (INSERT) and can only be marked stale (UPDATE); a trigger refuses retargeting and DELETE."
     },
     {
+      "table": "ue_integration_inbound_deliveries",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT",
+        "INSERT"
+      ],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). The signed route records a verified delivery as the system principal (INSERT, only after the signature, source, credential and adopted mapping are checked); an authorized operator executes it in the tenant transaction and marks it executed with its receipt (UPDATE). A trigger keeps the content immutable and refuses DELETE."
+    },
+    {
       "table": "ue_integration_inbound_receipts",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
@@ -7584,14 +7597,28 @@
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: the claim is INSERT ... ON CONFLICT DO NOTHING on the unique (organization, source, idempotency key); settling, retry and fenced lease takeover are conditional UPDATEs. A trigger refuses a claim on a revoked source, any change to a terminal receipt and DELETE."
     },
     {
+      "table": "ue_integration_mapping_adoptions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). An administrator adopts a published mapping version (INSERT, audited); the executor runs only the newest adopted version and the signed route refuses a source with none. A trigger refuses UPDATE and DELETE."
+    },
+    {
       "table": "ue_integration_mapping_versions",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
         "SELECT",
         "INSERT"
       ],
-      "system": [],
-      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: publish a new mapping version (INSERT) and read the pinned one; a trigger refuses UPDATE and DELETE."
+      "system": [
+        "SELECT"
+      ],
+      "decision": "The signed inbound route (app/api/integrations/inbound/deliveries, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: publish a new mapping version (INSERT) and read the pinned one; a trigger refuses UPDATE and DELETE."
     },
     {
       "table": "ue_integration_outbox",
@@ -7605,6 +7632,29 @@
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: the event is written in the receipt's transaction (INSERT) and marked published after commit (UPDATE of published_at only, once); a trigger refuses any other change and DELETE."
     },
     {
+      "table": "ue_integration_quarantine_resolutions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). A reviewer records one decision per quarantined receipt (INSERT, with the identity link it creates and the audit in the same tenant transaction); a trigger refuses any change and DELETE."
+    },
+    {
+      "table": "ue_integration_source_credentials",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). An administrator registers and revokes a source's signing credential (a key id and an env:// managed secret reference, never the secret) in the tenant transaction; the signed route reads it as the system principal to bind a request to its organization and source before any write. A trigger keeps the binding immutable, revocation terminal and refuses DELETE."
+    },
+    {
       "table": "ue_integration_sources",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
@@ -7612,8 +7662,10 @@
         "INSERT",
         "UPDATE"
       ],
-      "system": [],
-      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: an administrator authorizes a source (INSERT) and revokes it (UPDATE; a trigger makes revocation terminal and refuses DELETE)."
+      "system": [
+        "SELECT"
+      ],
+      "decision": "The signed inbound route (app/api/integrations/inbound/deliveries, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: an administrator authorizes a source (INSERT) and revokes it (UPDATE; a trigger makes revocation terminal and refuses DELETE)."
     },
     {
       "table": "ue_policy_bindings",
@@ -8275,7 +8327,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "a5e1211db52056f8d266222a1abfd6694e50fe1b1839a07771d05fd37c00cd29",
+    "sourcePlanDigest": "20a1c2e16b43d7b71586df9fe7e51dea9785738895d023b3589b81156f26510f",
     "currentFunctions": [
       {
         "schema": "public",
