@@ -1,9 +1,9 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1061,
-  "mutating": 730,
-  "kernel": 82,
+  "routes": 1063,
+  "mutating": 732,
+  "kernel": 84,
   "byGuard": {
    "ADMIN_AUTH": 7,
    "CAPABILITY_TOKEN": 15,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 100,
    "SESSION_AUTH": 59,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 438,
+   "WITH_API": 440,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -31,10 +31,10 @@
    "ROLE_AUTH": 53,
    "SESSION_AUTH": 35,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 282
+   "WITH_API": 284
   },
   "mutatingByAudit": {
-   "ATOMIC": 176,
+   "ATOMIC": 178,
    "ATOMIC_SERVICE": 152,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 82,
@@ -47,7 +47,7 @@
   "mutatingByData": {
    "AMBIENT_DB": 1,
    "CRUD_TENANT_TX": 82,
-   "NONE": 351,
+   "NONE": 353,
    "SYSTEM_CONTEXT": 58,
    "TENANT_TX": 238
   }
@@ -8224,6 +8224,31 @@
    "kernel": false,
    "subordinate": null,
    "data": "SYSTEM_CONTEXT",
+   "audit": "ATOMIC"
+  },
+  {
+   "route": "governance/instruments/[kind]/[key]/versions/[versionId]/approve/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": true,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "ATOMIC"
+  },
+  {
+   "route": "governance/instruments/[kind]/[key]/versions/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": true,
+   "subordinate": null,
+   "data": "NONE",
    "audit": "ATOMIC"
   },
   {

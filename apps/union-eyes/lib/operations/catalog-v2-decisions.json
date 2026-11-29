@@ -7523,6 +7523,17 @@
       "decision": "Current external read storage is accessible only through the independently inspected private consent/qualification functions. Retain the existing representation records without conferring membership or raw ordinary/system grant, mutation or discovery authority."
     },
     {
+      "table": "ue_governance_instrument_versions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0093 and protected by scoped 0066 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only versions of an organization's representation protocol, policies and interpretations. INSERT must be the next version and unapproved; UPDATE only records one approval by someone other than the author and refuses approving a version older than an approved one; DELETE refused (triggers). Reached only through lib/authority/store/governance-instruments.ts."
+    },
+    {
       "table": "ue_governance_job_cancellation_audit_event",
       "classification": "CONTAINED_NO_AUTHORITY",
       "runtime": [],
@@ -8221,7 +8232,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "211ec1f8dfcfaef367231576611379245356e9b93255789bb7ef2cfa0834c9fb",
+    "sourcePlanDigest": "eab123a10546771329bd843fce516b4ea9e9a0b90eb466180ab797490d61fd07",
     "currentFunctions": [
       {
         "schema": "public",

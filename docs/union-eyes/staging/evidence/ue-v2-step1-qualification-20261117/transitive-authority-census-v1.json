@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 939,
+    "mutationExports": 941,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 621,
+      "GUARDED_SESSION": 623,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 286,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 518,
+    "guardedWithRouteTest": 520,
     "guardedWithoutRouteTest": 103,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -425,13 +425,13 @@
       "route": "/api/admin/representation-protocol",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/admin/representation-protocol",
       "method": "PUT",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/admin/roles/batch",
@@ -3311,7 +3311,7 @@
       "route": "/api/governance/authority/approvals/[id]/decisions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 1
+      "testFiles": 2
     },
     {
       "route": "/api/governance/authority/delegations/[id]/accept",
@@ -3453,6 +3453,18 @@
     },
     {
       "route": "/api/governance/golden-share",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/instruments/[kind]/[key]/versions",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1
