@@ -61,9 +61,22 @@ Bulk organization import (`/api/admin/organizations/bulk-import`) is **not** imp
 
 ## 3. Disposable databases only
 
-[`disposable-target.ts`](../../../apps/union-eyes/scripts/provisioning/disposable-target.ts) is the check any runner of the full dataset must
-pass first. It accepts only an owned native clone (`ue_native_*`) on a loopback host, named exactly by the caller, outside a production or
-staging runtime mode. There is no override. A command-line runner that uses it is not part of this change.
+[`scripts/provisioning/synthetic-national.ts`](../../../apps/union-eyes/scripts/provisioning/synthetic-national.ts):
+
+```text
+pnpm exec tsx scripts/provisioning/synthetic-national.ts plan  --seed <seed> --profile national
+pnpm exec tsx scripts/provisioning/synthetic-national.ts apply --seed <seed> --profile national --template-url <loopback template> [--keep]
+```
+
+`apply` never writes to the database it is given:
+
+- it refuses a template that is not loopback PostgreSQL, or a production or staging runtime mode
+  ([`national-runner-guard.ts`](../../../apps/union-eyes/scripts/provisioning/national-runner-guard.ts));
+- it creates a fresh owned clone (`ue_native_*`) of the template, with restricted logins of its own;
+- it checks that clone with [`disposable-target.ts`](../../../apps/union-eyes/scripts/provisioning/disposable-target.ts) before any write;
+- it drops the clone afterwards unless `--keep` is given.
+
+There is no override.
 
 ## 4. Native proof
 
@@ -82,7 +95,4 @@ runs the `ci` profile in the `ue-native-postgres` workflow. It proves:
 - **Persisting external member ids** depends on the `organization_members` external-identifier columns reaching `main`.
 - **Office holders and term lifecycle** belong to governance and the authority lifecycle. There is no canonical, granted term/office table:
   `role_tenure_history` is not reachable and has no grants, and the runtime role can only read `committee_memberships`.
-- **A disposable-database runner** for the full `national` profile (12,500 members) is not included.
-- **SEC-08 load profiles** for 100, 500 and 1,000 concurrent users, with a workload mix and written SLOs, are not included. Running them
-  needs an owned load host and a mix runner. The existing harness (`scripts/bootstrap-v2/authenticated-casework-load.ts`) still stops at
-  concurrency 5.
+- **SEC-08 load profiles** are defined in [ENTERPRISE_LOAD_PROFILES.md](ENTERPRISE_LOAD_PROFILES.md); none has been run.
