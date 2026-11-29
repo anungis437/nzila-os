@@ -2,7 +2,7 @@
  * Representation workflows (platform migration 0091, RLS scoped 0064). Drizzle mirror of the governed SQL; the SQL is the
  * authority (CHECKs, withdraw-only, append-only and same-organization triggers). See lib/representation-workflows.
  */
-import { index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const grievanceGroupParticipants = pgTable(
@@ -46,4 +46,24 @@ export const grievanceRepresentationRecords = pgTable(
     index('idx_grievance_representation_records_grievance').on(t.grievanceId, t.recordKind),
     uniqueIndex('ux_grievance_representation_approval_once').on(t.parentRecordId, t.recordedBy).where(sql`record_kind = 'filing_approval'`),
   ],
+);
+
+/** Final-level handoff packets (platform migration 0097, RLS scoped 0070). Append-only by trigger. */
+export const grievanceHandoffPackets = pgTable(
+  'grievance_handoff_packets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id').notNull(),
+    grievanceId: uuid('grievance_id').notNull(),
+    handoffRecordId: uuid('handoff_record_id'),
+    recipientUserId: text('recipient_user_id').notNull(),
+    assembledBy: text('assembled_by').notNull(),
+    assembledAt: timestamp('assembled_at', { withTimezone: true }).notNull().defaultNow(),
+    manifest: jsonb('manifest').notNull(),
+    content: jsonb('content').notNull(),
+    packetSha256: text('packet_sha256').notNull(),
+    includedDocuments: integer('included_documents').notNull(),
+    withheldDocuments: integer('withheld_documents').notNull(),
+  },
+  (t) => [index('idx_grievance_handoff_packets_grievance').on(t.grievanceId, t.assembledAt)],
 );

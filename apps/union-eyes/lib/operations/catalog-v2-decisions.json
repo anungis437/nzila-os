@@ -3743,6 +3743,16 @@
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). One row per member of a group grievance with the member consent (form, evidence) and employer portion. UPDATE only records a withdrawal once (trigger); DELETE refused; same-organization trigger. Reached only through lib/representation-workflows on the tenant runtime identity inside withRLSContext; no schema authority."
     },
     {
+      "table": "grievance_handoff_packets",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0097 and protected by scoped 0070 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only final-level handoff packets (manifest with SHA-256 digests, redacted content for a named recipient); UPDATE and DELETE refused by trigger; same-organization and same-grievance handoff trigger. Reached only through lib/representation-workflows/handoff-packet.ts on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
       "table": "grievance_procedural_exceptions",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
@@ -8317,7 +8327,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "3975a03f019d4baa8762e6d96ffb1ce371885c083be5d599c18be6b9b7d27ba3",
+    "sourcePlanDigest": "e1c279ddc8f6bdb37d37fd9e9ca781529bd049202f7805da29aeefb92228a654",
     "currentFunctions": [
       {
         "schema": "public",

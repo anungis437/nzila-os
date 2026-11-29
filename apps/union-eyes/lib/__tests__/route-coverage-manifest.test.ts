@@ -134,7 +134,7 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
   it('treats a route as kernel-decided only when it imports the kernel or the kernel-backed case access service', () => {
     for (const e of fresh.filter((r) => r.kernel && r.guard !== 'DELEGATED')) {
       const source = readFileSync(join(ROOT, 'app', 'api', e.route), 'utf8')
-      expect(source).toMatch(/lib\/authority|case-access-service|download-issuance|ocr-authority|intake-lifecycle|route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(|(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(|(?:readGrievanceProcedure|recordProcedureBinding|recordProceduralFact|voidProceduralFact|computeGrievanceDeadline|resolveProceduralException|readGroupParticipants|addGroupParticipant|withdrawGroupParticipant|recordRepresentation|readRepresentationRecords)\(/)
+      expect(source).toMatch(/lib\/authority|case-access-service|download-issuance|ocr-authority|intake-lifecycle|route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(|(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(|(?:readGrievanceProcedure|recordProcedureBinding|recordProceduralFact|voidProceduralFact|computeGrievanceDeadline|resolveProceduralException|readGroupParticipants|addGroupParticipant|withdrawGroupParticipant|recordRepresentation|readRepresentationRecords|assembleHandoffPacket|listHandoffPackets)\(/)
     }
   })
 
@@ -153,6 +153,14 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
       expect(service).toMatch(new RegExp(`export async function ${name}[\\s\\S]*?await requireGrievance\\(tx, actor, grievanceId, '${action}'\\)`))
     }
     expect(service).toContain("decideCase(tx, { userId: actor.userId, organizationId: actor.organizationId, caseId: grievanceId, action: 'case:read' })")
+    expect(service).toContain('await persistAtomicAudit(tx,')
+  })
+
+  it('recognizes the handoff packet boundary only while assembly kernel-decides the assembler and the recipient and audits atomically', () => {
+    const service = readFileSync(join(ROOT, 'lib', 'representation-workflows', 'handoff-packet.ts'), 'utf8')
+    expect(service).toContain("allowed(tx, org, actor.userId, grievanceId, 'case:export_sealed_evidence')")
+    expect(service).toContain("allowed(tx, org, input.recipientUserId, grievanceId, 'case:read')")
+    expect(service).toContain('decideCase(tx, { userId, organizationId, caseId, action }')
     expect(service).toContain('await persistAtomicAudit(tx,')
   })
 

@@ -868,4 +868,15 @@ export const claimsContinuityEntries: StorageAuthorityEntry[] = [
     dbExecutionPrincipal: "TENANT_RUNTIME",
     reviewPriority: "NONE",
   },
+  {
+    table: "grievance_handoff_packets",
+    classification: "TENANT_RLS_REQUIRED",
+    reason: "Direct organization_id uuid NOT NULL, created by platform migration 0097 and protected by scoped 0070 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only final-level handoff packets (manifest with SHA-256 digests, redacted content for a named recipient); UPDATE and DELETE refused by trigger; same-organization and same-grievance handoff trigger. Reached only through lib/representation-workflows/handoff-packet.ts on the tenant runtime identity inside withRLSContext; no schema authority.",
+    supportingCapability: ["lib/representation-workflows/handoff-packet.ts","app/api/grievances/[id]/handoff-packets/route.ts"],
+    requiredRuntimePrivileges: ["SELECT","INSERT"],
+    requiredSystemPrivileges: [],
+    invocationAuthority: "TENANT_USER",
+    dbExecutionPrincipal: "TENANT_RUNTIME",
+    reviewPriority: "NONE",
+  },
 ]

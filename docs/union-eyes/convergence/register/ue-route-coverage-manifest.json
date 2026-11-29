@@ -1,9 +1,9 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1058,
-  "mutating": 725,
-  "kernel": 72,
+  "routes": 1059,
+  "mutating": 726,
+  "kernel": 73,
   "byGuard": {
    "ADMIN_AUTH": 7,
    "CAPABILITY_TOKEN": 15,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 102,
    "SESSION_AUTH": 59,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 433,
+   "WITH_API": 434,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -31,11 +31,11 @@
    "ROLE_AUTH": 54,
    "SESSION_AUTH": 35,
    "WEBHOOK_SIGNATURE": 4,
-   "WITH_API": 276
+   "WITH_API": 277
   },
   "mutatingByAudit": {
    "ATOMIC": 173,
-   "ATOMIC_SERVICE": 150,
+   "ATOMIC_SERVICE": 151,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 82,
    "EXEMPT_BALLOT_SECRECY": 2,
@@ -47,7 +47,7 @@
   "mutatingByData": {
    "AMBIENT_DB": 1,
    "CRUD_TENANT_TX": 82,
-   "NONE": 347,
+   "NONE": 348,
    "SYSTEM_CONTEXT": 58,
    "TENANT_TX": 237
   }
@@ -8419,6 +8419,19 @@
   },
   {
    "route": "grievances/[id]/group-participants/route.ts",
+   "methods": [
+    "GET",
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": true,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "grievances/[id]/handoff-packets/route.ts",
    "methods": [
     "GET",
     "POST"
