@@ -95,7 +95,7 @@ Three personas cover the full stakeholder spectrum for a typical union demo or p
 
 1. **Trust page** — live URL with controls table (residency, encryption, RLS, HMAC)
 2. **Vendor questionnaire** — pre-filled responses (hand off `vendor-questionnaire.md`)
-3. **DPA** — template available, reviewed by Nzila legal (hand off `dpa.md`)
+3. **DPA** — unsigned template available; not yet reviewed by legal counsel (hand off `dpa.md`)
 4. **Audit log demo** — show an immutable log entry with cryptographic seal
 5. **Role isolation** — show that Diane's account cannot see Local 79's cases
 

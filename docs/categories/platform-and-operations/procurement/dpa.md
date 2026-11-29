@@ -4,6 +4,8 @@
 Version 1.0 | Template as of 2026-04-22
 
 > **Note**: This is a template for review by legal counsel before execution. Do not execute without legal sign-off.
+>
+> **Status (2026-11-29):** unsigned template; not yet reviewed by legal counsel. Pending confirmation before any use: (1) the contracting entity's registered legal name (this template still uses a former name); (2) the region where AI inference is performed — §3.1 and the sub-processor table in §4 currently conflict; (3) the security-incident notification period, which differs from other published documents (see trust-center 09).
 
 ---
 
