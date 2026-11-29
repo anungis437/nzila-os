@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 934,
+    "mutationExports": 935,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 616,
+      "GUARDED_SESSION": 617,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 286,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 513,
+    "guardedWithRouteTest": 514,
     "guardedWithoutRouteTest": 103,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -3495,6 +3495,12 @@
     },
     {
       "route": "/api/grievances/[id]/group-participants",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/handoff-packets",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1

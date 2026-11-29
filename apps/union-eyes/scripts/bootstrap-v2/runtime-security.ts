@@ -394,6 +394,14 @@ export async function* iterateRuntimeSecurityReports(
     // Representation workflows (platform 0091).
     grievance_group_participants: { consent_form: 'written_signature', consented_at: '2027-03-01T15:00:00Z' },
     grievance_representation_records: { record_kind: 'employer_initiated_filing', parent_record_id: null, actor_office: null },
+    // Handoff packets (platform 0097): the recipient differs from the assembler by CHECK.
+    grievance_handoff_packets: {
+      handoff_record_id: null,
+      recipient_user_id: 'ue-v2-synthetic-recipient',
+      packet_sha256: 'a'.repeat(64),
+      included_documents: 0,
+      withheld_documents: 0,
+    },
     // assign: no source staff, a target staff, through a triage designation.
     message_thread_assignments: {
       action: 'assign',
