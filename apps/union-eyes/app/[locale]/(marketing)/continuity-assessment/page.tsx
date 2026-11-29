@@ -165,7 +165,7 @@ export default async function ContinuityAssessmentPage({ params }: PageProps) {
   const copy = PAGE_COPY[locale as keyof typeof PAGE_COPY] ?? PAGE_COPY['en-CA'];
 
   return (
-    <main>
+    <div>
       <MarketingHeroSection
         imageUrl={heroImagery.organizationalContinuity}
         badge={copy.badge}
@@ -268,6 +268,6 @@ export default async function ContinuityAssessmentPage({ params }: PageProps) {
           </Link>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

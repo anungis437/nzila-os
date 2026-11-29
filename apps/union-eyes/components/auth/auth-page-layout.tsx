@@ -55,8 +55,16 @@ export default function AuthPageLayout({
   isSignUp: _isSignUp = false,
 }: AuthPageLayoutProps) {
   const auth = useTranslations('auth');
+  const common = useTranslations('common');
   return (
     <div className="flex min-h-screen">
+      {/* The app shell already provides the page's single main landmark; this is the first Tab stop and jumps past the brand panel. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-electric"
+      >
+        {common('skipToMainContent')}
+      </a>
       {/* ───── Left Panel: Brand ───── */}
       <div className="hidden lg:flex lg:w-[55%] relative overflow-hidden">
         {/* Background image */}
@@ -167,11 +175,13 @@ export default function AuthPageLayout({
               priority
             />
           </Link>
+          {/* The desktop heading lives in the brand panel, which is hidden on small screens: give them their own level-one heading. */}
+          <h1 className="text-white text-lg font-semibold mt-3">{tagline}</h1>
           <p className="text-gray-400 text-sm mt-2 max-w-sm">{subtitle}</p>
         </div>
 
-        {/* Auth form container */}
-        <div className="flex-1 flex items-center justify-center px-6 py-12">
+        {/* Auth form container: the skip link's target */}
+        <div id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center px-6 py-12 focus:outline-none">
           <motion.div
             className="w-full max-w-110"
             initial={{ opacity: 0, y: 12 }}
