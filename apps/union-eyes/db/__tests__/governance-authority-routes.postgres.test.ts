@@ -40,6 +40,8 @@ const routes: Routes | null = URL
       decisions: (await import('@/app/api/governance/authority/approvals/[id]/decisions/route')) as never,
       delegations: (await import('@/app/api/governance/authority/delegations/route')) as never,
       delegationAccept: (await import('@/app/api/governance/authority/delegations/[id]/accept/route')) as never,
+      delegationRevoke: (await import('@/app/api/governance/authority/delegations/[id]/revoke/route')) as never,
+      retire: (await import('@/app/api/governance/authority/rules/[id]/retire/route')) as never,
       recusals: (await import('@/app/api/governance/authority/recusals/route')) as never,
       lift: (await import('@/app/api/governance/authority/recusals/[id]/lift/route')) as never,
       succession: (await import('@/app/api/governance/authority/succession/route')) as never,
@@ -186,6 +188,23 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     expect((await call('delegationAccept', treas, { id: ok.data.delegationId })).status).toBe(200)
   })
 
+  it('a delegation is revoked at once under the revoke rule; a member without the rule capacity and another organization cannot', async () => {
+    const issued = await call('delegations', vp, { body: { delegateUserId: pres.id, office: 'Vice-president', actions: ['case:read'], resourceTypes: ['case'], effectiveAt: minutesAgo(), expiresAt: daysAhead(10) } })
+    expect(issued.status).toBe(201)
+    const id = issued.data.delegationId as string
+    const steward = await call('delegationRevoke', stew, { id })
+    expect(steward.status).toBe(403)
+    expect(steward.code).toBe('CAPACITY_NOT_ELIGIBLE')
+    expect((await call('delegationRevoke', foreignPres, { id })).status).toBe(404)
+    expect((await admin.query(`SELECT revoked_at FROM ue_authority_delegations WHERE id = $1`, [id])).rows[0].revoked_at).toBeNull()
+    const revoked = await call('delegationRevoke', vp, { id })
+    expect(revoked.status).toBe(200)
+    expect(revoked.data.status).toBe('revoked')
+    expect((await admin.query(`SELECT revoked_at FROM ue_authority_delegations WHERE id = $1`, [id])).rows[0].revoked_at).not.toBeNull()
+    // Revocation is terminal.
+    expect((await call('delegationRevoke', vp, { id })).status).toBeGreaterThanOrEqual(400)
+  })
+
   let appointment = { assignmentId: '', approvalRequestId: '' }
   it('steward appointment: an ineligible appointee is refused; a proposal confers nothing until the kernel approves it', async () => {
     const body = { stewardUserId: stew.id, stewardType: 'steward', startDate: dateAhead(0), endDate: dateAhead(365) }
@@ -251,4 +270,22 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     const expired = await call('delegations', vp, { body: { delegateUserId: pres.id, office: 'Vice-president', actions: ['case:read'], resourceTypes: ['case'], effectiveAt: minutesAgo(), expiresAt: daysAhead(10) } })
     expect(expired.code).toBe('NO_SOURCE_OF_AUTHORITY')
   }, 60_000)
+
+  it('retiring a rule needs an adoption capacity and leaves its act failing closed', async () => {
+    const draft = await ruleId('financial', 'issue')
+    expect((await call('retire', stew, { id: draft })).status).toBe(403)
+    expect((await call('retire', foreignPres, { id: draft })).status).toBe(404)
+    const retired = await call('retire', pres, { id: draft })
+    expect(retired.status).toBe(200)
+    expect(retired.data.status).toBe('retired')
+    expect((await call('retire', pres, { id: draft })).status).toBe(404)
+    // Retire the ACTIVE recusal-lift rule: a recusal can then no longer be lifted by anyone.
+    const active = String((await admin.query(`SELECT id::text AS id FROM ue_authority_issuance_rules WHERE organization_id = $1 AND domain = 'recusal' AND operation = 'lift' AND status = 'active'`, [BRANCH])).rows[0].id)
+    expect((await call('retire', pres, { id: active })).status).toBe(200)
+    const recusal = await call('recusals', stew, { body: { resourceType: 'approval_request', resourceId: appointment.approvalRequestId, reason: 'Synthetic conflict of interest' } })
+    expect(recusal.status).toBe(201)
+    const lift = await call('lift', pres, { id: recusal.data.recusalId })
+    expect(lift.status).toBe(403)
+    expect(lift.code).toBe('NO_ACTIVE_ISSUANCE_RULE')
+  })
 })

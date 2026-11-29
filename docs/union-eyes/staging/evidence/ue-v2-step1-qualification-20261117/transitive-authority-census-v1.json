@@ -14,8 +14,8 @@
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 516,
-    "guardedWithoutRouteTest": 105,
+    "guardedWithRouteTest": 518,
+    "guardedWithoutRouteTest": 103,
     "unclassified": [],
     "reviewedUnclassified": [
       "POST /api/icra/telemetry",
@@ -3323,7 +3323,7 @@
       "route": "/api/governance/authority/delegations/[id]/revoke",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 0
+      "testFiles": 1
     },
     {
       "route": "/api/governance/authority/delegations",
@@ -3383,7 +3383,7 @@
       "route": "/api/governance/authority/rules/[id]/retire",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 0
+      "testFiles": 1
     },
     {
       "route": "/api/governance/authority/rules",
