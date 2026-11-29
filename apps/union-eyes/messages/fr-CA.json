@@ -207,6 +207,7 @@
     }
   },
   "common": {
+    "skipToMainContent": "Passer au contenu principal",
     "appName": "Plateforme de gestion de dossiers syndicaux",
     "daily": "Quotidien",
     "weekly": "Hebdomadaire",

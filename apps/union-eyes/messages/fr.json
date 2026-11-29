@@ -170,6 +170,7 @@
     }
   },
   "common": {
+    "skipToMainContent": "Passer au contenu principal",
     "appName": "UnionEyes",
     "daily": "Quotidien",
     "weekly": "Hebdomadaire",

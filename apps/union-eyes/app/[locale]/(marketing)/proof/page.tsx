@@ -1099,7 +1099,7 @@ export default async function ProofPage({
         })()
       ) : null}
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <Tabs defaultValue="overview" className="space-y-8">
           <div className="sticky top-0 z-20 border-b border-slate-200/70 bg-white/95 backdrop-blur-sm">
             <TabsList className="grid h-auto w-full grid-cols-2 md:grid-cols-5 gap-2 bg-transparent p-0 my-3">
@@ -1570,7 +1570,7 @@ export default async function ProofPage({
             </section>
           </TabsContent>
         </Tabs>
-      </main>
+      </div>
     </div>
   );
 }

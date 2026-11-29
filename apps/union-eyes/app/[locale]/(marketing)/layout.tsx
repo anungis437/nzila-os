@@ -39,7 +39,7 @@ export default function LocaleMarketingLayout({
         Skip to main content
       </a>
       <LocaleSiteNavigation />
-      <main id="main-content" tabIndex={-1} className="pt-16 md:pt-20">{children}</main>
+      <div id="main-content" tabIndex={-1} className="pt-16 md:pt-20 focus:outline-none">{children}</div>
       <LocaleSiteFooter />
     </>
   );
