@@ -249,7 +249,7 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
 
     it('makes the chatbot retrieval unavailable before the question is embedded', async () => {
       state.embedCalls = 0
-      await expect(new chatbot!.RAGService().searchDocuments('what is the filing deadline', { organizationId: ORG_A })).rejects.toBeInstanceOf(readiness!.VectorSearchUnavailableError)
+      await expect(new chatbot!.RAGService().searchDocuments('what is the filing deadline', { organizationId: ORG_A, userId: USER })).rejects.toBeInstanceOf(readiness!.VectorSearchUnavailableError)
       expect(state.embedCalls).toBe(0)
     })
 
@@ -400,19 +400,41 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
     it('gives the chatbot the matches, with an excerpt, for the reader\'s levels', async () => {
       state.embedding = E0
       state.embedCalls = 0
-      const found = await new chatbot!.RAGService().searchDocuments('what is the filing deadline', { organizationId: ORG_A, limit: 3, similarityThreshold: 0.5, readableLevels: ['public_internal'] })
+      const found = await new chatbot!.RAGService().searchDocuments('what is the filing deadline', { organizationId: ORG_A, userId: USER, limit: 3, similarityThreshold: 0.5, readableLevels: ['public_internal'] })
       expect(state.embedCalls).toBe(1)
       expect(found.map((doc) => doc.documentId)).toEqual([ids.exact, ids.partial, ids.future])
       expect(found[0].excerpt.endsWith('...')).toBe(true)
       expect(found[0].excerpt.length).toBe(203)
       expect(found[1].relevanceScore).toBeCloseTo(0.8, 5)
 
-      const guides = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, similarityThreshold: 0.5, documentTypes: ['guide'], readableLevels: ['public_internal'] })
+      const guides = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, userId: USER, similarityThreshold: 0.5, documentTypes: ['guide'], readableLevels: ['public_internal'] })
       expect(guides.map((doc) => doc.documentId)).toEqual([ids.partial])
 
       // Without reader levels the chatbot reads no knowledge made from an interview.
-      const unscoped = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, limit: 50, similarityThreshold: 0.5 })
+      const unscoped = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, userId: USER, limit: 50, similarityThreshold: 0.5 })
       expect(unscoped.map((doc) => doc.documentId)).not.toContain(ids.fromRestricted)
+    })
+
+    it('hands the chatbot only what each record\'s own decision releases: no case-derived row without a kernel relationship, no unknown source, no document outside the organization (SEC-07)', async () => {
+      const AXIS = vec({ 3: 1 })
+      const reference = await insertKnowledge(ORG_A, 'Reference material on its own axis', { sourceType: 'policy', embedding: AXIS })
+      const fromCase = await insertKnowledge(ORG_A, 'Made from a case the reader has no relationship to', { sourceType: 'grievance', sourceId: randomUUID(), embedding: AXIS })
+      const unknown = await insertKnowledge(ORG_A, 'Of an unrecognized source type', { sourceType: 'scraped_web', embedding: AXIS })
+      const foreignDocument = await insertKnowledge(ORG_A, 'Naming a document that is not in this organization', { sourceType: 'document', sourceId: randomUUID(), embedding: AXIS })
+      try {
+        // The database returns all four to the reader's organization; the per-resource decision then releases only the reference row.
+        const candidates = await asRuntime(ORG_A, (tx) =>
+          embeddings!.searchKnowledgeBaseByEmbedding(tx as never, { organizationId: ORG_A, embedding: AXIS, minSimilarity: 0.9, limit: 50, sourceCondition: access!.knowledgeBaseSourceCondition(reader([]), ORG_A) }),
+        )
+        expect(candidates.map((row) => row.id).sort()).toEqual([reference, fromCase, unknown, foreignDocument].sort())
+        expect(candidates.find((row) => row.id === fromCase)).toMatchObject({ organizationId: ORG_A, sourceType: 'grievance' })
+
+        state.embedding = AXIS
+        const found = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, userId: USER, limit: 50, similarityThreshold: 0.9 })
+        expect(found.map((doc) => doc.documentId)).toEqual([reference])
+      } finally {
+        await admin.query('DELETE FROM knowledge_base WHERE id = ANY($1::uuid[])', [[reference, fromCase, unknown, foreignDocument]])
+      }
     })
 
     it('finds an interview by meaning, at the reader\'s levels and with the retiree\'s consent, when no word matches', async () => {
@@ -448,7 +470,7 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
       const actions = (await rows(`SELECT action FROM public.audit_logs WHERE resource_id::text = $1 ORDER BY created_at`, [interview])) /* canonical mode writes the hash-chained public.audit_logs */.map((row) => row.action)
       expect(actions).toEqual(expect.arrayContaining(['exit_interview.index.embed.requested', 'exit_interview.index.embed.completed', 'exit_interview.index']))
 
-      const found = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, similarityThreshold: 0.9, readableLevels: ['public_internal'] })
+      const found = await new chatbot!.RAGService().searchDocuments('x', { organizationId: ORG_A, userId: USER, similarityThreshold: 0.9, readableLevels: ['public_internal'] })
       expect(found.map((doc) => doc.documentId)).toContain(knowledgeBaseId)
 
       state.embedding = E1

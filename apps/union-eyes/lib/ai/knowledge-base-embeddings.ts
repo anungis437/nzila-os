@@ -90,7 +90,10 @@ export interface KnowledgeBaseMatch {
   tags: string[] | null;
   keywords: string[] | null;
   language: string;
+  organizationId: string;
   sourceType: string;
+  /** The record this row was made from (a case, document, interview or ingested file), interpreted by sourceType. */
+  sourceId: string | null;
   sourceUrl: string | null;
   viewCount: number;
   citationCount: number;
@@ -129,7 +132,9 @@ export async function searchKnowledgeBaseByEmbedding(executor: SelectExecutor, q
       tags: knowledgeBase.tags,
       keywords: knowledgeBase.keywords,
       language: knowledgeBase.language,
+      organizationId: knowledgeBase.organizationId,
       sourceType: knowledgeBase.sourceType,
+      sourceId: knowledgeBase.sourceId,
       sourceUrl: knowledgeBase.sourceUrl,
       viewCount: knowledgeBase.viewCount,
       citationCount: knowledgeBase.citationCount,
