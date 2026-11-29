@@ -382,7 +382,18 @@ export async function* iterateRuntimeSecurityReports(
     // Durable inbound integration (platform 0090): SHA-256 shaped digests. The mapping version stays synthetic (party + 1), so
     // each tenant's receipt pins a different version and re-pointing one at the other is a real, refused change.
     ue_integration_mapping_versions: { rule_digest: 'd'.repeat(64) },
-    ue_integration_inbound_receipts: { payload_digest: 'e'.repeat(64) },
+    // Seeded receipts are settled as quarantined (a valid terminal shape), so a seeded quarantine resolution names a receipt
+    // its guard admits; the guard itself is not relaxed.
+    ue_integration_inbound_receipts: {
+      payload_digest: 'e'.repeat(64),
+      status: 'quarantined',
+      reason_code: 'UNLINKED_ENTITY_EXISTS',
+      finished_at: new Date(Date.now() - 86400000).toISOString(),
+    },
+    // Signed delivery (platform 0092): a managed secret reference shape, a SHA-256 digest, a recorded rejection.
+    ue_integration_source_credentials: { secret_ref: 'env://UE_INTEGRATION_SYNTHETIC' },
+    ue_integration_inbound_deliveries: { payload_digest: 'f'.repeat(64) },
+    ue_integration_quarantine_resolutions: { decision: 'rejected', reason: 'synthetic', target_case_id: null, identity_link_id: null },
   }
   for (const [name, overrides] of Object.entries(metadataOverrides))
     for (const row of proposed.get(name) ?? []) Object.assign(row, overrides)

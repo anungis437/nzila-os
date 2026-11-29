@@ -468,7 +468,8 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     expect(await deliveries()).toBe(1)
     const stored = await one(`SELECT organization_id::text org, status, receipt_id FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)
     expect(stored).toEqual({ org: ORG, status: 'pending', receipt_id: null })
-    expect(await cases(ORG, 'S-1')).toBe(0)
+    const signedCases = () => count(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND source_system = $2 AND external_case_id = 'S-1'`, [ORG, SIGNED])
+    expect(await signedCases()).toBe(0)
 
     // The operator executes the inbox: claim, case, link, audit, receipt and event commit together, then the delivery is marked.
     const drained = await inbound!.executePendingDeliveries(inTenantTx, { organizationId: ORG, operatorId: ADMIN })
@@ -476,7 +477,7 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     const outcome = expectReceipt(drained.outcomes[0].outcome)
     expect(outcome).toMatchObject({ status: 'completed', effect: 'created', replayed: false })
     expect(await one(`SELECT status, receipt_id::text receipt, executed_by FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)).toEqual({ status: 'executed', receipt: outcome.receiptId, executed_by: ADMIN })
-    expect(await cases(ORG, 'S-1')).toBe(1)
+    expect(await signedCases()).toBe(1)
     expect(await audits(ORG, 'integration.inbound.case_created', outcome.receiptId)).toBe(1)
     expect(await outbox(outcome.receiptId)).toBe(1)
     expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'integration.inbound.delivery_executed' AND resource_id = $2`, [ORG, accepted.accepted ? accepted.deliveryId : ''])).toBe(1)
