@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
 const m = vi.hoisted(() => ({
+  lockCaseDecisionReadSetIn: vi.fn(), prepareWorkflow: vi.fn(), currentBinding: vi.fn(), recordBinding: vi.fn(),
   getCaseActor: vi.fn(), requireKernelCaseAction: vi.fn(), db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() },
   withRLSContext: vi.fn(), persistAtomicAudit: vi.fn(),
   buildUnionEvidencePack: vi.fn(), trackPilotEvent: vi.fn(), inserted: vi.fn(),
 }));
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
 vi.mock('@/lib/cases/case-authorization', () => ({ requireKernelCaseAction: m.requireKernelCaseAction, getCaseActor: m.getCaseActor }));
+// Explicit component lock port: this unit proves route ordering/refusal, not native authority.
+vi.mock('@/lib/representation-workflows/case-decisions', () => ({ lockCaseDecisionReadSetIn: m.lockCaseDecisionReadSetIn }));
+vi.mock('@/lib/procedural-rules/case-workflow', () => ({ prepareGrievanceWorkflowIn: m.prepareWorkflow }));
+vi.mock('@/lib/procedural-rules/grievance-procedure', () => ({ currentBinding: m.currentBinding, recordProcedureBindingIn: m.recordBinding }));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.persistAtomicAudit }));
 vi.mock('@/lib/evidence', () => ({ buildUnionEvidencePack: m.buildUnionEvidencePack }));
@@ -14,7 +20,7 @@ const { caller, declared, resetCaller } = await import('./support/with-api-stub'
 const { ApiError } = await import('@/lib/api/errors');
 const { PATCH } = await import('../grievances/[id]/status/route');
 const GRIEVANCE = '22222222-2222-4222-8222-222222222222';
-const patch = (status: string, notes?: string) => new Request(`http://localhost/api/grievances/${GRIEVANCE}/status`, {
+const patch = (status: string, notes?: string) => new NextRequest(`http://localhost/api/grievances/${GRIEVANCE}/status`, {
   method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status, notes }),
 });
 const oldClock = () => new Date(Date.now() - 9 * 86400000);
@@ -32,7 +38,7 @@ function deny(action: string) {
 }
 describe('grievance transition live action authority', () => {
   beforeEach(() => {
-    vi.clearAllMocks(); resetCaller(); caller.params = { id: GRIEVANCE };
+    vi.clearAllMocks(); m.lockCaseDecisionReadSetIn.mockReset().mockResolvedValue(null); m.prepareWorkflow.mockResolvedValue({ allowed: true, mode: 'legacy', calculations: [] }); resetCaller(); caller.params = { id: GRIEVANCE };
     m.getCaseActor.mockResolvedValue({ userId: 'u1', organizationId: 'org_1', role: 'steward' }); m.requireKernelCaseAction.mockResolvedValue(undefined);
     m.persistAtomicAudit.mockResolvedValue(undefined);
     m.buildUnionEvidencePack.mockResolvedValue(undefined); m.trackPilotEvent.mockResolvedValue(undefined);
@@ -76,6 +82,8 @@ describe('grievance transition live action authority', () => {
     expect((await PATCH(patch('investigating', 'confidential strategy'))).status).toBe(200);
     expect(m.requireKernelCaseAction).toHaveBeenCalledWith(m.db, { organizationId: 'org_1', userId: 'u1' }, GRIEVANCE, 'case:transition');
     expect(m.requireKernelCaseAction).toHaveBeenCalledTimes(1);
+    expect(m.lockCaseDecisionReadSetIn).toHaveBeenCalledWith(m.db, { userId: 'u1', organizationId: 'org_1' }, GRIEVANCE);
+    expect(m.lockCaseDecisionReadSetIn.mock.invocationCallOrder[0]).toBeLessThan(m.db.select.mock.invocationCallOrder[0]);
     expect(m.inserted).toHaveBeenCalledWith(expect.objectContaining({ notes: 'Status changed: acknowledged → investigating' }));
     expect(m.persistAtomicAudit).toHaveBeenCalledWith(m.db, expect.objectContaining({ details: expect.objectContaining({ reason: 'confidential strategy' }) }));
   });
@@ -114,8 +122,36 @@ describe('grievance transition live action authority', () => {
     expect(m.db.update).not.toHaveBeenCalled();
   });
   it('propagates audit failure without downstream effects', async () => {
-    m.persistAtomicAudit.mockRejectedValue(new Error('audit failure'));
+    const auditFailure = new Error('audit failure');
+    m.persistAtomicAudit.mockRejectedValue(auditFailure);
     expect((await PATCH(patch('investigating'))).status).toBeGreaterThanOrEqual(500);
+    expect(m.persistAtomicAudit).toHaveBeenCalledTimes(1); expect(m.db.update).toHaveBeenCalledTimes(1);
+    await expect(m.persistAtomicAudit.mock.results[0].value).rejects.toBe(auditFailure);
+    expect(m.requireKernelCaseAction).toHaveBeenCalledTimes(1); expect(m.prepareWorkflow).toHaveBeenCalledTimes(1);
+    expect(m.prepareWorkflow.mock.invocationCallOrder[0]).toBeLessThan(m.persistAtomicAudit.mock.invocationCallOrder[0]);
     expect(m.trackPilotEvent).not.toHaveBeenCalled(); expect(m.buildUnionEvidencePack).not.toHaveBeenCalled();
   });
+  it('stops before reads, kernel, procedure or mutation if the decision read-set lock fails', async () => {
+    m.lockCaseDecisionReadSetIn.mockRejectedValue(new Error('Controlled read-set lock failure'));
+    expect((await PATCH(patch('investigating'))).status).toBe(500);
+    expect(m.lockCaseDecisionReadSetIn).toHaveBeenCalledWith(m.db, { userId: 'u1', organizationId: 'org_1' }, GRIEVANCE);
+    expect(m.db.select).not.toHaveBeenCalled(); expect(m.requireKernelCaseAction).not.toHaveBeenCalled();
+    expect(m.prepareWorkflow).not.toHaveBeenCalled(); expect(m.db.update).not.toHaveBeenCalled();
+    expect(m.db.insert).not.toHaveBeenCalled(); expect(m.persistAtomicAudit).not.toHaveBeenCalled();
+    expect(m.trackPilotEvent).not.toHaveBeenCalled(); expect(m.buildUnionEvidencePack).not.toHaveBeenCalled();
+  });
+  it('evaluates the procedure after case authority and stops status/event writes for a review exception', async () => {
+    m.prepareWorkflow.mockResolvedValue({ allowed: false, mode: 'adopted', calculations: [{ status: 'exception', exceptionId: 'review-1' }] });
+    expect((await PATCH(patch('investigating'))).status).toBe(409);
+    expect(m.prepareWorkflow).toHaveBeenCalledWith(m.db, { userId: 'u1', organizationId: 'org_1' }, expect.objectContaining({ id: GRIEVANCE, status: 'acknowledged' }), 'investigating', { dispositionReviewId: undefined, dispositionBasis: 'ordinary' });
+    expect(m.db.update).not.toHaveBeenCalled();
+    expect(m.db.insert).not.toHaveBeenCalled();
+    expect(m.trackPilotEvent).not.toHaveBeenCalled();
+  });
+  it('does not bypass a missing group consent or adopted policy approval in the actual route', async () => {
+    m.prepareWorkflow.mockRejectedValue(ApiError.conflict('Group consent missing', { code: 'group_not_ready_to_file' }));
+    expect((await PATCH(patch('investigating'))).status).toBe(409);
+    expect(m.db.update).not.toHaveBeenCalled();
+  });
+
 });

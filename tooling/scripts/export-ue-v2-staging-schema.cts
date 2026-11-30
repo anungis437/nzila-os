@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import pg from 'pg'
+import { nativePostgres16Image } from '../../apps/union-eyes/scripts/bootstrap-v2/native-postgres-image'
 
 const root = path.resolve(__dirname, '../..')
 const base = path.join(root, 'apps/union-eyes/scripts/bootstrap-v2')
@@ -23,8 +24,7 @@ const { transformSchemaDump, transformReceiptDump } = require(
   path.join(root, 'apps/union-eyes/scripts/production/prepare-bootstrap-restore.ts'),
 )
 const hash = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
-const image =
-  'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337'
+const image = nativePostgres16Image()
 const name = 'ue-v2-export-' + randomUUID()
 const outIndex = process.argv.indexOf('--out')
 const out = outIndex >= 0 ? process.argv[outIndex + 1] : undefined
@@ -91,8 +91,6 @@ async function main() {
     '--rm',
     '--pull',
     'never',
-    '--platform',
-    'linux/amd64',
     '--name',
     name,
     '--label',

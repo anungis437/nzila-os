@@ -289,7 +289,7 @@ describe('hazards page', () => {
 });
 
 describe('incidents page', () => {
-  const stats = { total: 9, reported: 3, investigating: 2, resolved: 0, closed: 4, avgResolutionTime: 6.5 };
+  const stats = { scope: 'current_restricted_case_authority', total: 9, reported: 3, investigating: 2, resolved: 0, closed: 4, avgResolutionTime: 6.5 };
 
   it('shows the figures the stats route sends for the period, not zeros, and asks for the 30-day period by default', async () => {
     routes.set(INCIDENT_STATS, () => ok(stats));
@@ -299,6 +299,14 @@ describe('incidents page', () => {
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('totalIncidents')).toBeInTheDocument();
     expect(requestedUrls()).toEqual(['/api/health-safety/incidents/stats?period=30d']);
+  });
+
+  it('refuses incident figures without the current restricted-case scope instead of displaying them', async () => {
+    routes.set(INCIDENT_STATS, () => ok({ ...stats, scope: undefined }));
+    render(<IncidentsPage />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('authorized case scope');
+    expect(screen.getAllByText('—')).toHaveLength(4);
+    expect(screen.queryByText('6.5')).toBeNull();
   });
 
   it('counts closed incidents, because no route resolves one: there is no Resolved figure', async () => {

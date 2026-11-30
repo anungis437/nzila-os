@@ -6,6 +6,8 @@ import { PGlite } from '@electric-sql/pglite'
 import { installQueuedMailFixture,type MailFixtureDb } from '../auth/queued-case-mail-testkit'
 import { applyPhysicalGuards,inspectPhysicalGuards,planPhysicalGuards } from '../auth/physical-guard-catalog'
 import { CASE_PRIMARY_DOMAIN_GUARDS,compileCaseDomainSupportSql } from '../auth/case-primary-domain-guards'
+import {compileFormalPersonIdentitySql} from '../auth/formal-person-identity'
+import {compileAuthorityMembershipReaderSql} from '../../lib/authority/store/platform-identity'
 
 export interface CaseDomainDb extends MailFixtureDb {close():Promise<void>;connect?:()=>Promise<CaseDomainDb>;client?:pgDriver.Client}
 export async function openCaseDomainDb(native=false):Promise<CaseDomainDb>{
@@ -31,8 +33,10 @@ export async function caseDomainFixture(native=false){
  const db=await openCaseDomainDb(native),org=randomUUID(),caseId=randomUUID(),internalId=randomUUID(),actor='primary-handler',member='case-member',bearer='synthetic-domain-session'
  try{
  await installQueuedMailFixture(db,{org,caseId,actor,member,sessionHash:createHash('sha256').update(bearer).digest('hex')})
- await db.exec(`ALTER TABLE public.claims ADD COLUMN id uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,ADD COLUMN closed_at timestamptz,ADD COLUMN status_changed_at timestamptz,ADD COLUMN created_at timestamptz DEFAULT now();
-  ALTER TABLE public.grievances ADD COLUMN status text DEFAULT 'filed',ADD COLUMN closed_at timestamptz,ADD COLUMN created_by text,ADD COLUMN grievant_id uuid,ADD COLUMN created_at timestamptz DEFAULT now();
+ await db.exec(`ALTER TABLE public.claims ADD COLUMN id uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,ADD COLUMN closed_at timestamptz,ADD COLUMN status_changed_at timestamptz,ADD COLUMN created_at timestamptz DEFAULT now(),ADD COLUMN metadata jsonb DEFAULT '{}';
+  ALTER TABLE public.grievances ADD COLUMN status text DEFAULT 'filed',ADD COLUMN closed_at timestamptz,ADD COLUMN created_by text,ADD COLUMN grievant_id uuid,ADD COLUMN source_system text,ADD COLUMN external_case_id text,ADD COLUMN created_at timestamptz DEFAULT now();
+  CREATE TABLE public.organization_members(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid NOT NULL,user_id text NOT NULL,status text,deleted_at timestamptz);
+  ALTER TABLE public.organization_members ENABLE ROW LEVEL SECURITY;ALTER TABLE public.organization_members FORCE ROW LEVEL SECURITY;
   CREATE TABLE public.claim_status_transitions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid NOT NULL,claim_id uuid NOT NULL REFERENCES public.claims(id),from_status varchar(50),to_status varchar(50) NOT NULL,changed_at timestamptz NOT NULL DEFAULT now(),changed_by varchar(255),transaction_id bigint);
   CREATE TABLE public.claim_updates(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),update_id uuid UNIQUE DEFAULT gen_random_uuid(),claim_id uuid NOT NULL REFERENCES public.claims(id),transition_id uuid UNIQUE REFERENCES public.claim_status_transitions(id),update_type text,message text,created_by text,is_internal boolean DEFAULT false,visibility_scope text DEFAULT 'member',metadata jsonb DEFAULT '{}',created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
   CREATE TABLE public.grievance_events(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),grievance_id uuid REFERENCES public.grievances(id),event_type text,actor_user_id text,notes text,created_at timestamptz DEFAULT now());
@@ -54,6 +58,8 @@ export async function caseDomainFixture(native=false){
   await db.query("INSERT INTO user_management.user_sessions(user_id,organization_id,session_token_hash,is_active,expires_at) VALUES($1,$2,$3,true,now()+interval '1 hour')",[user,org,createHash('sha256').update(bearer).digest('hex')])
  }
  await db.query("INSERT INTO user_management.user_sessions(user_id,organization_id,session_token_hash,is_active,expires_at) VALUES($1,$2,$3,true,now()+interval '1 hour')",[member,org,createHash('sha256').update(bearer).digest('hex')])
+ await db.exec(compileAuthorityMembershipReaderSql())
+ await db.exec(compileFormalPersonIdentitySql())
  await db.exec(compileCaseDomainSupportSql())
  const execute=async(text:string)=>(await db.query(text)).rows as Record<string,unknown>[]
  await db.exec('SET ROLE ue_v2_owner;BEGIN')

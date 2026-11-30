@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import base from './catalog-authority-contract.json'
-import { assessCatalogAdmission, catalogContractDigest, currentFunctionViolations } from './catalog-admission-core.mjs'
+import { assessCatalogAdmission, catalogContractDigest, currentFunctionViolations, type CatalogRow } from './catalog-admission-core.mjs'
 import {canonicalCatalogContract} from './canonical-catalog-admission'
 import {assertCurrentCatalogContract,readCurrentCatalogContract} from '../../../../tooling/scripts/lib/union-eyes-catalog-authority.mjs'
 
@@ -15,9 +15,11 @@ const spec = {
   allArgumentTypes:['text'], defaultCount:0, defaults:null, config:['search_path=pg_catalog'],
   executeAcl:[{role:'nzila_auth_org_authority_reader',grantable:false},{role:'union_eyes_system',grantable:false}],
 }
-const actual = { ...spec, body }
+// Explicit headers for this SQL fixture: PostgreSQL defaults for a scalar SQL function.
+const execution = { signature: spec.signature, functionKind: 'f', parallel: 'u', cost: 100, rows: 0, variadic: null, support: null }
+const actual = { ...spec, body, ...execution }
 function contract() {
-  const payload = { ...structuredClone(base.payload), currentFunctions:[spec], requiredContainedParentPolicies:[], requiredPhysicalTriggers:[],
+  const payload = { ...structuredClone(base.payload), currentFunctions:[spec], currentFunctionExecutionAttributes:[execution], requiredContainedParentPolicies:[], requiredPhysicalTriggers:[],
     approvedColumnGrants:[{schema:'user_management',table:'users',role:'nzila_auth_org_authority_reader',privilege:'SELECT',columns:['user_id'],grantable:false}],
     dedicatedRolePrivileges:[{schema:'public',table:'claims',role:'nzila_auth_org_authority_reader',privileges:['SELECT']}],
   }
@@ -50,6 +52,16 @@ describe('source-declared catalog functions and privileges', () => {
     expect(assessCatalogAdmission(contract(),snapshot()).ok).toBe(true)
   })
 
+  it('requires complete source execution headers and rejects changed observed execution attributes', () => {
+    const source = contract()
+    const missing = { ...source.payload, currentFunctionExecutionAttributes: undefined }
+    expect(assessCatalogAdmission({ payload: missing, digest: catalogContractDigest(missing) }, snapshot()).violations)
+      .toContain('complete current function execution source contract is missing')
+    for (const change of [{ functionKind: 'p' }, { parallel: 's' }, { cost: 1 }, { rows: 1 }, { variadic: 'text' }, { support: 'public.override' }])
+      expect(assessCatalogAdmission(source, { ...snapshot(), currentFunctions: [{ ...actual, ...change }] }).violations)
+        .toContain(`current function execution differs: ${spec.signature}`)
+  })
+
   it.each([
     {signature:'public.purpose_bound_helper(uuid)'}, {owner:'union_eyes_system'}, {body:'SELECT true'},
     {config:['search_path=public']}, {volatility:'v'}, {language:'plpgsql'}, {definer:false},
@@ -77,11 +89,12 @@ describe('source-declared catalog functions and privileges', () => {
   })
 
   it('rejects unknown dedicated-role tables, sensitive columns and column grant options', () => {
-    for (const change of [
+    const changes: Record<string, CatalogRow[]>[] = [
       {dedicatedRoles:[{schema_name:'public',table_name:'password_cache',role_name:spec.owner,privileges:['SELECT']}]},
       {columnGrants:[{schema_name:'user_management',table_name:'users',role_name:spec.owner,column_name:'password_hash',privilege_type:'SELECT',is_grantable:false}]},
       {columnGrants:[{schema_name:'user_management',table_name:'users',role_name:spec.owner,column_name:'user_id',privilege_type:'SELECT',is_grantable:true}]},
-    ]) expect(assessCatalogAdmission(contract(),{...snapshot(),...change}).ok).toBe(false)
+    ]
+    for (const change of changes) expect(assessCatalogAdmission(contract(),{...snapshot(),...change}).ok).toBe(false)
   })
 
   it('requires a known source entry for public views even without application grants',()=>{

@@ -17,6 +17,8 @@ export interface NzilaAppShellProps {
   hideNav?: boolean
   /** Module-specific sidebar content. */
   moduleSidebar?: ReactNode
+  /** Let an embedded module own its main landmark without nesting it in another. */
+  contentLandmark?: 'main' | 'none'
 }
 
 /**
@@ -36,6 +38,7 @@ export function NzilaAppShell({
   moduleId,
   hideNav,
   moduleSidebar,
+  contentLandmark,
 }: NzilaAppShellProps) {
   const { isLoaded: authLoaded, isSignedIn, orgId, orgRole, roles } = useAuth()
   const { isLoaded: userLoaded, user: rawUser } = useUser()
@@ -78,7 +81,7 @@ export function NzilaAppShell({
       registry={registry}
       activeModuleId={moduleId}
     >
-      <ShellLayout hideNav={hideNav} moduleSidebar={moduleSidebar}>
+      <ShellLayout hideNav={hideNav} moduleSidebar={moduleSidebar} contentLandmark={contentLandmark}>
         {children}
       </ShellLayout>
     </ShellProvider>

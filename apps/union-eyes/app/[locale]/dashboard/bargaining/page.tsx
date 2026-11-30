@@ -5,6 +5,9 @@ import { Suspense } from "react";
 import { requireUser, hasMinRole } from "@/lib/api-auth-guard";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { RuleAdministrationConsole } from '@/components/procedure/rule-administration-console';
+import { PROCEDURAL_RULES_READ_MIN_ROLE, PROCEDURAL_RULES_DRAFT_MIN_ROLE, PROCEDURAL_RULES_ADOPT_MIN_ROLE } from '@/lib/procedural-rules/route-support';
+import { AgreementSourceConsole } from '@/components/bargaining/agreement-source-console';
 import { NegotiationDashboard } from "@/components/bargaining/NegotiationDashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -31,11 +34,18 @@ async function BargainingDashboardContent() {
     redirect("/dashboard");
   }
 
-  const organizationId = user.organizationId || "default";
+  const organizationId = user.organizationId;
+  if (!organizationId) redirect('/dashboard');
+  const canManageAgreements = await hasMinRole('steward');
+  const canReadProcedure = await hasMinRole(PROCEDURAL_RULES_READ_MIN_ROLE);
+  const canDraftProcedure = await hasMinRole(PROCEDURAL_RULES_DRAFT_MIN_ROLE);
+  const canAdoptProcedure = await hasMinRole(PROCEDURAL_RULES_ADOPT_MIN_ROLE);
 
   return (
     <div className="container mx-auto py-8 px-4">
       <NegotiationDashboard organizationId={organizationId} />
+      <AgreementSourceConsole key={organizationId} userId={user.userId} organizationId={organizationId} canManage={canManageAgreements} />
+      {canReadProcedure && <RuleAdministrationConsole key={`procedure:${organizationId}:${user.userId}`} organizationId={organizationId} userId={user.userId} canDraft={canDraftProcedure} canAdopt={canAdoptProcedure} />}
     </div>
   );
 }

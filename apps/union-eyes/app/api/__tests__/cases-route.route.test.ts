@@ -12,8 +12,10 @@ const m = vi.hoisted(() => ({
   badRequest: vi.fn(),
   requireCaseFilingCapacity: vi.fn(),
   batch:vi.fn(),
+  recordIntakeReview:vi.fn(),
 }));
 
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({recordIntakeProcedureReviewIn:m.recordIntakeReview}));
 vi.mock('@/lib/authority/store/route-adapter',()=>({decideCaseCapabilitiesBatch:m.batch}));
 vi.mock('@/lib/api/framework', () => ({ withApi: m.withApi, ApiError: { badRequest: m.badRequest } }));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
@@ -21,7 +23,7 @@ vi.mock('@/lib/evidence', () => ({ buildUnionEvidencePack: m.buildUnionEvidenceP
 vi.mock('@/lib/logger', () => ({ logger: m.logger }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.auditLog }));
 vi.mock('@/lib/pilot-metrics', () => ({ recordUnionEyesCaseCreated: m.recordUnionEyesCaseCreated }));
-vi.mock('drizzle-orm', () => ({ sql: Object.assign(m.sql,{raw:(value:string)=>({raw:value})}) }));
+vi.mock('drizzle-orm', async (importOriginal) => ({ ...(await importOriginal<typeof import('drizzle-orm')>()), sql: Object.assign(m.sql,{raw:(value:string)=>({raw:value})}) }));
 
 vi.mock('@/lib/cases/case-authorization', () => ({
   getCaseActor: vi.fn().mockResolvedValue({ userId: 'u1', organizationId: 'org_1', role: 'member' }),
@@ -31,7 +33,11 @@ vi.mock('@/lib/cases/case-authorization', () => ({
 }));
 
 async function loadRoute() {
-  return import('../cases/route');
+  // withApi is deliberately replaced by the raw handler boundary in this unit suite.
+  return await import('../cases/route') as unknown as {
+    GET(context: Record<string, unknown>): Promise<{ data: Record<string, unknown>[] }>;
+    POST(context: Record<string, unknown>): Promise<Response>;
+  };
 }
 
 describe('cases route', () => {
@@ -51,6 +57,7 @@ describe('cases route', () => {
     m.buildUnionEvidencePack.mockResolvedValue(undefined);
     m.auditLog.mockResolvedValue(undefined);
     m.requireCaseFilingCapacity.mockResolvedValue(undefined);
+    m.recordIntakeReview.mockResolvedValue(undefined);
     m.recordUnionEyesCaseCreated.mockResolvedValue(undefined);
     m.withRLSContext.mockImplementation(async (a: any,b?:any) => {
       const fn=typeof a==='function'?a:b;
@@ -157,6 +164,7 @@ describe('cases route', () => {
       expect.anything(),
       expect.objectContaining({ action: 'claim.create', userId: 'u1', organizationId: 'org_1' }),
     );
+    expect(m.recordIntakeReview).toHaveBeenCalledWith(expect.anything(), {organizationId: 'org_1', userId: 'u1', caseKind: 'claim'}, 'c1');
     expect(m.buildUnionEvidencePack).toHaveBeenCalled();
     expect(m.recordUnionEyesCaseCreated).toHaveBeenCalled();
     expect(m.requireCaseFilingCapacity).toHaveBeenCalledWith(expect.anything(), { userId: 'u1', organizationId: 'org_1' }, 'handler');
@@ -199,6 +207,7 @@ describe('cases route', () => {
     })).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
     expect(execute).not.toHaveBeenCalled();
+    expect(m.recordIntakeReview).not.toHaveBeenCalled();
     expect(m.auditLog).not.toHaveBeenCalled();
     expect(m.buildUnionEvidencePack).not.toHaveBeenCalled();
     expect(m.recordUnionEyesCaseCreated).not.toHaveBeenCalled();

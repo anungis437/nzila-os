@@ -17,7 +17,8 @@ describe('health and safety aggregates never run without an organization', () =>
   ])('%s refuses a missing organization and keeps no unscoped fallback', (route) => {
     const text = read(route);
     expect(text).not.toContain('sql`1=1`');
-    expect(text).toContain("throw ApiError.badRequest('Organization context required')");
+    const refusal = route === 'health-safety/incidents/stats' ? 'forbidden' : 'badRequest';
+    expect(text).toContain(`throw ApiError.${refusal}('Organization context required')`);
     expect(text.indexOf('Organization context required')).toBeLessThan(text.indexOf('orgFilter'));
   });
 });

@@ -33,7 +33,8 @@ const DENIED = [
   'per_capita_remittances',
 ] as const
 
-const OWN_ROWS_READ = ['claims', 'claim_deadlines'] as const
+// Cases and incidents use dedicated authority-checked handlers; future generic facades remain denied by default.
+const OWN_ROWS_READ = ['claim_deadlines'] as const
 
 const READ_ONLY = [
   // Analytics metrics are computed evidence, not steward-authored records. A generic role floor must never
@@ -57,7 +58,7 @@ const OPERATIONAL = [
   // response capability-token mechanism needs to return a value absent from the inserted row, which crudRoutes has no
   // hook for); unlisted means DENIED.
   'sms_campaigns', 'sms_conversations', 'sms_messages', 'surveys', 'testimonials', 'training_courses',
-  'training_programs', 'trend_analyses', 'user_notification_preferences', 'wcb_employer_assessments', 'workplace_incidents', 'worksites',
+  'training_programs', 'trend_analyses', 'user_notification_preferences', 'wcb_employer_assessments', 'worksites',
 ] as const
 
 // ga-check:exempt static classification table built once at module load; it holds no runtime state.

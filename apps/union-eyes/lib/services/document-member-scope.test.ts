@@ -7,6 +7,7 @@ const base = {
   canViewCase: false,
   hasExplicitGrant: false,
   linkedEntityId: null as string | null,
+  verifiedOrganizationTarget: false,
   privacyLabel: 'team_confidential',
   uploadedBy: 'someone-else',
   userId: 'member-1',
@@ -59,4 +60,11 @@ describe('document scope', () => {
   it('never matches a missing uploader to a missing user', () => {
     expect(hasDocumentContextAccess({ ...base, uploadedBy: null, userId: '' })).toBe(false)
   })
+  it('treats a server-verified agreement as organization context while preserving classification', () => {
+    expect(visible({linkedEntityId:'agreement-1',isStaff:true,verifiedOrganizationTarget:true})).toBe(true)
+    expect(visible({linkedEntityId:'agreement-1',privacyLabel:'public_internal',verifiedOrganizationTarget:true})).toBe(true)
+    expect(visible({linkedEntityId:'agreement-1',verifiedOrganizationTarget:true})).toBe(false)
+    expect(visible({linkedEntityId:'agreement-1',privacyLabel:'privileged',isStaff:true,verifiedOrganizationTarget:true})).toBe(false)
+  })
+
 })

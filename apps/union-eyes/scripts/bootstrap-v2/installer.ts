@@ -1,11 +1,12 @@
+import { registeredSecurityCompanions } from '../../db/auth/security-companions'
+import { currentEnterpriseWorkflowGuards } from '../../db/auth/enterprise-workflow-guards'
 import { canonicalPostgresMajor, membershipCatalogProjectionSql, type CanonicalPostgresMajor } from '../../../../packages/db/src/auth-storage-authority/membership-semantics'
-import { CASE_PRIMARY_DOMAIN_GUARDS, compileCaseDomainSupportSql } from '../../db/auth/case-primary-domain-guards'
+import { CASE_PRIMARY_DOMAIN_GUARDS } from '../../db/auth/case-primary-domain-guards'
 import { AUTHORITY_PHYSICAL_GUARDS } from '../../db/auth/authority-physical-guards'
 import { CASE_SCOPE_PHYSICAL_GUARDS } from '../../db/auth/case-scope-physical-guards'
 import { AUTHORITY_ISSUER_GUARDS } from '../../db/auth/authority-issuer-guards'
 import { REWARD_NOMINATION_GUARDS } from '../../db/auth/reward-nomination-guards'
 import { AUDIT_AUTHOR_GUARDS } from '../../db/auth/audit-author-guards'
-import { compileQueuedCaseMailSql } from '../../db/auth/queued-case-mail'
 import { inspectPhysicalGuards, planPhysicalGuards } from '../../db/auth/physical-guard-catalog'
 import assert from 'node:assert/strict'
 import pg from 'pg'
@@ -15,15 +16,13 @@ import { compileMessagingPhysicalGuards } from '../../db/auth/messaging-physical
 import { producerBytes, type ExecutionHook, type Producer } from './manifest-trace'
 import { compileAuthBootstrapSql } from './auth-sql'
 import { compileAuthorityMembershipReaderSql } from '../../lib/authority/store/platform-identity'
-import { compileMemberAccessProjectionSql } from '../../db/auth/member-access-projection'
-import { compileCaseAssigneePredicateSql } from '../../db/auth/case-assignee-predicate'
-import { compileConversationAssigneePredicateSql } from '../../db/auth/conversation-assignee-predicate'
 import { canonicalRoleSqlList } from './execution-roles'
 import { compileFrameworkSql } from './framework-sql'
 import { canonicalCatalogObject } from './catalog-normalization'
 import { CURRENT_PUBLIC_TABLE_CREATION_SQL, verifyCurrentUuidDefaultBindings, type CurrentUuidDefaultRow } from './uuid-default-bindings'
-import { compileExternalReadRolePreparationSql, compileExternalReadSql, compileExternalReadRoleFinalizationSql, EXTERNAL_READ_SOURCE_PATH } from '../../lib/external-resource-read/source'
+import { compileExternalReadRolePreparationSql, compileExternalReadSql, compileExternalReadRoleFinalizationSql, compileExternalReadPrerequisiteGrantsSql, EXTERNAL_READ_SOURCE_PATH } from '../../lib/external-resource-read/source'
 import { compileExternalReadInstallerBridge, assertExternalReadInstallerBridge } from './external-read-installer-bridge'
+import {compileExternalPacketInstallerBridge,assertExternalPacketInstallerBridge,compileExternalPacketRolePreparationSql,compileExternalPacketRoleFinalizationSql} from './external-packet-installer-bridge'
 import { compileExternalAuthBridgeSql, EXTERNAL_AUTH_BRIDGE_SOURCE_PATH } from '../../lib/external-resource-read/auth-bridge'
 import {
   assertMinimumInstaller,
@@ -215,6 +214,7 @@ export async function createCurrentState(
           postgresMajor,
         }),
         compileAuthorityMembershipReaderSql(),
+        compileExternalReadPrerequisiteGrantsSql('auth'),
       ].join('\n'),
       source: plan.authExecution.compilerSource,
       sourceDigest: producerBytes(plan.authExecution.compilerSource),
@@ -249,6 +249,19 @@ export async function createCurrentState(
       source: 'apps/union-eyes/db/auth/messaging-physical-guards.ts',
       sourceDigest: producerBytes('apps/union-eyes/db/auth/messaging-physical-guards.ts'),
     })
+  for (const contract of currentEnterpriseWorkflowGuards(plan.tables)) {
+    const guards = planPhysicalGuards(
+      contract,
+      await inspectPhysicalGuards(contract, async (sql) => (await client.query(sql)).rows),
+    )
+    for (const [index, sql] of guards.statements.entries())
+      await execute({
+        canonicalId: `CURRENT_ENTERPRISE_WORKFLOW_GUARD:${contract.references[0]?.path ?? contract.source}:${index}`,
+        sql,
+        source: contract.source,
+        sourceDigest: producerBytes(contract.source),
+      })
+  }
   if (plan.tables.some((table) => table.name === 'ue_authority_approval_requests')) {
     for (const [prefix, contract] of [
       ['CURRENT_AUTHORITY_GUARD', AUTHORITY_PHYSICAL_GUARDS],
@@ -270,19 +283,27 @@ export async function createCurrentState(
   }
   if (plan.authExecution) {
     if (options.profile !== 'PREPROVISIONED_NON_SUPERUSER') await client.query('RESET ROLE')
-    await execute(
-      installerProducer(
-        'CANONICAL_AUTH_COMPANIONS',
-        // These need the canonical auth schema and FORCE RLS on organization_members, so they follow the security statements.
-        [
-          compileMemberAccessProjectionSql(),
-          compileCaseAssigneePredicateSql(),
-          compileConversationAssigneePredicateSql(),
-          compileQueuedCaseMailSql(),
-          compileCaseDomainSupportSql(),
-        ].join('\n'),
-      ),
-    )
+    const programmes:string[]=[]
+    for(const companion of registeredSecurityCompanions(plan.tables)){
+      if(companion.id!=='external-packet'){programmes.push(companion.compile());continue}
+      const restricted=options.profile==='PREPROVISIONED_NON_SUPERUSER'
+      const database=(await client.query<{database:string}>('SELECT current_database() AS database')).rows[0].database
+      const packetBridge=restricted?await compileExternalPacketInstallerBridge(database):null
+      // The trusted caller provisions only these exact zero-argument helpers beforehand.
+      // This installer never creates a superuser helper or accepts caller-provided SQL.
+      if(packetBridge)await assertExternalPacketInstallerBridge(packetBridge,async sql=>(await client.query(sql)).rows)
+      programmes.push(packetBridge?`RESET ROLE;
+        ${packetBridge.constructSql}
+        SET LOCAL ROLE ue_v2_owner;
+        ${packetBridge.cleanupSql}`:`RESET ROLE;
+        ${compileExternalPacketRolePreparationSql({rolesPreprovisioned:true})}
+        SET LOCAL ROLE ue_v2_owner;
+        ${companion.compile()}
+        RESET ROLE;
+        ${compileExternalPacketRoleFinalizationSql()}
+        SET LOCAL ROLE ue_v2_owner;`)
+    }
+    await execute(installerProducer('CANONICAL_AUTH_COMPANIONS',programmes.join('\n')))
     await client.query('SET LOCAL ROLE ue_v2_owner')
   }
   if (plan.authExecution && plan.tables.some(table => table.name === 'claim_status_transitions')) {

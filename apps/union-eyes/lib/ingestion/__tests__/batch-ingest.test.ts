@@ -95,6 +95,7 @@ function makeRecord(overrides: Partial<IngestionGrievanceRecord> = {}): Ingestio
     title: 'Test grievance title',
     description: 'Test grievance description',
     organization_id: ORG_ID,
+    filed_date: '2025-10-15',
     ...overrides,
   };
 }
@@ -156,17 +157,25 @@ describe('ingestGrievanceBatch', () => {
 
   // ─── Dry-Run Mode ─────────────────────────────────────────────────────
 
-  it('returns success in dry-run without DB writes', async () => {
+  it('plans a dry run in a read-only transaction and claims nothing persisted (MIG-10)', async () => {
+    mocks.mockExecute.mockReset();
+    mocks.mockExecute.mockResolvedValue([]); // an empty store: no case has this source key yet
     const result = await ingestGrievanceBatch(
       [makeRecord()],
       makeOpts({ dryRun: true }),
     );
 
-    expect(result.status).toBe('completed');
+    expect(result.status).toBe('planned');
     expect(result.dryRun).toBe(true);
-    expect(result.batchId).toBe('dry-run');
-    expect(result.succeeded).toBe(1);
-    // Should only have called verifyOrganization (select), no inserts beyond that
+    expect(result.batchId).toBe('');
+    expect(result.succeeded).toBe(0);
+    expect(result.plan).toMatchObject({ persisted: false, counts: { insert: 1, update: 0, refuse: 0, quarantine: 0 } });
+    // The first statement switches the transaction to read-only, and no INSERT, UPDATE or DELETE is issued.
+    const { PgDialect } = await import('drizzle-orm/pg-core');
+    const statements = mocks.mockExecute.mock.calls.map(([q]: [unknown]) => new PgDialect().sqlToQuery(q as never).sql);
+    expect(statements[0]).toContain('transaction_read_only = on');
+    expect(statements.some((text: string) => /\b(INSERT|UPDATE|DELETE)\b/.test(text))).toBe(false);
+    expect(mocks.mockInsert).not.toHaveBeenCalled();
   });
 
   // ─── §1: Successful Ingestion ─────────────────────────────────────────
@@ -182,6 +191,26 @@ describe('ingestGrievanceBatch', () => {
     expect(result.failed).toBe(0);
     expect(result.batchId).toBe('batch-001');
     expect(result.dryRun).toBe(false);
+  });
+
+  // ─── Re-import of a case changed since its last import ───────────────
+
+  it('fails the record with a conflict, not an overwrite, when the case was changed after its last import', async () => {
+    // The guarded upsert updates nothing (the case was edited after import); the follow-up lookup finds the case.
+    mocks.mockExecute.mockImplementation((query: unknown) => {
+      const text = JSON.stringify(query);
+      if (text.includes('INSERT INTO grievances')) return Promise.resolve([]);
+      if (text.includes('SELECT id FROM grievances')) return Promise.resolve([{ id: 'grievance-edited' }]);
+      return Promise.resolve([{ id: 'x' }]);
+    });
+
+    const result = await ingestGrievanceBatch([makeRecord()], makeOpts({ continueOnError: true }));
+
+    expect(result.status).toBe('failed');
+    expect(result.succeeded).toBe(0);
+    expect(result.errors[0].error).toContain("was changed after its last import");
+    const timelineWrites = mocks.mockExecute.mock.calls.filter(([q]) => JSON.stringify(q).includes('INSERT INTO grievance_timeline_events'));
+    expect(timelineWrites).toHaveLength(0);
   });
 
   // ─── §3: Partial Ingestion ────────────────────────────────────────────

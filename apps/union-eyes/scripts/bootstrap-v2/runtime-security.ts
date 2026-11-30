@@ -70,6 +70,24 @@ interface ForeignKey {
   referenced: string
 }
 type Row = Record<string, unknown>
+
+/** Physical constraints are grouped before choosing a parent, never populated one column at a time. */
+function physicalForeignKeyGroups(keys: readonly ForeignKey[]): ForeignKey[][] {
+  const groups = new Map<string, ForeignKey[]>()
+  for (const key of keys) {
+    const identity = JSON.stringify([key.table,key.constraint,key.parent])
+    groups.set(identity,[...(groups.get(identity) ?? []),key])
+  }
+  return [...groups.values()]
+}
+function optionalForeignKeyAbsent(group: readonly ForeignKey[], row: Row, columns: readonly Column[], predicate: string | null | undefined): boolean {
+  return group.some(key => {
+    const column = columns.find(column => column.table === key.table && column.name === key.column)
+    assert(column,`UE_V2_PHYSICAL_FOREIGN_KEY_COLUMN_REQUIRED:${key.table}:${key.column}`)
+    return !column.notnull && (row[key.column] === null || (!(key.column in row) && !predicate?.includes(quote(key.column))))
+  })
+}
+
 const relation = (name: string) =>
   name.includes('.') ? name.split('.').map(quote).join('.') : `public.${quote(name)}`
 const failureText = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -369,7 +387,53 @@ export async function* iterateRuntimeSecurityReports(
       expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
     },
     organizing_form_template_versions: { source_digest: 'a'.repeat(64) },
+    // Import provenance (platform 0091): SHA-256 shaped digests and a consistent empty manifest.
+    // expected_case_ids must reach jsonb as an array: node-pg sends a JS array as a PostgreSQL array literal ('{}'), so the
+    // value carries its own JSON text for the raw seed path (toPostgres) and the stringified path (toJSON).
+    ue_ingestion_source_manifests: {
+      manifest_digest: 'a'.repeat(64),
+      expected_case_ids: { toPostgres: () => '[]', toJSON: () => [] },
+      expected_case_count: 0,
+      expected_document_count: 0,
+    },
+    ue_ingestion_batch_manifests: { record_digest: 'a'.repeat(64), mapping_digest: 'b'.repeat(64), record_count: 0 },
+    ue_ingestion_record_provenance: { record_fingerprint: 'c'.repeat(64) },
+    // Imported person identity (platform 0098): governed directory resolution and a quarantined unresolved member.
+    ue_ingestion_person_resolutions: { person_role: 'member', method: 'directory' },
+    ue_ingestion_quarantined_records: { person_role: 'member', reason_code: 'PERSON_UNRESOLVED', record_fingerprint: 'd'.repeat(64) },
     ue_authority_resource_relationships: { origin: 'explicit' },
+    // Procedural rules (platform 0090): values pinned to the tables' CHECK constraints.
+    procedural_rule_sources: { source_kind: 'statute', language: 'en', effective_from: '2026-01-01' },
+    procedural_rule_sets: {
+      rule_key: 'synthetic/standard',
+      version: 1,
+      origin: 'human_authored',
+      effective_from: '2026-01-01',
+      content_digest: 'a'.repeat(64),
+    },
+    procedural_holiday_calendars: {
+      calendar_key: 'synthetic/designated',
+      version: 1,
+      origin: 'human_authored',
+      coverage_from: '2027-01-01',
+      coverage_to: '2027-12-31',
+      days: ['2027-01-01'],
+      content_digest: 'a'.repeat(64),
+    },
+    procedural_rule_lifecycle_events: { subject_type: 'rule_set', to_status: 'draft' },
+    grievance_procedural_facts: { fact_kind: 'trigger' },
+    grievance_procedural_exceptions: { codes: ['missing_trigger'], evidence_digest: 'a'.repeat(64) },
+    // Representation workflows (platform 0091).
+    grievance_group_participants: { consent_form: 'written_signature', consented_at: '2027-03-01T15:00:00Z' },
+    grievance_representation_records: { record_kind: 'employer_initiated_filing', parent_record_id: null, actor_office: null },
+    // Handoff packets (platform 0097): the recipient differs from the assembler by CHECK.
+    grievance_handoff_packets: {
+      handoff_record_id: null,
+      recipient_user_id: 'ue-v2-synthetic-recipient',
+      packet_sha256: 'a'.repeat(64),
+      included_documents: 0,
+      withheld_documents: 0,
+    },
     // assign: no source staff, a target staff, through a triage designation.
     message_thread_assignments: {
       action: 'assign',
@@ -379,6 +443,32 @@ export async function* iterateRuntimeSecurityReports(
     },
     // close by a thread member: no hold, so no hold reference.
     message_thread_lifecycle: { action: 'close', acted_via: 'thread_member', reference: null },
+    // Durable inbound integration (platform 0090): SHA-256 shaped digests. The mapping version stays synthetic (party + 1), so
+    // each tenant's receipt pins a different version and re-pointing one at the other is a real, refused change.
+    ue_integration_mapping_versions: { rule_digest: 'd'.repeat(64) },
+    // Seeded receipts are settled as quarantined (a valid terminal shape), so a seeded quarantine resolution names a receipt
+    // its guard admits; the guard itself is not relaxed.
+    ue_integration_inbound_receipts: {
+      payload_digest: 'e'.repeat(64),
+      status: 'quarantined',
+      reason_code: 'UNLINKED_ENTITY_EXISTS',
+      finished_at: new Date(Date.now() - 86400000).toISOString(),
+    },
+    // Signed delivery (platform 0092): a managed secret reference shape, a SHA-256 digest, a recorded rejection.
+    ue_integration_source_credentials: { secret_ref: 'env://UE_INTEGRATION_SYNTHETIC' },
+    ue_integration_inbound_deliveries: { payload_digest: 'f'.repeat(64) },
+    ue_integration_quarantine_resolutions: { decision: 'rejected', reason: 'synthetic', target_case_id: null, identity_link_id: null },
+    // Governance instrument versions (platform 0093): the first, unapproved version of a synthetic policy.
+    ue_governance_instrument_versions: {
+      instrument_kind: 'policy', instrument_key: 'synthetic', version: 1, content_sha256: 'a'.repeat(64),
+      source_instrument: null, approved_by: null, approved_at: null,
+    },
+    // Trusteeships (platform 0099): a pending trusteeship whose period follows its effective date.
+    ue_governance_trusteeships: {
+      status: 'pending', scope: '{}', effective_at: new Date(Date.now() - 86400000).toISOString(),
+      expires_at: new Date(Date.now() + 30 * 86400000).toISOString(), activated_at: null, activated_by: null,
+      ended_at: null, ended_by: null, restored_mandate_ids: null, revoked_mandate_ids: null,
+    },
   }
   for (const [name, overrides] of Object.entries(metadataOverrides))
     for (const row of proposed.get(name) ?? []) Object.assign(row, overrides)
@@ -400,17 +490,12 @@ export async function* iterateRuntimeSecurityReports(
     if (!rows) throw new Error(`UE_V2_SYNTHETIC_SOURCE_TABLE_REQUIRED:${name}`)
     if (chain.includes(name)) return rows
     const tableForeignKeys = foreignKeys.filter((fk) => fk.table === name)
-    for (const fk of tableForeignKeys) {
-      const column = columns.find((entry) => entry.table === name && entry.name === fk.column)!
+    for (const group of physicalForeignKeyGroups(tableForeignKeys)) {
       const rule = rules.find((entry) => entry.table === name)
-      if (
-        !column.notnull &&
-        !(fk.column in rows[0]) &&
-        !rule?.predicate?.includes(quote(fk.column))
-      )
-        continue
-      const parents = fk.parent === name ? rows : await seed(fk.parent, [...chain, name])
-      for (const party of [0, 1]) rows[party][fk.column] = parents[party][fk.referenced]
+      if (optionalForeignKeyAbsent(group,rows[0],columns,rule?.predicate)) continue
+      const first = group[0]
+      const parents = first.parent === name ? rows : await seed(first.parent, [...chain, name])
+      for (const party of [0, 1]) for (const fk of group) rows[party][fk.column] = parents[party][fk.referenced]
     }
     await seedClient.query('SAVEPOINT ue_v2_seed')
     try {
@@ -517,6 +602,10 @@ export async function* iterateRuntimeSecurityReports(
           ])
         await assertRestrictedRuntimeTransaction(client, role, disposableDatabase)
         const result = await operation()
+        // The real transaction would validate deferred workflow/audit guards at
+        // COMMIT. Validate before our deliberate rollback as well: an UPDATE
+        // that only survives until ROLLBACK is not an authorized positive.
+        await client.query('SET CONSTRAINTS ALL IMMEDIATE')
         assertRuntimeQualificationActive(control?.signal)
         return result
       } finally {
@@ -564,17 +653,12 @@ export async function* iterateRuntimeSecurityReports(
         assert(factory, `UE_V2_POSITIVE_INSERT_PARENT_SOURCE_REQUIRED:${name}`)
         const row = factory(party)
         const rule = rules.find((entry) => entry.table === name)
-        for (const fk of foreignKeys.filter((entry) => entry.table === name)) {
-          const column = columns.find((entry) => entry.table === name && entry.name === fk.column)!
-          if (
-            !column.notnull &&
-            !(fk.column in row) &&
-            !rule?.predicate?.includes(quote(fk.column))
-          )
-            continue
-          assert(fk.parent !== target, `UE_V2_POSITIVE_INSERT_TARGET_PARENT_CYCLE:${target}`)
-          const parent = await prepare(fk.parent, [...chain, name])
-          row[fk.column] = parent[fk.referenced]
+        for (const group of physicalForeignKeyGroups(foreignKeys.filter((entry) => entry.table === name))) {
+          if (optionalForeignKeyAbsent(group,row,columns,rule?.predicate)) continue
+          const first = group[0]
+          assert(first.parent !== target, `UE_V2_POSITIVE_INSERT_TARGET_PARENT_CYCLE:${target}`)
+          const parent = await prepare(first.parent, [...chain, name])
+          for (const fk of group) row[fk.column] = parent[fk.referenced]
         }
         if (name === target && !seedTarget) return row
         assert.notEqual(name, 'recognition_awards', 'OPERATOR_NOMINATION_SEED_FORBIDDEN')

@@ -9,6 +9,7 @@ import { createTableDatabase } from '@/app/api/__tests__/support/pglite-tables';
 // rolls back only that alert.
 
 const state = vi.hoisted(() => ({ db: null as any }));
+vi.mock('@/lib/authority/store/live-membership-role',()=>({liveMembershipRoleIn:async()=> 'admin'}));
 const audit = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock('@/db', async () => {
@@ -123,5 +124,44 @@ describe('runRealtimeObservabilitySweep', () => {
     // the next run completes it
     expect(await sweep()).toMatchObject({ emitted: 1, alreadyAlerted: 1, failures: [] });
     expect(await count('in_app_notifications')).toBe(2);
+  });
+});
+
+const testActor={organizationId:ORG_A,userId:'admin-1'};
+const controlled=<T,>(work:(tx:import('@/lib/db/with-rls-context').RLSTx)=>Promise<T>)=>state.db.transaction(async(tx:any)=>{
+  const {sql}=await import('drizzle-orm');await tx.execute(sql`SELECT set_config('app.current_user_id',${testActor.userId},true)`);return work(tx);
+});
+describe('controlled alert injection uses the real shared in-app producer',()=>{
+  it('persists one notice to the caller only, records a real execution, and an identical retry has no second effect',async()=>{
+    await member(ORG_A,'admin-1','admin');await member(ORG_A,'admin-2','admin');
+    const service=await import('../realtime-alerting-service');const request='11111111-1111-4111-8111-111111111110';
+    const first=await controlled(tx=>service.runControlledInAppAlertTest(tx,testActor,request));
+    expect(first).toMatchObject({outcome:'in_app_persisted',persisted:1,read:0,providerDelivery:'not_attempted',monitorEvaluation:'not_executed',serviceHealth:'not_assessed'});
+    const again=await controlled(tx=>service.runControlledInAppAlertTest(tx,testActor,request));
+    expect(again.id).toBe(first.id);expect(await count('in_app_notifications')).toBe(1);expect(await count('alert_executions')).toBe(1);
+    expect((await notices()).map(row=>row.user_id)).toEqual(['admin-1']);
+    expect((await pg.query('SELECT created_by,category FROM alert_rules')).rows).toEqual([{created_by:'admin-1',category:'controlled-operational-test'}]);
+    await pg.query('UPDATE in_app_notifications SET read=true,read_at=now() WHERE user_id=$1',['admin-1']);
+    expect(await controlled(tx=>service.readControlledInAppAlertTest(tx,testActor,first.id))).toMatchObject({persisted:1,read:1});
+  });
+  it('records a failed execution for unavailable configured recipient rather than a successful test',async()=>{
+    const service=await import('../realtime-alerting-service');
+    expect(await controlled(tx=>service.runControlledInAppAlertTest(tx,testActor,'11111111-1111-4111-8111-111111111112'))).toMatchObject({outcome:'failed',persisted:0,read:0});
+    expect(await count('in_app_notifications')).toBe(0);expect(audit).toHaveBeenCalledTimes(1);
+  });
+  it('rolls back inbox/execution/rule on mandatory audit failure, then safely retries',async()=>{
+    await member(ORG_A,'admin-1','admin');const service=await import('../realtime-alerting-service');const request='11111111-1111-4111-8111-111111111113';
+    audit.mockRejectedValueOnce(new Error('forced mandatory audit failure'));
+    await expect(controlled(tx=>service.runControlledInAppAlertTest(tx,testActor,request))).rejects.toThrow('forced mandatory audit failure');
+    expect(await count('in_app_notifications')).toBe(0);expect(await count('alert_executions')).toBe(0);
+    expect(await controlled(tx=>service.runControlledInAppAlertTest(tx,testActor,request))).toMatchObject({persisted:1});
+  });
+  it('does not read another tenant or operator execution, and reports a missing persisted notice as uncertain',async()=>{
+    await member(ORG_A,'admin-1','admin');const service=await import('../realtime-alerting-service');
+    const first=await controlled(tx=>service.runControlledInAppAlertTest(tx,testActor,'11111111-1111-4111-8111-111111111114'));
+    await expect(controlled(tx=>service.readControlledInAppAlertTest(tx,{...testActor,organizationId:ORG_B},first.id))).rejects.toMatchObject({code:'not_found'});
+    await expect(controlled(tx=>service.readControlledInAppAlertTest(tx,{...testActor,userId:'admin-2'},first.id))).rejects.toMatchObject({code:'forbidden'});
+    await pg.exec('DELETE FROM in_app_notifications');
+    expect(await controlled(tx=>service.readControlledInAppAlertTest(tx,testActor,first.id))).toMatchObject({outcome:'uncertain',persisted:0,read:0});
   });
 });

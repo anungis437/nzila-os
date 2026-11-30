@@ -8,11 +8,13 @@
  * operate on pre-fetched arrays so they are easily testable.
  */
 
+import { isCaseMatterActive,isCaseMatterResolved,caseMatterResolvedAt,uniqueCaseMatters,type CaseMatterState } from './cases/case-matter-state';
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export interface CaseRow {
+export interface CaseRow extends CaseMatterState {
   id: string;
   status: string;
   priority: string;
@@ -85,13 +87,12 @@ export const SLA_THRESHOLDS = {
  * Compute KPI cards from a set of cases.
  */
 export function computeKPIs(cases: CaseRow[], now: Date = new Date()): KPICards {
-  const openStatuses = new Set(['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation']);
-  const openCases = cases.filter((c) => openStatuses.has(c.status));
+  const openCases = uniqueCaseMatters(cases).filter(isCaseMatterActive);
 
   const weekAgo = new Date(now);
   weekAgo.setDate(weekAgo.getDate() - 7);
 
-  const newThisWeek = cases.filter((c) => c.createdAt >= weekAgo).length;
+  const newThisWeek = uniqueCaseMatters(cases).filter((c) => c.createdAt >= weekAgo).length;
 
   let overdueAck = 0;
   let overdueRes = 0;
@@ -122,8 +123,7 @@ export function computeKPIs(cases: CaseRow[], now: Date = new Date()): KPICards 
  * Bucket open cases by age.
  */
 export function computeAgingBuckets(cases: CaseRow[], now: Date = new Date()): AgingBucket[] {
-  const openStatuses = new Set(['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation']);
-  const openCases = cases.filter((c) => openStatuses.has(c.status));
+  const openCases = uniqueCaseMatters(cases).filter(isCaseMatterActive);
 
   const buckets = [
     { label: '0–7 days', min: 0, max: 7, count: 0 },
@@ -150,7 +150,7 @@ export function computeAgingBuckets(cases: CaseRow[], now: Date = new Date()): A
  */
 export function computeTypeCounts(cases: CaseRow[]): CategoryCount[] {
   const counts = new Map<string, number>();
-  for (const c of cases) {
+  for (const c of uniqueCaseMatters(cases)) {
     counts.set(c.type, (counts.get(c.type) ?? 0) + 1);
   }
   return [...counts.entries()]
@@ -162,8 +162,7 @@ export function computeTypeCounts(cases: CaseRow[]): CategoryCount[] {
  * Count open cases by worksite.
  */
 export function computeWorksiteCounts(cases: CaseRow[]): WorksiteCount[] {
-  const openStatuses = new Set(['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation']);
-  const openCases = cases.filter((c) => openStatuses.has(c.status));
+  const openCases = uniqueCaseMatters(cases).filter(isCaseMatterActive);
   const counts = new Map<string, number>();
   for (const c of openCases) {
     const ws = c.worksite ?? 'Unassigned';
@@ -178,8 +177,7 @@ export function computeWorksiteCounts(cases: CaseRow[]): WorksiteCount[] {
  * Count open cases by assignee.
  */
 export function computeAssigneeCounts(cases: CaseRow[]): AssigneeCount[] {
-  const openStatuses = new Set(['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation']);
-  const openCases = cases.filter((c) => openStatuses.has(c.status));
+  const openCases = uniqueCaseMatters(cases).filter(isCaseMatterActive);
   const counts = new Map<string, number>();
   for (const c of openCases) {
     const assignee = c.assignee ?? 'Unassigned';
@@ -199,10 +197,7 @@ export function computeClosureTrends(
   weeks: number = 12,
   now: Date = new Date(),
 ): ClosureTrendPoint[] {
-  const closedStatuses = new Set(['resolved', 'closed', 'denied']);
-  const closedCases = cases.filter(
-    (c) => closedStatuses.has(c.status) && c.resolvedAt != null,
-  );
+  const closedCases = uniqueCaseMatters(cases).filter(isCaseMatterResolved).map(c=>({...c,closedAt:caseMatterResolvedAt(c)})).filter(c=>c.closedAt !== null);
 
   // Build week buckets (Monday starts)
   const points: ClosureTrendPoint[] = [];
@@ -214,7 +209,7 @@ export function computeClosureTrends(
     weekEnd.setDate(weekEnd.getDate() + 7);
 
     const count = closedCases.filter(
-      (c) => c.resolvedAt! >= weekStart && c.resolvedAt! < weekEnd,
+      (c) => c.closedAt! >= weekStart && c.closedAt! < weekEnd,
     ).length;
 
     points.push({
@@ -233,7 +228,7 @@ export function filterCases(
   filter: CaseFilter,
   now: Date = new Date(),
 ): CaseRow[] {
-  let result = cases;
+  let result = uniqueCaseMatters(cases);
 
   if (filter.timeframeDays != null) {
     const cutoff = new Date(now);
@@ -242,7 +237,7 @@ export function filterCases(
   }
 
   if (filter.status) {
-    result = result.filter((c) => c.status === filter.status);
+    result = result.filter((c) => ['resolved','closed'].includes(filter.status!) ? isCaseMatterResolved(c) : c.status === filter.status);
   }
 
   if (filter.worksite) {
@@ -262,7 +257,7 @@ interface CacheEntry<T> {
 }
 
 // ga-check:exempt — TTL cache, not primary persistence
-const cache = new Map<string, CacheEntry<any>>();
+const cache = new Map<string, CacheEntry<unknown>>();
 
 /** Default TTL: 5 minutes */
 const DEFAULT_TTL_MS = 5 * 60 * 1000;

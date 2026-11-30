@@ -11,7 +11,7 @@
 
 ## Source of Truth
 
-- `docs/commercial/vendor-risk-pack/subprocessor-list.md`
+- [vendor-risk-pack/subprocessor-list.md](../vendor-risk-pack/subprocessor-list.md) (incomplete; see the status note there)
 
 ## Buyer Guidance
 

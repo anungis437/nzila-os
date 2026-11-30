@@ -6,10 +6,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const sameId = (value: unknown, expected: string) => typeof value === 'string' && UUID.test(value) && value.toLowerCase() === expected.toLowerCase()
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('')
 
-export async function readBoundedCaseExport(response: Response, signal: AbortSignal, mimeType = 'application/json'): Promise<Uint8Array> {
+export async function readBoundedCaseExport(response: Response, signal: AbortSignal, mimeType = 'application/json', maxBytes = CASE_EXPORT_MAX_BYTES): Promise<Uint8Array> {
+  if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > CASE_EXPORT_MAX_BYTES) throw new Error('invalid bound')
   if (!response.headers.get('content-type')?.toLowerCase().includes(mimeType) || !response.body) throw new Error('invalid')
   const declared = response.headers.get('content-length')
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > CASE_EXPORT_MAX_BYTES)) throw new Error('oversize')
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) throw new Error('oversize')
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let length = 0
@@ -19,7 +20,7 @@ export async function readBoundedCaseExport(response: Response, signal: AbortSig
       const part = await reader.read()
       if (part.done) break
       length += part.value.byteLength
-      if (length > CASE_EXPORT_MAX_BYTES) throw new Error('oversize')
+      if (length > maxBytes) throw new Error('oversize')
       chunks.push(part.value)
     }
   } finally { try { await reader.cancel() } catch { /* Preserve the original read/size failure. */ } finally { reader.releaseLock() } }

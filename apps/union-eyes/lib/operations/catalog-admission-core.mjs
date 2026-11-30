@@ -59,6 +59,41 @@ export const admissionQueries = [
       FROM pg_catalog.pg_roles r WHERE r.rolname='ue_external_read_reader'`,
   },
   {
+    name: 'externalPacketRole',
+    sql: `SELECT r.rolname,r.rolsuper,r.rolinherit,r.rolcreaterole,r.rolcreatedb,r.rolcanlogin,r.rolbypassrls,r.rolreplication,
+      ${PRIVATE_ROLE_ISOLATED_SQL} AS isolated,
+      has_schema_privilege(r.oid,'public','USAGE') AS public_usage,has_schema_privilege(r.oid,'public','CREATE') AS public_create,
+      has_schema_privilege(r.oid,'public','USAGE WITH GRANT OPTION') AS public_grant_option,
+      EXISTS(SELECT FROM pg_catalog.pg_namespace n WHERE n.nspname='user_management' AND pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE')) AS auth_usage,EXISTS(SELECT FROM pg_catalog.pg_namespace n WHERE n.nspname='user_management' AND pg_catalog.has_schema_privilege(r.oid,n.oid,'CREATE')) AS auth_create,
+      EXISTS(SELECT FROM pg_catalog.pg_namespace n WHERE n.nspname='user_management' AND pg_catalog.has_schema_privilege(r.oid,n.oid,'USAGE WITH GRANT OPTION')) AS auth_grant_option,
+      EXISTS(SELECT FROM pg_namespace n WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND has_schema_privilege(r.oid,n.oid,'CREATE')) AS any_create
+      FROM pg_roles r WHERE r.rolname='ue_external_packet_reader'`,
+  },
+  {
+    name: 'externalPacketSchemas',
+    sql: `SELECT n.nspname AS schema,has_schema_privilege(r.oid,n.oid,'USAGE') AS usage,
+      has_schema_privilege(r.oid,n.oid,'CREATE') AS create,has_schema_privilege(r.oid,n.oid,'USAGE WITH GRANT OPTION') AS grantable
+      FROM pg_roles r CROSS JOIN pg_namespace n WHERE r.rolname='ue_external_packet_reader'
+      AND n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND has_schema_privilege(r.oid,n.oid,'USAGE,CREATE')`,
+  },
+  {
+    name: 'externalPacketObjectPrivileges',
+    sql: `SELECT n.nspname AS schema,c.relname AS table,NULL::text AS column,a.privilege_type AS privilege,a.is_grantable AS grantable
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,acldefault(CASE WHEN c.relkind='S' THEN 'S'::"char" ELSE 'r'::"char" END,c.relowner))) a
+      JOIN pg_roles r ON r.oid=a.grantee WHERE r.rolname='ue_external_packet_reader' AND n.nspname !~ '^pg_' AND n.nspname<>'information_schema'
+      UNION ALL
+      SELECT n.nspname,c.relname,col.attname,a.privilege_type,a.is_grantable FROM pg_attribute col JOIN pg_class c ON c.oid=col.attrelid
+      JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(col.attacl) a JOIN pg_roles r ON r.oid=a.grantee
+      WHERE r.rolname='ue_external_packet_reader' AND col.attnum>0 AND NOT col.attisdropped AND n.nspname !~ '^pg_' AND n.nspname<>'information_schema'`,
+  },
+  {
+    name: 'externalPacketOwnedFunctions',
+    sql: `SELECT n.nspname AS schema,p.proname AS name,n.nspname||'.'||p.proname||'('||array_to_string(ARRAY(SELECT format_type(t,NULL) FROM unnest(p.proargtypes::oid[]) t),',')||')' AS signature
+      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner
+      WHERE r.rolname='ue_external_packet_reader' AND n.nspname !~ '^pg_' AND n.nspname<>'information_schema'`,
+  },
+  {
     name: 'schemaUsage',
     sql: `SELECT r.rolname, n.nspname
           FROM pg_catalog.pg_roles r
@@ -180,6 +215,9 @@ export const admissionQueries = [
           n.nspname||'.'||p.proname||'('||array_to_string(ARRAY(SELECT pg_catalog.format_type(t,NULL) FROM unnest(p.proargtypes::oid[]) t),',')||')' AS signature,
           pg_catalog.pg_get_userbyid(p.proowner) AS owner,p.prosrc AS body,l.lanname AS language,p.provolatile AS volatility,
           p.prosecdef AS definer,p.proisstrict AS strict,p.proleakproof AS leakproof,
+          p.prokind AS "functionKind",p.proparallel AS parallel,p.procost::float8 AS cost,p.prorows::float8 AS rows,
+          CASE WHEN p.provariadic=0 THEN NULL ELSE pg_catalog.format_type(p.provariadic,NULL) END AS variadic,
+          CASE WHEN p.prosupport=0 THEN NULL ELSE p.prosupport::pg_catalog.regproc::text END AS support,
           pg_catalog.format_type(p.prorettype,NULL) AS returns,p.proretset AS "returnsSet",
           p.proargnames AS "argumentNames",p.proargmodes::text[] AS "argumentModes",
           ARRAY(SELECT pg_catalog.format_type(t,NULL) FROM unnest(COALESCE(p.proallargtypes,p.proargtypes::oid[])) t) AS "allArgumentTypes",
@@ -202,7 +240,7 @@ export const admissionQueries = [
                  ) AS privileges
           FROM pg_catalog.pg_class c
           JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-          JOIN pg_catalog.pg_roles r ON r.rolname LIKE 'ue_framework_%' OR r.rolname LIKE 'nzila_auth_%' OR r.rolname='ue_external_read_reader'
+          JOIN pg_catalog.pg_roles r ON r.rolname LIKE 'ue_framework_%' OR r.rolname LIKE 'nzila_auth_%' OR r.rolname IN ('ue_external_read_reader','ue_external_packet_reader')
           WHERE n.nspname IN ('public','user_management')
             AND c.relkind IN ('r', 'p')`,
   },
@@ -300,6 +338,20 @@ export function currentFunctionViolations(expected, actual) {
   return violations
 }
 
+/** Execution attributes are projected from the same complete current function producers. */
+export function currentFunctionExecutionViolations(functions, expected, actual) {
+  if (!Array.isArray(functions) || !Array.isArray(expected)
+    || functions.length !== expected.length || new Set(expected.map(row => row.signature)).size !== expected.length
+    || functions.some(fn => !expected.some(row => row.signature === fn.signature)))
+    return ['complete current function execution source contract is missing']
+  const fields = ['functionKind','parallel','cost','rows','variadic','support']
+  return expected.flatMap(spec => {
+    const matches = actual.filter(row => row.signature === spec.signature)
+    return matches.length === 1 && fields.every(field => Object.hasOwn(spec,field) && matches[0][field] === spec[field])
+      ? [] : [`current function execution differs: ${spec.signature}`]
+  })
+}
+
 /** The source-owned private function owner is isolated in every transport,
  * including MJS restore admission. Expected powers come from source functions. */
 export function externalReadRoleViolations(expectedFunctions, snapshots) {
@@ -316,6 +368,33 @@ export function externalReadRoleViolations(expectedFunctions, snapshots) {
   for (const fn of rows(snapshots, 'currentFunctions')) {
     const callable = fn.owner === name || (Array.isArray(fn.executeAcl) && fn.executeAcl.some(grant => grant.role === name || grant.role === 'PUBLIC'))
     if (callable && !allowed.has(fn.signature)) violations.push(`External private role has undeclared function execution: ${fn.signature}`)
+  }
+  return violations
+}
+
+/** A source-declared private packet role is never an exemption from whole function/grant admission. */
+export function externalPacketRoleViolations(expectedFunctions, snapshots) {
+  if (!Array.isArray(expectedFunctions)) return ['External packet complete current function source is missing']
+  const name='ue_external_packet_reader'
+  if (!expectedFunctions.some(fn=>fn.owner===name)) return []
+  const actual=rows(snapshots,'externalPacketRole'),role=actual[0],violations=[]
+  if(actual.length!==1||!role||role.rolname!==name||role.isolated!==true||role.public_usage!==true||role.auth_usage!==true
+    ||['rolsuper','rolinherit','rolcreaterole','rolcreatedb','rolcanlogin','rolbypassrls','rolreplication','public_create','public_grant_option','auth_create','auth_grant_option','any_create'].some(key=>role[key]!==false))
+    violations.push('External packet exact private role/schema/membership attributes differ')
+  const allowed=new Set(expectedFunctions.filter(fn=>Array.isArray(fn.executeAcl)&&fn.executeAcl.some(grant=>grant.role===name&&!grant.grantable)).map(fn=>fn.signature))
+  for(const fn of rows(snapshots,'currentFunctions')){
+    const callable=fn.owner===name||(Array.isArray(fn.executeAcl)&&fn.executeAcl.some(grant=>grant.role===name||grant.role==='PUBLIC'))
+    if(callable&&!allowed.has(fn.signature))violations.push(`External packet private role has undeclared function execution: ${fn.signature}`)
+  }
+  if('externalPacketOwnedFunctions' in snapshots){
+    const expected=expectedFunctions.filter(fn=>fn.owner===name).map(fn=>fn.signature).sort()
+    const actual=rows(snapshots,'externalPacketOwnedFunctions').map(fn=>fn.signature).sort()
+    if(JSON.stringify(actual)!==JSON.stringify(expected))violations.push('External packet private function ownership/extra schema objects differ')
+  }
+  if('externalPacketSchemas' in snapshots){
+    const schemas=rows(snapshots,'externalPacketSchemas')
+    if(schemas.length!==2||['public','user_management'].some(schema=>schemas.filter(row=>row.schema===schema&&row.usage===true&&row.create===false&&row.grantable===false).length!==1))
+      violations.push('External packet complete effective namespace ACL differs')
   }
   return violations
 }
@@ -702,7 +781,10 @@ export function assessCatalogAdmission(contract, snapshots, environment = 'unkno
   }
   for (const row of rows(snapshots, 'sequences')) violations.push(`public sequence ${row.relname} is granted`)
   violations.push(...currentFunctionViolations(payload.currentFunctions, rows(snapshots,'currentFunctions')))
+  if (payload.currentFunctions !== undefined)
+    violations.push(...currentFunctionExecutionViolations(payload.currentFunctions, payload.currentFunctionExecutionAttributes, rows(snapshots,'currentFunctions')))
   violations.push(...externalReadRoleViolations(payload.currentFunctions, snapshots))
+  violations.push(...externalPacketRoleViolations(payload.currentFunctions, snapshots))
   for (const row of rows(snapshots, 'definers')) {
     const expected = (payload.currentFunctions ?? []).find(entry => entry.schema === row.nspname && entry.name === row.proname)
     const effective = role => Boolean(expected?.executeAcl?.some(grant => grant.role === role))

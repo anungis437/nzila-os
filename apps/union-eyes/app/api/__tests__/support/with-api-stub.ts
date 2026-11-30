@@ -54,7 +54,7 @@ export function resetCaller(): void {
 
 // The rank of each role the route tests use; the application's own table is ROLE_HIERARCHY in lib/api-auth-guard. `content_manager` and `platform_lead` are
 // platform roles, above every tenant role (and above system_admin, here as there).
-const RANK: Record<string, number> = { member: 20, steward: 60, officer: 80, admin: 140, system_admin: 150, content_manager: 208, platform_lead: 270 };
+const RANK: Record<string, number> = { member: 20, steward: 60, officer: 80, president: 130, admin: 140, system_admin: 150, content_manager: 208, platform_lead: 270 };
 const rankOf = (role: string | undefined) => (role ? RANK[role] ?? 0 : 0);
 
 const fieldsOf = (error: z.ZodError) => error.issues.map((issue) => ({ path: issue.path.map(String).join('.'), message: issue.message }));

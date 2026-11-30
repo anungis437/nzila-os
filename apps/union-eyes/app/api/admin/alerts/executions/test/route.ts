@@ -1,34 +1,49 @@
-/**
- * test action endpoint for organizationMembers
- */
-import { withApi, ApiError } from '@/lib/api/framework';
-
-export const dynamic = 'force-dynamic';
-
+import { withApi } from '@/lib/api/framework'
+import { withRLSContext } from '@/lib/db/with-rls-context'
+import { alertTestInput, alertTestQuery } from '@/lib/operations/control-contract'
+import {
+  operationalApiError,
+  assertOperationalRequestOrganization,
+} from '@/lib/operations/control-api'
+import {
+  runControlledInAppAlertTest,
+  readControlledInAppAlertTest,
+} from '@/services/observability/realtime-alerting-service'
+export const dynamic = 'force-dynamic'
 export const POST = withApi(
   {
-    auth: { required: true, minRole: 'steward' },
+    auth: { required: true, minRole: 'president' },
+    body: alertTestInput,
     openapi: {
-      tags: ["Members"],
-      summary: 'test action',
-      description: 'Performs the test action.',
+      tags: ['Operations'],
+      summary: 'Inject a controlled signal through the in-app alert path',
     },
   },
-  async () => {
-    throw ApiError.notImplemented('Alert test execution is not implemented: no alert was evaluated or delivered.');
+  async ({ request, userId, organizationId, body }) => {
+    assertOperationalRequestOrganization(request, organizationId)
+    return withRLSContext({ organizationId }, (tx) =>
+      runControlledInAppAlertTest(
+        tx,
+        { userId: userId!, organizationId: organizationId! },
+        body.clientRequestId,
+      ),
+    ).catch(operationalApiError)
   },
-);
-
+)
 export const GET = withApi(
   {
-    auth: { required: true, minRole: 'member' },
-    openapi: {
-      tags: ["Members"],
-      summary: 'test status',
-      description: 'Returns test status.',
-    },
+    auth: { required: true, minRole: 'president' },
+    query: alertTestQuery,
+    openapi: { tags: ['Operations'], summary: 'Read the caller’s controlled in-app alert receipt' },
   },
-  async () => {
-    throw ApiError.notImplemented('Alert test execution is not implemented: there is no execution status to report.');
+  async ({ request, userId, organizationId, query }) => {
+    assertOperationalRequestOrganization(request, organizationId)
+    return withRLSContext({ organizationId }, (tx) =>
+      readControlledInAppAlertTest(
+        tx,
+        { userId: userId!, organizationId: organizationId! },
+        query.executionId,
+      ),
+    ).catch(operationalApiError)
   },
-);
+)

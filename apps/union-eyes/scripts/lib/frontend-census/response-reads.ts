@@ -15,6 +15,7 @@
  */
 import ts from 'typescript'
 import { unwrap } from './request-body'
+import type { Shape } from './route-response'
 
 /** Where in the JSON of an answer a value is: `root` is the whole body, `data` is what the handler returned, and a member of that is written as a path (`data.data`, `data.pagination`). */
 export type Level = string
@@ -39,6 +40,10 @@ export interface ResponseRead {
 
 /** A name the screen gives (a part of) the answer where it says what it expects of it: the name's declaration, whose type is what the screen believes the answer to be. */
 export interface DeclaredAnswer {
+  /** A source-resolved codec must have corresponding input/output wire shapes. */
+  codec?: boolean
+  /** Helper transport alone does not certify an unknown body declaration. */
+  requiresKnownShape?: boolean
   /** The levels of the answer the name stands for; more than one when the screen tolerates either. */
   levels: Level[]
   /** The name in its declaration (`const json`, a parameter, `{ data }` of a query, the value of a state). */
@@ -50,6 +55,7 @@ export interface DeclaredAnswer {
 
 /** Where the source of an imported module comes from, so a function the answer is handed to can be read in the file that defines it. */
 export interface SourceLoader {
+  codecShape?(call: ts.CallExpression): Shape
   /** The source file the import specifier names, as seen from the file `from`; null when it is not a file of the application. */
   load(from: string, specifier: string): ts.SourceFile | null
 }
@@ -78,6 +84,8 @@ const ENVELOPE_HELPERS: Record<string, { needs: string[]; as?: typeof AS_LIST | 
 const FAILURE_MESSAGE_HELPERS = new Set(['apiErrorMessage'])
 
 interface Binding {
+  codec?: boolean
+  requiresKnownShape?: boolean
   name: string
   scope: ts.Node
   /** The levels the bound value stands for: the root of the answer, or its `data`, or either (`json.data ?? json`). */
@@ -261,7 +269,7 @@ function sourcesOfState(source: ts.SourceFile, setter: string): number {
  * The JSON bindings of the answer of the request whose URL is the node: `.json()` called on the response, or the response's own promise chain. Those taken where the answer is a failure
  * are left out, unless `failure`: reading a failure's body is then what is asked for, and every `.json()` is a binding whose reads are judged one by one.
  */
-function bindingsOfRequest(url: ts.Node, failure = false): Binding[] {
+function bindingsOfRequest(url: ts.Node, failure = false, loader?: SourceLoader): Binding[] {
   let child: ts.Node = url
   let parent = url.parent
   while (parent && (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || ts.isNonNullExpression(parent))) {
@@ -316,8 +324,36 @@ function bindingsOfRequest(url: ts.Node, failure = false): Binding[] {
 
   /** Every `.json()` called on the named response in the scope. */
   function jsonOf(response: string, scope: ts.Node): void {
+    const shadowed = shadows(scope, response)
+    let changed = false
+    const rootName = (node: ts.Node): boolean => {
+      let value = node
+      while (ts.isPropertyAccessExpression(value) || ts.isElementAccessExpression(value)) value = value.expression
+      return isName(value, response)
+    }
+    const changes = (node: ts.Node): void => {
+      if (changed || shadowed.some(scope => node.pos >= scope.pos && node.end <= scope.end)) return
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+        && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && rootName(node.left)) changed = true
+      // An alias can replace the response's parser or consume a different body;
+      // the new helper path refuses it rather than inferring identity through it.
+      if (ts.isVariableDeclaration(node) && node.initializer && isName(node.initializer, response)) changed = true
+      if (ts.isDeleteExpression(node) && rootName(node.expression)) changed = true
+      ts.forEachChild(node, changes)
+    }
+    changes(scope)
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'json' && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === response && wanted(node)) add(bindingOf(node))
+      if (shadowed.some(scope => node.pos >= scope.pos && node.end <= scope.end)) return
+      if (ts.isCallExpression(node) && wanted(node)) {
+        if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'json' && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === response) add(bindingOf(node))
+        else {
+          const index = node.arguments.findIndex(argument => isName(argument, response))
+          if (!changed && index >= 0 && returnsResponseJson(node, index, loader)) {
+            const binding = bindingOf(node)
+            if (binding) add({ ...binding, requiresKnownShape: true })
+          }
+        }
+      }
       ts.forEachChild(node, visit)
     }
     visit(scope)
@@ -404,6 +440,83 @@ function functionNamed(source: ts.SourceFile, name: string, loader: SourceLoader
   return null
 }
 
+/** Resolve a JSON transport helper lexically; a shadowing parameter/value refuses it. */
+function responseHelperAt(call: ts.CallExpression, loader: SourceLoader | undefined): FunctionNode | null {
+  const callee = unwrap(call.expression)
+  if (!ts.isIdentifier(callee)) return null
+  for (let scope: ts.Node | undefined = call.parent; scope; scope = scope.parent) {
+    if (ts.isFunctionLike(scope) && scope.parameters.some(parameter => ts.isIdentifier(parameter.name) && parameter.name.text === callee.text)) return null
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue
+    for (const statement of scope.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name?.text === callee.text) return statement.body ? statement : null
+      if (!ts.isVariableStatement(statement)) continue
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || declaration.name.text !== callee.text) continue
+        if (!(statement.declarationList.flags & ts.NodeFlags.Const) || !declaration.initializer) return null
+        const value = unwrap(declaration.initializer)
+        return ts.isArrowFunction(value) || ts.isFunctionExpression(value) ? value : null
+      }
+    }
+  }
+  const found = functionNamed(call.getSourceFile(), callee.text, loader)
+  if (!found) return null
+  const declaration = ts.isFunctionDeclaration(found) ? found : found.parent
+  const statement = ts.isVariableDeclaration(declaration) ? declaration.parent.parent : declaration
+  return ts.isSourceFile(statement.parent) ? found : null
+}
+
+/** A helper transports this exact Response's JSON unchanged. Successful alternate
+ * values, delegated/cyclic calls, parameter mutation and shadowed names refuse. */
+function returnsResponseJson(call: ts.CallExpression, index: number, loader: SourceLoader | undefined): boolean {
+  const helper = responseHelperAt(call, loader)
+  const parameter = helper?.parameters[index]
+  if (!helper?.body || !parameter || parameter.dotDotDotToken || !ts.isIdentifier(parameter.name)) return false
+  const name = parameter.name.text
+  const valueOf = (expression: ts.Expression): ts.Expression => {
+    let node = unwrap(expression)
+    while (ts.isAwaitExpression(node)) node = unwrap(node.expression)
+    return node
+  }
+  const isJson = (expression: ts.Expression): boolean => {
+    const node = valueOf(expression)
+    return ts.isCallExpression(node) && node.arguments.length === 0
+      && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'json'
+      && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === name
+  }
+  let jsonReturns = 0, invalid = false
+  const visit = (node: ts.Node): void => {
+    if (invalid) return
+    if (node !== helper.body && ts.isFunctionLike(node)) { invalid = true; return }
+    if (ts.isIdentifier(node) && node.text === name) {
+      const parent = node.parent
+      if (!(ts.isPropertyAccessExpression(parent) && parent.expression === node && parent.name.text === 'json'
+        && ts.isCallExpression(parent.parent) && parent.parent.expression === parent && parent.parent.arguments.length === 0)) {
+        invalid = true; return
+      }
+    }
+    if (ts.isReturnStatement(node)) {
+      let inCatch = false
+      for (let parent = node.parent; parent && parent !== helper.body; parent = parent.parent) if (ts.isCatchClause(parent)) inCatch = true
+      if (node.expression && isJson(node.expression)) jsonReturns += 1
+      else if (!(inCatch && node.expression && valueOf(node.expression).kind === ts.SyntaxKind.NullKeyword)) invalid = true
+    }
+    ts.forEachChild(node, visit)
+  }
+  if (!ts.isBlock(helper.body)) return isJson(helper.body)
+  visit(helper.body)
+  const endsInJson = (block: ts.Block): boolean => {
+    const last = block.statements.at(-1)
+    if (!last) return false
+    if (ts.isReturnStatement(last)) return !!last.expression && isJson(last.expression)
+    return ts.isTryStatement(last) && endsInJson(last.tryBlock)
+      && (!last.catchClause || (() => {
+        const end = last.catchClause.block.statements.at(-1)
+        return !!end && (ts.isThrowStatement(end) || (ts.isReturnStatement(end) && !!end.expression && valueOf(end.expression).kind === ts.SyntaxKind.NullKeyword))
+      })())
+  }
+  return !invalid && jsonReturns === 1 && endsInJson(helper.body)
+}
+
 /** A nested function that declares the name itself reads something else under it. */
 function shadows(scope: ts.Node, name: string): ts.Node[] {
   const out: ts.Node[] = []
@@ -473,6 +586,11 @@ function collect(binding: Binding, loader: SourceLoader | undefined): Collected 
    */
   const follow = (call: ts.CallExpression, index: number, levels: Level[], via: ts.Node | undefined): boolean => {
     const callee = unwrap(call.expression)
+    if (ts.isPropertyAccessExpression(callee) && ['parse', 'safeParse'].includes(callee.name.text)) {
+      if (index !== 0 || !loader?.codecShape?.(call)) return false
+      aliases.push({ name: '', scope: call, levels, decl: call, codec: true, requiresKnownShape: true })
+      return true
+    }
     if (!ts.isIdentifier(callee)) return false
     if (FAILURE_MESSAGE_HELPERS.has(callee.text)) return true
     const helper = ENVELOPE_HELPERS[callee.text]
@@ -628,7 +746,7 @@ export function readsOfRequest(url: ts.Node, loader?: SourceLoader, failure = fa
   const out: Found[] = []
   const done = new Set<string>()
   const superseded = new Set<ts.Node>()
-  const queue = [...bindingsOfRequest(url, failure)]
+  const queue = [...bindingsOfRequest(url, failure, loader)]
   while (queue.length) {
     const binding = queue.shift()!
     const key = `${binding.scope.getSourceFile().fileName}:${binding.name}@${binding.scope.pos}:${binding.levels.join(',')}`
@@ -636,13 +754,13 @@ export function readsOfRequest(url: ts.Node, loader?: SourceLoader, failure = fa
     done.add(key)
     if (declared && !failure && binding.decl) {
       const where = binding.decl.getSourceFile()
-      declared.push({ levels: [...binding.levels], node: binding.decl, file: where.fileName, line: where.getLineAndCharacterOfPosition(binding.decl.getStart()).line + 1, text: (binding.decl.parent ?? binding.decl).getText().replace(/\s+/g, ' ').slice(0, 90) })
+      declared.push({ codec: binding.codec, requiresKnownShape: binding.requiresKnownShape, levels: [...binding.levels], node: binding.decl, file: where.fileName, line: where.getLineAndCharacterOfPosition(binding.decl.getStart()).line + 1, text: (binding.decl.parent ?? binding.decl).getText().replace(/\s+/g, ' ').slice(0, 90) })
     }
     const collected = collect(binding, loader)
     // What is read out of a name given to `data` says `data` has to be there; the read of `data` itself would only repeat it.
     if (binding.via && collected.reads.length > 0) superseded.add(binding.via)
     if (binding.levels.length === 1 && binding.levels[0] === ROOT) normalizingAlias(binding, collected)
-    queue.push(...collected.aliases)
+    queue.push(...collected.aliases.map(alias => ({ ...alias, requiresKnownShape: alias.requiresKnownShape || binding.requiresKnownShape })))
     // Reads that are operands of one `??` / `||` chain are alternatives of one read.
     const chainOf = (node: ts.Node): ts.Node => {
       const topOf = (start: ts.Node): ts.Node => {

@@ -417,6 +417,12 @@ class Documents(BaseModel):
     class Meta:
         db_table = "documents"
         verbose_name = "Documents"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(external_document_id__isnull=True) | models.Q(source_system__isnull=False),
+                name="documents_external_document_names_source",
+            ),
+        ]
 
 
 class PublicContent(BaseModel):
@@ -534,6 +540,15 @@ class SignatureDocuments(BaseModel):
     class Meta:
         db_table = "signature_documents"
         verbose_name = "SignatureDocuments"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.expressions.RawSQL(
+                    '"provider_acknowledged_at" IS NULL OR ("provider_envelope_id" IS NOT NULL AND "provider"::text <> \'internal\')',
+                    (), output_field=models.BooleanField(),
+                ),
+                name="signature_documents_provider_ack_ck",
+            ),
+        ]
 
 
 class DocumentSigners(BaseModel):

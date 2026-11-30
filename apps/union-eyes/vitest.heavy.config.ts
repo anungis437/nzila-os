@@ -12,7 +12,16 @@ export default defineProject({
     name: "union-eyes-heavy",
     setupFiles: [...sharedSetupFiles, path.resolve(__dirname, "scripts/runtime/heavy-native-test-isolation.ts")],
     include: heavyTests,
-    exclude: [...sharedExclude, ...censusTests],
+    exclude: [
+      ...sharedExclude, ...censusTests,
+      // The native project and mandatory native CI receipt own these cohorts.
+      // They require the qualified template and four per-clone credentials;
+      // default unit runs must not select them without that preparation.
+      'db/__tests__/*.postgres.test.ts',
+      'db/__tests__/*.native.test.ts',
+      // Dedicated mandatory PG16 component command owns these three tests.
+      'db/auth/__tests__/case-decision-concurrency.postgres.test.ts',
+    ],
     testTimeout: 240_000,
     hookTimeout: 180_000,
     fileParallelism: false,

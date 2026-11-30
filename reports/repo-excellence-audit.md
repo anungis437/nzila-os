@@ -1,6 +1,6 @@
 # Repo Excellence Audit
 
-Generated: 2026-11-18T00:05:32.619Z
+Generated: 2026-11-30T22:39:09.125Z
 
 Overall score: 7.2 / 10
 
@@ -15,7 +15,7 @@ Overall score: 7.2 / 10
 | docs_truth | 9 |
 | naming_consistency | 10 |
 | ci_efficiency | 9 |
-| overengineering | 4.1 |
+| overengineering | 3.6 |
 | dead_assets | 7.9 |
 | ownership | 10 |
 
@@ -37,7 +37,7 @@ Overall score: 7.2 / 10
 - [hidden_fragility] Integrate a current runtime incident feed; vulnerability remediation metrics do not establish incident MTTR or incident counts.
 - [ci_efficiency] Emergency/manual app-specific deploy workflows still exist: deploy-union-eyes.yml
 - [ci_efficiency] App-specific workflows are demoted to emergency/manual only: deploy-console.yml, deploy-partners.yml, deploy-web.yml
-- [ci_efficiency] Effective active workflow count is 69 (total 72, emergency/manual 3).
+- [ci_efficiency] Effective active workflow count is 74 (total 77, emergency/manual 3).
 - [overengineering] Effective workflow surface remains larger than ideal for a disciplined canonical release path.
 - [dead_assets] Active app-specific deployment entry points remain and should be converged into the canonical release path.
 

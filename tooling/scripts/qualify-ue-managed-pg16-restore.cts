@@ -6,6 +6,7 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import pg from 'pg'
 import postgres from 'postgres'
+import { nativePostgres16Image } from '../../apps/union-eyes/scripts/bootstrap-v2/native-postgres-image'
 const root = path.resolve(__dirname, '../..')
 const base = path.join(root, 'apps/union-eyes/scripts/bootstrap-v2')
 const { inspectCatalog, catalogDigest, verifyCurrentModels } = require(
@@ -78,8 +79,7 @@ assert.equal(
   referenceReport.catalogDigest,
   'EXPORT_CATALOG_BINDING_MISMATCH',
 )
-const image =
-  'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337'
+const image = nativePostgres16Image()
 assert.equal(referenceReport.image, image, 'EXPORT_DATABASE_IMAGE_MISMATCH')
 const name = 'ue-managed-role-qualification-' + randomUUID()
 const db = 'ue_v2_clean_managed_role_qualification'
@@ -115,8 +115,6 @@ async function main() {
     '--rm',
     '--pull',
     'never',
-    '--platform',
-    'linux/amd64',
     '--name',
     name,
     '--label',

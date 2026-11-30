@@ -115,6 +115,26 @@ describe('NewClaimForm', () => {
     expect(h.incrementPilotCaseCount).toHaveBeenCalled()
   })
 
+  it('files once then stages and accepts the chosen evidence for that exact new public case', async () => {
+    const caseId = '11111111-1111-4111-8111-111111111111', intakeId = '22222222-2222-4222-8222-222222222222', documentId = '33333333-3333-4333-8333-333333333333'
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/auth/me') return session
+      if (url === '/api/cases/intake') return filed({ success: true, claimId: caseId })
+      if (url === '/api/documents/intakes') return filed({ success: true, data: { intakeId, operation: 'create_document', status: 'open', targetDocumentId: null, filename: 'original.txt', mimeType: 'text/plain', size: 1, checksum: 'a'.repeat(64), createdAt: '2026-11-29T12:00:00Z', expiresAt: '2026-11-29T13:00:00Z', acceptedDocumentId: null, acceptedVersionId: null } })
+      if (url === `/api/cases/${caseId}/evidence`) return filed({ success: true, data: { replay: false, attachment: { url: `/api/documents/${documentId}/download`, documentId, versionId: '44444444-4444-4444-8444-444444444444', retained: true, fileName: 'original.txt', fileSize: 1, fileType: 'text/plain', uploadedBy: 'user-1', uploadedAt: '2026-11-29T12:00:00Z', malwareScan: { status: 'clean', engine: 'clamav', scannedAt: '2026-11-29T12:00:00Z' } } } })
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase />)
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'original.txt', { type: 'text/plain' })] } })
+    fillAndSubmit(container)
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === `/api/cases/${caseId}/evidence`)).toBe(true))
+    const stagedCall = fetchMock.mock.calls.find(([url]) => url === '/api/documents/intakes')!
+    expect([...stagedCall[1].body.keys()]).toEqual(['file', 'operation', 'caseId'])
+    expect(stagedCall[1].body.get('caseId')).toBe(caseId)
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/cases/intake')).toHaveLength(1)
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'claims.attachmentsPartial' }))
+  })
+
   it('files anonymously only when the member ticks the box, and says who will still see them', async () => {
     intakeAnswers(filed({ success: true, claimId: 'claim-10', claimNumber: 'CASE-10', status: 'submitted', decision: 'allow' }))
     const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)

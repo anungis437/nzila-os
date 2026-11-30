@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic'
 type Context = { params: Promise<{ caseId: string }> }
 async function handle(request: Request, context: Context, method: 'GET' | 'POST' | 'PATCH') {
   try {
-    const actor = await getCaseActor()
+    const actor = { ...await getCaseActor(), caseKind: 'claim' as const }
     await requireEntitlement(actor.organizationId, 'grievance_case_suite')
     const { caseId } = await context.params
     if (method === 'GET') return NextResponse.json(await withRLSContext(tx => listCaseDeadlines(tx, actor, caseId)))

@@ -3,8 +3,11 @@
  * This planner emits no transaction control or business DML. Its caller owns the
  * transaction, locks, preimage check, row preservation proof and final admission.
  */
+import { CATALOG_INSTALLED_PROFILE_OBJECT_ID } from '../../../apps/union-eyes/db/auth/catalog-installed-profile-source'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { EXTERNAL_READ_OWNER } from '../../../apps/union-eyes/lib/external-resource-read/source'
+import { EXTERNAL_PACKET_OWNER } from '../../../apps/union-eyes/lib/representation-workflows/external-packet-owner'
 import { parseSql } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
 import { canonicalCatalogObject } from '../../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
 import {
@@ -17,6 +20,7 @@ import {
 } from '../../../apps/union-eyes/db/auth/business-session-policy'
 import { canonicalCatalogContract } from '../../../apps/union-eyes/lib/operations/canonical-catalog-admission'
 import { retainedAuditTarget, retainedAuditRetirement } from './ue-v2-retained-audit-acl'
+import {preservingShapeSource,sourcePreservesChangedFacet,sourceAddedColumnStatement,sourceExistingColumnStatements,type PreservingShapeSource} from './ue-preserving-forward-shapes'
 
 export interface UpgradeObject {
   kind: string
@@ -96,6 +100,33 @@ const functionId = (schema: string, name: string) =>
 const sameObject = (a: UpgradeObject, b: UpgradeObject) =>
   upgradeDigest(canonicalCatalogObject(a)) === upgradeDigest(canonicalCatalogObject(b))
 
+/** Closed source-owned isolated-purpose families. These descriptors confer no execution authority;
+ * new role creation additionally requires the managed source/target/transaction witness. */
+export const FORWARD_ISOLATED_PURPOSE_SOURCES = Object.freeze([
+  Object.freeze({ name: EXTERNAL_READ_OWNER, createNamespaces: Object.freeze(['public', 'user_management']) }),
+  Object.freeze({ name: EXTERNAL_PACKET_OWNER, createNamespaces: Object.freeze(['public']) }),
+])
+export function isolatedForwardPurposeRoleSource(role: UpgradeObject) {
+  const source = FORWARD_ISOLATED_PURPOSE_SOURCES.find(source => source.name === role.id)
+  assert(role.kind === 'role' && source, 'UE_UPGRADE_NEW_PRIVATE_ROLE_SOURCE_REQUIRED')
+  const required = ['login', 'inherit', 'superuser', 'bypassrls', 'createdb', 'createrole']
+  assert(required.every(name => role.definition[name] === false) &&
+    Object.keys(role.definition).every(name => required.includes(name) || name === 'replication') &&
+    (role.definition.replication === undefined || role.definition.replication === false), 'UE_UPGRADE_PRIVATE_ROLE_ATTRIBUTES_REFUSED')
+  return Object.freeze({ ...source,
+    createSql: `CREATE ROLE ${q(source.name)} NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION` })
+}
+
+/** Exact source-owned metadata bridge for the fixed read-only catalogue purpose.
+ * No application role receives raw metadata grants; the original ledger's rows and sequence remain untouched. */
+export function managedCatalogMetadataReadStatement(before: readonly UpgradeObject[], target: readonly UpgradeObject[]): UpgradeStatement | undefined {
+  if (!target.some(object => object.kind === 'function' && object.id === CATALOG_INSTALLED_PROFILE_OBJECT_ID)) return undefined
+  const schema = before.find(object => object.kind === 'schema' && object.id === 'drizzle')
+  assert(schema && schema.definition.owner === 'uev2admin' && schema.definition.acl === null, 'UE_MANAGED_METADATA_ORIGINAL_NAMESPACE_REQUIRED')
+  return { phase: 'managed-catalog-metadata-read', object: 'drizzle.__drizzle_migrations', role: 'uev2admin',
+    sql: 'GRANT USAGE ON SCHEMA "drizzle" TO "ue_v2_owner";\nGRANT SELECT ("id","hash","created_at") ON TABLE "drizzle"."__drizzle_migrations" TO "ue_v2_owner";' }
+}
+
 /** These are retained, security-invoker migration helpers, not new application
  * entry points. Their bodies/owners are pinned by the complete live preimage.
  * PUBLIC and application EXECUTE are removed; the workbook helper's sole
@@ -135,6 +166,12 @@ export function retainedForwardProfile(
   const freshKeys = new Set(fresh.map(key))
   const prefix: UpgradeStatement[] = [],
     suffix: UpgradeStatement[] = []
+  const metadataRead = managedCatalogMetadataReadStatement(before, target)
+  if (metadataRead) {
+    assert(!target.some(object => object.kind === 'schema' && object.id === 'drizzle'), 'UE_MANAGED_METADATA_FRESH_NAMESPACE_REFUSED')
+    target.push({ kind: 'schema', id: 'drizzle', definition: { owner: 'uev2admin', acl: '{uev2admin=UC/uev2admin,ue_v2_owner=U/uev2admin}' } })
+    prefix.push(metadataRead)
+  }
   const authority = canonicalCatalogContract().payload.entries
   for (const o of before.filter((o) => o.kind === 'relation' && !freshKeys.has(key(o)))) {
     assert(o.id.startsWith('public.'), 'UE_UPGRADE_RETAINED_RELATION_SCHEMA_REFUSED')
@@ -381,6 +418,9 @@ export function splitUpgradeDump(dump: string): DumpSection[] {
 
 /** Reject changes to stored shape rather than guessing a conversion/backfill. */
 export function assertStoredShapePreserved(before: UpgradeObject[], after: UpgradeObject[]) {
+  assertStoredShape(before, after)
+}
+function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:PreservingShapeSource,initialized:ReadonlySet<string>=new Set()) {
   const target = new Map(after.map((o) => [key(o), o]))
   for (const o of before) {
     if (!['relation', 'column', 'sequence', 'enum'].includes(o.kind)) continue
@@ -403,16 +443,19 @@ export function assertStoredShapePreserved(before: UpgradeObject[], after: Upgra
           : o.kind === 'enum'
             ? ['labels']
             : ['type', 'start', 'increment', 'minimum', 'maximum', 'cache', 'cycle', 'owned_by']
-    for (const field of fields)
+    for (const field of fields) {
+      if(source&&sourcePreservesChangedFacet(source,o,next,field))continue
       assert.equal(
         upgradeDigest(o.definition[field]),
         upgradeDigest(next.definition[field]),
         `UE_UPGRADE_STORED_SHAPE_CHANGED:${o.id}:${field}`,
       )
+    }
   }
   const old = new Set(before.map(key))
   for (const o of after.filter((o) => o.kind === 'column' && !old.has(key(o)))) {
     if (!old.has(`relation|${o.id.split('.').slice(0, 2).join('.')}`)) continue
+    if(initialized.has(o.id))continue
     assert(
       o.definition.notnull === false &&
         o.definition.default === null &&
@@ -431,11 +474,16 @@ export async function planCanonicalForwardUpgrade(input: {
   dump: string
 }): Promise<UpgradeStatement[]> {
   const { before, after, dump } = input
-  assertStoredShapePreserved(before, after)
   const old = new Map(before.map((o) => [key(o), o])),
     target = new Map(after.map((o) => [key(o), o]))
   assert.equal(old.size, before.length, 'UE_UPGRADE_DUPLICATE_PREIMAGE')
   assert.equal(target.size, after.length, 'UE_UPGRADE_DUPLICATE_TARGET')
+  const shapeSource=await preservingShapeSource(), initialized=new Map<string,UpgradeStatement[]>()
+  for(const column of after.filter(o=>o.kind==='column'&&!old.has(key(o))&&old.has(`relation|${o.id.split('.').slice(0,2).join('.')}`))){
+    const statements=await sourceAddedColumnStatement(shapeSource,column)
+    if(statements)initialized.set(column.id,statements)
+  }
+  assertStoredShape(before,after,shapeSource,new Set(initialized.keys()))
   const result: UpgradeStatement[] = []
   for (const retained of before.filter((object) => object.kind === 'retained_audit_acl')) {
     const next = target.get(key(retained))
@@ -444,12 +492,15 @@ export async function planCanonicalForwardUpgrade(input: {
     if (retirement) result.push(retirement)
   }
   const add = (phase: string, object: string, sql: string) => result.push({ phase, object, sql })
+  result.push(...sourceExistingColumnStatements(shapeSource,before,after))
   for (const o of after.filter(
     (o) =>
       o.kind === 'column' &&
       !old.has(key(o)) &&
       old.has(`relation|${o.id.split('.').slice(0, 2).join('.')}`),
   )) {
+    const initialization=initialized.get(o.id)
+    if(initialization){result.push(...initialization);continue}
     const [schema, table, column] = o.id.split('.')
     const sql = `ALTER TABLE ${q(schema)}.${q(table)} ADD COLUMN ${q(column)} ${String(o.definition.type)}`
     const parsed = await parseSql(sql)
@@ -564,7 +615,7 @@ export async function planCanonicalForwardUpgrade(input: {
       if (
         type === 'FUNCTION' &&
         !previous &&
-        wanted?.definition.owner === 'ue_external_read_reader' &&
+        FORWARD_ISOLATED_PURPOSE_SOURCES.some(source => source.name === wanted?.definition.owner) &&
         tag === 'AlterOwnerStmt'
       ) {
         // The isolated role's SET-only bridge deliberately confers no EXECUTE
@@ -610,7 +661,13 @@ export async function planCanonicalForwardUpgrade(input: {
             ].includes(cmd.AlterTableCmd?.subtype),
             'UE_UPGRADE_ALTER_TABLE_REFUSED',
           )
-      add(type.toLowerCase(), id ?? `${schema}.${name}`, sql)
+      if(type==='FUNCTION'&&previous&&wanted&&previous.definition.owner===wanted.definition.owner&&wanted.definition.owner!=='ue_v2_owner'){
+        // Replacing an already isolated function requires that same owner.
+        // The existing executor supplies its bounded SET-only bridge and
+        // temporary namespace preparation; neither ownership nor grants widen.
+        assert(typeof wanted.definition.owner==='string'&&after.some(o=>o.kind==='role'&&o.id===wanted.definition.owner),'UE_UPGRADE_EXISTING_FUNCTION_OWNER_ROLE_REQUIRED')
+        result.push({phase:'function',object:id!,sql,role:wanted.definition.owner})
+      }else add(type.toLowerCase(), id ?? `${schema}.${name}`, sql)
     }
   }
   // pg_dump puts ordinary CHECKs inside CREATE TABLE. Existing tables keep

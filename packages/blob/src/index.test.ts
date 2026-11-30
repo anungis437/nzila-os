@@ -108,6 +108,15 @@ describe('uploadBuffer', () => {
     expect(result.sizeBytes).toBe(buf.length)
     expect(mockUploadData).toHaveBeenCalledOnce()
   })
+
+  it('makes server-issued immutable keys create-only and propagates a refused overwrite', async () => {
+    const mod = await import('./index')
+    const input = { container: 'documents', blobPath: 'intake/issued-key', buffer: Buffer.from('scan-bound-bytes'), contentType: 'application/pdf', createOnly: true }
+    await mod.uploadBuffer(input)
+    expect(mockUploadData).toHaveBeenLastCalledWith(input.buffer, { blobHTTPHeaders: { blobContentType: 'application/pdf' }, conditions: { ifNoneMatch: '*' } })
+    mockUploadData.mockRejectedValueOnce(Object.assign(new Error('BlobAlreadyExists'), { statusCode: 412 }))
+    await expect(mod.uploadBuffer(input)).rejects.toMatchObject({ statusCode: 412 })
+  })
 })
 
 describe('generateSasUrl', () => {

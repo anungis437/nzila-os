@@ -23,6 +23,21 @@ describe('APPLICATION_USER_ID = TEXT identity contract', () => {
     expect(contract.contractViolations).toEqual([])
   })
 
+  it('preserves the historical census while classifying current member-history principals and review entities', () => {
+    const original = baseline.entries.find((row: {table:string;column:string}) => row.table === 'member_history_events' && row.column === 'user_id')
+    expect(original.classification).toBe('DEAD_OR_UNREACHABLE')
+    expect(contract.entries.find(row => row.table === 'member_history_events' && row.column === 'user_id')).toMatchObject({classification:'APPLICATION_USER_ID',currentType:'text',previousClassification:'DEAD_OR_UNREACHABLE'})
+    expect(contract.entries.find(row => row.table === 'ue_member_identity_review_events' && row.column === 'selected_member_id')).toMatchObject({classification:'DOMAIN_ENTITY_UUID',currentType:'uuid',previousType:null})
+  })
+
+  it.each(['source','type'] as const)('refuses a forged current identity %s instead of changing a historical classification', field => {
+    const forged = structuredClone(plan)
+    const table = forged.tables.find(row => row.name === 'member_history_events')!
+    if (field === 'source') table.source = 'unreviewed-source'
+    else table.columns.find(column => column.name === 'user_id')!.type = 'uuid'
+    expect(() => finalizeIdentityContract(forged, baseline)).toThrow('CURRENT_IDENTITY_SOURCE_OR_TYPE_DIFFERS')
+  })
+
   it('proves the originally defective columns are converted', () => {
     for (const column of [
       'document_access_grants.user_id',

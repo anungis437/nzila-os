@@ -474,6 +474,7 @@ const ENTRIES: EnvEntry[] = [
     { name: 'UE_VOICE_DISCLOSURE_APPROVAL_REFERENCE', kind: 'config', required: 'optional', whenMissing: 'fail-closed', provisionedBy: operator('the institution supplies the reference of its approval'), description: 'Reference of the institutional approval of the voice-processing disclosure. Unset, voice upload answers 503.' },
   ]),
   ...section('integrations', 'integrations', [
+    { name: 'UE_INBOUND_OUTBOX_TARGETS', kind: 'config', required: 'optional', whenMissing: 'fail-closed', provisionedBy: operator('deployment-approved JSON array of exact organizationId/sourceKey/url/keyId/secretRef bindings; a dedicated managed secret is provisioned separately'), description: 'One HTTPS publication receiver per inbound source. The administration route accepts no destination or credential and cannot publish without an exact tenant/source binding.' },
     member('workday', 'WORKDAY_CLIENT_ID', 'config', 'the Workday integration reports unavailable and lists what is missing', 'Workday OAuth client id.'),
     member('workday', 'WORKDAY_CLIENT_SECRET', 'secret', 'the Workday integration reports unavailable and lists what is missing', 'Workday OAuth client secret.'),
     member('workday', 'WORKDAY_TENANT_ID', 'config', 'the Workday integration reports unavailable and lists what is missing', 'Workday tenant id.'),
@@ -553,7 +554,6 @@ const ENTRIES: EnvEntry[] = [
     { name: 'VERCEL_ENV', kind: 'config', required: 'optional', whenMissing: 'default:unset, it adds no production signal to the NAR local-sandbox gate', provisionedBy: notNeeded('read only as one more production signal by the NAR local-sandbox gate'), description: 'Vercel environment; read only as a production signal by the NAR local-sandbox gate.' },
     { name: 'APP_ENV', kind: 'config', required: 'optional', whenMissing: 'default:the next environment variable, then unknown (build metadata)', provisionedBy: notNeeded('a label in build metadata; UE_ENVIRONMENT is the identity'), description: 'Environment label in build metadata.' },
     { name: 'npm_package_version', kind: 'config', required: 'optional', whenMissing: 'default:unknown (NAR system version)', provisionedBy: platform('npm and pnpm set it from package.json when a script runs'), description: 'Package version npm sets; recorded as the NAR system version.' },
-    { name: 'HOSTNAME', kind: 'config', required: 'optional', whenMissing: 'default:a generated worker name (deadline-worker-<run>)', provisionedBy: platform('the container runtime sets it'), description: 'Container host name; names the deadline worker instance.' },
     { name: 'PORT', kind: 'config', required: 'optional', whenMissing: 'default:3000, the port the Next.js server listens on', provisionedBy: [bicep(), workflow], externalConsumer: 'the Next.js standalone server reads it to pick its listening port', description: 'Port the server listens on; the container ingress targets 3000.', example: '3000' },
     { name: 'AZURE_CLIENT_ID', kind: 'config', required: 'optional', whenMissing: 'degraded:the Azure credential chain cannot select the user-assigned managed identity, so Key Vault and storage authentication can fail', provisionedBy: bicep(), externalConsumer: '@azure/identity (DefaultAzureCredential) selects the user-assigned managed identity with it', description: 'Client id of the user-assigned managed identity of the container app.' },
     { name: 'PGSSLMODE', kind: 'config', required: 'optional', runtime: 'django', whenMissing: 'default:prefer, the libpq default; the deploy workflow sets require for Azure PostgreSQL', provisionedBy: workflow, externalConsumer: 'libpq (psycopg2) in the Django backend reads it', description: 'PostgreSQL SSL mode of the Django backend.', example: 'require' },
@@ -567,12 +567,27 @@ export const ENV_REGISTRY: readonly EnvEntry[] = ENTRIES
 
 export const ENV_PATTERNS: readonly EnvPattern[] = [
   {
+    file: 'lib/integrations/inbound/outbox-transport.ts',
+    key: 'validateManagedCredentialRef(target.secretRef)',
+    produces: 'UE_INTEGRATION_<NAME> from the deployment-approved outbound target managed secret reference',
+    capability: 'integrations', whenMissing: 'fail-closed',
+    description: 'The source-bound outbound target uses a dedicated managed signing secret of at least 32 bytes. No plaintext secret is accepted in the publication route.',
+  },
+  {
     file: 'lib/integrations/credential-store.ts',
     key: 'validateManagedCredentialRef(binding.secretRef)',
     produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> managed credential reference',
     capability: 'integrations',
     whenMissing: 'fail-closed',
     description: 'Tenant integration credentials are resolved only from a validated managed reference; an absent value leaves the configuration disabled and unresolvable.',
+  },
+  {
+    file: 'lib/integrations/inbound/signed-delivery.ts',
+    key: 'name',
+    produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> inbound signing-secret reference',
+    capability: 'integrations',
+    whenMissing: 'fail-closed',
+    description: 'An inbound source\'s signing secret is resolved only from its registered managed reference; an absent or shorter-than-32-byte value refuses every request signed with that credential.',
   },
   {
     file: 'lib/services/rewards/shopify-secret-store.ts',

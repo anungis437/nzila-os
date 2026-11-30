@@ -67,7 +67,6 @@ beforeAll(async () => {
       CREATE TABLE public.grievance_transitions (
         id uuid PRIMARY KEY, organization_id uuid NOT NULL, claim_id uuid NOT NULL, from_stage_id uuid, to_stage_id uuid NOT NULL,
         reason text, notes text, transitioned_by text, transitioned_at timestamptz DEFAULT now(), visibility_scope text NOT NULL DEFAULT 'staff');
-      CREATE TABLE public.organization_members (user_id text, organization_id uuid, name text, email text, phone text, role text, status text, deleted_at timestamptz);
       GRANT SELECT ON public.grievance_transitions, public.organization_members TO union_eyes_runtime;
       INSERT INTO public.organization_members (user_id, organization_id, role, status) VALUES ('${NEW_STEWARD}', '${ORG}', 'steward', 'active');
       -- TEST DOUBLE of the Canonical V2 predicate (db/auth/case-assignee-predicate.ts is not installed on PGlite): it
@@ -191,7 +190,7 @@ const designateOnly = (over: { expiresInDays?: number; revoked?: boolean; scope?
 
 describe('list pre-filters narrow, and a triage designation exposes only the unassigned queue', () => {
   const ids = async (predicate: ReturnType<typeof sql>, who: string) =>
-    (await as(who, (tx) => (tx as unknown as ReturnType<typeof drizzle>).execute(sql`SELECT c.claim_id FROM claims c WHERE ${predicate}`)) as unknown as { rows: Array<{ claim_id: string }> }).rows.map((r) => r.claim_id).sort()
+    (await as(who, (tx) => (tx as unknown as ReturnType<typeof appDrizzle>).execute(sql`SELECT c.claim_id FROM claims c WHERE ${predicate}`)) as unknown as { rows: Array<{ claim_id: string }> }).rows.map((r) => r.claim_id).sort()
 
   it('caseReadScope lists own claims and those with a live relationship, never the rest of the tenant', async () => {
     expect(await ids(caseReadScope(actorOf(U.member), 'c'), U.member)).toEqual([OWN])
@@ -271,7 +270,7 @@ describe('case history, which has no row-level security of its own, follows the 
 
 describe('the claim detail projection is tenant-bound and takes the exact, already-decided id', () => {
   const detail = async (who: string, reference: string, org = ORG) =>
-    (await as(who, (tx) => (tx as unknown as ReturnType<typeof drizzle>).execute(claimDetailQuery(actorOf(who, org), reference)), org) as unknown as { rows: Array<Record<string, unknown>> }).rows
+    (await as(who, (tx) => (tx as unknown as ReturnType<typeof appDrizzle>).execute(claimDetailQuery(actorOf(who, org), reference)), org) as unknown as { rows: Array<Record<string, unknown>> }).rows
 
   it('returns the case by claim id in its own organization only', async () => {
     expect((await detail(U.steward, ASSIGNED))[0]?.claimId).toBe(ASSIGNED)

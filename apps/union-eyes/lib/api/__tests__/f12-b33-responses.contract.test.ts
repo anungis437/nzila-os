@@ -58,10 +58,16 @@ describe('F12 responses that state only what was stored or may be shared', () =>
   it.each([
     ['hazards/route.ts', 'hazardReports'],
     ['hazards/[id]/route.ts', 'hazardReports'],
-    ['incidents/route.ts', 'workplaceIncidents'],
-    ['incidents/[id]/route.ts', 'workplaceIncidents'],
   ])('health-safety/%s neither lists nor returns an archived record', (route, table) => {
     expect(read(`app/api/health-safety/${route}`)).toContain(`readCondition: ne(${table}.status, 'archived')`)
+  })
+
+  it('incident list and item reads retain the service archive and current case authority fences', () => {
+    expect(read('app/api/health-safety/incidents/route.ts')).toContain('return listIncidents(')
+    expect(read('app/api/health-safety/incidents/[id]/route.ts')).toContain('return readIncident(')
+    const service = read('lib/health-safety/incident-records.ts')
+    expect(service.match(/ne\(workplaceIncidents.status,'archived'\)/g)).toHaveLength(2)
+    expect(service).toContain("public.ue_hs_incident_authorized(${workplaceIncidents.organizationId},${workplaceIncidents.id},'case:read_third_party_restricted')")
   })
 
   it.each(['hazards/stats', 'incidents/stats', 'incidents/trends', 'dashboard'])('health-safety/%s does not count an archived record', (route) => {

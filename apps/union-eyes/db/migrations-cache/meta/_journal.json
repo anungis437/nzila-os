@@ -421,6 +421,104 @@
       "when": 1794873601000,
       "tag": "0062_case_scope_model_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1794883601000,
+      "tag": "0063_inbound_integration_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1794893601000,
+      "tag": "0064_ingestion_provenance_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1794903601000,
+      "tag": "0065_inbound_signed_delivery_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1794913601000,
+      "tag": "0066_governance_instrument_versions_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1794923601000,
+      "tag": "0067_procedural_rules_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1794933601000,
+      "tag": "0068_representation_workflows_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1794943601000,
+      "tag": "0070_grievance_handoff_packets_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1794953601000,
+      "tag": "0071_import_person_identity_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1794963601000,
+      "tag": "0072_governance_trusteeships_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1794973601000,
+      "tag": "0073_support_access_grants_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1794983601000,
+      "tag": "0076_integration_provenance_rls_forward_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1794993601000,
+      "tag": "0077_member_history_integrity_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795003601000,
+      "tag": "0078_case_procedure_sources_rls_closure",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795013601000,
+      "tag": "0079_member_lifecycle_rls_closure",
+      "breakpoints": true
     }
   ]
 }

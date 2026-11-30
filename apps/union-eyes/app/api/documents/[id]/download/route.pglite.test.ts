@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   sas: vi.fn(async () => 'https://storage.example/signed.pdf'),
 }));
 
+vi.mock('@/lib/documents/document-read-lock', () => ({ lockDocumentDownloadIn: async () => undefined })); // Lock admission is exercised by the actual native concurrency suite.
 vi.mock('@/lib/api/framework', async () => (await import('@/app/api/__tests__/support/with-api-stub')).frameworkModule);
 
 // The route opens its own organization transaction: here that is the PostgreSQL handle, on the tenant role the test selected.
@@ -34,6 +35,7 @@ vi.mock('@/db/db', () => ({
   }),
 }));
 
+vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadAllowedIn: async () => state.caseAccess.canViewCase && (state.caseAccess.isPrimaryOwner || state.caseAccess.canViewPrivateDocuments) })); // Explicit policy port; this suite proves RLS/storage/audit separately.
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: async () => state.caseAccess,
 }));
@@ -134,6 +136,7 @@ beforeAll(async () => {
       filename text,
       file_url text,
       mime_type text,
+      import_batch_id uuid,
       privacy_label text NOT NULL,
       uploaded_by text,
       deleted_at timestamptz
@@ -163,6 +166,7 @@ beforeAll(async () => {
       version_no integer NOT NULL,
       storage_key text NOT NULL,
       content_hash text NOT NULL,
+      metadata jsonb DEFAULT '{}'::jsonb,
       uploaded_by text NOT NULL
     );
     CREATE TABLE audit_logs (

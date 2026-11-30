@@ -47,7 +47,7 @@ describe('current source-bound SYSTEM mutation contracts', () => {
     expect(contracts.map((contract) => contract.table)).toEqual(
       systemMutationRules(plan).map((rule) => rule.table),
     )
-    expect(SYSTEM_MUTATION_DENOMINATOR).toBe(80)
+    expect(SYSTEM_MUTATION_DENOMINATOR).toBe(81)
     expect(contracts).toHaveLength(SYSTEM_MUTATION_DENOMINATOR)
     for (const contract of contracts) expect(contract.callerDigest).toMatch(/^[a-f0-9]{64}$/)
   })

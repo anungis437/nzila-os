@@ -11,6 +11,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useUser, useAuthActions } from "@nzila/platform-auth/entra/client";
 import { useOrganization } from "@/contexts/organization-context";
 import { getDashboardExperience } from "@/lib/dashboard/role-experience";
+import {HealthSafetyWorkflowEntry} from '@/components/health-safety/HealthSafetyWorkflowEntry';
 import { MemberProfile } from "@/components/profile/member-profile";
 
 interface ServerSummary {
@@ -73,6 +74,7 @@ export default function ProfilePage() {
   const isMember = getDashboardExperience(roleKey) === "member";
 
   return (
+    <>
     <MemberProfile
       name={name}
       email={email}
@@ -85,5 +87,7 @@ export default function ProfilePage() {
         ...(isMember ? [] : [{ href: `/${locale}/settings/mfa`, title: t("memberProfile.securityLink"), description: t("memberProfile.securityDescription") }]),
       ]}
     />
+    <HealthSafetyWorkflowEntry organizationId={organizationId}/>
+    </>
   );
 }

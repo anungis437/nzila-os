@@ -7,6 +7,7 @@
  * PR-020: Intake Hardening + Validation + Audit Completion
  */
 
+import { recordIntakeProcedureReviewIn } from '@/lib/procedural-rules/grievance-procedure';
 import { NextResponse } from 'next/server';
 import { createPlatformNarProofAdapter } from '@/lib/audit/platform-nar-proof';
 import { auth } from '@nzila/platform-auth/entra/server';
@@ -209,6 +210,7 @@ async function handleIntake(request: Request) {
         },
         tx,
       );
+      await recordIntakeProcedureReviewIn(tx, { organizationId: orgId, userId, caseKind: 'claim' }, newClaim.claimId);
       const canonicalDecision = canonical
         ? await decideIntake(newClaim.claimId, createCanonicalNarProofAdapter(tx)) : null;
       if (canonicalDecision && !canonicalDecision.allowed) throw new Error('UE_INTAKE_DECISION_REJECTED');

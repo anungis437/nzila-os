@@ -15,6 +15,7 @@
 "use client";
 
 import * as React from "react";
+import { IncidentScopeNotice } from "./IncidentCaseContext";
 import {
   Table,
   TableBody,
@@ -111,7 +112,7 @@ async function readIncidents(params: URLSearchParams): Promise<{ incidents: Inci
   const response = await fetch(`/api/health-safety/incidents?${params}`);
   if (!response.ok) throw new Error(await readApiError(response, `The incidents could not be loaded (status ${response.status}).`));
   const payload = envelopeData(await response.json());
-  if (!Array.isArray(payload.data)) throw new ApiShapeError("no list");
+  if (payload.scope !== "current_restricted_case_authority" || !Array.isArray(payload.data)) throw new ApiShapeError("no scoped list");
   const totalPages = isRecord(payload.pagination) ? Number(payload.pagination.totalPages) : Number.NaN;
   if (!Number.isInteger(totalPages) || totalPages < 0) throw new ApiShapeError("no pagination");
   return { incidents: payload.data.map(toIncident), totalPages };
@@ -187,10 +188,11 @@ export function IncidentListTable({
           Incident Reports
         </CardTitle>
         <CardDescription>
-          Manage and track workplace safety incidents
+          Only reports within your current restricted case authority
         </CardDescription>
       </CardHeader>
       <CardContent>
+        <IncidentScopeNotice/>
         {/* Filters */}
         <div className="flex flex-col gap-4 mb-6 md:flex-row">
           <div className="relative flex-1">

@@ -41,17 +41,11 @@ const STUB = `
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz,
     user_id text NOT NULL, organization_id uuid, title text, message text, type text NOT NULL DEFAULT 'info',
     action_label text, action_url text, data jsonb, read boolean NOT NULL DEFAULT false, read_at timestamp, expires_at timestamp);
-  CREATE SCHEMA audit_security;
-  CREATE TABLE audit_security.audit_logs(
-    audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid, user_id varchar(255),
-    action varchar(100) NOT NULL, resource_type varchar(50) NOT NULL, resource_id uuid, old_values jsonb, new_values jsonb,
-    ip_address varchar(45), user_agent text, session_id uuid, correlation_id uuid, severity varchar(20) DEFAULT 'info',
-    outcome varchar(20) DEFAULT 'success', error_message text, metadata jsonb DEFAULT '{}'::jsonb,
-    archived boolean NOT NULL DEFAULT false, archived_at timestamptz, archived_path text, created_at timestamptz DEFAULT now());
+
 `
 
 let pg: PGlite
-let app: ReturnType<typeof drizzle>
+let app: ReturnType<typeof appDrizzle>
 let k: ReturnType<typeof kit>
 let threadId = ''
 let holdMandate = ''
@@ -117,13 +111,13 @@ describe('governance-review issuance authorizes a hold and a retention record', 
     expect(await asUser(U.president, (tx) => setLegalHold(tx, person(U.president), threadId, 'place', 'HOLD-ISSUED-1'))).toEqual({ kind: 'forbidden' })
     expect(await count(`SELECT count(*)::text AS n FROM message_thread_lifecycle WHERE thread_id = $1`, [threadId])).toBe(0)
     expect(await asUser(U.reviewer, (tx) => setLegalHold(tx, person(U.reviewer), threadId, 'place', 'HOLD-ISSUED-1'))).toEqual({ kind: 'ok', held: true })
-    const row = (await pg.query<{ reference: string; metadata: string }>(
+    const row = (await k.as(U.reviewer)(tx => tx.query<{ reference: string; metadata: string }>(
       `SELECT l.reference, a.metadata::text AS metadata
          FROM message_thread_lifecycle l
          JOIN audit_security.audit_logs a ON a.resource_id = l.thread_id AND a.action = 'messages.thread.hold_place'
         WHERE l.thread_id = $1`,
       [threadId],
-    )).rows[0]
+    ))).rows[0]
     expect(row.reference).toBe('HOLD-ISSUED-1')
     expect(row.metadata).not.toContain('HOLD-ISSUED-1')
     expect(row.metadata).not.toContain('private subject')
@@ -132,7 +126,7 @@ describe('governance-review issuance authorizes a hold and a retention record', 
   it('rolls a release back when the audit insert is refused', async () => {
     await withoutAuditInsert(async () => {
       await expectAuditDenied(asUser(U.reviewer, (tx) => setLegalHold(tx, person(U.reviewer), threadId, 'release', 'HOLD-ISSUED-1')))
-      expect((await pg.query(`SELECT action FROM message_thread_lifecycle WHERE thread_id = $1 ORDER BY seq`, [threadId])).rows.map((r) => r.action)).toEqual(['hold_place'])
+      expect((await pg.query<{ action: string }>(`SELECT action FROM message_thread_lifecycle WHERE thread_id = $1 ORDER BY seq`, [threadId])).rows.map((r) => r.action)).toEqual(['hold_place'])
     })
     expect(await asUser(U.reviewer, (tx) => setLegalHold(tx, person(U.reviewer), threadId, 'release', 'HOLD-ISSUED-1'))).toEqual({ kind: 'ok', held: false })
   })

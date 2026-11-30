@@ -1,3 +1,4 @@
+import {effectiveFormalSubjectSql} from '../../db/auth/formal-person-sql'
 /** Source-only institutional disclosure proof. No rule, office or vote is
  * installed or adopted here. Existing immutable authority stores remain the
  * source; a legacy active label and a citation/hash confer no entitlement. */
@@ -197,7 +198,7 @@ BEGIN
       OR user_management.auth_business_org_authorized(row_org,NULL::text[]) IS NOT TRUE
       OR public.ue_case_domain_authorized(row_org,case_id,'case:disclose_to_member') IS NOT TRUE
       OR NOT EXISTS(SELECT FROM public.grievances WHERE organization_id=row_org AND id=case_id
-        AND represented_member_user_id=NEW.subject_author_id AND grievant_id::text=represented_member_user_id)
+        AND ${effectiveFormalSubjectSql('row_org','case_id','grievances','NEW.subject_author_id')})
       THEN RAISE EXCEPTION 'EXTERNAL_APPROVAL_REQUEST_SOURCE_REQUIRED' USING ERRCODE='42501'; END IF;
   ELSE
     SELECT ${columns('ue_authority_approval_requests')} INTO r FROM public.ue_authority_approval_requests WHERE organization_id=row_org AND id=NEW.approval_request_id;

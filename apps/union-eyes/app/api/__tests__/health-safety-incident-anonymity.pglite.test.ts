@@ -1,148 +1,43 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PGlite } from '@electric-sql/pglite';
-import { workplaceIncidents, hazardReports } from '@/db/schema';
-import { createTableDatabase } from './support/pglite-tables';
+/** Actual incident POST service/SQL with canonical session/RLS and real mandatory audit; framework transport only adapted. */
+import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest'
+import {healthSafetyWorkflowFixture} from '@/db/__tests__/health-safety-workflow-testkit'
+import type {RLSTx} from '@/lib/db/with-rls-context'
+const port=vi.hoisted(()=>({run:null as null|((actor:{organizationId:string;userId:string},work:(tx:RLSTx)=>Promise<unknown>)=>Promise<unknown>)}))
+vi.mock('@/db/db',()=>({db:{}}))
+vi.mock('@/lib/db/with-rls-context',()=>({withRLSContext:(actor:{organizationId:string;userId:string},work:(tx:RLSTx)=>Promise<unknown>)=>{if(!port.run)throw new Error('Actual SQL fixture missing');return port.run(actor,work)}}))
+vi.mock('@/lib/api/with-api',()=>({withApi:(_options:unknown,handler:(context:unknown)=>Promise<unknown>)=>handler}))
+let f:Awaited<ReturnType<typeof healthSafetyWorkflowFixture>>
+beforeAll(async()=>{f=await healthSafetyWorkflowFixture();port.run=f.run;vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1')},60000)
+afterAll(async()=>{port.run=null;vi.unstubAllEnvs();await f?.db.close()})
+const base={description:'Guard missing on press',locationDescription:'Line3',incidentType:'near_miss',severity:'minor',incidentDate:'2026-10-29T13:00:00.000Z'}
+const post=async(body:Record<string,unknown>)=>{
+ const {POST}=await import('../health-safety/incidents/route')
+ return (POST as unknown as (context:{organizationId:string;userId:string;request:Request;body:Record<string,unknown>})=>Promise<{receipt:{id:string};scope:string}>)({organizationId:f.org,userId:f.actor,request:new Request('http://localhost/api/health-safety/incidents',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}),body}) as Promise<{receipt:{id:string};scope:string}>
+}
+const stored=async(id:string)=>(await f.db.query('SELECT created_by,updated_by,reported_by_name,metadata FROM workplace_incidents WHERE id=$1',[id])).rows[0]
+const audits=async(id:string)=>(await f.db.query('SELECT user_id,details FROM audit_logs WHERE resource_id=$1',[id])).rows
+const count=async()=>(await f.db.query<{n:number}>('SELECT count(*)::int AS n FROM workplace_incidents')).rows[0].n
 
-// DEF-0B8-HS-ANONYMOUS-REPORTER-STAMPED-IN-CREATED-BY: the real incident POST (crudRoutes) against real SQL.
-
-const state = vi.hoisted(() => ({ db: null as unknown }));
-const audit = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => undefined));
-
-vi.mock('@/db/db', async () => {
-  const { lateBoundDb } = await import('./support/pglite-tables');
-  return { db: lateBoundDb(state) };
-});
-// As the real withRLSContext does, the work runs inside the tenant context storage, so code that needs the creating transaction
-// (the organization's record-number series) finds it.
-vi.mock('@/lib/db/with-rls-context', async () => {
-  const { tenantContextStorage } = await import('@/db/tenant-context-storage');
-  return {
-      withRLSContext: async (...args: unknown[]) =>
-      tenantContextStorage.run(state.db as never, () => (args[args.length - 1] as (tx: unknown) => Promise<unknown>)(state.db)),
-    withSystemContext: async (fn: (tx: unknown) => Promise<unknown>) => fn(state.db),
-  };
-});
-vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: audit }));
-// As the real withApi does for rlsOrgContext routes, the handler runs inside the organization's transaction (tenant context storage).
-vi.mock('@/lib/api/with-api', async () => {
-  const { tenantContextStorage } = await import('@/db/tenant-context-storage');
-  return {
-    withApi: (cfg: { rlsOrgContext?: boolean }, handler: (c: unknown) => Promise<unknown>) => (c: unknown) =>
-      cfg?.rlsOrgContext ? tenantContextStorage.run(state.db as never, () => handler(c)) : handler(c),
-  };
-});
-
-const ORG = '11111111-1111-4111-8111-111111111111';
-let pg: PGlite;
-
-const post = async (body: Record<string, unknown>) => {
-  const { POST } = await import('../health-safety/incidents/route');
-  return (POST as any)({
-    organizationId: ORG,
-    userId: 'steward-1',
-    request: { json: async () => body },
-    body,
-  });
-};
-
-beforeAll(async () => {
-  const created = await createTableDatabase([workplaceIncidents, hazardReports]);
-  pg = created.pg;
-  // The mocked withApi skips the body coercion the real one applies, so timestamps arrive as ISO strings.
-  const real = created.db as any;
-  state.db = new Proxy(real, {
-    get: (target, prop) => {
-      if (prop !== 'insert') return target[prop];
-      return (table: unknown) => {
-        const builder = target.insert(table);
-        return {
-          values: (values: Record<string, unknown>) =>
-            builder.values(
-              Object.fromEntries(
-                Object.entries(values).map(([k, v]) => [k, typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v) ? new Date(v) : v]),
-              ),
-            ),
-        };
-      };
-    },
-  });
-});
-afterAll(async () => { await pg.close(); });
-beforeEach(async () => {
-  audit.mockClear();
-  await pg.exec('TRUNCATE workplace_incidents, hazard_reports');
-});
-
-const base = { description: 'Guard missing on press', locationDescription: 'Line 3', incidentType: 'near_miss', severity: 'minor', incidentDate: '2026-10-29T13:00:00.000Z' };
-const stored = async () => (await pg.query<{ created_by: string; metadata: Record<string, unknown> }>('SELECT created_by, metadata FROM workplace_incidents')).rows;
-
-describe('POST /api/health-safety/incidents', () => {
-  it('attributes an ordinary report to the session user in the row and the audit entry', async () => {
-    await post({ ...base, reportedBy: 'Jo' });
-    const [row] = await stored();
-    expect(row.created_by).toBe('steward-1');
-    expect(audit.mock.calls[0][1]).toMatchObject({ userId: 'steward-1' });
-  });
-
-  it('does not attribute an anonymous report to the session user anywhere', async () => {
-    await post({ ...base, isAnonymous: true, reportedBy: 'Jo' });
-    const [row] = await stored();
-    expect(row.created_by).toBe('anonymous');
-    expect(JSON.stringify(row.metadata)).not.toContain('Jo');
-    expect(JSON.stringify(row.metadata)).not.toContain('jo@example.ca');
-    expect(JSON.stringify(audit.mock.calls.map((c) => c[1]))).not.toContain('steward-1');
-  });
-
-  it('rejects forged creator attribution before writing either ordinary or anonymous incidents', async () => {
-    await expect(post({ ...base, createdBy: 'anonymous' })).rejects.toThrow(/createdBy cannot be assigned/);
-    await expect(post({ ...base, isAnonymous: true, createdBy: 'someone-else' })).rejects.toThrow(/createdBy cannot be assigned/);
-    expect(await stored()).toEqual([]);
-
-    await post({ ...base });
-    await post({ ...base, isAnonymous: true });
-    const rows = await stored();
-    expect(rows.map((r) => r.created_by).sort()).toEqual(['anonymous', 'steward-1']);
-  });
-
-  it('rejects unsupported reporter contact rather than silently dropping a sensitive field', async () => {
-    await expect(post({ ...base, reporterContact: 'jo@example.ca' })).rejects.toThrow(/reporterContact cannot be assigned/);
-    expect(await stored()).toEqual([]);
-  });
-
-});
-
-// The hazard create path must honor the same privacy boundary as incident reporting.
-const postHazard = async (body: Record<string, unknown>) => {
-  const { POST } = await import('../health-safety/hazards/route');
-  return (POST as any)({
-    organizationId: ORG,
-    userId: 'steward-1',
-    request: { json: async () => body },
-    body,
-  });
-};
-const hazardBase = { hazardType: 'fire', priority: 'high', location: 'Line 3', description: 'Sparks at panel' };
-const storedHazards = async () => (await pg.query<{ created_by: string; reported_by_name: string | null; reporter_contact_info: string | null }>('SELECT created_by, reported_by_name, reporter_contact_info FROM hazard_reports')).rows;
-
-describe('POST /api/health-safety/hazards anonymity', () => {
-  it('attributes a named report to the authenticated actor', async () => {
-    await postHazard({ ...hazardBase, reporterName: 'Jo' });
-    expect((await storedHazards())[0]).toMatchObject({ created_by: 'steward-1', reported_by_name: 'Jo' });
-    expect(audit.mock.calls[0][1]).toMatchObject({ userId: 'steward-1' });
-  });
-
-  it('does not persist or audit the identity of an anonymous reporter', async () => {
-    await postHazard({ ...hazardBase, isAnonymous: true, reporterName: 'Jo', reporterContact: 'jo@example.ca' });
-    expect((await storedHazards())[0]).toMatchObject({
-      created_by: 'anonymous', reported_by_name: null, reporter_contact_info: null,
-    });
-    expect(JSON.stringify(audit.mock.calls.map((c) => c[1]))).not.toContain('steward-1');
-    expect(JSON.stringify(audit.mock.calls.map((c) => c[1]))).not.toContain('jo@example.ca');
-  });
-
-  it('rejects client-supplied creator identity for both anonymous and named reports', async () => {
-    await expect(postHazard({ ...hazardBase, createdBy: 'someone-else' })).rejects.toThrow(/createdBy cannot be assigned/);
-    await expect(postHazard({ ...hazardBase, isAnonymous: true, createdBy: 'anonymous' })).rejects.toThrow(/createdBy cannot be assigned/);
-    expect(await storedHazards()).toEqual([]);
-  });
-});
+describe('POST /api/health-safety/incidents canonical anonymity',()=>{
+ it('attributes ordinary intake to the actual session actor and couples a real audit while returning a redacted receipt',async()=>{
+  const result=await post({...base,reportedBy:'Jo'})
+  expect(await stored(result.receipt.id)).toMatchObject({created_by:f.actor,reported_by_name:'Jo'})
+  expect(await audits(result.receipt.id)).toEqual([{user_id:f.actor,details:expect.objectContaining({reportingMode:'attributed',caseBound:false})}])
+  expect(JSON.stringify(result)).not.toMatch(/Jo|Guard missing|Line3/);expect(result.scope).toBe('submission_receipt')
+ })
+ it('stores no hidden binder or actor attribution for anonymous unbound reports and audits a null user',async()=>{
+  const result=await post({...base,isAnonymous:true,reportedBy:'Jo'})
+  expect(await stored(result.receipt.id)).toMatchObject({created_by:'anonymous',updated_by:null,reported_by_name:null})
+  expect(JSON.stringify(await stored(result.receipt.id))).not.toContain('Jo')
+  const audit=await audits(result.receipt.id);expect(audit).toEqual([{user_id:null,details:expect.objectContaining({reportingMode:'anonymous',caseBound:false})}]);expect(JSON.stringify(audit)).not.toContain(f.actor)
+  expect((await f.db.query('SELECT incident_id FROM ue_health_safety_incident_bindings WHERE incident_id=$1',[result.receipt.id])).rows).toEqual([])
+ })
+ it('rejects forged attribution for ordinary and anonymous intake before mutation',async()=>{
+  const before=await count();for(const extra of [{createdBy:'anonymous'},{isAnonymous:true,createdBy:'someone-else'}])await expect(post({...base,...extra})).rejects.toThrow(/createdBy cannot be assigned/);expect(await count()).toBe(before)
+  const ordinary=await post(base),anonymous=await post({...base,isAnonymous:true});expect((await stored(ordinary.receipt.id)).created_by).toBe(f.actor);expect((await stored(anonymous.receipt.id)).created_by).toBe('anonymous')
+ })
+ it('refuses unsupported reporter contact and anonymous case binding without silently dropping or linking them',async()=>{
+  const before=await count();await expect(post({...base,reporterContact:'jo@example.ca'})).rejects.toThrow(/reporterContact cannot be assigned/)
+  await expect(post({...base,isAnonymous:true,caseBinding:{kind:'claim',id:f.caseId}})).rejects.toMatchObject({code:'NOT_IMPLEMENTED'});expect(await count()).toBe(before)
+ })
+})

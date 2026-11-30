@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import base from './catalog-authority-contract.json'
 import { assessCatalogAdmission, catalogContractDigest } from './catalog-admission-core.mjs'
-import { canonicalCatalogContract, inspectCanonicalAuthCatalog } from './canonical-catalog-admission'
+import { canonicalCatalogContract, inspectCanonicalAuthCatalog, CANONICAL_AUTH_QUERIES, canonicalAuthMembershipQuery } from './canonical-catalog-admission'
+import { CATALOG_INSTALLED_PROFILE_QUERY, CATALOG_INSTALLED_TARGET_QUERY } from '../../db/auth/catalog-installed-profile-source'
 import { compileSecurity } from '../../scripts/bootstrap-v2/security'
 import { compileAuthBootstrapSql } from '../../scripts/bootstrap-v2/auth-sql'
 import { parseSql } from '../../scripts/lib/sql-census/parse'
@@ -12,7 +13,7 @@ import type { V2Plan } from '../../scripts/bootstrap-v2/source'
 const canonical = canonicalCatalogContract()
 // Classification/column fixtures isolate those checks; function authority has
 // a separate real-producer fixture below, and complete native qualification.
-const focusedPayload = {...canonical.payload,currentFunctions:[],requiredContainedParentPolicies:[],requiredPhysicalTriggers:[]}
+const focusedPayload = {...canonical.payload,currentFunctions:[],currentFunctionExecutionAttributes:[],requiredContainedParentPolicies:[],requiredPhysicalTriggers:[]}
 const focused = {payload:focusedPayload,digest:catalogContractDigest(focusedPayload)}
 let functionContract: typeof focused
 let functionRow: Record<string,unknown>
@@ -38,8 +39,10 @@ describe('canonical catalog admission', () => {
     const producer=parsed.statements.find(statement=>statement.CreateFunctionStmt?.funcname.at(-1)?.String.sval==='auth_business_org_authorized')!.CreateFunctionStmt
     const body=producer.options.find((option:Record<string,Record<string,unknown>>)=>option.DefElem.defname==='as').DefElem.arg.List.items[0].String.sval
     const spec=(canonical.payload as typeof canonical.payload & {currentFunctions:Record<string,unknown>[]}).currentFunctions.find(fn=>fn.name==='auth_business_org_authorized')!
-    functionRow={...spec,body}
-    const payload={...canonical.payload,currentFunctions:[spec],requiredContainedParentPolicies:[],requiredPhysicalTriggers:[]}
+    const execution=(canonical.payload as typeof canonical.payload & {currentFunctionExecutionAttributes:Record<string,unknown>[]}).currentFunctionExecutionAttributes.filter(row=>row.signature===spec.signature)
+    expect(execution).toHaveLength(1)
+    functionRow={...spec,body,...execution[0]}
+    const payload={...canonical.payload,currentFunctions:[spec],currentFunctionExecutionAttributes:execution,requiredContainedParentPolicies:[],requiredPhysicalTriggers:[]}
     functionContract={payload,digest:catalogContractDigest(payload)} as typeof focused
   })
 
@@ -131,11 +134,19 @@ describe('canonical catalog admission', () => {
     expect(result.violations).toContain('user_management.users.password_hash has an unapproved column ACL (nzila_auth_system_mutation UPDATE)')
   })
 
-  it('requires actual canonical roles, relations and functions rather than admitting an empty inspection', async () => {
-    const violations = await inspectCanonicalAuthCatalog(async () => [])
-    expect(violations).toContain('nzila_auth_gateway: unsafe or missing canonical role/schema authority')
-    expect(violations).toContain('users: canonical auth relation is absent')
-    expect(violations).toContain('auth_provider_binding: missing or overloaded canonical function')
-    expect(violations).toContain('business session policy: no runtime relations inspected')
+  it('refuses an empty installed-source proof before inspecting scoped canonical objects', async () => {
+    // Packaged inspection requires a real installed-source proof first. An
+    // empty executor must refuse before any later object census can be admitted.
+    const reads: string[] = []
+    await expect(inspectCanonicalAuthCatalog(async statement => {
+      reads.push(statement)
+      return []
+    })).rejects.toThrow('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')
+    expect(reads).toEqual([
+      CANONICAL_AUTH_QUERIES.roles,
+      canonicalAuthMembershipQuery(),
+      CATALOG_INSTALLED_PROFILE_QUERY,
+      CATALOG_INSTALLED_TARGET_QUERY,
+    ])
   })
 })

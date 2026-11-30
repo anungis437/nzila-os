@@ -79,7 +79,8 @@ describe('round 46 TENANT_RLS_REQUIRED (MIXED authority): alert_rules', () => {
     const entry = storageAuthorityManifest.find((e) => e.table === 'alert_rules');
     expect(entry, 'alert_rules: no manifest entry found').toBeTruthy();
     expect(entry!.classification).toBe('TENANT_RLS_REQUIRED');
-    expect(entry!.requiredRuntimePrivileges).toEqual(['SELECT']);
+    // Current operational-test producer also inserts a source-bound, audited rule.
+    expect(entry!.requiredRuntimePrivileges).toEqual(['SELECT', 'INSERT']);
     expect(entry!.requiredSystemPrivileges).toEqual(['SELECT', 'INSERT']);
     expect(entry!.invocationAuthority).toBe('MIXED');
     expect(entry!.dbExecutionPrincipal).toBe('MIXED');

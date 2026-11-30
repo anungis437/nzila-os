@@ -8,7 +8,7 @@
  *     pilot_enrollments value.
  *   - Average time to resolution used COALESCE(resolved_at, NOW()), so an open case counted as resolved at the moment of the
  *     request. It is now the mean over cases that were actually resolved; with no resolved case it is null.
- *   - Cases managed counts the live grievances created in the last 30 days, excluding the demo seed's numbered cases; it never
+ *   - Cases managed counts distinct primary/formal matters created in the last 30 days, excluding formal demo provenance; it never
  *     falls back to the stored enrollment figure.
  *   - The health score is the value stored on the enrollment; the response says so.
  */
@@ -26,8 +26,8 @@ export interface PilotMetricsMeasurement {
   organizerDenominator: number;
   memberNumerator: number;
   memberDenominator: number;
-  casesManaged: 'live_grievances_created_in_window_excluding_demo_seed';
-  avgTimeToResolution: 'mean_over_resolved_grievances_created_in_window' | 'not_measured_no_resolved_grievance';
+  casesManaged: 'logical_primary_and_formal_matters_created_in_window';
+  avgTimeToResolution: 'mean_over_finally_closed_matters_created_in_window' | 'not_measured_no_finally_closed_matter';
   resolvedCases: number;
   healthScore: 'stored_enrollment_value';
   notes: string[];
@@ -40,14 +40,13 @@ export const ACTIVITY_MEASUREMENT_NOTE =
 export function pilotCaseStatsColumns(): SQL {
   return sql`
     COUNT(*) AS cases_managed,
-    COUNT(*) FILTER (WHERE resolved_at IS NOT NULL) AS resolved_cases,
-    AVG(EXTRACT(EPOCH FROM (resolved_at - created_at)) / 3600) FILTER (WHERE resolved_at IS NOT NULL) AS avg_resolution_hours`;
+    COUNT(*) FILTER (WHERE phase='resolved' AND resolved_at IS NOT NULL AND resolved_at>=created_at) AS resolved_cases,
+    AVG(EXTRACT(EPOCH FROM (resolved_at - created_at)) / 3600) FILTER (WHERE phase='resolved' AND resolved_at IS NOT NULL AND resolved_at>=created_at) AS avg_resolution_hours`;
 }
 
-/** The window and the demo-seed exclusion every case statistic applies. */
+/** The bounded creation window; the shared logical matter source applies demo provenance exclusion. */
 export function pilotCaseStatsWindow(): SQL {
-  return sql`created_at > NOW() - (${PILOT_MEASUREMENT_WINDOW_DAYS} * INTERVAL '1 day')
-    AND demo_seed_id IS NULL`;
+  return sql`created_at > NOW() - (${PILOT_MEASUREMENT_WINDOW_DAYS} * INTERVAL '1 day')`;
 }
 
 export interface PilotCaseFigures {
@@ -113,12 +112,12 @@ export function pilotCaseFigures(
       organizerDenominator: activity.organizerDenominator,
       memberNumerator: activity.memberNumerator,
       memberDenominator: activity.memberDenominator,
-      casesManaged: 'live_grievances_created_in_window_excluding_demo_seed',
+      casesManaged: 'logical_primary_and_formal_matters_created_in_window',
       avgTimeToResolution:
-        avgTimeToResolution === null ? 'not_measured_no_resolved_grievance' : 'mean_over_resolved_grievances_created_in_window',
+        avgTimeToResolution === null ? 'not_measured_no_finally_closed_matter' : 'mean_over_finally_closed_matters_created_in_window',
       resolvedCases: Number.isFinite(resolvedCases) ? resolvedCases : 0,
       healthScore: 'stored_enrollment_value',
-      notes: [ACTIVITY_MEASUREMENT_NOTE],
+      notes: [ACTIVITY_MEASUREMENT_NOTE, 'Case figures use ue-case-matter-v1: primary claims plus distinct formal grievances, governed continuation deduplication and actual final closure; referral timestamps never count as resolution.'],
     },
   };
 }

@@ -111,7 +111,9 @@ describe('prospective base-release billing storage boundary', () => {
     for (const model of billing) expect(security.rules.find(rule => rule.table === model.table)).toMatchObject({
       classification: 'CONTAINED_NO_AUTHORITY', runtimePrivileges: [], systemPrivileges: [], status: 'COMPLETE',
     })
-    const complete = await currentSecurityProjection(projected, { postgresMajor: 15 })
+    // Published whole-source artifacts bind the canonical PG16 constructor.
+    // The reconciled fixture above remains the independent finance compiler check.
+    const complete = await currentSecurityProjection(plan, { postgresMajor: 16 })
     // Keep the original 81 + 8 source families separate from the additional
     // authority-kernel financial journal; retention does not authorize finance.
     const names = new Set([...billing.map(model => model.table), ...declarations.map(table => table.name), financialJournal.name])

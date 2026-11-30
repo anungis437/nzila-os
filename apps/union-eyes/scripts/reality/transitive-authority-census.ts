@@ -19,6 +19,7 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { scanRouteFileExports, AUTH_ESTABLISHING_IDENTIFIERS } from '../lib/api-route-governance-scanner'
+import { delegatedRouteBoundaries } from '../lib/route-coverage-scan'
 import { isPublicRoute, CRON_API_ROUTES } from '../../lib/public-routes'
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -121,7 +122,7 @@ export function buildCensus(): CensusRow[] {
       const sessionHelpers = guardedLocalHelpers(content, SESSION)
       let cls: CensusClass
       if (has(scope, REFUSAL) && !has(span, WRITES)) cls = 'REFUSAL_STUB'
-      else if (has(scope, SESSION) || callsAny(span, sessionHelpers)) cls = 'GUARDED_SESSION'
+      else if (has(scope, SESSION) || callsAny(span, sessionHelpers) || delegatedRouteBoundaries(content, exp.method).some(boundary => boundary.factory)) cls = 'GUARDED_SESSION'
       else if (has(scope, SIGNED) || CRON_API_ROUTES.has(route)) cls = 'SIGNED_OR_SECRET'
       else if (has(scope, CAPABILITY)) cls = 'CAPABILITY_TOKEN'
       else if (has(scope, PUBLIC_INTAKE)) cls = 'PUBLIC_INTAKE_GUARDED'

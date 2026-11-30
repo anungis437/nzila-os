@@ -147,8 +147,12 @@ class GrievanceResponsesViewSet(viewsets.ModelViewSet):
     ordering = ['-created_at']
 
 
-class ArbitrationsViewSet(viewsets.ModelViewSet):
-    """API endpoint for Arbitrations operations."""
+class ArbitrationsViewSet(viewsets.ReadOnlyModelViewSet):
+    """Read existing proceedings; writes use the source-bound application referral command.
+
+    Case access alone cannot establish adjudicability, required affiliated-parent approval or representation.
+    The current application command commits these checks with the business write and its mandatory audit.
+    """
     queryset = Arbitrations.objects.all()
     serializer_class = ArbitrationsSerializer
     permission_classes = [DenyAllPermission]

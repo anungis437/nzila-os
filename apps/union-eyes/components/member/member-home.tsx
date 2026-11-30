@@ -11,17 +11,16 @@ import { claimLabelKey } from '@/components/claims/member-case-list';
 import { ApiShapeError, envelopeData, isRecord, readApiError } from '@/lib/client/api-envelope';
 import { fetchAllRows } from '@/lib/client/crud-lists';
 import { asRecord, optionalString, requiredCount, requiredDate, requiredString } from '@/lib/client/row-fields';
+import { caseContinuationLabel, caseMatterPhase, verifiedContinuationId, type CaseMatterState } from '@/lib/cases/case-matter-state';
 import { announceInboxChanged } from '@/lib/notifications/unread-count';
 
 type Load<T> = { state: 'loading' } | { state: 'error'; reason: string } | { state: 'ready'; value: T };
 
 // claims.claim_number and claims.claim_type are nullable columns: a case that has neither says so instead of showing a made-up value.
-type CaseSummary = { claimId: string; claimNumber: string | null; claimType: string | null; status: string };
+type CaseSummary = CaseMatterState & { claimId: string; claimNumber: string | null; claimType: string | null; status: string };
 type NotificationSummary = { id: string; title: string; message: string; actionUrl: string | null; createdAt: Date };
 type UnreadNotifications = { items: NotificationSummary[]; unreadCount: number };
 
-// The claim_status values after which a case no longer needs the member's attention.
-const INACTIVE = new Set(['resolved', 'rejected', 'closed']);
 const SHOWN_NOTIFICATIONS = 5;
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -56,6 +55,9 @@ async function loadCases(): Promise<CaseSummary[]> {
       claimNumber: optionalString(claim, 'claimNumber'),
       claimType: optionalString(claim, 'claimType'),
       status: requiredString(claim, 'status'),
+      resolutionOutcome: optionalString(claim, 'resolutionOutcome'),
+      formalGrievanceId: optionalString(claim, 'formalGrievanceId'),
+      formalGrievanceStatus: optionalString(claim, 'formalGrievanceStatus'),
     };
   });
 }
@@ -143,7 +145,8 @@ export function MemberHome() {
   };
 
   const firstName = name.state === 'ready' ? name.value : null;
-  const activeCases = cases.state === 'ready' ? cases.value.filter((c) => !INACTIVE.has(c.status.toLowerCase())) : [];
+  const activeCases = cases.state === 'ready' ? cases.value.filter((c) => caseMatterPhase(c) !== 'resolved') : [];
+  const hasUnverifiedMatters=activeCases.some(c=>caseMatterPhase(c)==='unknown');
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6" data-testid="member-home">
@@ -212,7 +215,7 @@ export function MemberHome() {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="home-matters" className="flex items-center gap-2 text-lg font-semibold">
             <Briefcase className="h-5 w-5" aria-hidden />
-            {t('mattersTitle')}
+            {hasUnverifiedMatters ? (locale.startsWith('fr') ? 'Vos dossiers à suivre' : 'Your matters needing attention') : t('mattersTitle')}
           </h2>
           <Button asChild size="sm" variant="outline">
             <Link href={`/${locale}/dashboard/claims`}>{t('viewAllCases')}</Link>
@@ -243,8 +246,9 @@ export function MemberHome() {
                     <span className="font-medium">{c.claimNumber ?? '—'}</span>
                     {c.claimType !== null && <span className="text-muted-foreground"> · {typeLabel(c.claimType)}</span>}
                   </span>
-                  <Badge variant="secondary">{statusLabel(c.status)}</Badge>
+                  <Badge variant="secondary">{caseContinuationLabel(c, locale) ?? statusLabel(c.status)}</Badge>
                 </Link>
+                {verifiedContinuationId(c) && <Link className="mt-1 inline-block text-sm text-primary underline" href={`/${locale}/dashboard/grievances/${encodeURIComponent(verifiedContinuationId(c)!)}`}>{locale.startsWith('fr') ? 'Ouvrir le grief formel' : 'Open formal grievance'}</Link>}
               </li>
             ))}
           </ul>

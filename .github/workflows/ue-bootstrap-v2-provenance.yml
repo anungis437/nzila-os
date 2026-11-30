@@ -97,6 +97,18 @@ jobs:
       - name: Pull the pinned PostgreSQL image the native fixture runs with --pull never
         run: docker pull pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
 
+      - name: Native case-decision concurrency and atomic rollback (all three, none skipped)
+        working-directory: apps/union-eyes
+        run: pnpm run qualification:native-case-decisions --out "$RUNNER_TEMP/ue-native-case-decisions"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ue-native-case-decisions-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/ue-native-case-decisions
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Qualify the managed PostgreSQL 16 restore and restricted login boundary
         working-directory: apps/union-eyes
         env:
@@ -119,6 +131,7 @@ jobs:
       - name: Native SYSTEM mutation, audit chain, launch-defect, organization-selection and manifest proofs
         env:
           UE_V2_NATIVE_MANIFEST: '1'
+          UE_V2_KEY_AUTHORITY_TEST_EVIDENCE_DIR: ${{ runner.temp }}/ue-v2-key-authority-evidence
           NODE_OPTIONS: --max-old-space-size=6144
         run: >-
           pnpm exec vitest run --project union-eyes-heavy
@@ -126,8 +139,18 @@ jobs:
           apps/union-eyes/scripts/bootstrap-v2/audit-chain-native.test.ts
           apps/union-eyes/scripts/bootstrap-v2/launch-defects-native.test.ts
           apps/union-eyes/scripts/bootstrap-v2/local-vault-fixture.test.ts
+          apps/union-eyes/scripts/bootstrap-v2/production-key-authority.test.ts
           apps/union-eyes/scripts/bootstrap-v2/organization-selection-native.test.ts
           apps/union-eyes/scripts/bootstrap-v2/manifest-native.test.ts
+
+      - name: Preserve fresh local encryption authority receipts outside the checkout
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ue-local-key-authority-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/ue-v2-key-authority-evidence
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Native correspondence delivery and daily audit seals (none skipped)
         env:
@@ -149,19 +172,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      # local-vault-fixture.test.ts unconditionally rewrites its 5 ue-v2-local-vault-*.json /
-      # ue-v2-production-key-authority-*.json evidence files on every run, as genuine (not
-      # fabricated) proof of that run's own child-process network observations - their pid/port
-      # fields are OS-assigned per process and can never be the same between two runs, including
-      # two runs of the identical commit. A literal `git diff --exit-code` over the whole tree is
-      # structurally incompatible with that: it would fail here forever, on every PR, regardless
-      # of source changes. Excluded only these 5 known-volatile paths; everything else the native
-      # suite could have touched is still caught.
+      # Fresh process receipts live in runner.temp and are preserved above.
+      # Every tracked source and historical proof file must remain unchanged.
       - name: The checks left the tracked tree unchanged
-        run: >-
-          git diff --exit-code -- .
-          ':(exclude)artifacts/ue-v2-local-vault-*.json'
-          ':(exclude)artifacts/ue-v2-production-key-authority-*.json'
+        run: git diff --exit-code
 
   invitation-concurrency:
     name: Native invitation redemption and revocation races

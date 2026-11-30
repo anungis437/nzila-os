@@ -1,3 +1,4 @@
+import { groupedForeignKeys } from '../bootstrap-v2/foreign-key-groups'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -22,6 +23,7 @@ export interface Candidate {
   column: string
   v2Type: string
   fk: string | null
+  foreignKeyTuples?: { table: string; columns: { column: string; referencedColumn: string }[] }[]
 }
 
 const IDENTITY_NAME =
@@ -115,6 +117,10 @@ export function identityCandidates(plan: V2Plan): Candidate[] {
           column: column.name,
           v2Type: column.type,
           fk: fk ? `${fk.table}.${fk.referencedColumn}` : null,
+          ...(table.foreignKeys.some(key => key.column === column.name && key.constraintColumns) ? {
+            foreignKeyTuples: groupedForeignKeys(table.foreignKeys).filter(key => key.constraintColumns.some(part => part.column === column.name))
+              .map(key => ({ table: key.table, columns: key.constraintColumns })),
+          } : {}),
         })
       }
   return candidates
@@ -239,25 +245,51 @@ type BaselineCensus = ReturnType<typeof buildIdentityCensus>
  * against the current plan: every APPLICATION_USER_ID column must now be non-uuid, every other
  * classified column must keep its type, and no new uuid identity-looking column may exist unclassified.
  */
+/** Current source reconciliations extend, rather than rewrite, the historical UUID census.
+ * These exact source owners distinguish a canonical principal from a directory member entity. */
+const CURRENT_IDENTITY_RECONCILIATIONS = {
+  'member_history_events.user_id': {
+    source: 'apps/union-eyes/backend/auth_core/models.py', type: 'text',
+    classification: 'APPLICATION_USER_ID' as const,
+    rationale: 'The current member-history service stores the canonical text principal with explicit identity state; original unresolved history remains preserved.',
+    evidence: ['lib/membership/history-integrity.ts', 'db/migrations-platform/0103_member_history_integrity.sql'],
+  },
+  'ue_member_identity_review_events.selected_member_id': {
+    source: 'apps/union-eyes/backend/auth_core/member_lifecycle_models.py', type: 'uuid',
+    classification: 'DOMAIN_ENTITY_UUID' as const,
+    rationale: 'The selected member is an organization_members.id directory entity, never an authenticated principal; the review service validates the selected same-tenant candidate.',
+    evidence: ['lib/membership/lifecycle/identity-reviews.ts', 'backend/auth_core/member_lifecycle_models.py'],
+  },
+}
 export function finalizeIdentityContract(plan: V2Plan, baseline: BaselineCensus) {
   const columnType = (table: string, column: string) =>
     plan.tables
       .find((entry) => entry.name === table)
       ?.columns.find((entry) => entry.name === column)?.type
-  const classified = new Set(baseline.entries.map((entry) => `${entry.table}.${entry.column}`))
-  const unclassified = identityCandidates(plan).filter(
-    (entry) => !classified.has(`${entry.table}.${entry.column}`),
-  )
+  const reviewed = new Map<string, CensusEntry>()
+  for (const [key, disposition] of Object.entries(CURRENT_IDENTITY_RECONCILIATIONS)) {
+    const [table, column] = key.split('.')
+    const declaration = plan.tables.find(entry => entry.name === table)
+    if (!declaration) continue
+    if (declaration.source !== disposition.source || columnType(table, column) !== disposition.type)
+      throw new Error('CURRENT_IDENTITY_SOURCE_OR_TYPE_DIFFERS:' + key)
+    reviewed.set(key, { table, column, currentType: 'uuid', classification: disposition.classification,
+      targetType: disposition.type as 'text' | 'uuid', evidence: disposition.evidence, rationale: disposition.rationale })
+  }
+  const currentEntries = baseline.entries.map(entry => reviewed.get(`${entry.table}.${entry.column}`) ?? entry)
+  for (const [key, entry] of reviewed)
+    if (!baseline.entries.some(prior => `${prior.table}.${prior.column}` === key)) currentEntries.push(entry)
+  const classified = new Set(currentEntries.map(entry => `${entry.table}.${entry.column}`))
+  const unclassified = identityCandidates(plan).filter(entry => !classified.has(`${entry.table}.${entry.column}`))
   const violations: string[] = []
-  const entries = baseline.entries.map((entry) => {
+  const entries = currentEntries.map(entry => {
     const type = columnType(entry.table, entry.column) ?? 'MISSING'
     if (entry.classification === 'APPLICATION_USER_ID' && (type === 'uuid' || type === 'MISSING'))
       violations.push(`${entry.table}.${entry.column} is ${type}; APPLICATION_USER_ID must be text`)
     if (entry.classification !== 'APPLICATION_USER_ID' && type !== 'uuid')
-      violations.push(
-        `${entry.table}.${entry.column} changed to ${type}; ${entry.classification} must stay uuid`,
-      )
-    return { ...entry, previousType: 'uuid', currentType: type }
+      violations.push(`${entry.table}.${entry.column} changed to ${type}; ${entry.classification} must stay uuid`)
+    const prior = baseline.entries.find(row => row.table === entry.table && row.column === entry.column)
+    return { ...entry, previousType: prior ? 'uuid' : null, previousClassification: prior?.classification ?? null, currentType: type }
   })
   const counts: Record<string, number> = {}
   for (const entry of entries)

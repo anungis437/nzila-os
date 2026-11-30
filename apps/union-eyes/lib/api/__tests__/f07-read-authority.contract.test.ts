@@ -88,8 +88,17 @@ describe('F07 read authority beyond a role floor', () => {
   });
 
   // DEF-0B8-HS-STATUS-AND-OUTCOME-FIELDS-WRITABLE-WITHOUT-WORKFLOW
-  it.each(['health-safety/incidents/[id]', 'health-safety/hazards/[id]', 'health-safety/inspections/[id]'])('%s blocks a status or outcome PATCH', (route) => {
+  it.each(['health-safety/hazards/[id]', 'health-safety/inspections/[id]'])('%s blocks a status or outcome PATCH', (route) => {
     expect(read(route)).toMatch(/blockedPatchFields: \[[^\]]*'status'/);
+  });
+
+  it('incident PATCH delegates only a correction to the case-authorized field allowlist', () => {
+    expect(read('health-safety/incidents/[id]')).toContain("params.id,'correct',body)");
+    const service = readFileSync(join(API, '../../lib/health-safety/incident-records.ts'), 'utf8');
+    expect(service).toContain('assertClientWritableFields(updates,fields)');
+    const allowed = service.match(/const fields=\[([^\]]+)\]/)?.[1];
+    expect(allowed).toBeDefined();
+    for (const protectedField of ['status', 'closedDate', 'incidentNumber', 'claimId']) expect(allowed).not.toContain(`'${protectedField}'`);
   });
 
   // DEF-0B6-CMP-COPE-FUNDRAISING-TOTALS-WRITABLE-BY-STEWARD

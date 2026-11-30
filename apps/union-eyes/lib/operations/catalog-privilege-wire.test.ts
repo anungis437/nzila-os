@@ -9,7 +9,7 @@ import {
 } from './catalog-admission-core.mjs'
 
 function admission(runtime: string[], expected: string[], nonPublic = false) {
-  const payload = { ...structuredClone(base.payload), currentFunctions: [], requiredContainedParentPolicies: [], requiredPhysicalTriggers: [] }
+  const payload = { ...structuredClone(base.payload), currentFunctions: [], currentFunctionExecutionAttributes: [], requiredContainedParentPolicies: [], requiredPhysicalTriggers: [] }
   const table = nonPublic ? 'users' : 'grievance_timeline_events'
   const entry = nonPublic
     ? payload.nonPublic.find((row) => row.schema === 'user_management' && row.table === table)!

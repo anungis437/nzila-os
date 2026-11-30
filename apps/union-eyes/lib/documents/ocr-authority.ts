@@ -185,8 +185,8 @@ export async function loadDocumentAuthorityContext(
       .limit(1)
   )[0] ?? null;
 
-  const linkedCaseId = row.linkedEntityType === 'grievance' ? row.linkedEntityId : null;
-  // A document linked to anything other than a grievance has no case authority to borrow: it is judged as unlinked.
+  const linkedCaseId = (row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance') ? row.linkedEntityId : null;
+  // Both case models use their typed links; a primary claim is not an unlinked library document.
   const kernel = linkedCaseId
     ? await getEffectiveCaseAccess({ organizationId, grievanceId: linkedCaseId, userId })
     : null;

@@ -201,7 +201,7 @@ describe('classified document access: the case file, the member\'s own submissio
       await ins(D.unlabelled, U.officer, 'not_a_known_label')
       await ins(D.outsider, U.member2, 'team_confidential')
       await ins(D.lroUpload, SCOPED, 'team_confidential')
-      const link = (doc: string, type: string, c: string) => db.query(`INSERT INTO public.document_links (document_id, linked_entity_type, linked_entity_id) VALUES ($1,$2,$3)`, [doc, type, c])
+      const link = (doc: string, type: string, c: string) => db.query(`INSERT INTO public.document_links (organization_id, document_id, linked_entity_type, linked_entity_id) VALUES ($1,$2,$3,$4)`, [ORG, doc, type, c])
       for (const d of [D.internal, D.publicInternal, D.restricted, D.thirdParty, D.medical, D.memberPii, DOC_OWN, D.ownPriv, D.privileged, D.unlabelled, D.outsider, D.lroUpload]) await link(d, 'grievance', CASE)
       for (const d of [D.privOwn, D.privInternal]) await link(d, 'grievance', CASE_PRIV)
       await link(D.two, 'grievance', CASE); await link(D.two, 'grievance', CASE_PRIV)
@@ -305,10 +305,10 @@ describe('classified document access: the case file, the member\'s own submissio
     expect((await read(SCOPED, D.privInternal)).effect).toBe('allow') // privileged access AND an explicit internal-file grant
   })
 
-  it('a document with no authoritative case link, two links, or only a bare case link has no basis for access', async () => {
+  it('missing, ambiguous and mismatched typed case links remain denied with their distinct reasons', async () => {
     expect(codes(await read(U.member, D.orphan))).toContain('NO_SOURCE_OF_AUTHORITY')
-    expect(codes(await read(U.member, D.two))).toContain('NO_SOURCE_OF_AUTHORITY')
-    expect(codes(await read(U.member, D.bare))).toContain('NO_SOURCE_OF_AUTHORITY')
+    expect(codes(await read(U.member, D.two))).toContain('FACTS_CONTRADICTORY')
+    expect(codes(await read(U.member, D.bare))).toContain('FACTS_CONTRADICTORY')
   })
 
   it('a document in another organization is not found, and a malformed id fails closed', async () => {

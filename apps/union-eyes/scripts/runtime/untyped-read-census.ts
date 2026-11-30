@@ -16,7 +16,7 @@ import { extractFromSource } from '../lib/frontend-census/client-calls'
 import { RouteResponseReader, type Shape } from '../lib/frontend-census/route-response'
 import { judgeCall, type RouteEntry } from '../lib/frontend-census/route-match'
 import { TypeShapes } from '../lib/frontend-census/type-shapes'
-import { anyReadsOf, keysOfShape, readerKeysOf } from '../lib/frontend-census/untyped-reads'
+import { anyReadsOf, keysOfShape, readerKeysOf, runtimeModuleSpecifiersOf } from '../lib/frontend-census/untyped-reads'
 import { runCensus as runResponseCensus } from './response-shape-census'
 import { APP_ROOT, NOT_REQUESTS, loadRoutes, sourceFiles } from './frontend-api-census'
 
@@ -75,9 +75,7 @@ function importsOf(root: string, files: string[], known: Set<string>): Map<strin
   const importers = new Map<string, Set<string>>()
   for (const file of files) {
     const source = ts.createSourceFile(file, readFileSync(path.join(root, file), 'utf8'), ts.ScriptTarget.Latest, false, /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
-    for (const statement of source.statements) {
-      const specifier = ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement) ? statement.moduleSpecifier : undefined
-      if (!specifier || !ts.isStringLiteralLike(specifier)) continue
+    for (const specifier of runtimeModuleSpecifiersOf(source)) {
       const target = resolveSpecifier(file, specifier.text, known)
       if (!target) continue
       const set = importers.get(target) ?? new Set<string>()

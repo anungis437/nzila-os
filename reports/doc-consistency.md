@@ -1,28 +1,28 @@
 # NzilaOS Documentation Consistency Audit
 
-> Generated: 2026-11-18T13:22:37.839Z
+> Generated: 2026-11-30T22:39:04.061Z
 
 ## Summary
 
 | Metric | Value |
 |--------|-------|
-| Files Scanned | 2814 |
-| Total Findings | 3060 |
+| Files Scanned | 2828 |
+| Total Findings | 3082 |
 | Errors | 0 |
-| Warnings | 1225 |
-| Info | 1835 |
+| Warnings | 1223 |
+| Info | 1859 |
 
 ## Findings by Rule
 
 | Rule | Count |
 |------|-------|
-| naming-inconsistency | 1790 |
-| stale-reference | 1030 |
+| naming-inconsistency | 1815 |
+| stale-reference | 1028 |
 | missing-package-readme | 111 |
 | stale-package-ref | 84 |
-| stale-date | 45 |
+| stale-date | 44 |
 
-## stale-reference (1030)
+## stale-reference (1028)
 
 - 🟡 `ARCHITECTURE.md:120` — Possible broken link: [docs/platform/APP_LIFECYCLE_PROCESS.md](./docs/platform/APP_LIFECYCLE_PROCESS.md)
 - 🟡 `ARCHITECTURE.md:124` — Possible broken link: [docs/platform/COMMAND_CATALOG.md](./docs/platform/COMMAND_CATALOG.md)
@@ -507,8 +507,6 @@
 - 🟡 `docs/categories/platform-and-operations/platform/what-is-nzila.md:22` — Possible broken link: [../buyers/union-eyes-buyer-pack.md](../buyers/union-eyes-buyer-pack.md)
 - 🟡 `docs/categories/platform-and-operations/platform/what-is-nzila.md:22` — Possible broken link: [../buyers/flow-buyer-pack.md](../buyers/flow-buyer-pack.md)
 - 🟡 `docs/categories/platform-and-operations/platform/what-is-nzila.md:23` — Possible broken link: [../investor/final-investor-onepager.md](../investor/final-investor-onepager.md)
-- 🟡 `docs/categories/platform-and-operations/procurement/vendor-questionnaire.md:7` — Possible broken link: [docs/commercial/claims-ledger.md](../commercial/claims-ledger.md)
-- 🟡 `docs/categories/platform-and-operations/procurement/vendor-questionnaire.md:117` — Possible broken link: [docs/commercial/claims-ledger.md](../commercial/claims-ledger.md)
 - 🟡 `docs/categories/platform-and-operations/reference/README.md:9` — Possible broken link: [Database Schema](schema.md)
 - 🟡 `docs/categories/platform-and-operations/reference/README.md:13` — Possible broken link: [Policy Engine](policy-engine.md)
 - 🟡 `docs/categories/platform-and-operations/reference/README.md:14` — Possible broken link: [Evidence System](evidence.md)
@@ -1142,7 +1140,7 @@
 - 🟡 `docs/union-eyes/reality-remediation/deadline-engine/00-charter.md:39` — References @nzila/union-eyes-demo but package does not exist
 - 🟡 `governance/business/investor-materials/one-pager-abr.md:7` — References @nzila/abr but package does not exist
 
-## naming-inconsistency (1790)
+## naming-inconsistency (1815)
 
 - ℹ️ `AGENTS.md:1` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `ARCHITECTURE.md:1` — "Nzila OS" should be "NzilaOS" (platform name)
@@ -1825,8 +1823,8 @@
 - ℹ️ `docs/categories/platform-and-operations/platform/what-is-nzila.md:1` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/platform-and-operations/procurement/demo-personas.md:35` — "Evidence package" should be "evidence pack" (evidence artifact)
 - ℹ️ `docs/categories/platform-and-operations/procurement/demo-personas.md:48` — "evidence package" should be "evidence pack" (evidence artifact)
-- ℹ️ `docs/categories/platform-and-operations/procurement/dpa.md:14` — "Nzila OS" should be "NzilaOS" (platform name)
-- ℹ️ `docs/categories/platform-and-operations/procurement/dpa.md:159` — "Nzila OS" should be "NzilaOS" (platform name)
+- ℹ️ `docs/categories/platform-and-operations/procurement/dpa.md:16` — "Nzila OS" should be "NzilaOS" (platform name)
+- ℹ️ `docs/categories/platform-and-operations/procurement/dpa.md:161` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/platform-and-operations/procurement/vendor-questionnaire.md:3` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/platform-and-operations/procurement/vendor-questionnaire.md:5` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/platform-and-operations/procurement/vendor-questionnaire.md:96` — "evidence package" should be "evidence pack" (evidence artifact)
@@ -2064,13 +2062,14 @@
 - ℹ️ `docs/categories/products-and-market/union-eyes/dr/rollback-procedure.md:90` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/products-and-market/union-eyes/employer-execution/evidence-chain.md:20` — "organizationId" should be "org_id" (tenant identifier)
 - ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:11` — "Nzila OS" should be "NzilaOS" (platform name)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:56` — "orgId" should be "org_id" (tenant identifier)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:88` — "orgId" should be "org_id" (tenant identifier)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:131` — "orgId" should be "org_id" (tenant identifier)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:199` — "orgId" should be "org_id" (tenant identifier)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:221` — "orgId" should be "org_id" (tenant identifier)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:232` — "orgId" should be "org_id" (tenant identifier)
-- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:241` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:54` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:86` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:129` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:173` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:195` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:206` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:215` — "orgId" should be "org_id" (tenant identifier)
+- ℹ️ `docs/categories/products-and-market/union-eyes/integration-playbook.md:249` — "organizationId" should be "org_id" (tenant identifier)
 - ℹ️ `docs/categories/products-and-market/union-eyes/labor-continuity-intelligence/final-labor-continuity-readiness-review.md:56` — "procurement package" should be "procurement pack" (procurement artifact)
 - ℹ️ `docs/categories/products-and-market/union-eyes/qa/user-story-coverage-matrix.md:37` — "audit pack" should be "evidence pack" (evidence artifact)
 - ℹ️ `docs/categories/products-and-market/union-eyes/release/demo-environment-validation-report.md:12` — "nzila-os" should be "NzilaOS" (platform name)
@@ -2231,7 +2230,6 @@
 - ℹ️ `docs/categories/stakeholders/personas/03-auditor.md:1` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/stakeholders/personas/03-auditor.md:4` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/stakeholders/personas/03-auditor.md:10` — "Nzila OS" should be "NzilaOS" (platform name)
-- ℹ️ `docs/categories/stakeholders/public/restore-readiness-summary.md:13` — "evidence package" should be "evidence pack" (evidence artifact)
 - ℹ️ `docs/categories/stakeholders/public/trust-center.md:26` — "Nzila OS" should be "NzilaOS" (platform name)
 - ℹ️ `docs/categories/stakeholders/tutorials/MULTI_ORG_DEMO_FLOW.md:54` — "orgId" should be "org_id" (tenant identifier)
 - ℹ️ `docs/categories/stakeholders/tutorials/MULTI_ORG_DEMO_FLOW.md:62` — "orgId" should be "org_id" (tenant identifier)
@@ -2566,6 +2564,8 @@
 - ℹ️ `docs/public-service/clear-method-canonical.md:119` — "evidence package" should be "evidence pack" (evidence artifact)
 - ℹ️ `docs/public-service/clear-method-canonical.md:386` — "evidence package" should be "evidence pack" (evidence artifact)
 - ℹ️ `docs/public-service/clear-method-one-page-summary.md:41` — "evidence package" should be "evidence pack" (evidence artifact)
+- ℹ️ `docs/public-service/operations/CIVIC_CLEAR_SAGE_CEILING_FREEZE_2026-11-23.md:58` — "Nzila OS" should be "NzilaOS" (platform name)
+- ℹ️ `docs/public-service/operations/CIVIC_CLEAR_SAGE_PARALLEL_DELIVERY_ROADMAP_2026-11-23.md:140` — "Evidence package" should be "evidence pack" (evidence artifact)
 - ℹ️ `docs/public-service/operations/CIVIC_HUMAN_VALIDATION_ROUND_1_AUTHORIZATION.md:40` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/public-service/operations/CIVIC_HUMAN_VALIDATION_ROUND_1_AUTHORIZATION.md:101` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/public-service/operations/CIVIC_RUNTIME_SLICE_0_AUTHORIZATION_PACKET.md:28` — "nzila-os" should be "NzilaOS" (platform name)
@@ -2771,9 +2771,9 @@
 - ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:260` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:262` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:265` — "nzila-os" should be "NzilaOS" (platform name)
-- ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:311` — "nzila-os" should be "NzilaOS" (platform name)
-- ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:356` — "nzila-os" should be "NzilaOS" (platform name)
-- ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:362` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:323` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:368` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md:374` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/production/TEST_BYPASS_SWITCHES.md:5` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/production/UE_LEGACY_PRODUCTION_EXPOSURE_ASSESSMENT_20261104.md:14` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/production/UE_LEGACY_PRODUCTION_EXPOSURE_ASSESSMENT_20261104.md:17` — "nzila-os" should be "NzilaOS" (platform name)
@@ -2839,16 +2839,39 @@
 - ℹ️ `docs/union-eyes/staging/UE_STAGING_APPLY_42774059371.md:6` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_STAGING_APPLY_42774059371.md:8` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_STAGING_APPLY_42774059371.md:9` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:11` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:13` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:21` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:23` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:31` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:33` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:41` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:44` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:46` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:48` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md:93` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_V2_CI_BROWSER_DEPENDENCIES.md:24` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_V2_CURRENT_CANDIDATE.md:3` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_CURRENT_CANDIDATE.md:11` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_CURRENT_CANDIDATE.md:15` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_V2_JOB_NAME_PROVIDER_REPAIR.md:3` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_V2_MANAGED_TELEMETRY.md:36` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/UE_V2_REAL_ENTRA_RUNTIME_REPAIR.md:3` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_STAGING_CATALOG_EXEC.md:9` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_STAGING_READONLY_INVENTORY.md:3` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_STAGING_READONLY_INVENTORY.md:7` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/staging/UE_V2_STAGING_READONLY_INVENTORY.md:12` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/evidence/ue-v2-document-runtime-packaging-20261116/README.md:7` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/evidence/ue-v2-privacy-self-service-20261116/README.md:9` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/evidence/ue-v2-step1-qualification-20261117/engineering-continuation-v4.md:20` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/staging/evidence/ue-v2-step1-qualification-20261117/engineering-continuation-v4.md:72` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/ARCHITECTURE.md:14` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/ARCHITECTURE.md:67` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md:20` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md:48` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md:54` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md:107` — "nzila-os" should be "NzilaOS" (platform name)
+- ℹ️ `docs/union-eyes/step2/evidence/s2.02-private-catalog-job/PLANE_B_DECISION_RECORD.md:180` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/visual-acceptance/UE_VISUAL_ACCEPTANCE_DISPOSITION.md:9` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/visual-acceptance/UE_VISUAL_ACCEPTANCE_DISPOSITION.md:10` — "nzila-os" should be "NzilaOS" (platform name)
 - ℹ️ `docs/union-eyes/visual-acceptance/UE_VISUAL_ACCEPTANCE_DISPOSITION.md:13` — "nzila-os" should be "NzilaOS" (platform name)
@@ -2935,53 +2958,52 @@
 - ℹ️ `governance/security/THREAT_MODEL.md:144` — "orgId" should be "org_id" (tenant identifier)
 - ℹ️ `governance/security/design-reviews/2026-09-23-ue-rbac-system-context.md:10` — "organizationId" should be "org_id" (tenant identifier)
 
-## stale-date (45)
+## stale-date (44)
 
-- ℹ️ `AWS_ZONGA_SETUP.md:432` — Document date "2026-04-19" is 213 days old — may be stale
-- ℹ️ `docs/INDEX.md:179` — Document date "2026-04-20" is 212 days old — may be stale
-- ℹ️ `docs/categories/historical-archive/archive/audit-reports/EXECUTIVE_INTELLIGENCE_AUDIT_2026-04-08.md:343` — Document date "2026-04-08" is 224 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/architecture/MONETIZATION_ARCHITECTURE.md:4` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/ops/finops/WORLD_CLASS_PORTFOLIO_FINOPS_SYSTEM.md:3` — Document date "2026-04-20" is 212 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/ops/ownership-registry.md:3` — Document date "2026-04-20" is 212 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/ops/release-governance/release-governance-audit.md:3` — Document date "2026-04-20" is 212 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/ops/sre/staging-recovery-dashboard.md:3` — Document date "2026-04-20" is 212 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/platform/AUTH_MIGRATION_STATUS.md:3` — Document date "2026-04-13" is 219 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/platform/portfolio-matrix.md:5` — Document date "2026-05-07" is 195 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/platform/runtime-adoption-matrix.md:10` — Document date "2026-04-14" is 218 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/runbooks/union-eyes-identity-lifecycle.md:3` — Document date "2026-04-24" is 208 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/security/UNION_EYES_MFA_AND_PASSWORDLESS.md:3` — Document date "2026-04-24" is 208 days old — may be stale
-- ℹ️ `docs/categories/platform-and-operations/security/static-analysis-suppressions.md:3` — Document date "2026-04-23" is 209 days old — may be stale
-- ℹ️ `docs/categories/products-and-market/union-eyes/qa/external-tester-containment.md:3` — Document date "2026-05-01" is 201 days old — may be stale
-- ℹ️ `docs/categories/products-and-market/union-eyes/qa/qa-readiness-model.md:3` — Document date "2026-05-01" is 201 days old — may be stale
-- ℹ️ `docs/categories/products-and-market/union-eyes/qa/rbac-reality-map.md:3` — Document date "2026-05-01" is 201 days old — may be stale
-- ℹ️ `docs/categories/products-and-market/union-eyes/qa/user-story-coverage-matrix.md:3` — Document date "2026-05-01" is 201 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/buyers/buyer-faq.md:5` — Document date "2026-04-17" is 215 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/buyers/deployment-models.md:5` — Document date "2026-04-17" is 215 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/buyers/integration-readiness-matrix.md:6` — Document date "2026-04-17" is 215 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/buyers/pilot-readiness-checklist.md:6` — Document date "2026-04-17" is 215 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/buyers/product-capability-matrix.md:5` — Document date "2026-04-17" is 215 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/buyers/sla-support-model.md:5` — Document date "2026-04-17" is 215 days old — may be stale
-- ℹ️ `docs/categories/stakeholders/commercial/TOP_15_PURSUIT_LIST.md:475` — Document date "April 23, 2026" is 209 days old — may be stale
-- ℹ️ `docs/compliance/soc2/vendor-assurance-index.md:5` — Document date "2026-06-07" is 164 days old — may be stale
-- ℹ️ `docs/ops/finops/WORLD_CLASS_PORTFOLIO_FINOPS_SYSTEM.md:3` — Document date "2026-05-25" is 177 days old — may be stale
-- ℹ️ `docs/ops/sre/executive-reliability-dashboard.md:3` — Document date "2026-05-25" is 177 days old — may be stale
-- ℹ️ `governance/ai/AI_REMEDIATION_CHECKLIST.md:3` — Document date "2026-06-07" is 164 days old — may be stale
-- ℹ️ `governance/ai/COMPANION_ENGINE_ARCHITECTURE.md:662` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `governance/ai/COMPANION_INTEGRATION_GUIDE.md:625` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `governance/ai/PROMPT_ENGINEERING_STANDARDS.md:403` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `governance/ai/README.md:318` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `governance/ai/UE_RELEASE_READINESS.md:3` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/WORLD_CLASS_SCORECARD.md:3` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/platform-cognition/incident-playbook-addendum.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/platform-cognition/kill-switch-drill.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/platform-cognition/monitoring-plan.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/ue/human-oversight.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/ue/incident-playbook-addendum.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/ue/kill-switch-drill.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/ai/world-class/ue/monitoring-plan.md:4` — Document date "2026-06-08" is 163 days old — may be stale
-- ℹ️ `governance/business/README.md:4` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `governance/business/investor-materials/README.md:4` — Document date "2026-07-03" is 138 days old — may be stale
-- ℹ️ `governance/corporate/finance/GOVERNMENT_FUNDING_STRATEGY.md:515` — Document date "2026-07-03" is 138 days old — may be stale
+- ℹ️ `AWS_ZONGA_SETUP.md:432` — Document date "2026-04-19" is 225 days old — may be stale
+- ℹ️ `docs/INDEX.md:179` — Document date "2026-04-20" is 224 days old — may be stale
+- ℹ️ `docs/categories/historical-archive/archive/audit-reports/EXECUTIVE_INTELLIGENCE_AUDIT_2026-04-08.md:343` — Document date "2026-04-08" is 236 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/architecture/MONETIZATION_ARCHITECTURE.md:4` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/ops/finops/WORLD_CLASS_PORTFOLIO_FINOPS_SYSTEM.md:3` — Document date "2026-04-20" is 224 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/ops/ownership-registry.md:3` — Document date "2026-04-20" is 224 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/ops/release-governance/release-governance-audit.md:3` — Document date "2026-04-20" is 224 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/ops/sre/staging-recovery-dashboard.md:3` — Document date "2026-04-20" is 224 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/platform/AUTH_MIGRATION_STATUS.md:3` — Document date "2026-04-13" is 231 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/platform/portfolio-matrix.md:5` — Document date "2026-05-07" is 207 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/platform/runtime-adoption-matrix.md:10` — Document date "2026-04-14" is 230 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/runbooks/union-eyes-identity-lifecycle.md:3` — Document date "2026-04-24" is 220 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/security/UNION_EYES_MFA_AND_PASSWORDLESS.md:3` — Document date "2026-04-24" is 220 days old — may be stale
+- ℹ️ `docs/categories/platform-and-operations/security/static-analysis-suppressions.md:3` — Document date "2026-04-23" is 221 days old — may be stale
+- ℹ️ `docs/categories/products-and-market/union-eyes/qa/external-tester-containment.md:3` — Document date "2026-05-01" is 213 days old — may be stale
+- ℹ️ `docs/categories/products-and-market/union-eyes/qa/qa-readiness-model.md:3` — Document date "2026-05-01" is 213 days old — may be stale
+- ℹ️ `docs/categories/products-and-market/union-eyes/qa/rbac-reality-map.md:3` — Document date "2026-05-01" is 213 days old — may be stale
+- ℹ️ `docs/categories/products-and-market/union-eyes/qa/user-story-coverage-matrix.md:3` — Document date "2026-05-01" is 213 days old — may be stale
+- ℹ️ `docs/categories/stakeholders/buyers/buyer-faq.md:5` — Document date "2026-04-17" is 227 days old — may be stale
+- ℹ️ `docs/categories/stakeholders/buyers/deployment-models.md:5` — Document date "2026-04-17" is 227 days old — may be stale
+- ℹ️ `docs/categories/stakeholders/buyers/integration-readiness-matrix.md:6` — Document date "2026-04-17" is 227 days old — may be stale
+- ℹ️ `docs/categories/stakeholders/buyers/pilot-readiness-checklist.md:6` — Document date "2026-04-17" is 227 days old — may be stale
+- ℹ️ `docs/categories/stakeholders/buyers/product-capability-matrix.md:5` — Document date "2026-04-17" is 227 days old — may be stale
+- ℹ️ `docs/categories/stakeholders/commercial/TOP_15_PURSUIT_LIST.md:475` — Document date "April 23, 2026" is 221 days old — may be stale
+- ℹ️ `docs/compliance/soc2/vendor-assurance-index.md:5` — Document date "2026-06-07" is 176 days old — may be stale
+- ℹ️ `docs/ops/finops/WORLD_CLASS_PORTFOLIO_FINOPS_SYSTEM.md:3` — Document date "2026-05-25" is 189 days old — may be stale
+- ℹ️ `docs/ops/sre/executive-reliability-dashboard.md:3` — Document date "2026-05-25" is 189 days old — may be stale
+- ℹ️ `governance/ai/AI_REMEDIATION_CHECKLIST.md:3` — Document date "2026-06-07" is 176 days old — may be stale
+- ℹ️ `governance/ai/COMPANION_ENGINE_ARCHITECTURE.md:662` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `governance/ai/COMPANION_INTEGRATION_GUIDE.md:625` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `governance/ai/PROMPT_ENGINEERING_STANDARDS.md:403` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `governance/ai/README.md:318` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `governance/ai/UE_RELEASE_READINESS.md:3` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/WORLD_CLASS_SCORECARD.md:3` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/platform-cognition/incident-playbook-addendum.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/platform-cognition/kill-switch-drill.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/platform-cognition/monitoring-plan.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/ue/human-oversight.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/ue/incident-playbook-addendum.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/ue/kill-switch-drill.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/ai/world-class/ue/monitoring-plan.md:4` — Document date "2026-06-08" is 175 days old — may be stale
+- ℹ️ `governance/business/README.md:4` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `governance/business/investor-materials/README.md:4` — Document date "2026-07-03" is 150 days old — may be stale
+- ℹ️ `governance/corporate/finance/GOVERNMENT_FUNDING_STRATEGY.md:515` — Document date "2026-07-03" is 150 days old — may be stale
 
 ## missing-package-readme (111)
 

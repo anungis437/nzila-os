@@ -12,7 +12,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Capture inserted values for assertions
 let capturedInsertValues: Record<string, unknown> | null = null;
 
-const filing = vi.hoisted(() => ({ requireCaseFilingCapacity: vi.fn() }));
+const filing = vi.hoisted(() => ({ requireCaseFilingCapacity: vi.fn(), recordIntakeReview: vi.fn(async () => undefined) }));
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({recordIntakeProcedureReviewIn:filing.recordIntakeReview}));
 
 vi.mock('@/lib/cases/case-authorization', () => ({ requireCaseFilingCapacity: filing.requireCaseFilingCapacity }));
 
@@ -92,9 +93,10 @@ vi.mock('@/lib/api/crud-factory', () => ({
   crudRoutes: vi.fn().mockReturnValue({ GET: vi.fn() }),
 }));
 
-vi.mock('drizzle-orm', () => ({
-  sql: vi.fn().mockReturnValue({ sql: 'mock' }),
-}));
+vi.mock('drizzle-orm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('drizzle-orm')>();
+  return { ...actual, sql: Object.assign(vi.fn().mockReturnValue({ sql: 'mock' }), { raw: actual.sql.raw }) };
+});
 
 // ── Import handler after mocks are established ─────────────────────────────
 // We import the raw handler function (withApi mock returns it directly)

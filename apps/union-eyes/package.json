@@ -106,7 +106,9 @@
     "schema:contract:fresh-build": "tsx scripts/schema-authority/fresh-build.ts",
     "schema:authority:lint": "tsx scripts/schema-authority/lint-authority.ts",
     "qualification:ui-census": "vitest run --config vitest.census.config.ts --maxWorkers=1",
-    "qualification:native-context": "node scripts/runtime/run-native-context-preflight.mjs"
+    "qualification:native-case-decisions": "tsx scripts/bootstrap-v2/run-case-decision-native.mts",
+    "qualification:native-context": "node scripts/runtime/run-native-context-preflight.mjs",
+    "qualification:documents": "vitest run --project union-eyes --maxWorkers=2 app/api/__tests__/documents-download-version-contract.pglite.test.ts app/api/__tests__/documents-repository-id-versions.route.test.ts app/api/documents/[id]/download/route.test.ts app/api/documents/[id]/download/route.pglite.test.ts lib/documents/document-intake.pglite.test.ts lib/documents/case-submission.pglite.test.ts lib/ingestion/__tests__/document-admission.pglite.test.ts components/grievances/__tests__/grievance-detail-console.test.tsx components/documents/documents-console.journey.test.tsx lib/documents/document-repository-client.test.ts lib/documents/file-create-clients.test.ts app/api/__tests__/documents-repository.route.test.ts app/api/__tests__/documents-repository-id.route.test.ts app/api/__tests__/grievances-documents.route.test.ts app/api/__tests__/grievances-id.route.test.ts lib/cba/source-client.test.ts components/bargaining/agreement-source-console.test.tsx components/documents/ocr-upload.journey.test.tsx components/documents/document-browser.journey.test.tsx"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",

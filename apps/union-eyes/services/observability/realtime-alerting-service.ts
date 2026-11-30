@@ -7,13 +7,13 @@ import {
   organizationMembers,
 } from '@/db/schema';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
 import { logger } from '@/lib/logger';
 import { SLA_MODEL_VERSION } from '@/lib/ml/sla-breach-score';
 
 interface AlertSignal {
   organizationId: string;
-  kind: 'sla_breach_imminent' | 'ingestion_failures' | 'payment_reconciliation_failures';
+  kind: 'sla_breach_imminent' | 'ingestion_failures' | 'payment_reconciliation_failures' | 'controlled_test';
   count: number;
   severity: 'high' | 'critical';
   message: string;
@@ -35,8 +35,8 @@ type CountRow = { organization_id: string; count: number };
 const rowsOf = (result: unknown): CountRow[] =>
   Array.isArray(result) ? (result as CountRow[]) : ((result as { rows?: CountRow[] } | null)?.rows ?? []);
 
-async function getOrCreateRealtimeRule(signal: AlertSignal, tx: RLSTx) {
-  const ruleName = `realtime:${signal.kind}`;
+async function getOrCreateRealtimeRule(signal: AlertSignal, tx: RLSTx, createdBy?: string) {
+  const ruleName = createdBy ? `realtime:controlled_test:${createHash('sha256').update(createdBy).digest('hex')}` : `realtime:${signal.kind}`;
 
   const [existing] = await tx
     .select()
@@ -54,19 +54,20 @@ async function getOrCreateRealtimeRule(signal: AlertSignal, tx: RLSTx) {
   const [created] = await tx
     .insert(alertRules)
     .values({
+      id:randomUUID(),createdAt:new Date(),updatedAt:new Date(),isDeleted:false,executionCount:0,successCount:0,failureCount:0,
       organizationId: signal.organizationId,
       name: ruleName,
       description: `Real-time observability signal for ${signal.kind}`,
-      category: 'realtime-observability',
+      category: signal.kind === 'controlled_test' ? 'controlled-operational-test' : 'realtime-observability',
       triggerType: 'threshold',
       triggerConfig: {
         kind: signal.kind,
-        source: 'system:observability-alerts',
+        source: createdBy ? 'operator:controlled-alert-test' : 'system:observability-alerts',
       },
       severity: signal.severity,
       frequency: 'every_occurrence',
       isEnabled: true,
-      createdBy: 'system:observability-alerts',
+      createdBy: createdBy ?? 'system:observability-alerts',
     })
     .returning();
 
@@ -87,7 +88,7 @@ export type SignalOutcome = 'emitted' | 'already_alerted' | 'no_recipient';
  * is sent or queued, so the execution records only the channel that delivered; it used to record e-mail as an executed action
  * although the queued row it wrote had no sender.
  */
-async function emitSignal(signal: AlertSignal, tx: RLSTx, at: Date): Promise<SignalOutcome> {
+async function emitSignal(signal: AlertSignal, tx: RLSTx, at: Date, controlled?: { userId: string; requestId: string }): Promise<SignalOutcome> {
   const startedAt = Date.now();
   return tx.transaction(async (inner) => {
     const scoped = inner as unknown as RLSTx;
@@ -99,19 +100,20 @@ async function emitSignal(signal: AlertSignal, tx: RLSTx, at: Date): Promise<Sig
         inArray(organizationMembers.role, [...ALERT_RECIPIENT_ROLES]),
         eq(organizationMembers.status, 'active'),
         isNull(organizationMembers.deletedAt),
+        ...(controlled ? [eq(organizationMembers.userId, controlled.userId)] : []),
       ))
       .limit(50);
 
-    const rule = await getOrCreateRealtimeRule(signal, scoped);
+    const rule = await getOrCreateRealtimeRule(signal, scoped, controlled?.userId);
     const executionId = randomUUID();
-    const key = alertDedupeKey(signal, at);
+    const key = controlled ? `ops-test:${signal.organizationId}:${controlled.requestId}` : alertDedupeKey(signal, at);
 
     if (recipients.length === 0) {
       await scoped.insert(alertExecutions).values({
-        id: executionId,
+        id: executionId,createdAt:new Date(startedAt),updatedAt:new Date(),
         alertRuleId: rule.id,
-        triggeredBy: 'threshold',
-        triggerData: { organizationId: signal.organizationId, signal: signal.kind, count: signal.count },
+        triggeredBy: controlled ? 'manual' : 'threshold',
+        triggerData: { organizationId: signal.organizationId, signal: signal.kind, count: signal.count, ...(controlled ? {requestId: controlled.requestId, actorId: controlled.userId} : {}) },
         status: 'failed',
         conditionsMet: true,
         conditionsEvaluated: { thresholdMet: true, count: signal.count },
@@ -121,19 +123,21 @@ async function emitSignal(signal: AlertSignal, tx: RLSTx, at: Date): Promise<Sig
         completedAt: new Date(),
         executionTimeMs: Date.now() - startedAt,
       });
+      await persistAtomicAudit(scoped, { organizationId: signal.organizationId, userId: controlled?.userId ?? 'system:cron:observability-alerts', action: 'observability.alert.failed', resourceType: 'alert_executions', resourceId: executionId, details: { signal: signal.kind, reason: 'no_active_recipient' } });
       return 'no_recipient' as const;
     }
 
     const delivered = await scoped
       .insert(inAppNotifications)
       .values(recipients.map((recipient) => ({
+        id:randomUUID(),createdAt:new Date(startedAt),updatedAt:new Date(),read:false,readAt:null,
         userId: recipient.userId,
         organizationId: signal.organizationId,
-        title: 'Realtime Alert',
+        title: controlled ? 'Controlled in-app alert test' : 'Realtime Alert',
         message: signal.message,
         type: signal.severity === 'critical' ? 'error' : 'warning',
         // No page lists these alerts (GET /api/alerts/realtime has no screen), so the notice carries no link: the alert is its message.
-        data: { origin: 'system:observability-alerts', signal: signal.kind, executionId, dedupeKey: key, count: signal.count },
+        data: { origin: controlled ? 'operator:controlled-alert-test' : 'system:observability-alerts', signal: signal.kind, executionId, dedupeKey: key, count: signal.count },
       })))
       .onConflictDoNothing()
       .returning({ id: inAppNotifications.id });
@@ -142,10 +146,10 @@ async function emitSignal(signal: AlertSignal, tx: RLSTx, at: Date): Promise<Sig
     if (delivered.length === 0) return 'already_alerted' as const;
 
     await scoped.insert(alertExecutions).values({
-      id: executionId,
+      id: executionId,createdAt:new Date(startedAt),updatedAt:new Date(),
       alertRuleId: rule.id,
-      triggeredBy: 'threshold',
-      triggerData: { organizationId: signal.organizationId, signal: signal.kind, count: signal.count },
+      triggeredBy: controlled ? 'manual' : 'threshold',
+      triggerData: { organizationId: signal.organizationId, signal: signal.kind, count: signal.count, ...(controlled ? {requestId: controlled.requestId, actorId: controlled.userId} : {}) },
       status: 'success',
       conditionsMet: true,
       conditionsEvaluated: { thresholdMet: true, count: signal.count },
@@ -158,7 +162,7 @@ async function emitSignal(signal: AlertSignal, tx: RLSTx, at: Date): Promise<Sig
     // Each organization's alert is audited under that organization, in the same savepoint as the alert itself.
     await persistAtomicAudit(scoped, {
       organizationId: signal.organizationId,
-      userId: 'system:cron:observability-alerts',
+      userId: controlled?.userId ?? 'system:cron:observability-alerts',
       action: 'observability.alert.emit',
       resourceType: 'alert_executions',
       resourceId: executionId,
@@ -308,4 +312,36 @@ export async function getRecentRealtimeAlerts(organizationId: string, limit = 25
     .limit(limit));
   // Redact at the service boundary, so all callers receive the same allowlisted payload.
   return rows.map(({ triggerData, ...row }) => ({ ...row, triggerData: publicRealtimeTriggerData(triggerData) }));
+}
+
+/** An operator injects a labelled test signal through the same rule, inbox writer and execution/audit transaction as the sweep.
+ * This proves only this configured in-app path; no monitor/provider delivery or recipient reading is inferred. */
+export async function runControlledInAppAlertTest(tx: RLSTx, actor: import('@/lib/operations/control-contract').OperationalActor, requestId: string) {
+  const { requireOperationalAdministrator } = await import('@/lib/operations/control-authority');
+  await requireOperationalAdministrator(tx, actor);
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`ue.ops.alert-test:${actor.organizationId}`},0))`);
+  const previous = await tx.select({id:alertExecutions.id}).from(alertExecutions).innerJoin(alertRules,eq(alertRules.id,alertExecutions.alertRuleId))
+    .where(and(eq(alertRules.organizationId,actor.organizationId),sql`${alertExecutions.triggerData}->>'requestId'=${requestId}`,sql`${alertExecutions.triggerData}->>'actorId'=${actor.userId}`)).limit(1);
+  if (!previous.length) await emitSignal({organizationId:actor.organizationId,kind:'controlled_test',count:1,severity:'high',
+    message:'Controlled test of the in-app operational alert path. This is a test signal, not a detected service incident.'},tx,new Date(),{userId:actor.userId,requestId});
+  const [execution] = await tx.select({id:alertExecutions.id}).from(alertExecutions).innerJoin(alertRules,eq(alertRules.id,alertExecutions.alertRuleId))
+    .where(and(eq(alertRules.organizationId,actor.organizationId),sql`${alertExecutions.triggerData}->>'requestId'=${requestId}`,sql`${alertExecutions.triggerData}->>'actorId'=${actor.userId}`)).limit(1);
+  if (!execution) throw new Error('Alert test produced no authoritative execution receipt');
+  return readControlledInAppAlertTest(tx,actor,execution.id);
+}
+
+export async function readControlledInAppAlertTest(tx: RLSTx, actor: import('@/lib/operations/control-contract').OperationalActor, executionId: string) {
+  const { requireOperationalAdministrator } = await import('@/lib/operations/control-authority');
+  const { OperationalControlError } = await import('@/lib/operations/control-contract');
+  await requireOperationalAdministrator(tx,actor);
+  const [execution] = await tx.select({id:alertExecutions.id,status:alertExecutions.status,startedAt:alertExecutions.startedAt,completedAt:alertExecutions.completedAt})
+    .from(alertExecutions).innerJoin(alertRules,eq(alertRules.id,alertExecutions.alertRuleId))
+    .where(and(eq(alertRules.organizationId,actor.organizationId),eq(alertExecutions.id,executionId),
+      sql`${alertExecutions.triggerData}->>'signal'='controlled_test'`,sql`${alertExecutions.triggerData}->>'actorId'=${actor.userId}`)).limit(1);
+  if (!execution) throw new OperationalControlError('not_found');
+  const receipts = await tx.select({id:inAppNotifications.id,read:inAppNotifications.read,readAt:inAppNotifications.readAt}).from(inAppNotifications)
+    .where(and(eq(inAppNotifications.organizationId,actor.organizationId),eq(inAppNotifications.userId,actor.userId),sql`${inAppNotifications.data}->>'executionId'=${executionId}`));
+  return {...execution,channel:'in_app',persisted:receipts.length,read:receipts.filter(receipt=>receipt.read && receipt.readAt).length,
+    outcome:execution.status==='failed'?'failed':receipts.length?'in_app_persisted':'uncertain',
+    providerDelivery:'not_attempted',monitorEvaluation:'not_executed',serviceHealth:'not_assessed',receipts};
 }

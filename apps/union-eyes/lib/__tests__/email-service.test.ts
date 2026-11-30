@@ -167,9 +167,8 @@ describe('email-service', () => {
       text: 'Plain text body',
     });
 
-    expect(mocks.mockSend).toHaveBeenCalledWith(
-      expect.objectContaining({ text: 'Plain text body' }),
-    );
+    expect(mocks.mockSend).toHaveBeenCalledOnce();
+    expect(mocks.mockSend.mock.calls[0][0]).toMatchObject({ text: 'Plain text body' });
   });
 
   it('sendEmail handles error object without message', async () => {

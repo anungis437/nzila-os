@@ -37,11 +37,13 @@
  */
 
 import crypto from 'node:crypto';
+import { replayCanonicalCurrentIfPresent } from './lib/union-eyes-canonical-current-replay.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
 import pg from 'pg';
+import { parseSnapshotRestoreReceipt, redactRestoreDiagnostic } from './restore-union-eyes-snapshot.mjs';
 import {
   applyScopedMigrations as applyScopedMigrationsShared,
   baselineScopedMigrations as baselineScopedMigrationsShared,
@@ -155,9 +157,9 @@ async function maybeRestoreSnapshot() {
         'In demo/pilot environments this MUST be set per ' +
         'docs/architecture/orm-governance/environment-bootstrap-strategy.md.',
     );
-    return { restored: false, snapshotDigest: null };
+    return { restored: false, snapshotDigest: null, snapshotDigestKind: null, archiveBytes: null };
   }
-  info(`Snapshot restore requested: ${restoreSnapshotUrl}`);
+  info('Snapshot restore requested; source locator is redacted');
   // The actual pg_restore is delegated to a sibling script so this
   // orchestrator does not invoke shell tooling directly. The restore
   // contract is documented in
@@ -170,19 +172,14 @@ async function maybeRestoreSnapshot() {
   );
   const { spawnSync } = await import('node:child_process');
   const result = spawnSync(process.execPath, [restoreScript], {
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
     env: { ...process.env, DATABASE_URL: databaseUrl, UE_DB_RESTORE_SNAPSHOT_URL: restoreSnapshotUrl },
   });
-  if (result.status !== 0) {
-    fail(`Snapshot restore failed (exit ${result.status}).`);
-  }
-  return {
-    restored: true,
-    snapshotDigest: crypto
-      .createHash('sha256')
-      .update(restoreSnapshotUrl)
-      .digest('hex'),
-  };
+  if (result.stdout) process.stdout.write(redactRestoreDiagnostic(result.stdout));
+  if (result.stderr) process.stderr.write(redactRestoreDiagnostic(result.stderr));
+  if (result.error || result.signal || result.status !== 0) fail('Snapshot restore process failed; no successful archive-byte receipt accepted');
+  const receipt = parseSnapshotRestoreReceipt(result.stdout);
+  return { restored: true, snapshotDigest: receipt.archiveSha256, snapshotDigestKind: 'ARCHIVE_BYTES_SHA256', archiveBytes: receipt.archiveBytes };
 }
 
 async function applyScopedMigrations(client, boundary) {
@@ -226,14 +223,34 @@ async function applyPlatformMigrations(client) {
     info('No post-freeze PLATFORM_SQL journal found; skipping.');
     return { applied: 0, appliedTags: [] };
   }
+  let casePersonInstaller;
   try {
+    const entries = JSON.parse(fs.readFileSync(PLATFORM_JOURNAL, 'utf8')).entries ?? [];
+    if (entries.some(entry => entry.tag === '0117_formal_person_identity_reconciliation')) {
+      const restrictedUrl = process.env.UE_PLATFORM_INSTALLER_DATABASE_URL;
+      if (!restrictedUrl) throw new Error('CASE_PERSON_MIGRATION_RESTRICTED_DATABASE_URL_REQUIRED');
+      casePersonInstaller = new pg.Client({ connectionString: restrictedUrl });
+      for (const key of ['host', 'port', 'database']) {
+        if (String(casePersonInstaller.connectionParameters[key]) !== String(client.connectionParameters[key]))
+          throw new Error('CASE_PERSON_MIGRATION_DISTINCT_SAME_TARGET_LOGIN_REQUIRED');
+      }
+      if (casePersonInstaller.connectionParameters.user === client.connectionParameters.user)
+        throw new Error('CASE_PERSON_MIGRATION_DISTINCT_LOGIN_REQUIRED');
+      await casePersonInstaller.connect();
+    }
     return await applyPlatformMigrationsShared(client, {
       journalPath: PLATFORM_JOURNAL,
       migrationsDir: PLATFORM_MIGRATIONS_DIR,
+      casePersonIdentity: casePersonInstaller ? { repoRoot, installerClient: casePersonInstaller } : undefined,
       log: info,
     });
   } catch (err) {
-    fail(err.message);
+    // The main transaction can have committed even when a later lease cleanup
+    // failed. Preserve that outcome and never claim rollback or retry its DDL.
+    if (err?.leaseCleanup !== undefined) info(`case-person migration outcome: main=${err.mainOutcome ?? (err.mainCommitted ? 'committed' : 'not_committed')}; lease=${err.leaseCleanup}`);
+    throw err;
+  } finally {
+    if (casePersonInstaller) await casePersonInstaller.end();
   }
 }
 
@@ -489,6 +506,11 @@ async function main() {
   await client.connect();
 
   try {
+    const canonical = await replayCanonicalCurrentIfPresent(client, { repoRoot });
+    if (canonical) {
+      info(`Canonical current source replay verified (${canonical.mode}); no historical migrations or ledger writes executed.`);
+      return;
+    }
     if (!platformMigrationPrecedesScopedClosure() || !runtimeGrantsFollowSecurityClosure()) {
       fail('Production bootstrap stage order is not fail-closed. Refusing to continue.');
     }
@@ -543,6 +565,8 @@ async function main() {
     await writeBootstrapAttestation(client, {
       migrationLedger: { rowCount: sealedLedger.rowCount, digest: sealedLedger.digest },
       snapshotDigest: restoreSummary.snapshotDigest,
+      snapshotDigestKind: restoreSummary.snapshotDigestKind,
+      snapshotArchiveBytes: restoreSummary.archiveBytes,
       restored: restoreSummary.restored,
       qaBaselineApplied: baselineSummary.applied,
       productionBootstrapOrder: stageIds,

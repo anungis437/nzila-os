@@ -1,8 +1,10 @@
 import { UE_TEST_ORGS } from './test-orgs'
+import { TITLE_ONLY_TEST_USERS } from './title-only-users'
 
 export const UE_TEST_USER_PASSWORD = 'NzilaQa!2026'
 
 export const UE_TEST_USERS = {
+  ...TITLE_ONLY_TEST_USERS,
   memberPrimary: {
     userId: 'ue-qa-member-primary',
     email: 'ue.qa.member.primary@nzila.test',
@@ -19,6 +21,42 @@ export const UE_TEST_USERS = {
     lastName: 'StewardPrimary',
     orgId: UE_TEST_ORGS.primary.id,
     role: 'steward',
+    status: 'active',
+  },
+  officerPrimary: {
+    userId: 'ue-qa-officer-primary',
+    email: 'ue.qa.officer.primary@nzila.test',
+    firstName: 'QA',
+    lastName: 'OfficerPrimary',
+    orgId: UE_TEST_ORGS.primary.id,
+    role: 'officer',
+    status: 'active',
+  },
+  clerkPrimary: {
+    userId: 'ue-qa-clerk-primary',
+    email: 'ue.qa.clerk.primary@nzila.test',
+    firstName: 'QA',
+    lastName: 'ClerkPrimary',
+    orgId: UE_TEST_ORGS.primary.id,
+    role: 'clerk',
+    status: 'active',
+  },
+  bargainingPrimary: {
+    userId: 'ue-qa-bargaining-primary',
+    email: 'ue.qa.bargaining.primary@nzila.test',
+    firstName: 'QA',
+    lastName: 'BargainingPrimary',
+    orgId: UE_TEST_ORGS.primary.id,
+    role: 'bargaining_committee',
+    status: 'active',
+  },
+  healthSafetyPrimary: {
+    userId: 'ue-qa-health-safety-primary',
+    email: 'ue.qa.health.safety.primary@nzila.test',
+    firstName: 'QA',
+    lastName: 'HealthSafetyPrimary',
+    orgId: UE_TEST_ORGS.primary.id,
+    role: 'health_safety_rep',
     status: 'active',
   },
   // Second steward in the primary organization: the target of a reassignment, so the first steward's revocation can be proven.

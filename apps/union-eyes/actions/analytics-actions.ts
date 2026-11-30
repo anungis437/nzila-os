@@ -7,6 +7,7 @@
  * Server-side actions for analytics operations
  */
 
+import { primaryMatterResolutionMetricSql } from '@/lib/cases/case-matter-rollup'
 import { withRLSContext } from '@/lib/db/with-rls-context'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import { resolveOrgContext } from '@/lib/resolve-org'
@@ -67,32 +68,15 @@ export async function calculateMetrics(params: {
             break
 
           case 'resolution_time':
-            const resolvedClaims = await withRLSContext({ organizationId: orgId }, async (db) =>
-              db.query.claims.findMany({
-                where: (claims, { eq, and, gte, lte, isNotNull }) =>
-                  and(
-                    eq(claims.organizationId, orgId),
-                    gte(claims.updatedAt, params.periodStart),
-                    lte(claims.updatedAt, params.periodEnd),
-                    isNotNull(claims.resolvedAt),
-                  ),
-              }),
-            )
-
-            if (resolvedClaims.length === 0) {
-              metricValue = 0
-            } else {
-              const totalDays = resolvedClaims.reduce((sum, claim) => {
-                const days =
-                  (claim.resolvedAt!.getTime() -
-                    (claim.createdAt?.getTime() || claim.resolvedAt!.getTime())) /
-                  (1000 * 60 * 60 * 24)
-                return sum + days
-              }, 0)
-              metricValue = totalDays / resolvedClaims.length
+            const [resolution] = await withRLSContext({ organizationId: orgId }, async (db) =>
+              db.execute(primaryMatterResolutionMetricSql(orgId,params.periodStart,params.periodEnd)),
+            ) as unknown as Array<{resolved_count:number;avg_days:number|null}>
+            if (!resolution?.resolved_count || resolution.avg_days === null) {
+              throw new UserFacingError('Resolution time is not measured: no primary-origin matter has a recorded final closure in the selected period.')
             }
+            metricValue = Number(resolution.avg_days)
             metricUnit = 'days'
-            metadata = { claimsResolved: resolvedClaims.length }
+            metadata = { claimsResolved:Number(resolution.resolved_count),caseMatterVersion:'ue-case-matter-v1',closureBasis:'actual_governed_matter_closure' }
             break
 
           case 'member_growth':
@@ -135,10 +119,12 @@ export async function calculateMetrics(params: {
           }),
         )
 
-        const comparisonValue = previousMetric?.metricValue
+        const previousBasis = previousMetric?.metadata as Record<string,unknown> | null | undefined
+        const comparable = params.metricType !== 'resolution_time' || (previousBasis?.caseMatterVersion === 'ue-case-matter-v1' && previousBasis?.closureBasis === 'actual_governed_matter_closure')
+        const comparisonValue = comparable && previousMetric?.metricValue
           ? Number(previousMetric.metricValue)
           : null
-        let trend: 'up' | 'down' | 'stable' = 'stable'
+        let trend: 'up' | 'down' | 'stable' | null = params.metricType === 'resolution_time' && !comparisonValue ? null : 'stable'
 
         if (comparisonValue) {
           const change = ((metricValue - comparisonValue) / comparisonValue) * 100
@@ -498,7 +484,7 @@ export async function getAnalyticsMetrics(params: {
             !Array.isArray(metric.metadata)
               ? (metric.metadata as Record<string, unknown>)
               : {}
-          let metadata: Record<string, number | null> = {}
+          let metadata: Record<string, number | string | null> = {}
           if (metric.metricType === 'claims_volume') {
             const claimsCount = Number(metric.metricValue)
             metadata = { claimsCount: Number.isFinite(claimsCount) ? claimsCount : null }
@@ -506,6 +492,10 @@ export async function getAnalyticsMetrics(params: {
             const claimsResolved = Number(raw.claimsResolved)
             if (Number.isFinite(claimsResolved) && claimsResolved >= 0) {
               metadata = { claimsResolved }
+              if(raw.caseMatterVersion==='ue-case-matter-v1' && raw.closureBasis==='actual_governed_matter_closure') {
+                metadata.caseMatterVersion='ue-case-matter-v1'
+                metadata.closureBasis='actual_governed_matter_closure'
+              }
             }
           }
           return { ...metric, metadata }

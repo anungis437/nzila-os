@@ -87,3 +87,15 @@ export function compileMemberAccessProjectionSql(): string {
     FOR UPDATE TO nzila_auth_system_mutation USING (${scope})
     WITH CHECK (${scope} AND status='active');`;
 }
+
+
+/** Every policy capable of applying to the private mutation role must match this source purpose. */
+export const MEMBER_ACCESS_PROJECTION_CATALOG_QUERY = `SELECT schemaname,tablename,policyname,permissive,roles::text[] AS roles,cmd,qual,with_check
+  FROM pg_catalog.pg_policies WHERE schemaname='public' AND tablename='organization_members'
+    AND (policyname LIKE 'ue_auth_member_projection_%' OR 'nzila_auth_system_mutation'=ANY(roles) OR 'public'=ANY(roles))
+  ORDER BY policyname`
+
+export function memberAccessProjectionViolations(rows: Record<string, unknown>[]): string[] {
+  return rows.length === 2 && hasApprovedMemberAccessProjectionPolicies(rows as unknown as MemberAccessProjectionPolicy[])
+    ? [] : ['member-access projection exact private policy purpose differs']
+}

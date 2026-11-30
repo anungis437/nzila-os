@@ -44,7 +44,7 @@ export default async function InstitutionalObservabilityPage() {
   const view = await getInstitutionalObservabilityView();
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-10 text-slate-800">
+    <div className="mx-auto max-w-6xl px-6 py-10 text-slate-800">
       <header className="mb-8">
         <p className="text-xs uppercase tracking-widest text-slate-500">
           Institutional Visibility
@@ -322,6 +322,6 @@ export default async function InstitutionalObservabilityPage() {
         recommend. Protected institutional semantics are redacted at the
         graph layer before reaching this view.
       </footer>
-    </main>
+    </div>
   );
 }

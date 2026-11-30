@@ -1,3 +1,4 @@
+import { foreignKeyTupleKey } from '../bootstrap-v2/foreign-key-groups'
 /**
  * Declared-versus-physical convergence measurement (UE-CONV-H-007).
  *
@@ -200,7 +201,7 @@ export interface PhysicalIndex {
 export interface Physical {
   columns: Map<string, Map<string, PhysicalColumn>>
   uniqueSets: Map<string, Set<string>>
-  foreignKeys: Map<string, Array<{ name: string; columns: string[]; foreignTable: string; foreignColumns: string[]; validated: boolean }>>
+  foreignKeys: Map<string, Array<{ name: string; columns: string[]; foreignSchema?: string; foreignTable: string; foreignColumns: string[]; validated: boolean }>>
   indexes: Map<string, PhysicalIndex[]>
   /** Check constraint name to whether PostgreSQL has validated it. */
   checks: Map<string, Map<string, boolean>>
@@ -394,7 +395,7 @@ export function mergeDeclarations(sources: readonly DeclarationSource[]): Declar
       for (const k of described.uniqueKeys) if (!existing.uniqueKeys.some((e) => keyOf(e) === keyOf(k))) existing.uniqueKeys.push(k)
       for (const index of described.indexes) if (!existing.indexes.some((e) => sameIndex(e, index))) existing.indexes.push(index)
       for (const fk of described.foreignKeys) {
-        if (!existing.foreignKeys.some((e) => e.foreignTable === fk.foreignTable && setKey(e.columns) === setKey(fk.columns) && setKey(e.foreignColumns) === setKey(fk.foreignColumns))) existing.foreignKeys.push(fk)
+        if (!existing.foreignKeys.some((e) => e.foreignSchema === fk.foreignSchema && e.foreignTable === fk.foreignTable && foreignKeyTupleKey(e.columns, e.foreignColumns) === foreignKeyTupleKey(fk.columns, fk.foreignColumns))) existing.foreignKeys.push(fk)
       }
       for (const check of described.checks) if (!existing.checks.some((e) => e.name === check.name)) existing.checks.push(check)
     }
@@ -469,13 +470,14 @@ export async function readPhysical(client: Pick<Client, 'query'>, schemas: reado
     `SELECT n.nspname AS schema_name, c.relname AS table_name, k.contype, k.conname, k.convalidated,
             (SELECT array_agg(a.attname::text ORDER BY u.ord) FROM unnest(k.conkey) WITH ORDINALITY u(attnum, ord)
                JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.attnum) AS cols,
-            fc.relname AS foreign_table,
+            fc.relname AS foreign_table, fn.nspname AS foreign_schema,
             (SELECT array_agg(a.attname::text ORDER BY u.ord) FROM unnest(k.confkey) WITH ORDINALITY u(attnum, ord)
                JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.attnum) AS foreign_cols
        FROM pg_constraint k
        JOIN pg_class c ON c.oid = k.conrelid
        JOIN pg_namespace n ON n.oid = c.relnamespace
        LEFT JOIN pg_class fc ON fc.oid = k.confrelid
+       LEFT JOIN pg_namespace fn ON fn.oid = fc.relnamespace
       WHERE n.nspname = ANY($1) AND k.contype IN ('p', 'u', 'f', 'c')`,
     [list],
   )
@@ -486,7 +488,7 @@ export async function readPhysical(client: Pick<Client, 'query'>, schemas: reado
       physical.uniqueSets.get(key)!.add(setKey(r.cols))
     } else if (r.contype === 'f') {
       if (!physical.foreignKeys.has(key)) physical.foreignKeys.set(key, [])
-      physical.foreignKeys.get(key)!.push({ name: r.conname, columns: r.cols, foreignTable: r.foreign_table, foreignColumns: r.foreign_cols, validated: r.convalidated })
+      physical.foreignKeys.get(key)!.push({ name: r.conname, columns: r.cols, foreignSchema: r.foreign_schema, foreignTable: r.foreign_table, foreignColumns: r.foreign_cols, validated: r.convalidated })
     } else if (r.contype === 'c') {
       if (!physical.checks.has(key)) physical.checks.set(key, new Map())
       physical.checks.get(key)!.set(r.conname, r.convalidated)
@@ -631,7 +633,7 @@ export function compare(declared: readonly DeclaredTable[], physical: Physical):
       findings.push({ kind: 'UNIQUE_ABSENT', table: table.label, column: k.columns.join(','), detail: `${k.origin} has no unique constraint or index over (${k.columns.join(', ')})`, data: { columns: k.columns, origin: k.origin } })
     }
     for (const fk of table.foreignKeys) {
-      const have = (physical.foreignKeys.get(key) ?? []).find((p) => p.foreignTable === fk.foreignTable && setKey(p.columns) === setKey(fk.columns) && setKey(p.foreignColumns) === setKey(fk.foreignColumns))
+      const have = (physical.foreignKeys.get(key) ?? []).find((p) => p.foreignSchema === fk.foreignSchema && p.foreignTable === fk.foreignTable && foreignKeyTupleKey(p.columns, p.foreignColumns) === foreignKeyTupleKey(fk.columns, fk.foreignColumns))
       if (!have) {
         findings.push({
           kind: 'FK_ABSENT',

@@ -579,7 +579,7 @@ class WorkplaceIncidentsSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkplaceIncidents
         fields = ['id', 'created_at', 'updated_at', 'organization_id', 'incident_number']
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at', 'organization_id', 'incident_number']
 
 
 class SafetyInspectionsSerializer(serializers.ModelSerializer):

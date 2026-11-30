@@ -10,12 +10,12 @@ import type { SqlExecutor } from './executor'
 
 async function fixture(){
   const pg=new PGlite(),id=randomUUID(),scopeId=randomUUID(),member='canonical-non-uuid-member'
-  await pg.exec(`CREATE TABLE public.claims(claim_id uuid PRIMARY KEY,organization_id uuid,member_id text,created_at timestamptz);
+  await pg.exec(`CREATE TABLE public.claims(claim_id uuid PRIMARY KEY,organization_id uuid,member_id text,created_at timestamptz,metadata jsonb DEFAULT '{}');
     CREATE TABLE public.grievances(id uuid PRIMARY KEY,organization_id uuid,created_by text,grievant_id uuid,
-      represented_member_user_id text,created_at timestamptz,is_confidential boolean,has_legal_implications boolean);
+      represented_member_user_id text,created_at timestamptz,is_confidential boolean,has_legal_implications boolean,source_system text,external_case_id text);
     CREATE TABLE public.ue_authority_workaid_matters(organization_id uuid,case_id uuid,counsel_accepted_at timestamptz,withdrawn_at timestamptz);`)
   await pg.exec(CASE_SCOPE_FACTS_FIXTURE_SQL)
-  await pg.query('INSERT INTO public.claims VALUES($1,$2,$3,$4)',[id,ORG,member,new Date(NOW.getTime()-1000)])
+  await pg.query('INSERT INTO public.claims(claim_id,organization_id,member_id,created_at) VALUES($1,$2,$3,$4)',[id,ORG,member,new Date(NOW.getTime()-1000)])
   const exec={query:async(text:string,params:unknown[]=[])=>pg.query(text,params)} as SqlExecutor
   const req=request(U.chief,'case:read',ref('case',id))
   const bind=()=>pg.query('INSERT INTO public.case_authority_scopes(id,organization_id,case_id,claim_id) VALUES($1,$2,$3,$3)',[scopeId,ORG,id])
@@ -60,10 +60,12 @@ describe('governed case scope and adverse-party fact loading',()=>{
   })
   it('refuses an unrelated same-id model and retains canonical member identity under a protected stricter mirror',async()=>{
     const f=await fixture();try{
-      await f.pg.query('INSERT INTO public.grievances VALUES($1,$2,$3,NULL,$4,$5,true,true)',[f.id,ORG,'converting-staff',f.member,NOW])
+      await f.pg.query('INSERT INTO public.grievances(id,organization_id,created_by,grievant_id,represented_member_user_id,created_at,is_confidential,has_legal_implications) VALUES($1,$2,$3,NULL,$4,$5,true,true)',[f.id,ORG,'converting-staff',f.member,NOW])
       await expect(f.load()).rejects.toThrow('ambiguous same-id')
       await f.bind()
-      await expect(f.load()).rejects.toThrow('no coherent governed mirror provenance')
+      await expect(f.load()).rejects.toThrow('no coherent original-record provenance')
+      await f.pg.query(`UPDATE public.claims SET metadata=jsonb_build_object('escalatedGrievanceId',claim_id::text,'escalationKernelIdentity',claim_id::text)`);
+      await expect(f.load()).rejects.toThrow('no coherent governed mirror provenance');
       await f.pg.query('UPDATE public.case_authority_scopes SET grievance_mirror_id=$1,mirror_recorded_at=$2,mirror_recorded_by=$3 WHERE id=$4',[f.id,NOW,U.officer,f.scopeId])
       const loaded=await f.load()
       expect(loaded!.resource).toMatchObject({classification:'privileged',confidential:true})

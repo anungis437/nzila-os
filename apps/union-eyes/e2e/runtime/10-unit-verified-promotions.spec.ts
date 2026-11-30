@@ -1,4 +1,6 @@
 import { runtimeRequestAs } from '../helpers/runtime-auth'
+import {healthSafetyBoundarySnapshot} from '../../scripts/runtime/runtime-fixture-observations'
+import {assertEmptyCurrentIncidentListing} from '../helpers/selected-runtime-contract'
 /**
  * Runtime acceptance 10: promotion of UNIT_VERIFIED security repairs to real HTTP proof on the production build.
  *
@@ -283,19 +285,41 @@ test.describe('promotions: role floors on organization settings, campaigns, heal
     expect(await status(await anonymous(), 'get', '/api/organizing/campaigns')).toBe(401)
   })
 
-  test('DEF-0B8-HS incidents: a member is refused the list and the single-record read; the administrator reads the list', async ({}, testInfo) => {
+  test('DEF-0B8-HS incidents: current row authority returns an audited empty core-fixture list and 404 for absent records', async ({}, testInfo) => {
     test.skip(apiOnly(testInfo), 'API journey: runs once, at desktop')
-    const member = await as(U.memberPrimary)
-    expect(await status(member, 'get', '/api/health-safety/incidents')).toBe(403)
-    expect(
-      await status(
-        member,
-        'get',
-        '/api/health-safety/incidents/00000000-0000-4000-8000-000000000001',
-      ),
-    ).toBe(403)
-    expect(await status(await as(U.adminPrimary), 'get', '/api/health-safety/incidents')).toBe(200)
-    expect(await status(await anonymous(), 'get', '/api/health-safety/incidents')).toBe(401)
+    // HS20 runs only in its disjoint owned smoke organizations. The core seeder and
+    // all earlier selected stages create no primary-tenant incident or binding.
+    // Verify that actual predecessor state before expecting an empty result.
+    const before=await healthSafetyBoundarySnapshot()
+    expect(before.organizationId).toBe(U.memberPrimary.orgId)
+    expect(before.incidents,'fresh core fixture must contain no clinical incident rows').toBe(0)
+    expect(before.bindings,'no existing case binding may be assumed from a title').toBe(0)
+    let previous=before
+    for(const who of [U.memberPrimary,U.adminPrimary]){
+      const api=await as(who)
+      try{
+        const list=await api.get('/api/health-safety/incidents')
+        expect(list.status()).toBe(200)
+        const scope=assertEmptyCurrentIncidentListing(await list.json())
+        const after=await healthSafetyBoundarySnapshot()
+        expect({incidents:after.incidents,bindings:after.bindings}).toEqual({incidents:0,bindings:0})
+        const added=after.listAudits.filter(row=>!previous.listAudits.some(old=>old.id===row.id))
+        expect(added,'one immutable audit coupled to this actual filtered read').toHaveLength(1)
+        expect(added[0].user_id).toBe(who.userId)
+        expect(added[0].details).toEqual({scope,returnedIds:[]})
+        expect(added[0].content_hash).toMatch(/^[a-f0-9]{64}$/i)
+        expect((await api.get('/api/health-safety/incidents/00000000-0000-4000-8000-000000000001')).status()).toBe(404)
+        const refused=await healthSafetyBoundarySnapshot()
+        expect(refused.itemAudits).toBe(before.itemAudits)
+        expect(refused.listAudits).toEqual(after.listAudits)
+        previous=refused
+      }finally{await api.dispose()}
+    }
+    const anon=await anonymous()
+    try{expect((await anon.get('/api/health-safety/incidents')).status()).toBe(401)}finally{await anon.dispose()}
+    const final=await healthSafetyBoundarySnapshot()
+    expect({incidents:final.incidents,bindings:final.bindings}).toEqual({incidents:before.incidents,bindings:before.bindings})
+    expect(final.listAudits).toHaveLength(before.listAudits.length+2)
   })
 
   test('DEF-0B12-CRUD testimonials: no organization administrator, steward or member can change or delete a shared row, and the row is untouched', async ({}, testInfo) => {

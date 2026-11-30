@@ -84,7 +84,7 @@ describe('current Django enum types', () => {
       readFileSync(path.join(folder, 'UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8'),
     )
     const builtin =
-      /^(uuid|text|jsonb|integer|smallint|bigint|boolean|numeric|real|date|time|inet|varchar|timestamp|timestamp with time zone)$/
+      /^(uuid|text|bytea|jsonb|integer|smallint|bigint|boolean|numeric|real|date|time|inet|varchar|timestamp|timestamp with time zone)$/
     const created = new Map<string, number>()
     plan.statements.forEach((statement, index) => {
       const name = statement.sql.match(/^CREATE TYPE "public"\."([^"]+)"/)?.[1]
@@ -93,7 +93,7 @@ describe('current Django enum types', () => {
     const enumArrays: string[] = []
     for (const table of plan.tables)
       for (const { name, type } of table.columns) {
-        const base = type.replace(/\[\]$/, '').replace(/\(.*\)$/, '')
+        const base = type.replace(/\[\]$/, '').replace(/\s*\(\d+(?:\s*,\s*\d+)?\)/g, '').trim()
         if (builtin.test(base)) continue
         expect(created.has(base), `${table.name}.${name}: ${type}`).toBe(true)
         if (type.endsWith('[]')) enumArrays.push(`${table.name}.${name}:${type}`)

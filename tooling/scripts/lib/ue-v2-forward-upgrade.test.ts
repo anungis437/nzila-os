@@ -126,6 +126,25 @@ test('historical administrator ownership is handed off before source function re
   assert(!plan.some((s) => /DROP FUNCTION|DROP TRIGGER/.test(s.sql)))
 })
 
+test('existing isolated functions are replaced and kept owned by their declared private owner',async()=>{
+  for(const owner of ['ue_external_read_reader','nzila_auth_org_authority_reader']){
+    const before=[...roles,object('role',owner),object('function','guard()',{owner,definition:'old'})]
+    const after=[...roles,object('role',owner),object('function','guard()',{owner,definition:'new'})]
+    const dump=section('FUNCTION','guard()',`CREATE FUNCTION public.guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$; ALTER FUNCTION public.guard() OWNER TO ${owner};`)
+    const plan=await planCanonicalForwardUpgrade({before,after,dump})
+    const mutations=plan.filter(s=>s.phase==='function'&&s.object==='guard()')
+    assert.equal(mutations.length,2)
+    assert(mutations.every(s=>s.role===owner))
+    assert.match(mutations[0].sql,/CREATE OR REPLACE FUNCTION/)
+    assert(!plan.some(s=>s.phase==='canonical-function-owner'||/GRANT .* TO union_eyes_runtime/.test(s.sql)))
+  }
+})
+test('an isolated function mutation cannot invent an undeclared owner or transfer to a different private owner',async()=>{
+  const dump=section('FUNCTION','guard()','CREATE FUNCTION public.guard() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$; ALTER FUNCTION public.guard() OWNER TO ue_external_read_reader;')
+  await assert.rejects(planCanonicalForwardUpgrade({before:[...roles,object('function','guard()',{owner:'ue_external_read_reader',definition:'old'})],after:[...roles,object('function','guard()',{owner:'ue_external_read_reader',definition:'new'})],dump}),/EXISTING_FUNCTION_OWNER_ROLE_REQUIRED/)
+  await assert.rejects(planCanonicalForwardUpgrade({before:[...roles,object('role','ue_external_read_reader'),object('role','nzila_auth_org_authority_reader'),object('function','guard()',{owner:'nzila_auth_org_authority_reader'})],after:[...roles,object('role','ue_external_read_reader'),object('role','nzila_auth_org_authority_reader'),object('function','guard()',{owner:'ue_external_read_reader'})],dump}),/FUNCTION_OWNER_TRANSITION_REFUSED/)
+})
+
 test('a function handoff cannot admit a provider owner, change schema or widen canonical ownership', () => {
   for (const [id, from, to] of [
     ['guard()', 'azuresu', 'ue_v2_owner'],

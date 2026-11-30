@@ -15,6 +15,12 @@ describe('transitive authority census (S1-A03)', () => {
     expect(unreviewed.map((r) => `${r.method} ${r.route}`)).toEqual([])
   })
 
+  it('classifies institution-exit mutations through the pinned authenticated factory', () => {
+    const factory = rows.filter(row => row.route.startsWith('/api/institution-exit/'))
+    expect(factory).toHaveLength(6)
+    expect(factory.every(row => row.class === 'GUARDED_SESSION')).toBe(true)
+  })
+
   it('every reviewed entry still exists and still needs review (the list can only shrink)', () => {
     const unclassified = new Set(rows.filter((r) => r.class === 'UNCLASSIFIED').map((r) => `${r.method} ${r.route}`))
     for (const [key, reason] of Object.entries(REVIEWED_UNCLASSIFIED)) {

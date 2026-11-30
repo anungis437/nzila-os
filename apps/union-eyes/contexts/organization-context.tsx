@@ -137,8 +137,25 @@ interface OrganizationProviderProps {
 }
 
 export function OrganizationProvider({ children }: OrganizationProviderProps) {
-  const { isSignedIn, isLoaded: authLoaded } = useAuth();
-  
+  const { userId: providerSubject, isSignedIn, isLoaded } = useAuth();
+  // The provider subject marks an identity epoch, never a canonical business id.
+  // Remount before effects so prior memberships and descendant drafts cannot
+  // remain visible while the new account's server-backed selection is loading.
+  return (
+    <OrganizationEpochProvider
+      key={JSON.stringify([providerSubject ?? null, Boolean(isSignedIn), Boolean(isLoaded)])}
+      authLoaded={Boolean(isLoaded)}
+      isSignedIn={Boolean(isSignedIn)}
+    >
+      {children}
+    </OrganizationEpochProvider>
+  );
+}
+
+function OrganizationEpochProvider({ children, authLoaded, isSignedIn }: OrganizationProviderProps & {
+  authLoaded: boolean;
+  isSignedIn: boolean;
+}) {
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [userOrganizations, setUserOrganizations] = useState<Organization[]>([]);

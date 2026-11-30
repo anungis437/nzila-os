@@ -1,5 +1,33 @@
 # Union Eyes V2 base-release remaining work
 
+## November 30 current observation and candidate boundary
+
+A read-only staging observation on November 30, 2026, reported application source `6a60c95c9de17e9343e0414bb51766afbc190054` and image `sha256:2bf18216fda45d71395b6396ec65b3974745f5446696d378f6ea6d37fe2e67ef`. The existing deployment returned HTTP 200 from health and version endpoints; its six reported health checks were `ok`. This is an observation of the older deployed application. This observation is not a qualification receipt for the engineering candidate. No staging or production mutation was performed for that observation.
+
+The November 30 qualification receipts record bounded independent source construction, SQL-engine tests, route/component tests and private acceptance-controller checks. The candidate covered by this reconciliation has not been admitted or deployed to staging; full runtime qualification remains pending. Exact source provenance belongs to each qualification receipt and the current PR checks. An engineering commit or build recorded after this dated snapshot does not by itself establish installation, runtime, staging or release acceptance. The historical November 30 repository run on its frozen source passed four required commands and failed the test command; its failures and unexecuted cases remain recorded. The repaired candidate must satisfy the remaining acceptance conditions below, including a complete final-source check run and CI.
+
+The persona denominator remains **35 stakeholder families: 26 required and 9 deferred**, with **39 stored roles: 34 required boundaries and 5 deprecated/excluded values**. It also includes the existing 16 lifecycle stages, four operating models and six variants. Seven navigation profiles are only one historical subset. The [source-bound census](evidence/ue-v2-forward-upgrade-20261122/persona-and-lifecycle-census.json) remains the scope reference; a title or numeric role does not confer case, clinical, signing, financial or administrative authority.
+
+## Remaining work for this base release
+
+| Area | Evidence still required on the final candidate |
+| --- | --- |
+| Final source and required checks | Bind each qualification result to its exact immutable source. Complete `pnpm lint`, `pnpm typecheck`, `pnpm test:fast`, `pnpm validate:docs` and `pnpm governance:audit` on the final source, reconcile every failure and declared unexecuted case, and obtain the required exact-source CI results before review and admission. Focused passes do not replace this full run. |
+| Installation and packaged admission | Execute genuine fresh installation, the restricted minimum-installer path, the preserving managed upgrade, and normal packaged application admission. Source construction and metadata-only controls are separate evidence. |
+| Recovery and retained data | Complete the current-source rollback, restore, catalogue and business-data reconciliation gates, with owned cleanup and original permissions preserved. A failed rehearsal or rollback-only catalogue comparison is not a successful upgrade. |
+| Same-build application acceptance | Build and serve the exact source-bound candidate against its owned fixture. Run the existing exact discovery/execution cohorts, authenticated password/MFA journeys, English/French desktop/mobile review, restart persistence and all applicable positive and adversarial persona contexts without substituting role titles or mocked authentication. |
+| Generic base workflows | Execute current-authority allow/deny, state-transition and immutable-audit proof for intake, governed assignment, case handling, deadlines, member-started conversations/staff replies, privacy, scoped support/operations, health/safety and representation. Health/safety designation uses existing governed case authority, with committee context intersecting that authority. Representation requires actual adopted-source decisions and named-recipient consent, approval, signature, download, receipt, expiry and revocation boundaries. Source and unit evidence alone do not establish those complete journeys. |
+| Provider-backed journeys | Prove successful document intake, malware scanning, storage/version/download and permitted disclosure, plus approved correspondence and invitation submission, recovery and controlled recipient receipt where asserted. An unconfigured-provider refusal, stored in-app receipt or synthetic transport is not delivery proof. |
+| Staging and release decision | After the founder authorizes the normal source, merge, deployment and activation steps, verify exact image/source provenance and the required same-image staging journeys. The older deployment's health observation and earlier accepted journeys cannot qualify this candidate. |
+
+The original accepted staging evidence for application `241006d302c14567e541d619675fbead3ec3f258` and the dated November 23 trail are retained below. Their source and environment limits remain in force. The broader enterprise, institutional, load and external assurance assertions retain their own evidence requirements; they are not silently closed by a generic base-flow pass or converted into additional base features.
+
+Finance/dues persistence and Financial Officer 2.1 remain excluded. No production deployment or recording certification is authorized. The global readiness ruling remains held until its required evidence and release decisions are recorded.
+
+## Historical accepted scope and November 23 execution trail
+
+The following material is preserved as historical evidence. Its dated serving-source and pending-work descriptions do not override the November 30 observation above.
+
 The accepted staging record proves the named casework and access journeys on application `241006d302c14567e541d619675fbead3ec3f258`. It is not a statement that every capability in the application is implemented, or that production readiness has been signed off. This review uses repository snapshot `7753084d79c9db310bc483b87ade0de76415cd7e`, whose Union Eyes application tree is unchanged from that accepted source.
 
 Some earlier defect remediation removed misleading controls or changed false success into an honest unavailable response. Those changes repaired the false behavior while leaving the capability unavailable. A source-remediation count is not a count of implemented features.

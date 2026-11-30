@@ -20,6 +20,9 @@ import {
   jsonb,
   index,
   uniqueIndex,
+  unique,
+  foreignKey,
+  check,
   pgEnum,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
@@ -194,6 +197,9 @@ export const employers = pgTable(
     statusIdx: index('idx_employers_status').on(table.status),
     nameIdx: index('idx_employers_name').on(table.name),
     parentCompanyIdx: index('idx_employers_parent_company').on(table.parentCompanyId),
+    organizationIdentity: unique('employers_org_id_uq').on(table.organizationId, table.id),
+    parentOrganization: foreignKey({ name: 'employers_parent_org_fk', columns: [table.organizationId, table.parentCompanyId], foreignColumns: [table.organizationId, table.id] }),
+    parentNotSelf: check('employers_parent_not_self_ck', sql`parent_company_id IS NULL OR parent_company_id <> id`),
   })
 );
 

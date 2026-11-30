@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, expect, it } from 'vitest'
 import {
-  BROWSER_PROFILES, REQUIRED_BROWSER_CHECKS, browserFailureCode, cookiesForOwnedOrigin, maskedPath, responseClass, accessibilityPassed, ACCESSIBILITY_TAGS, browserFailureKind, browserLaunchFailureKind, browserProofPassed, browserTargetAllowed,
+  engineeringBrowserChannel, BROWSER_PROFILES, REQUIRED_BROWSER_CHECKS, browserFailureCode, cookiesForOwnedOrigin, maskedPath, responseClass, accessibilityPassed, ACCESSIBILITY_TAGS, browserFailureKind, browserLaunchFailureKind, browserProofPassed, browserTargetAllowed,
 } from './browser-acceptance'
 
 const origin = 'http://127.0.0.1:43219'
@@ -132,4 +132,12 @@ describe('owned V2 browser qualification contracts (no application-runtime claim
       expect(kind).not.toContain(secret)
     }
   })
+})
+
+it('preserves the CI Chromium default and permits only the installed reviewed Chrome alternative', () => {
+  expect(engineeringBrowserChannel()).toBe('chromium')
+  expect(engineeringBrowserChannel('chromium')).toBe('chromium')
+  expect(engineeringBrowserChannel('chrome')).toBe('chrome')
+  for (const value of ['msedge', '/tmp/arbitrary-executable', '', null, {}, ['chrome']])
+    expect(() => engineeringBrowserChannel(value)).toThrow('REVIEWED_ENGINEERING_BROWSER_CHANNEL_REQUIRED')
 })

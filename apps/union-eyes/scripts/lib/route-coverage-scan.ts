@@ -108,6 +108,92 @@ export function retiredMethodsOf(source: string): string[] {
   })
 }
 
+/** Reviewed service boundaries, pinned to the imported implementation and an invoked HTTP export.
+ * The manifest regressions follow each function through tenant context, action authority and mandatory audit.
+ * An unused import, comment, unrelated local function or identically named function from another module grants no classification.
+ */
+interface DelegatedRouteBoundary {
+  module: string
+  calls: readonly string[]
+  factory: boolean
+  kernel: boolean
+  subordinate?: 'EXTERNAL_AUTHORITY'
+  audit?: 'ATOMIC_SERVICE'
+}
+export const DELEGATED_ROUTE_BOUNDARIES: readonly DelegatedRouteBoundary[] = [
+  { module: '@/lib/institution-exit/http', calls: ['institutionExitRoute'], factory: true, kernel: false },
+  { module: '@/lib/documents/formal-case-document', calls: ['acceptFormalCaseDocumentIntake'], factory: false, kernel: true },
+  { module: '@/lib/representation-workflows/external-recipient-link-service', calls: ['recordExternalRecipientLink', 'readExternalRecipientContext', 'readExternalRecipientLink', 'listExternalRecipientLinks'], factory: false, kernel: true },
+  { module: '@/lib/representation-workflows/packet-lifecycle', calls: ['attestPacket', 'acknowledgePacket', 'readPacketLifecycle'], factory: false, kernel: true },
+  { module: '@/lib/representation-workflows/external-packet-prepare-service', calls: ['prepareExternalPacket'], factory: false, kernel: true, audit: 'ATOMIC_SERVICE' },
+  { module: '@/lib/representation-workflows/external-packet-prepare-service', calls: ['externalPacketChoices'], factory: false, kernel: true },
+  { module: '@/lib/representation-workflows/external-packet-lifecycle-service', calls: ['readExternalPacket', 'listExternalPackets'], factory: false, kernel: false, subordinate: 'EXTERNAL_AUTHORITY' },
+  { module: '@/lib/representation-workflows/external-packet-lifecycle-service', calls: ['consentExternalPacket', 'approveExternalPacket', 'issueExternalPacket', 'revokeExternalPacket', 'acknowledgeExternalPacket'], factory: false, kernel: false, subordinate: 'EXTERNAL_AUTHORITY', audit: 'ATOMIC_SERVICE' },
+  { module: '@/lib/representation-workflows/external-packet-release-service', calls: ['releaseExternalPacket'], factory: false, kernel: false, subordinate: 'EXTERNAL_AUTHORITY', audit: 'ATOMIC_SERVICE' },
+]
+
+export function delegatedRouteBoundaries(source: string, method?: string) {
+  const file = ts.createSourceFile('route.ts', source, ts.ScriptTarget.Latest, true)
+  const imports = new Map<string, { module: string; name: string }>()
+  const locals = new Map<string, ts.Node>()
+  const roots: ts.Node[] = []
+  for (const statement of file.statements) {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && !statement.importClause?.isTypeOnly) {
+      const bindings = statement.importClause?.namedBindings
+      if (bindings && ts.isNamedImports(bindings)) for (const item of bindings.elements) {
+        if (!item.isTypeOnly) imports.set(item.name.text, { module: statement.moduleSpecifier.text, name: (item.propertyName ?? item.name).text })
+      }
+    }
+    const exported = ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword)
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      locals.set(statement.name.text, statement)
+      if (exported && (!method || method === statement.name.text) && METHODS.includes(statement.name.text as typeof METHODS[number])) roots.push(statement)
+    } else if (ts.isVariableStatement(statement)) {
+      for (const item of statement.declarationList.declarations) if (ts.isIdentifier(item.name)) {
+        locals.set(item.name.text, item)
+        if (exported && (!method || method === item.name.text) && METHODS.includes(item.name.text as typeof METHODS[number])) roots.push(item)
+      }
+    } else if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+      for (const item of statement.exportClause.elements) if ((!method || method === item.name.text) && METHODS.includes(item.name.text as typeof METHODS[number])) {
+        // Resolve after all declarations have been indexed.
+        roots.push(item.propertyName ?? item.name)
+      }
+    }
+  }
+  const binds = (binding: ts.BindingName, name: string): boolean => ts.isIdentifier(binding)
+    ? binding.text === name
+    : binding.elements.some(item => ts.isBindingElement(item) && binds(item.name, name))
+  const shadowed = (node: ts.Node, name: string) => {
+    for (let parent = node.parent; parent && parent !== file; parent = parent.parent) {
+      if (ts.isFunctionLike(parent) && parent.parameters.some(parameter => binds(parameter.name, name))) return true
+      if (ts.isBlock(parent) && parent.statements.some(statement => ts.isVariableStatement(statement)
+        && statement.declarationList.declarations.some(item => binds(item.name, name)))) return true
+    }
+    return false
+  }
+  const invoked = new Set<string>()
+  const seen = new Set<ts.Node>()
+  const visit = (node: ts.Node) => {
+    if (seen.has(node)) return
+    seen.add(node)
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      if (!shadowed(node, node.expression.text)) invoked.add(node.expression.text)
+      const local = locals.get(node.expression.text)
+      if (local) visit(local)
+    }
+    if (ts.isIdentifier(node)) {
+      const local = locals.get(node.text)
+      if (local) visit(local)
+    }
+    ts.forEachChild(node, visit)
+  }
+  roots.forEach(visit)
+  return DELEGATED_ROUTE_BOUNDARIES.filter(boundary => [...invoked].some(name => {
+    const imported = imports.get(name)
+    return imported?.module === boundary.module && (boundary.calls as readonly string[]).includes(imported.name)
+  }))
+}
+
 function guardOf(source: string): RouteGuard {
   if (/@nzila\/platform-auth\/[\w/-]*handlers/.test(source)) return 'PLATFORM_AUTH_HANDLER'
   if (/crudRoutes\(/.test(source)) return 'CRUD_FACTORY'
@@ -121,7 +207,7 @@ function guardOf(source: string): RouteGuard {
   if (/withRoleAuth|withEnhancedRoleAuth|withSecureAPI|withMinRole|withApiAuth|\bhasMinRole\(/.test(source)) return 'ROLE_AUTH'
   if (/withOrganizationAuth|withOrganizationMiddleware|withExternalResourceAuth|external-resource-middleware/.test(source)) return 'ORG_AUTH'
   // cognitionRoute(engine) is the cognition engines' route factory: it wraps withApi with a signed-in, officer-or-above caller and the knowledge entitlement (lib/api/cognition-route.ts).
-  if (/withApi\(|cognitionRoute\(/.test(source)) return /required:\s*false/.test(source) ? 'WITH_API_PUBLIC' : 'WITH_API'
+  if (/withApi\(|cognitionRoute\(/.test(source) || delegatedRouteBoundaries(source).some(boundary => boundary.factory)) return /required:\s*false/.test(source) ? 'WITH_API_PUBLIC' : 'WITH_API'
   if (/CRON_SECRET|verifyCronAuth|cronAuth/i.test(source)) return 'CRON_SECRET'
   if (/verify\w*(Webhook|Signature)|constructEvent|svix|x-signature|stripe-signature/i.test(source)) return 'WEBHOOK_SIGNATURE'
   if (/requireUser|requireApiAuth|getCurrentUser|\bauth\(\)|authenticateUser\(|getCaseActor\(|requireCaseAction|requirePermission|requireAuth/.test(source)) return 'SESSION_AUTH'
@@ -133,7 +219,7 @@ function guardOf(source: string): RouteGuard {
 function dataOf(source: string, guard: RouteGuard): RouteData {
   if (guard === 'CRUD_FACTORY') return 'CRUD_TENANT_TX'
   if (/withSystemContext|withSystemRLSContext|withPlatformAdminRLSContext/.test(source)) return 'SYSTEM_CONTEXT'
-  if (/withRLSContext|rlsOrgContext:\s*true/.test(source)) return 'TENANT_TX'
+  if (/withRLSContext|rlsOrgContext:\s*true/.test(source) || delegatedRouteBoundaries(source).length > 0) return 'TENANT_TX'
   if (/from\s+['"]@\/db\/db['"]|\bdb\./.test(source)) return 'AMBIENT_DB'
   return 'NONE'
 }
@@ -243,10 +329,35 @@ export const AUTH_MANDATORY_AUDIT_SERVICES: Record<string, { file: string; proof
   verifyEnrollment: { file: 'mfa/service.ts', proof: /await logEvent\('mfa_enrolled', \{ userId: input\.userId \}, db, true\)/ },
 }
 /**
+ * Governance lifecycle operations of the authority store (lib/authority/store/lifecycle.ts and mutations.ts), each mapped to
+ * the store functions it must reach. Every one of them records its audit row with auditAuthorityMutation on the SAME
+ * executor as its write, and the database's deferred constraint trigger (platform 0013) refuses COMMIT for any authority
+ * event no canonical audit row names. route-coverage-manifest.test.ts verifies each body still makes those calls.
+ */
+export const KERNEL_GOVERNANCE_AUDITED_CALLS: Record<string, { file: 'lifecycle.ts' | 'mutations.ts'; reaches: readonly string[] }> = {
+  draftIssuanceRule: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec'] },
+  draftDefaultIssuanceRules: { file: 'lifecycle.ts', reaches: ['draftIssuanceRule(exec'] },
+  requestRuleAdoption: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec', 'openApprovalRequest(exec'] },
+  activateIssuanceRule: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec'] },
+  retireIssuanceRule: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec'] },
+  issueMandate: { file: 'lifecycle.ts', reaches: ['insertMandate(exec'] },
+  requestIssuanceApproval: { file: 'lifecycle.ts', reaches: ['openApprovalRequest(exec'] },
+  acceptInstrument: { file: 'lifecycle.ts', reaches: ['insertAcceptance(exec'] },
+  changeMandate: { file: 'lifecycle.ts', reaches: ['changeMandateState(exec'] },
+  issueDelegation: { file: 'lifecycle.ts', reaches: ['insertDelegation(exec'] },
+  revokeDelegationGoverned: { file: 'lifecycle.ts', reaches: ['revokeDelegationRow(exec'] },
+  declareOwnRecusal: { file: 'lifecycle.ts', reaches: ['insertRecusal(exec'] },
+  liftRecusal: { file: 'lifecycle.ts', reaches: ['liftRecusalRow(exec'] },
+  succeedOffice: { file: 'lifecycle.ts', reaches: ['revokeDelegationGoverned(exec', 'changeMandate(exec', 'issueMandate(exec'] },
+  recordApprovalDecision: { file: 'mutations.ts', reaches: ['auditAuthorityMutation(exec'] },
+}
+/** The store row writers the governance operations reach; each must audit on its own executor (verified by test). */
+export const KERNEL_AUDITED_WRITERS = ['insertMandate', 'changeMandateState', 'insertDelegation', 'revokeDelegation', 'insertAcceptance', 'insertRecusal', 'liftRecusalRow', 'openApprovalRequest']
+/**
  * Case-assignment mutators that go through the authority store, whose relationship writes record their audit row on the
  * same executor (mutations.ts: insertRelationship / revokeRelationship call auditAuthorityMutation). Verified by test.
  */
-export const KERNEL_AUDITED_CALLS = ['assignCase', 'reassignCase', 'revokeCaseAssignment', 'grantCaseAccessGuarded', 'revokeCaseAccessGuarded', 'assignPrimaryRepresentative']
+export const KERNEL_AUDITED_CALLS = ['assignCase', 'reassignCase', 'revokeCaseAssignment', 'grantCaseAccessGuarded', 'revokeCaseAccessGuarded', 'assignPrimaryRepresentative', ...Object.keys(KERNEL_GOVERNANCE_AUDITED_CALLS)]
 const KERNEL_AUDITED_CALL = new RegExp(`\\b(${KERNEL_AUDITED_CALLS.join('|')})\\(`)
 const AUTH_AUDITED_CALL = new RegExp(`\\b(${Object.keys(AUTH_MANDATORY_AUDIT_SERVICES).join('|')})\\(`)
 
@@ -340,6 +451,11 @@ function auditOf(route: string, source: string, guard: RouteGuard, mutating: boo
   }
   if (guard === 'CRUD_FACTORY') return 'CRUD_ATOMIC'
   if (ATOMIC_AUDIT.test(source)) return 'ATOMIC'
+  // A reviewed SQL purpose constructor is atomic only for an actual invoked
+  // mutation export; a guarded/audited sibling read lends it no authority.
+  const liveMutations = methodsOf(source).filter(method => MUTATING.has(method) && !retiredMethodsOf(source).includes(method))
+  if (liveMutations.length && liveMutations.every(method => delegatedRouteBoundaries(source, method)
+    .some(boundary => boundary.audit === 'ATOMIC_SERVICE'))) return 'ATOMIC_SERVICE'
   // performAuditedOperation records the intent, then runs the effect, then records the outcome, each in its own transaction (see
   // lib/audit/operation-audit.ts). That is a durable two-phase record, not an atomic one: the effect and its audit row do not commit
   // together. operation-audit.ts itself contains persistAtomicAudit, so a route that only reaches it through that module is not atomic.
@@ -376,10 +492,11 @@ export function scanRoutes(root: string): RouteEntry[] {
         ...(retiredMethods.length > 0 && !wholly ? { retiredMethods } : {}),
         mutating,
         guard,
-        kernel: /lib\/authority|case-access-service|lib\/documents\/(?:download-issuance|ocr-authority|intake-lifecycle)|authority\/store\/route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(/.test(source) || /\b(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(/.test(source),
+        kernel: delegatedRouteBoundaries(source).some(boundary => boundary.kernel) || /lib\/authority|case-access-service|lib\/documents\/(?:download-issuance|ocr-authority|intake-lifecycle)|authority\/store\/route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(/.test(source) || /\b(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(/.test(source)
+          || /\b(?:readGrievanceProcedure|recordProcedureBinding|recordProceduralFact|voidProceduralFact|computeGrievanceDeadline|resolveProceduralException|readGroupParticipants|addGroupParticipant|withdrawGroupParticipant|recordRepresentation|readRepresentationRecords|assembleHandoffPacket|listHandoffPackets)\(/.test(source),
         subordinate: (/lib\/messaging\/thread-(access|assignment|lifecycle|read-state)/.test(source)
           ? 'THREAD_POLICY'
-          : /withExternalMatterResourceAuth/.test(source)
+          : /withExternalMatterResourceAuth/.test(source) || delegatedRouteBoundaries(source).some(boundary => boundary.subordinate === 'EXTERNAL_AUTHORITY')
             ? 'EXTERNAL_AUTHORITY'
             : null) as RouteEntry['subordinate'],
         data: dataOf(source, guard),

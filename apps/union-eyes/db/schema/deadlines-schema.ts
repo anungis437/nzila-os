@@ -1,3 +1,4 @@
+import { claims } from './claims-schema';
 /**
  * Deadlines Database Schema
  * 
@@ -11,8 +12,8 @@
  * @module deadlines-schema
  */
 
-import { pgTable, uuid, text, timestamp, boolean, integer, varchar, pgEnum } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { foreignKey, check, jsonb, pgTable, uuid, text, timestamp, boolean, integer, varchar, pgEnum } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
 import { organizations } from '../schema-organizations';
 
 // ============================================================================
@@ -103,6 +104,18 @@ export const deadlines = pgTable('claim_deadlines', {
     .notNull()
     .references(() => organizations.id, { onDelete: 'cascade' }),
   deadlineRuleId: uuid('deadline_rule_id'),
+  confirmationStatus: varchar('confirmation_status', { length: 32 }).notNull(),
+  calculatedDueDate: timestamp('calculated_due_date', { withTimezone: true }),
+  calculationProvenance: jsonb('calculation_provenance').notNull(),
+  overrideDueDate: timestamp('override_due_date', { withTimezone: true }),
+  overrideReason: text('override_reason'),
+  overrideAt: timestamp('override_at', { withTimezone: true }),
+  overrideBy: text('override_by'),
+  confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+  confirmedBy: text('confirmed_by'),
+  supersededAt: timestamp('superseded_at', { withTimezone: true }),
+  supersededBy: text('superseded_by'),
+  reminderDays: integer('reminder_days').array(),
   deadlineName: varchar('deadline_name', { length: 255 }).notNull(),
   deadlineType: varchar('deadline_type', { length: 100 }).notNull(),
   eventDate: timestamp('event_date', { withTimezone: true }).notNull(),
@@ -126,7 +139,14 @@ export const deadlines = pgTable('claim_deadlines', {
   lastAlertSent: timestamp('last_alert_sent', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [
+  foreignKey({ name: 'claim_deadlines_claim_org_fk', columns: [t.organizationId, t.claimId], foreignColumns: [claims.organizationId, claims.claimId] }),
+  check('claim_deadlines_confirmation_ck', sql`confirmation_status IN ('LEGACY_RECORDED','SYSTEM_CALCULATED','HUMAN_CONFIRMED','OVERRIDDEN','SUPERSEDED')`),
+  check('claim_deadlines_calculated_ck', sql`confirmation_status <> 'SYSTEM_CALCULATED' OR (calculated_due_date IS NOT NULL AND jsonb_typeof(calculation_provenance) = 'object' AND calculation_provenance <> '{}'::jsonb)`),
+  check('claim_deadlines_confirmed_ck', sql`confirmation_status <> 'HUMAN_CONFIRMED' OR (confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND length(btrim(confirmed_by)) > 0)`),
+  check('claim_deadlines_override_ck', sql`confirmation_status <> 'OVERRIDDEN' OR (override_due_date IS NOT NULL AND override_at IS NOT NULL AND override_by IS NOT NULL AND length(btrim(override_by)) > 0 AND override_reason IS NOT NULL AND length(btrim(override_reason)) > 0 AND confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND length(btrim(confirmed_by)) > 0)`),
+  check('claim_deadlines_superseded_ck', sql`(superseded_by IS NULL) = (superseded_at IS NULL) AND (confirmation_status <> 'SUPERSEDED' OR superseded_at IS NOT NULL)`),
+]);
 
 // ============================================================================
 // HOLIDAYS TABLE

@@ -121,7 +121,7 @@ describe('current base scope and canonical action coverage', () => {
     expect(ledger.step1ScopeReconciliation.orphanRequiredRequirements).toEqual([])
   })
 
-  it('joins all 654 required scope nodes including protocols, lifecycle, roles, commercial and pilot crosscuts', () => {
+  it('joins the original 654 scope nodes and the two explicit bounded privacy foundations without promoting qualification', () => {
     const actions = new Map(
       [...ledger.actions, ...ledger.operations].map((row: Row) => [row.id, row]),
     )
@@ -148,7 +148,8 @@ describe('current base scope and canonical action coverage', () => {
       for (const [name, item] of Object.entries(row)) visit(item, [...path, name])
     }
     visit(census)
-    expect(keys.size).toBe(654)
+    expect(census.currentReleaseResolution.introducedScopeNodesAfter654.registryIds).toEqual(['UE-INSTITUTION-EXIT-METADATA-PROTOCOL','UE-TENANT-EXIT-SELECTED-CASE-EXPORT'])
+    expect(keys.size).toBe(654+census.currentReleaseResolution.introducedScopeNodesAfter654.registryIds.length)
     expect(counts).toEqual(census.currentReleaseResolution.allRequiredScopeNodeDenominators)
     expect(counts).toEqual(ledger.step1ScopeReconciliation.allRequiredScopeNodeDenominators)
     expect(counts['operatingModelScope.presets']).toBe(4)

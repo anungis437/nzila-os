@@ -1,18 +1,18 @@
 {
-  "generatedAt": "2026-11-18T13:22:37.839Z",
-  "filesScanned": 2814,
-  "totalFindings": 3060,
+  "generatedAt": "2026-11-30T22:39:04.061Z",
+  "filesScanned": 2828,
+  "totalFindings": 3082,
   "findingsByRule": {
-    "stale-reference": 1030,
+    "stale-reference": 1028,
     "stale-package-ref": 84,
-    "naming-inconsistency": 1790,
-    "stale-date": 45,
+    "naming-inconsistency": 1815,
+    "stale-date": 44,
     "missing-package-readme": 111
   },
   "findingsBySeverity": {
     "error": 0,
-    "warning": 1225,
-    "info": 1835
+    "warning": 1223,
+    "info": 1859
   },
   "findings": [
     {
@@ -3710,20 +3710,6 @@
       "file": "docs/categories/platform-and-operations/platform/what-is-nzila.md",
       "line": 23,
       "message": "Possible broken link: [../investor/final-investor-onepager.md](../investor/final-investor-onepager.md)"
-    },
-    {
-      "rule": "stale-reference",
-      "severity": "warning",
-      "file": "docs/categories/platform-and-operations/procurement/vendor-questionnaire.md",
-      "line": 7,
-      "message": "Possible broken link: [docs/commercial/claims-ledger.md](../commercial/claims-ledger.md)"
-    },
-    {
-      "rule": "stale-reference",
-      "severity": "warning",
-      "file": "docs/categories/platform-and-operations/procurement/vendor-questionnaire.md",
-      "line": 117,
-      "message": "Possible broken link: [docs/commercial/claims-ledger.md](../commercial/claims-ledger.md)"
     },
     {
       "rule": "stale-reference",
@@ -12584,14 +12570,14 @@
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/procurement/dpa.md",
-      "line": 14,
+      "line": 16,
       "message": "\"Nzila OS\" should be \"NzilaOS\" (platform name)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/procurement/dpa.md",
-      "line": 159,
+      "line": 161,
       "message": "\"Nzila OS\" should be \"NzilaOS\" (platform name)"
     },
     {
@@ -14257,50 +14243,57 @@
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 56,
+      "line": 54,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 88,
+      "line": 86,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 131,
+      "line": 129,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 199,
+      "line": 173,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 221,
+      "line": 195,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 232,
+      "line": 206,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
-      "line": 241,
+      "line": 215,
       "message": "\"orgId\" should be \"org_id\" (tenant identifier)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/categories/products-and-market/union-eyes/integration-playbook.md",
+      "line": 249,
+      "message": "\"organizationId\" should be \"org_id\" (tenant identifier)"
     },
     {
       "rule": "naming-inconsistency",
@@ -15421,13 +15414,6 @@
       "file": "docs/categories/stakeholders/personas/03-auditor.md",
       "line": 10,
       "message": "\"Nzila OS\" should be \"NzilaOS\" (platform name)"
-    },
-    {
-      "rule": "naming-inconsistency",
-      "severity": "info",
-      "file": "docs/categories/stakeholders/public/restore-readiness-summary.md",
-      "line": 13,
-      "message": "\"evidence package\" should be \"evidence pack\" (evidence artifact)"
     },
     {
       "rule": "naming-inconsistency",
@@ -17770,6 +17756,20 @@
     {
       "rule": "naming-inconsistency",
       "severity": "info",
+      "file": "docs/public-service/operations/CIVIC_CLEAR_SAGE_CEILING_FREEZE_2026-11-23.md",
+      "line": 58,
+      "message": "\"Nzila OS\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/public-service/operations/CIVIC_CLEAR_SAGE_PARALLEL_DELIVERY_ROADMAP_2026-11-23.md",
+      "line": 140,
+      "message": "\"Evidence package\" should be \"evidence pack\" (evidence artifact)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
       "file": "docs/public-service/operations/CIVIC_HUMAN_VALIDATION_ROUND_1_AUTHORIZATION.md",
       "line": 40,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
@@ -19206,21 +19206,21 @@
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md",
-      "line": 311,
+      "line": 323,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md",
-      "line": 356,
+      "line": 368,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/union-eyes/production/RUNBOOK_UE_STAGING_WORKLOAD_IDENTITY.md",
-      "line": 362,
+      "line": 374,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
@@ -19682,7 +19682,77 @@
       "rule": "naming-inconsistency",
       "severity": "info",
       "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 11,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 13,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 21,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 23,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 31,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 33,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 41,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 44,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
       "line": 46,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 48,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_BASE_RELEASE_REMAINING_WORK.md",
+      "line": 93,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
@@ -19697,6 +19767,20 @@
       "severity": "info",
       "file": "docs/union-eyes/staging/UE_V2_CURRENT_CANDIDATE.md",
       "line": 3,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_CURRENT_CANDIDATE.md",
+      "line": 11,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_CURRENT_CANDIDATE.md",
+      "line": 15,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
@@ -19718,6 +19802,34 @@
       "severity": "info",
       "file": "docs/union-eyes/staging/UE_V2_REAL_ENTRA_RUNTIME_REPAIR.md",
       "line": 3,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_STAGING_CATALOG_EXEC.md",
+      "line": 9,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_STAGING_READONLY_INVENTORY.md",
+      "line": 3,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_STAGING_READONLY_INVENTORY.md",
+      "line": 7,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/staging/UE_V2_STAGING_READONLY_INVENTORY.md",
+      "line": 12,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
@@ -19746,6 +19858,55 @@
       "severity": "info",
       "file": "docs/union-eyes/staging/evidence/ue-v2-step1-qualification-20261117/engineering-continuation-v4.md",
       "line": 72,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/ARCHITECTURE.md",
+      "line": 14,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/ARCHITECTURE.md",
+      "line": 67,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md",
+      "line": 20,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md",
+      "line": 48,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md",
+      "line": 54,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/EXECUTION_PREFLIGHT.md",
+      "line": 107,
+      "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
+    },
+    {
+      "rule": "naming-inconsistency",
+      "severity": "info",
+      "file": "docs/union-eyes/step2/evidence/s2.02-private-catalog-job/PLANE_B_DECISION_RECORD.md",
+      "line": 180,
       "message": "\"nzila-os\" should be \"NzilaOS\" (platform name)"
     },
     {
@@ -20348,315 +20509,308 @@
       "severity": "info",
       "file": "AWS_ZONGA_SETUP.md",
       "line": 432,
-      "message": "Document date \"2026-04-19\" is 213 days old — may be stale"
+      "message": "Document date \"2026-04-19\" is 225 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/INDEX.md",
       "line": 179,
-      "message": "Document date \"2026-04-20\" is 212 days old — may be stale"
+      "message": "Document date \"2026-04-20\" is 224 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/historical-archive/archive/audit-reports/EXECUTIVE_INTELLIGENCE_AUDIT_2026-04-08.md",
       "line": 343,
-      "message": "Document date \"2026-04-08\" is 224 days old — may be stale"
+      "message": "Document date \"2026-04-08\" is 236 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/architecture/MONETIZATION_ARCHITECTURE.md",
       "line": 4,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/ops/finops/WORLD_CLASS_PORTFOLIO_FINOPS_SYSTEM.md",
       "line": 3,
-      "message": "Document date \"2026-04-20\" is 212 days old — may be stale"
+      "message": "Document date \"2026-04-20\" is 224 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/ops/ownership-registry.md",
       "line": 3,
-      "message": "Document date \"2026-04-20\" is 212 days old — may be stale"
+      "message": "Document date \"2026-04-20\" is 224 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/ops/release-governance/release-governance-audit.md",
       "line": 3,
-      "message": "Document date \"2026-04-20\" is 212 days old — may be stale"
+      "message": "Document date \"2026-04-20\" is 224 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/ops/sre/staging-recovery-dashboard.md",
       "line": 3,
-      "message": "Document date \"2026-04-20\" is 212 days old — may be stale"
+      "message": "Document date \"2026-04-20\" is 224 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/platform/AUTH_MIGRATION_STATUS.md",
       "line": 3,
-      "message": "Document date \"2026-04-13\" is 219 days old — may be stale"
+      "message": "Document date \"2026-04-13\" is 231 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/platform/portfolio-matrix.md",
       "line": 5,
-      "message": "Document date \"2026-05-07\" is 195 days old — may be stale"
+      "message": "Document date \"2026-05-07\" is 207 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/platform/runtime-adoption-matrix.md",
       "line": 10,
-      "message": "Document date \"2026-04-14\" is 218 days old — may be stale"
+      "message": "Document date \"2026-04-14\" is 230 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/runbooks/union-eyes-identity-lifecycle.md",
       "line": 3,
-      "message": "Document date \"2026-04-24\" is 208 days old — may be stale"
+      "message": "Document date \"2026-04-24\" is 220 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/security/UNION_EYES_MFA_AND_PASSWORDLESS.md",
       "line": 3,
-      "message": "Document date \"2026-04-24\" is 208 days old — may be stale"
+      "message": "Document date \"2026-04-24\" is 220 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/platform-and-operations/security/static-analysis-suppressions.md",
       "line": 3,
-      "message": "Document date \"2026-04-23\" is 209 days old — may be stale"
+      "message": "Document date \"2026-04-23\" is 221 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/qa/external-tester-containment.md",
       "line": 3,
-      "message": "Document date \"2026-05-01\" is 201 days old — may be stale"
+      "message": "Document date \"2026-05-01\" is 213 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/qa/qa-readiness-model.md",
       "line": 3,
-      "message": "Document date \"2026-05-01\" is 201 days old — may be stale"
+      "message": "Document date \"2026-05-01\" is 213 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/qa/rbac-reality-map.md",
       "line": 3,
-      "message": "Document date \"2026-05-01\" is 201 days old — may be stale"
+      "message": "Document date \"2026-05-01\" is 213 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/products-and-market/union-eyes/qa/user-story-coverage-matrix.md",
       "line": 3,
-      "message": "Document date \"2026-05-01\" is 201 days old — may be stale"
+      "message": "Document date \"2026-05-01\" is 213 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/stakeholders/buyers/buyer-faq.md",
       "line": 5,
-      "message": "Document date \"2026-04-17\" is 215 days old — may be stale"
+      "message": "Document date \"2026-04-17\" is 227 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/stakeholders/buyers/deployment-models.md",
       "line": 5,
-      "message": "Document date \"2026-04-17\" is 215 days old — may be stale"
+      "message": "Document date \"2026-04-17\" is 227 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/stakeholders/buyers/integration-readiness-matrix.md",
       "line": 6,
-      "message": "Document date \"2026-04-17\" is 215 days old — may be stale"
+      "message": "Document date \"2026-04-17\" is 227 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/stakeholders/buyers/pilot-readiness-checklist.md",
       "line": 6,
-      "message": "Document date \"2026-04-17\" is 215 days old — may be stale"
+      "message": "Document date \"2026-04-17\" is 227 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/stakeholders/buyers/product-capability-matrix.md",
       "line": 5,
-      "message": "Document date \"2026-04-17\" is 215 days old — may be stale"
-    },
-    {
-      "rule": "stale-date",
-      "severity": "info",
-      "file": "docs/categories/stakeholders/buyers/sla-support-model.md",
-      "line": 5,
-      "message": "Document date \"2026-04-17\" is 215 days old — may be stale"
+      "message": "Document date \"2026-04-17\" is 227 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/categories/stakeholders/commercial/TOP_15_PURSUIT_LIST.md",
       "line": 475,
-      "message": "Document date \"April 23, 2026\" is 209 days old — may be stale"
+      "message": "Document date \"April 23, 2026\" is 221 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/compliance/soc2/vendor-assurance-index.md",
       "line": 5,
-      "message": "Document date \"2026-06-07\" is 164 days old — may be stale"
+      "message": "Document date \"2026-06-07\" is 176 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/ops/finops/WORLD_CLASS_PORTFOLIO_FINOPS_SYSTEM.md",
       "line": 3,
-      "message": "Document date \"2026-05-25\" is 177 days old — may be stale"
+      "message": "Document date \"2026-05-25\" is 189 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "docs/ops/sre/executive-reliability-dashboard.md",
       "line": 3,
-      "message": "Document date \"2026-05-25\" is 177 days old — may be stale"
+      "message": "Document date \"2026-05-25\" is 189 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/AI_REMEDIATION_CHECKLIST.md",
       "line": 3,
-      "message": "Document date \"2026-06-07\" is 164 days old — may be stale"
+      "message": "Document date \"2026-06-07\" is 176 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/COMPANION_ENGINE_ARCHITECTURE.md",
       "line": 662,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/COMPANION_INTEGRATION_GUIDE.md",
       "line": 625,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/PROMPT_ENGINEERING_STANDARDS.md",
       "line": 403,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/README.md",
       "line": 318,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/UE_RELEASE_READINESS.md",
       "line": 3,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/WORLD_CLASS_SCORECARD.md",
       "line": 3,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/platform-cognition/incident-playbook-addendum.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/platform-cognition/kill-switch-drill.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/platform-cognition/monitoring-plan.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/ue/human-oversight.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/ue/incident-playbook-addendum.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/ue/kill-switch-drill.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/ai/world-class/ue/monitoring-plan.md",
       "line": 4,
-      "message": "Document date \"2026-06-08\" is 163 days old — may be stale"
+      "message": "Document date \"2026-06-08\" is 175 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/business/README.md",
       "line": 4,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/business/investor-materials/README.md",
       "line": 4,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "stale-date",
       "severity": "info",
       "file": "governance/corporate/finance/GOVERNMENT_FUNDING_STRATEGY.md",
       "line": 515,
-      "message": "Document date \"2026-07-03\" is 138 days old — may be stale"
+      "message": "Document date \"2026-07-03\" is 150 days old — may be stale"
     },
     {
       "rule": "missing-package-readme",

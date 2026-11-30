@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { anyInterpolationSites } from '../../../scripts/lib/sql-census/array-parameter-sites';
 
 /**
  * `= ANY(${values})` in a Drizzle `sql` template has never reached PostgreSQL as an array: Drizzle expands a JavaScript array to a parenthesized list of
@@ -9,7 +10,7 @@ import { describe, expect, it } from 'vitest';
  * run against a real database shows it: the CBA benchmark, the claims analytics filters, the semantic knowledge search, the GDPR claim export, the bulk
  * reward balances and others were all broken by it, behind unit tests that mock the database.
  *
- * This scans the source for the spelling and refuses a new one. A column of array type (`ANY(${organizations.hierarchyPath})`) is a real array and is pinned below. Each pinned
+ * This scans tagged-template ancestry for the spelling and refuses a new one. Ordinary source-programme strings do not undergo Drizzle expansion. A column of array type (`ANY(${organizations.hierarchyPath})`) is a real array and is pinned below. Each pinned
  * entry must still exist, so the list cannot outlive the code it excuses. The three finance statements that were pinned while the finance freeze held (the CLC remittance export,
  * arrears processing and the accounting invoice sync) were fixed when the freeze was lifted and left the list.
  */
@@ -18,7 +19,6 @@ const SKIPPED_DIRECTORIES = new Set([
   'node_modules', '.next', '.turbo', 'coverage', 'dist', 'build', '__tests__', 'e2e', 'tests', 'scripts', 'public', 'docs',
   'migrations', 'migrations-platform', 'migrations-cache',
 ]);
-const PATTERN = /\bANY\s*\(\s*\$\{/;
 
 function sourceFiles(directory: string): string[] {
   const found: string[] = [];
@@ -48,9 +48,7 @@ const hits = (() => {
   const found: Array<{ file: string; line: number; text: string }> = [];
   for (const path of sourceFiles(ROOT)) {
     const file = relative(ROOT, path).split(sep).join('/');
-    readFileSync(path, 'utf8').split('\n').forEach((text, index) => {
-      if (PATTERN.test(text)) found.push({ file, line: index + 1, text: text.trim() });
-    });
+    for (const site of anyInterpolationSites(file, readFileSync(path, 'utf8'))) found.push({ file, ...site });
   }
   return found;
 })();

@@ -62,6 +62,37 @@ describe('what counts as reached', () => {
     expect(findOrphans(root).unreachableUi).toEqual([])
   })
 
+  it('uses compiler declaration forms without hiding runtime filename lookalikes', () => {
+    const root = tree({
+      'app/page.tsx': `export default () => null`,
+      'lib/catalogue.d.json.ts': `declare const value: unknown; export default value`,
+      'lib/standard.d.ts': `declare const value: unknown; export default value`,
+      'lib/module.d.mts': `declare const value: unknown; export default value`,
+      'lib/module.d.cts': `declare const value: unknown; export default value`,
+      'types/asset.d.css.ts': `declare const value: unknown; export default value`,
+      'lib/runtime.d.json.tsx': `export const runtime = 1`,
+      'lib/runtime.d.json.js': `export const runtime = 1`,
+      'lib/runtime.d.ts.js': `export const runtime = 1`,
+      'lib/runtime.declaration.json.ts': `export const runtime = 1`,
+    })
+    const report = findOrphans(root)
+    expect(report.unreachableUi).toEqual([])
+    expect(report.deadLib).toEqual([
+      'lib/runtime.d.json.js', 'lib/runtime.d.json.tsx',
+      'lib/runtime.d.ts.js', 'lib/runtime.declaration.json.ts',
+    ])
+  })
+
+  it('does not make runtime code reachable through a declaration import', () => {
+    const root = tree({
+      'app/page.tsx': `export default () => null`,
+      'types/asset.d.json.ts': `import { hidden } from '../lib/hidden'; declare const value: unknown; export default value`,
+      'lib/hidden.ts': `export const hidden = 1`,
+    })
+    expect(findOrphans(root).deadLib).toEqual(['lib/hidden.ts'])
+    expect(findOrphans(root).unreachableUi).toEqual([])
+  })
+
   it('reads a UI file only tooling reaches as unreachable, and a lib module only tooling reaches as alive', () => {
     const root = tree({
       'app/page.tsx': `export default () => null`,

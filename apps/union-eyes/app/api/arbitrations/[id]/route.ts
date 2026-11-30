@@ -5,8 +5,11 @@
  * to cannot be changed through this route.
  */
 import { crudRoutes } from '@/lib/api/crud-factory';
+import { assertAdjudicationReadyIn, lockCaseDecisionReadSetIn } from '@/lib/representation-workflows/case-decisions';
+import { requireProcedureCaseIn } from '@/lib/procedural-rules/case-source';
 import { arbitrationRowReadable, mayWriteArbitrationFor } from '@/lib/arbitration/arbitration-case-authority';
 import { arbitrations } from '@/db/schema';
+import { ApiError } from '@/lib/api/errors';
 import { ARBITRATION_UPDATE_FIELDS } from '@/lib/arbitration/arbitration-fields';
 import { ARBITRATION_DEADLINE_DAY_FIELDS } from '@/lib/deadline-engine/deadline-day';
 import { dayDeadlineFieldsAtEndOfDay } from '@/lib/deadline-engine/organization-time-zone';
@@ -34,6 +37,16 @@ const { GET, PATCH, DELETE } = crudRoutes({
     return (await mayWriteArbitrationFor({ organizationId, grievanceId: existing.grievanceId, userId })) ? { ok: true } : { ok: false, status: 403 };
   },
   // A deadline sent as a calendar day falls due at 23:59 that day in the organization's zone; a datetime is kept as sent.
-  beforeUpdate: (updates, { organizationId }) => dayDeadlineFieldsAtEndOfDay(updates, ARBITRATION_DEADLINE_DAY_FIELDS, organizationId),
+  beforeUpdate: async (updates, { organizationId, userId, existing, tx }) => {
+    if (!organizationId || !userId || typeof existing.grievanceId !== 'string') throw ApiError.forbidden();
+    await lockCaseDecisionReadSetIn(tx, { userId, organizationId }, existing.grievanceId);
+    await requireProcedureCaseIn(tx, { userId, organizationId }, existing.grievanceId, 'case:transition');
+    // Recording a withdrawal or settlement preserves history. Continuing adjudication rechecks its source authority;
+    // a hearing held later is not a new referral and does not restart the original referral clock.
+    const target = typeof updates.status === 'string' ? updates.status : existing.status;
+    if (!['withdrawn', 'settled'].includes(String(target)))
+      await assertAdjudicationReadyIn(tx, { userId, organizationId }, existing.grievanceId, { checkReferralDeadline: ['withdrawn', 'settled'].includes(String(existing.status)) });
+    return dayDeadlineFieldsAtEndOfDay(updates, ARBITRATION_DEADLINE_DAY_FIELDS, organizationId);
+  },
 });
 export { GET, PATCH, DELETE };

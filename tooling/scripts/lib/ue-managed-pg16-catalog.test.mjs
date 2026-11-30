@@ -4,6 +4,7 @@ import {
   qualifyManagedPg16Catalog as qualify,
   assertManagedPg16PrivilegeProbe as privileges,
   MANAGED_PG16_LOGIN_TARGETS as targets,
+  projectManagedPg16SourceCatalog as sourceCatalog,
 } from './ue-managed-pg16-catalog.mjs'
 const edge = (role, member, grantor, admin = false, inherit = false, set = true) => ({
   role,
@@ -174,4 +175,21 @@ test('does not accept another operator or a non-provider bootstrap grantor', () 
     change(f)
     assert.throws(() => qualify(f))
   }
+})
+
+test('source projection independently reproduces both exact declared managed graphs', () => {
+  for (const phase of ['FINAL','RESTORE_OPEN']) {
+    const f=fixture(phase), before=structuredClone(f.reference)
+    assert.deepEqual(sourceCatalog(f.reference,phase), f.actual)
+    assert.deepEqual(f.reference,before)
+    const projected=sourceCatalog(f.reference,phase)
+    projected.find(o=>o.kind==='relation').definition.owner='changed_only_in_copy'
+    assert.deepEqual(f.reference,before)
+  }
+})
+test('source projection refuses unknown phases and noncanonical predecessor grantors', () => {
+  const f=fixture()
+  assert.throws(()=>sourceCatalog(f.reference,'UNKNOWN'),/MANAGED_PROFILE_PHASE_REQUIRED/)
+  f.reference.find(o=>o.kind==='role_membership').definition.grantor='unreviewed'
+  assert.throws(()=>sourceCatalog(f.reference),/UNRECOGNIZED_REFERENCE_GRANTOR/)
 })

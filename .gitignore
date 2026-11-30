@@ -189,7 +189,7 @@ secrets/
 !packages/secrets/
 !packages/secrets/**
 packages/secrets/coverage/
-packages/secrets/node_modules/
+packages/secrets/node_modules
 packages/secrets/.turbo/
 *.pem
 *.key

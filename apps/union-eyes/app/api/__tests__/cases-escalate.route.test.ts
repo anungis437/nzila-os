@@ -1,4 +1,5 @@
 import {beforeEach,describe,expect,it,vi} from 'vitest'
+import {NextRequest} from 'next/server'
 import {PgDialect} from 'drizzle-orm/pg-core'
 import type {SQL} from 'drizzle-orm'
 const caseId='11111111-1111-4111-8111-111111111111',org='22222222-2222-4222-8222-222222222222'
@@ -10,13 +11,17 @@ vi.mock('@/lib/cases/case-authorization',()=>({getCaseActor:m.actor,findReadable
 vi.mock('@/lib/db/with-rls-context',()=>({withRLSContext:m.withRLS}))
 vi.mock('@/lib/authority/store/route-adapter',()=>({drizzleExecutor:()=>m.executor,kernelDeps:m.deps}))
 vi.mock('@/lib/authority/store/case-scope',()=>({ensureCaseAuthorityScope:m.scope,bindCaseGrievanceMirror:m.mirror}))
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({currentBinding:vi.fn(async()=>null),selectedWorkflowRuleIn:vi.fn(async()=>null),transferPrimaryProcedureIn:vi.fn(async()=>undefined)}));
+vi.mock('@/lib/procedural-rules/case-workflow',()=>({prepareGrievanceWorkflowIn:vi.fn(async()=>({allowed:true,mode:'legacy',calculations:[]}))}));
+// Isolate the final archive service; its genuine SQL/audit/parent guards are separate storage tests.
+vi.mock('@/lib/cases/formalization',()=>({completePrimaryFormalizationIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/workflow-engine',()=>({updateClaimStatusById:m.updateStatus}))
 vi.mock('@/lib/audit/atomic-audit',()=>({persistAtomicAudit:m.audit}))
 vi.mock('@nzila/decision-core',()=>({enforceDecision:m.proof}))
 vi.mock('@nzila/nar',()=>({createNarProofAdapter:vi.fn(),getNarSigningSecret:vi.fn()}))
 vi.mock('@nzila/db/platform',()=>({platformDb:{}}))
 const {POST}=await import('../cases/[caseId]/escalate/route')
-const request=()=>new Request(`http://localhost/api/cases/${caseId}/escalate`,{method:'POST',body:JSON.stringify({notes:'private legal reason',priority:'high'})})
+const request=()=>new NextRequest(`http://localhost/api/cases/${caseId}/escalate`,{method:'POST',body:JSON.stringify({notes:'private legal reason',priority:'high'})})
 const baseClaim={claimId:caseId,id:'internal',organizationId:org,status:'investigation',claimType:'grievance_pay',
  description:'Verified member submission',priority:'medium',memberId:member,claimNumber:'CLM-1',metadata:{}}
 function selection(rows:unknown[]){
@@ -76,7 +81,9 @@ describe('escalation preserves one logical kernel case',()=>{
   const results=await Promise.all([POST(request()),POST(request())])
   expect(results.filter(v=>(v as Response).status===422 || (v as Response).status===400)).toHaveLength(1)
   expect(m.insertValues.mock.calls.filter(([v])=>v.id===caseId)).toHaveLength(1)
-  expect(m.audit).toHaveBeenCalledTimes(1)
+  expect(m.audit.mock.calls.filter(([,entry])=>entry.action==='case.escalate_to_grievance')).toHaveLength(1)
+  expect(m.audit.mock.calls.filter(([,entry])=>entry.action==='grievance.status_change')).toHaveLength(1)
+  expect(m.audit).toHaveBeenCalledTimes(2)
  })
  it('preserves a nonUUID canonical member principal without UUID/profile substitution',async()=>{
   const legacy={...baseClaim,memberId:'canonical-member-principal-opaque'}

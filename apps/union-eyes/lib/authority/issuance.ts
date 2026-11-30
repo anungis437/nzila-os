@@ -144,7 +144,7 @@ export interface IssuanceDecision {
   policyVersion: string
 }
 
-const HOLDER_CAPACITIES: Readonly<Record<IssuanceDomain, readonly Capacity[]>> = {
+export const HOLDER_CAPACITIES: Readonly<Record<IssuanceDomain, readonly Capacity[]>> = {
   supervisory: ['chief_steward', 'officer', 'executive'],
   financial: ['financial_officer', 'executive', 'trustee', 'auditor'],
   governance_review: ['member'],
@@ -185,7 +185,7 @@ function result(
   }
 }
 
-function ruleIntegrityProblem(rule: IssuanceRule): string | null {
+export function ruleIntegrityProblem(rule: IssuanceRule): string | null {
   if (rule.status !== 'active') return `rule is ${rule.status}`
   if (!validStringArray(rule.allowedPowers) || !validStringArray(rule.issuerCapacities) || !validStringArray(rule.approvedBy)
     || (!rule.issuerCapacities.length && !rule.issuerMandateKind)

@@ -15,6 +15,7 @@
 
 
 export const dynamic = 'force-dynamic';
+import { IncidentScopeNotice } from "@/components/health-safety/IncidentCaseContext";
 import { useState } from "react";
 import { useTranslations } from 'next-intl';
 import { motion } from "framer-motion";
@@ -65,6 +66,7 @@ interface IncidentStats {
 }
 
 function toIncidentStats(data: Record<string, unknown>): IncidentStats {
+  if (data.scope !== 'current_restricted_case_authority') throw new Error('Incident statistics did not identify their authorized case scope');
   return {
     total: requiredCount(data, "total"),
     investigating: requiredCount(data, "investigating"),
@@ -143,6 +145,7 @@ export default function IncidentsPage() {
 
         {outcome?.kind === "error" && <StatsLoadFailed message={outcome.message} onRetry={reloadStats} />}
 
+        <IncidentScopeNotice/>
         {/* Statistics Cards */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}

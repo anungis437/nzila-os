@@ -24,6 +24,7 @@ vi.mock('@/lib/authority/store/route-adapter', () => ({ decideCase: mocks.decide
 vi.mock('@/lib/deadline-engine/reminder-scheduler', () => ({ scheduleGrievanceDeadlineReminders: mocks.schedule }));
 vi.mock('@/lib/deadline-engine/organization-time-zone', () => ({ loadOrganizationTimeZone: mocks.loadZone }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: mocks.audit }));
+vi.mock('@/lib/procedural-rules/case-source',()=>({loadProcedureParentIn:vi.fn(async()=>({kind:'grievance',governedFormalMirror:false}))}));
 vi.mock('@/lib/deadline-engine/deadline-scope', () => ({ deadlineInOrganization: () => undefined }));
 vi.mock('@/db/schema/domains/claims/workflows', () => ({ grievanceDeadlines: { id: 'id', grievanceId: 'grievance_id', deadlineType: 'deadline_type', dueDate: 'due_date', calculatedDueDate: 'calculated_due_date', status: 'status' } }));
 vi.mock('@/db/schema/domains/claims/grievances', () => ({ grievances: { id: 'parent_id', organizationId: 'organization_id' } }));
@@ -108,7 +109,7 @@ describe('confirmation routes share case-specific management authority', () => {
   it('reschedules existing reminders on override and propagates scheduling failure', async () => {
     mocks.schedule.mockRejectedValueOnce(new Error('schedule unavailable'));
     await expect(overrideDeadline({ ...base, overrideDueDate: '2026-03-20' })).rejects.toThrow('schedule unavailable');
-    expect(mocks.schedule).toHaveBeenCalledWith(expect.objectContaining({ sourceDeadlineId: 'd-1', grievanceId: 'g-1' }));
+    expect(mocks.schedule).toHaveBeenCalledWith(expect.objectContaining({ sourceDeadlineId: 'd-1', grievanceId: 'g-1',sourceTable:'grievance_deadlines' }),tx);
   });
   it('retires reminder leases on supersession while retaining the source record', async () => {
     await supersedeDeadline(base); expect(mocks.execute).toHaveBeenCalled(); expect(mocks.audit).toHaveBeenCalled();
@@ -118,7 +119,7 @@ describe('confirmation routes share case-specific management authority', () => {
 
 it('requires separate disclosure authority before changing a member-visible manual deadline', async () => {
   mocks.current = { id: 'd-1', grievanceId: 'g-1', status: 'pending', deadlineType: 'ue_case_member_deadline_v1' };
-  mocks.decide.mockResolvedValueOnce({ effect: 'allow' }).mockResolvedValueOnce({ effect: 'deny' });
+  mocks.decide.mockResolvedValueOnce({ effect: 'allow' }).mockResolvedValueOnce({ effect: 'allow' }).mockResolvedValueOnce({ effect: 'deny' });
   await expect(confirmDeadline(base)).rejects.toMatchObject({ code: 'FORBIDDEN' }); expect(mocks.set).not.toHaveBeenCalled();
 });
 
@@ -135,7 +136,7 @@ describe('parent locking and authoritative reread', () => {
     try {
       await blocked;
       expect(mocks.lockParent).toHaveBeenCalledWith('update');
-      for (const action of [mocks.lockDeadline, mocks.decide, mocks.filing, mocks.authorize, mocks.set, mocks.audit, mocks.schedule]) expect(action).not.toHaveBeenCalled();
+      for (const action of [mocks.lockDeadline, mocks.filing, mocks.authorize, mocks.set, mocks.audit, mocks.schedule]) expect(action).not.toHaveBeenCalled();
       change();
     } finally { release(); }
     return result;
@@ -146,7 +147,7 @@ describe('parent locking and authoritative reread', () => {
     expect(result).toEqual({ value: null });
     expect(mocks.lockDeadline).toHaveBeenCalledWith('update');
     expect(mocks.lockParent.mock.invocationCallOrder[0]).toBeLessThan(mocks.lockDeadline.mock.invocationCallOrder[0]);
-    expect(mocks.lockDeadline.mock.invocationCallOrder[0]).toBeLessThan(mocks.decide.mock.invocationCallOrder[0]);
+    expect(mocks.lockDeadline.mock.invocationCallOrder[0]).toBeLessThan(mocks.decide.mock.invocationCallOrder.at(-1)!);
     expect(mocks.set).not.toHaveBeenCalled(); expect(mocks.audit).not.toHaveBeenCalled();
   });
 
@@ -168,7 +169,7 @@ describe('parent locking and authoritative reread', () => {
   it('returns not found if the scoped parent disappears before its lock is obtained', async () => {
     mocks.lockParent.mockResolvedValueOnce([]);
     expect(await confirmDeadline(base)).toBeNull();
-    expect(mocks.lockDeadline).not.toHaveBeenCalled(); expect(mocks.decide).not.toHaveBeenCalled(); expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.lockDeadline).not.toHaveBeenCalled(); expect(mocks.decide).toHaveBeenCalledTimes(1); expect(mocks.set).not.toHaveBeenCalled();
   });
 
   it('returns not found for an absent or foreign-organization discovery before taking locks or deciding authority', async () => {
@@ -180,6 +181,6 @@ describe('parent locking and authoritative reread', () => {
   it('returns not found if the deadline disappears or changes parent while waiting', async () => {
     const result = await whileParentLocked(() => { mocks.lockDeadline.mockResolvedValueOnce([]); });
     expect(result).toEqual({ value: null });
-    expect(mocks.decide).not.toHaveBeenCalled(); expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.decide).toHaveBeenCalledTimes(1); expect(mocks.set).not.toHaveBeenCalled();
   });
 });

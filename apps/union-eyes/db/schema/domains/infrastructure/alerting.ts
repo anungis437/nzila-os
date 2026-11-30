@@ -193,6 +193,8 @@ export const alertExecutions = pgTable('alert_executions', {
   
   // Metadata
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  // Physical source owner is current Django: this column is required and has no server default.
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 }, (table) => ({
   ruleIdx: index('idx_alert_executions_rule').on(table.alertRuleId, table.createdAt),
   statusIdx: index('idx_alert_executions_status').on(table.status, table.startedAt),

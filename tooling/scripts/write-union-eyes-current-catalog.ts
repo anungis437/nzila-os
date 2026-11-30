@@ -2,13 +2,16 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { hash, type V2Plan } from '../../apps/union-eyes/scripts/bootstrap-v2/source'
-import { currentSecurityProjection, loadCurrentSecurityPlan } from './lib/union-eyes-current-security-programs'
+import { type V2Plan } from '../../apps/union-eyes/scripts/bootstrap-v2/source'
+import { currentSecurityProjection, currentSecurityInspectionSource, loadCurrentSecurityPlan } from './lib/union-eyes-current-security-programs'
+import { attachInstalledCompanionSourceProof } from './lib/union-eyes-companion-source-context'
+import { buildInstalledCompanionSourceProof } from './lib/union-eyes-current-admission-source'
 import historicalContract from '../../apps/union-eyes/lib/operations/catalog-authority-contract.json'
 import { catalogContractDigest } from '../../apps/union-eyes/lib/operations/catalog-admission-core.mjs'
 
 export async function buildCurrentCatalogOverlay(plan: V2Plan) {
   const projection = await currentSecurityProjection(plan)
+  const completeSource = projection.completeSource ? await attachInstalledCompanionSourceProof(projection.completeSource, await buildInstalledCompanionSourceProof(plan)) : undefined
   const entries = projection.security.rules.filter(rule => !rule.table.includes('.')).map(rule => ({
     table: rule.table, classification: rule.classification,
     runtime: rule.runtimePrivileges, system: rule.systemPrivileges,
@@ -26,20 +29,7 @@ export async function buildCurrentCatalogOverlay(plan: V2Plan) {
   return {
     note: 'Current canonical privilege and persistence decisions compiled from the source-bound V2 plan and actual auth/framework/case compilers. The historical storage-authority manifest and base catalog contract are unchanged. This artifact records source authority, not runtime or customer acceptance.',
     entries,
-    currentSecurity: {
-      contractVersion: '1', sourcePlanDigest: hash(JSON.stringify(plan)),
-      currentFunctions: projection.functions,
-      approvedColumnGrants: projection.columnGrants,
-      dedicatedRolePrivileges: projection.tableGrants.filter(grant => /^(nzila_auth_|ue_framework_)/.test(grant.role)),
-      requiredSessionPolicy: projection.requiredSessionPolicy,
-      requiredContainedParentPolicies: projection.requiredContainedParentPolicies,
-      requiredPhysicalTriggers: projection.requiredPhysicalTriggers,
-      nonPublic: [
-        ...plan.tables.filter(table => table.name.startsWith('user_management.')).map(table => ({ schema: 'user_management', table: table.name.split('.')[1], runtime: [], system: [] })),
-        { schema: 'audit_security', table: 'audit_logs', runtime: [], system: [] },
-      ],
-      runtimeSchemaUsage: ['public', 'user_management'], systemSchemaUsage: ['public'],
-    },
+    currentSecurity: { ...currentSecurityInspectionSource(plan, projection), completeCompanionSource: completeSource },
   }
 }
 

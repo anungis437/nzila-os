@@ -71,31 +71,28 @@ describe('testimonial item route', () => {
 });
 
 describe('health and safety incident routes', () => {
-  it('reads one incident only as a health and safety representative', async () => {
-    captured.calls.length = 0;
-    await import('../health-safety/incidents/[id]/route');
-    expect(captured.calls.at(-1)).toMatchObject({ readRole: 'health_safety_rep' });
+  it('requires a canonical session and delegates sensitive item reads to governed case authority',()=>{
+    const source=readFileSync(join(API,'health-safety/incidents/[id]/route.ts'),'utf8');expect(source).toContain("auth:{required:true}");expect(source).not.toContain("minRole");expect(source).toContain('readIncident({organizationId,userId},params.id)');
   });
 
   it('marks only a report filed as anonymous for anonymous attribution', async () => {
     captured.calls.length = 0;
-    const mod = await import('../health-safety/incidents/route');
-    const opts = captured.calls.at(-1) as { anonymousCreate: (v: Record<string, unknown>) => boolean };
+    const mod = await import('@/lib/health-safety/incident-input');
     // beforeCreate also issues the organization's record number inside the creating transaction; the anonymity rules it
     // applies are buildIncidentCreateValues, which is what these assertions exercise.
     const build = mod.buildIncidentCreateValues;
     const base = { description: 'd', locationDescription: 'l', organizationId: 'o', createdBy: 'user-1', incidentType: 'near_miss', severity: 'minor', incidentDate: '2026-03-01T10:00:00Z' };
-    expect(opts.anonymousCreate(build({ ...base, isAnonymous: true }))).toBe(true);
-    expect(opts.anonymousCreate(build({ ...base, isAnonymous: false }))).toBe(false);
-    expect(opts.anonymousCreate(build({ ...base, isAnonymous: 'true' }))).toBe(false);
-    expect(opts.anonymousCreate(build(base))).toBe(false);
-    expect(mod.POST).toBeDefined();
+    expect(build({ ...base, isAnonymous: true }).isAnonymous).toBe(true);
+    expect(build({ ...base, isAnonymous: false }).isAnonymous).toBe(false);
+    expect(() => build({ ...base, isAnonymous: 'true' })).toThrow('isAnonymous must be a boolean');
+    expect(build(base).isAnonymous).toBe(false);
+    expect(readFileSync(join(API,'health-safety/incidents/route.ts'),'utf8')).toContain('submitIncident');
   });
 
   it('drops the reporter identity from an anonymous report', async () => {
     captured.calls.length = 0;
     vi.resetModules();
-    const { buildIncidentCreateValues: build } = await import('../health-safety/incidents/route');
+    const { buildIncidentCreateValues: build } = await import('@/lib/health-safety/incident-input');
     const valid = { description: 'd', locationDescription: 'l', incidentType: 'near_miss', severity: 'minor', incidentDate: '2026-03-01T10:00:00Z', reportedByName: 'Jo' };
     const anonymous = build({ ...valid, isAnonymous: true });
     expect(anonymous.isAnonymous).toBe(true);

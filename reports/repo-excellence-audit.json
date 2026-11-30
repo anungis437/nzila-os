@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-18T00:05:32.619Z",
+  "generatedAt": "2026-11-30T22:39:09.125Z",
   "overallScore": 7.2,
   "categories": {
     "runtime_proof": {
@@ -45,11 +45,11 @@
       "findings": [
         "Emergency/manual app-specific deploy workflows still exist: deploy-union-eyes.yml",
         "App-specific workflows are demoted to emergency/manual only: deploy-console.yml, deploy-partners.yml, deploy-web.yml",
-        "Effective active workflow count is 69 (total 72, emergency/manual 3)."
+        "Effective active workflow count is 74 (total 77, emergency/manual 3)."
       ]
     },
     "overengineering": {
-      "score": 4.1,
+      "score": 3.6,
       "findings": [
         "Effective workflow surface remains larger than ideal for a disciplined canonical release path."
       ]
@@ -117,7 +117,7 @@
     },
     {
       "category": "ci_efficiency",
-      "finding": "Effective active workflow count is 69 (total 72, emergency/manual 3)."
+      "finding": "Effective active workflow count is 74 (total 77, emergency/manual 3)."
     },
     {
       "category": "overengineering",

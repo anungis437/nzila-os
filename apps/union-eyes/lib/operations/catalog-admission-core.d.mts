@@ -25,6 +25,7 @@ export const PRIVATE_ROLE_ISOLATED_SQL: string
 export const admissionQueries: CatalogQuery[]
 
 export function externalReadRoleViolations(expectedFunctions: unknown, snapshots: Record<string, CatalogRow[]>): string[]
+export function externalPacketRoleViolations(expectedFunctions: unknown, snapshots: Record<string, CatalogRow[]>): string[]
 export function physicalTriggerViolations(expected: unknown, actual: CatalogRow[], functions: unknown): string[]
 
 export function catalogContractDigest(payload: unknown): string
@@ -41,6 +42,7 @@ export function currentFunctionViolations(
   expected: unknown,
   actual: CatalogRow[],
 ): string[]
+export function currentFunctionExecutionViolations(functions: unknown, expected: unknown, actual: CatalogRow[]): string[]
 
 export function containedParentPolicyViolations(
   expected: unknown,

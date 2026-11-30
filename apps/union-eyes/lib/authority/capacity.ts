@@ -27,6 +27,9 @@ const MEMBER: Capacity[] = ['member']
  */
 export const ROLE_CAPACITIES: Readonly<Record<string, readonly Capacity[]>> = {
   member: MEMBER,
+  // A clerk retains their own membership rights. Letter preparation is an
+  // explicit correspondence role; it does not confer case-handler capacity.
+  clerk: MEMBER,
   health_safety_rep: ['member', 'steward'],
   bargaining_committee: ['member', 'steward'],
   steward: ['member', 'steward'],

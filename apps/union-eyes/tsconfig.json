@@ -3,6 +3,7 @@
   "compilerOptions": {
     "declaration": false,
     "declarationMap": false,
+    "allowArbitraryExtensions": true,
     "noImplicitAny": true,
     "useUnknownInCatchVariables": false,
     "jsx": "preserve",

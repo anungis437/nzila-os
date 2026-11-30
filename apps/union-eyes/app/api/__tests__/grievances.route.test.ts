@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 
 const m = vi.hoisted(() => ({
+  prepareWorkflow: vi.fn(), currentBinding: vi.fn(), recordBinding: vi.fn(),
   requireEntitlement: vi.fn(),
   hasCaseFilingCapacity: vi.fn(),
   batch:vi.fn(),
@@ -37,6 +38,8 @@ const mockDb = {
 };
 
 vi.mock('@/db/db', () => ({ db: mockDb }));
+vi.mock('@/lib/procedural-rules/case-workflow', () => ({ prepareGrievanceWorkflowIn: m.prepareWorkflow }));
+vi.mock('@/lib/procedural-rules/grievance-procedure', () => ({ currentBinding: m.currentBinding, recordProcedureBindingIn: m.recordBinding }));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('@/lib/organization-middleware', () => ({
   withOrganizationAuth: vi.fn((handler: (req: NextRequest, ctx: any) => Promise<Response>) => (req: NextRequest, ctx: any) => handler(req, ctx)),
@@ -70,6 +73,9 @@ async function loadRoute() {
 describe('grievances route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    m.prepareWorkflow.mockResolvedValue({ allowed: true, mode: 'legacy', calculations: [] });
+    m.currentBinding.mockResolvedValue(null);
+    m.recordBinding.mockResolvedValue(undefined);
     m.requireEntitlement.mockResolvedValue(undefined);
     m.hasCaseFilingCapacity.mockResolvedValue(true);
     m.batch.mockImplementation(async(_tx,input)=>new Map(input.caseIds.map((id:string)=>[id,{'case:read':{effect:'allow',scope:{visibility:'internal'}}}])));
@@ -276,6 +282,24 @@ describe('grievances route', () => {
     const response=await GET(new NextRequest('http://localhost/api/grievances'),{organizationId:'org_1',userId:'user_1'});
     const row=(await response.json()).data[0];expect(row).toMatchObject({id:'own-submission',description:'My submission',accessScope:'member_visible'});
     expect(row).not.toHaveProperty('background');expect(row).not.toHaveProperty('legalCosts');
+  });
+
+  it.each(['group', 'policy', 'individual'])('creates an official %s preparation as draft without claiming it filed', async type => {
+    const { POST } = await loadRoute();
+    const response = await POST(new NextRequest('http://localhost/api/grievances', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type, title: 'Synthetic prepared case', description: 'Synthetic case requiring governed filing readiness.', createOfficialCase: true, prepareForFiling: true }) }), { organizationId: 'org_1', userId: 'user_1' });
+    expect(response.status).toBe(200);
+    expect(m.dbInsertValues.mock.calls[0][0]).toMatchObject({ type, status: 'draft', filedDate: null });
+    expect(m.prepareWorkflow).not.toHaveBeenCalled();
+    expect(m.buildUnionEvidencePack).toHaveBeenCalledWith(expect.objectContaining({ actionType: 'GRIEVANCE_PREPARATION_CREATED' }));
+  });
+  it('returns the adopted procedure refusal for actual direct official creation', async () => {
+    const { ApiError } = await import('@/lib/api/errors');
+    m.prepareWorkflow.mockRejectedValue(ApiError.conflict('Applicability required', { code: 'procedure_binding_required' }));
+    const { POST } = await loadRoute();
+    const response = await POST(new NextRequest('http://localhost/api/grievances', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'individual', title: 'Synthetic governed case', description: 'Synthetic case requiring a procedural binding.', createOfficialCase: true }) }), { organizationId: 'org_1', userId: 'user_1' });
+    expect(response.status).toBe(409);
+    expect(m.emitCapeAuditEvent).not.toHaveBeenCalled();
+    expect(m.trackPilotEvent).not.toHaveBeenCalled();
   });
 
 });

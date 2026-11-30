@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { scanRoutes } from '../../scripts/lib/route-coverage-scan'
+import { delegatedRouteBoundaries, scanRoutes } from '../../scripts/lib/route-coverage-scan'
 
 /**
  * The scanner's claims about audit and guard, proven on a synthetic tree so each rule is exercised on its own. DEF-0B1-NON-ATOMIC-
@@ -142,5 +142,35 @@ describe('route coverage scanner', () => {
     it('gives a file that re-exports another the target\'s retired methods', () => {
       expect(by().get('delegating')).toMatchObject({ guard: 'DELEGATED', retiredMethods: ['POST'] })
     })
+  })
+})
+
+
+describe('pinned delegated boundaries', () => {
+  const factoryImport = "import { institutionExitRoute as factory } from '@/lib/institution-exit/http'"
+  it('recognizes a called, imported factory through its actual alias and HTTP handler', () => {
+    expect(delegatedRouteBoundaries(`${factoryImport}\nexport const POST = factory('open')`)).toHaveLength(1)
+    expect(delegatedRouteBoundaries(`${factoryImport}\nconst handle = () => factory('open'); export { handle as POST }`)).toHaveLength(1)
+  })
+  it('does not lend a guarded read export to an unrelated mutation export', () => {
+    const source = `${factoryImport}\nexport const GET = factory('list'); export const POST = () => null`
+    expect(delegatedRouteBoundaries(source, 'GET')).toHaveLength(1)
+    expect(delegatedRouteBoundaries(source, 'POST')).toEqual([])
+  })
+  it('does not classify by name, a comment, an unused import or an unrelated helper', () => {
+    for (const source of [
+      "export const POST = institutionExitRoute('open')",
+      "import { institutionExitRoute as factory } from '@/lib/untrusted'; export const POST = factory('open')",
+      `${factoryImport}\n// factory('open')\nexport const POST = () => null`,
+      `${factoryImport}\nfunction unused() { return factory('open') }\nexport const POST = () => null`,
+      `${factoryImport}\nexport const POST = () => 'factory(\"open\")'`,
+      `${factoryImport}\nexport const POST = (factory) => factory('open')`,
+      `${factoryImport}\nexport const POST = () => { const factory = () => null; return factory('open') }`,
+    ]) expect(delegatedRouteBoundaries(source), source).toEqual([])
+  })
+  it('recognizes the exact imported case service only when an HTTP export invokes it', () => {
+    const statement = "import { acceptFormalCaseDocumentIntake as accept } from '@/lib/documents/formal-case-document'"
+    expect(delegatedRouteBoundaries(`${statement}; export const POST = () => accept(actor, id, body)`)[0]?.kernel).toBe(true)
+    expect(delegatedRouteBoundaries(`${statement}; export const POST = () => null`)).toEqual([])
   })
 })

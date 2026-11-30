@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { observedNetworkEvents, syntheticNextEnvironment } from './next-acceptance'
 import { root } from './source'
+import { createKeyAuthorityTestEvidence } from './key-authority-test-evidence'
 
 describe('actual production encryption authority requirement', () => {
   it.each([false, true])(
@@ -17,8 +18,8 @@ describe('actual production encryption authority requirement', () => {
       const implementation = fileURLToPath(new URL('../../lib/encryption.ts', import.meta.url))
       const sourceDigest = createHash('sha256').update(readFileSync(implementation)).digest('hex')
       const loader = createRequire(import.meta.url).resolve('tsx/cjs')
-      const state = path.join(root, 'artifacts', `ue-v2-key-authority-${randomUUID()}`)
-      mkdirSync(state)
+      const evidence = createKeyAuthorityTestEvidence(`ue-v2-production-key-authority-${fallback ? 'fallback-refused' : 'absent'}`)
+      const state = evidence.state
       const url = 'postgresql://synthetic:synthetic@127.0.0.1:54321/synthetic'
       const env = syntheticNextEnvironment(
         { runtimeUrl: url, systemUrl: url, authUrl: url,
@@ -28,7 +29,7 @@ describe('actual production encryption authority requirement', () => {
         state,
       )
       if (fallback) env.FALLBACK_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64')
-      const child = spawnSync(
+      const child = (() => { try { return spawnSync(
         process.execPath,
         [
           '--require',
@@ -49,8 +50,7 @@ describe('actual production encryption authority requirement', () => {
           })().catch(error=>{console.error(error);process.exit(1)});`,
         ],
         { env, encoding: 'utf8', timeout: 90000 },
-      )
-      rmSync(state, { recursive: true })
+      ) } finally { rmSync(state, { recursive: true, force: true }) } })()
       assert.equal(child.error, undefined)
       expect(child.status, child.stderr).toBe(0)
       expect(child.stdout).toContain('CURRENT_PRODUCTION_ENCRYPT_SECRET_REFUSED')
@@ -65,13 +65,7 @@ describe('actual production encryption authority requirement', () => {
       )
       const observation = child.stdout.match(/^UE_V2_KEY_AUTHORITY_RESULT:(\{[^\r\n]*\})$/m)
       expect(observation).not.toBeNull()
-      writeFileSync(
-        path.join(
-          root,
-          'artifacts',
-          `ue-v2-production-key-authority-${fallback ? 'fallback-refused' : 'absent'}.json`,
-        ),
-        JSON.stringify(
+      evidence.writeReceipt(
           {
             nodeVersion: process.version,
             nodeEnvironment: env.NODE_ENV,
@@ -85,9 +79,6 @@ describe('actual production encryption authority requirement', () => {
             httpCallerExecution: 'NOT_EXECUTED',
             authorityProviderQualification: 'NOT_PROVEN',
           },
-          null,
-          2,
-        ) + '\n',
       )
     },
     120000,

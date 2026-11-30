@@ -8,11 +8,18 @@ import {
 
 describe('health-safety/incidents route helpers', () => {
   describe('resolveIncidentDate', () => {
-    it('combines a date and time-of-day into a single ISO timestamp', () => {
-      const iso = resolveIncidentDate({ incidentDate: '2026-03-15T00:00:00.000Z', incidentTime: '14:30' });
-      const parsed = new Date(iso);
-      expect(parsed.getHours()).toBe(14);
-      expect(parsed.getMinutes()).toBe(30);
+    it('combines a strict calendar day and time alias using the canonical UTC day convention', () => {
+      expect(resolveIncidentDate({ incidentDate: '2026-03-15', incidentTime: '14:30' })).toBe('2026-03-15T14:30:00.000Z');
+      expect(resolveIncidentDate({ incidentDate: '2024-02-29', incidentTime: '00:00' })).toBe('2024-02-29T00:00:00.000Z');
+      expect(resolveIncidentDate({ incidentDate: ' 2024-02-29 ', incidentTime: '23:59' })).toBe('2024-02-29T23:59:00.000Z');
+    });
+
+    it('preserves a canonical instant and refuses a second clock instead of silently overriding it', () => {
+      expect(resolveIncidentDate({ incidentDate: '2026-03-15T14:30:12.123-04:00' })).toBe('2026-03-15T18:30:12.123Z');
+      const date = new Date('2026-03-15T14:30:12.123Z');
+      expect(resolveIncidentDate({ incidentDate: date })).toBe(date.toISOString());
+      for (const incidentDate of ['2026-03-15T00:00:00Z', '2026-03-15T14:30:12.123-04:00', date]) expect(() => resolveIncidentDate({incidentDate, incidentTime:'14:30'})).toThrow('conflicts');
+      expect(date.toISOString()).toBe('2026-03-15T14:30:12.123Z');
     });
 
     it('rejects missing or invalid incident dates instead of inventing an incident time', () => {
