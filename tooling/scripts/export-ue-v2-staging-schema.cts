@@ -26,14 +26,19 @@ const { transformSchemaDump, transformReceiptDump } = require(
 const hash = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
 const image = nativePostgres16Image()
 const name = 'ue-v2-export-' + randomUUID()
-const outIndex = process.argv.indexOf('--out')
-const out = outIndex >= 0 ? process.argv[outIndex + 1] : undefined
-if (!out || !path.isAbsolute(out)) throw new Error('UE_V2_EXPORT_ABSOLUTE_OUTPUT_REQUIRED')
+const out = ((): string => {
+  const outIndex = process.argv.indexOf('--out')
+  const requestedOut = outIndex >= 0 ? process.argv[outIndex + 1] : undefined
+  if (!requestedOut || !path.isAbsolute(requestedOut))
+    throw new Error('UE_V2_EXPORT_ABSOLUTE_OUTPUT_REQUIRED')
+  return requestedOut
+})()
 if (fs.existsSync(out) && fs.readdirSync(out).length)
   throw new Error('UE_V2_EXPORT_OUTPUT_NOT_EMPTY')
 const password = randomBytes(32).toString('hex')
 const clients: pg.Client[] = []
 let container: string | undefined
+let phase = 'PREFLIGHT'
 function docker(args: string[]) {
   return execFileSync('docker', args, {
     encoding: 'utf8',
@@ -45,6 +50,7 @@ function docker(args: string[]) {
 async function main() {
   const wheelhouse = process.env.UE_V2_WHEELHOUSE
   if (!wheelhouse || !path.isAbsolute(wheelhouse)) throw new Error('UE_V2_WHEELHOUSE_REQUIRED')
+  phase = 'SOURCE_PLAN_CHECK'
   execFileSync('pnpm', ['exec', 'tsx', path.join(base, 'plan.ts'), '--self-test', '--check'], {
     cwd: root,
     env: process.env,
@@ -126,12 +132,14 @@ async function main() {
     }
   }
   assert(admin, 'DISPOSABLE_POSTGRES_NOT_RESPONSIVE')
+  phase = 'ROLE_PROVISIONING'
   const roles = compileMinimumRoleProvisioningSql()
   await admin.query(roles)
   for (const db of ['ue_v2_clean_export_reference', 'ue_v2_clean_export_qualified'])
     await admin.query(`CREATE DATABASE ${db} OWNER ue_v2_owner`)
   const reference = await connectLocalV2({ ...config, database: 'ue_v2_clean_export_reference' })
   clients.push(reference)
+  phase = 'REFERENCE_CONSTRUCTION'
   await reference.query('BEGIN')
   await createCurrentState(reference, plan)
   await reference.query('COMMIT')
@@ -139,13 +147,17 @@ async function main() {
   await verifyCurrentModels(reference, plan)
   const qualified = await connectLocalV2({ ...config, database: 'ue_v2_clean_export_qualified' })
   clients.push(qualified)
+  phase = 'FRESH_APPLY'
   const installed = await applyV2(qualified, plan, expected)
+  phase = 'REPEAT_APPLY'
   const repeated = await applyV2(qualified, plan, expected)
   assert.equal(repeated.result, 'NOOP')
+  phase = 'FRESH_PRIVILEGES'
   const privileges = await qualifyNativePrivileges(qualified, plan)
   assert.deepEqual(privileges.mismatches, [], 'NATIVE_PRIVILEGE_QUALIFICATION_FAILED')
   const catalog = await inspectCatalog(qualified)
   assert.equal(catalogDigest(catalog), catalogDigest(expected))
+  phase = 'SCHEMA_DUMP'
   const schema =
     docker([
       'exec',
@@ -170,6 +182,7 @@ async function main() {
       '--inserts',
       '--table=public.ue_v2_bootstrap_receipt',
     ]) + '\n'
+  phase = 'RESTORE_TRANSFORM'
   const files = {
     'schema.sql': schema,
     'receipt.sql': receipt,
@@ -184,12 +197,14 @@ async function main() {
   await admin.query('CREATE DATABASE ue_v2_clean_export_roundtrip OWNER ue_v2_owner')
   const roundtrip = await connectLocalV2({ ...config, database: 'ue_v2_clean_export_roundtrip' })
   clients.push(roundtrip)
+  phase = 'ROUNDTRIP_RESTORE'
   await roundtrip.query('BEGIN')
   await roundtrip.query(sqlFromGuardedDump(files['schema-restore.sql']))
   await roundtrip.query(sqlFromGuardedDump(files['receipt-restore.sql']))
   // pg_dump changes session search_path/role/settings. Inspect with the same
   // normal session context as the reference, so regprocedure/type names agree.
   await roundtrip.query('RESET ROLE; RESET ALL;')
+  phase = 'ROUNDTRIP_CATALOG'
   const restoredCatalog = await inspectCatalog(roundtrip)
   if (catalogDigest(restoredCatalog) !== catalogDigest(expected)) {
     const expectedById = new Map(expected.map((o: any) => [`${o.kind}:${o.id}`, o]))
@@ -203,11 +218,14 @@ async function main() {
     console.error(JSON.stringify({ restoreCatalogDifferences: differences.length, examples: differences.slice(0, 12).map(d => ({ id: d.id, expected: JSON.stringify(d.expected?.definition).slice(0, 450), actual: JSON.stringify(d.actual?.definition).slice(0, 450) })) }))
     throw new Error('RESTORE_CATALOG_MISMATCH')
   }
+  phase = 'ROUNDTRIP_PRIVILEGES'
   const restorePrivileges = await qualifyNativePrivileges(roundtrip, plan)
   assert.deepEqual(restorePrivileges.mismatches, [], 'RESTORE_PRIVILEGE_MISMATCH')
   await roundtrip.query('COMMIT')
+  phase = 'RESTORED_REPEAT'
   const restoredRepeat = await applyV2(roundtrip, plan, expected)
   assert.equal(restoredRepeat.result, 'NOOP', 'RESTORED_RECEIPT_NOT_ACCEPTED')
+  phase = 'PUBLISH_QUALIFIED_EXPORT'
   fs.mkdirSync(out, { recursive: true })
   for (const [file, bytes] of Object.entries(files)) fs.writeFileSync(path.join(out, file), bytes)
   fs.writeFileSync(path.join(out, 'expected-catalog.json'), JSON.stringify(catalog, null, 2) + '\n')
@@ -242,7 +260,7 @@ async function main() {
 }
 main()
   .catch((e) => {
-    console.error(e.message)
+    console.error(JSON.stringify({ status: 'FAIL', phase, code: typeof e.code === 'string' ? e.code : null, message: e.message }))
     process.exitCode = 1
   })
   .finally(async () => {
