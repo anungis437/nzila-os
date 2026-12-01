@@ -290,6 +290,9 @@ exec(compile(open("/workspace/repo/apps/union-eyes/scripts/bootstrap-v2/"+sys.ar
       'docker',
       [
         'run',
+        // requirements.lock contains the canonical Linux x64 wheel hashes.
+        '--platform',
+        'linux/amd64',
         '-d',
         '--rm',
         '--name',

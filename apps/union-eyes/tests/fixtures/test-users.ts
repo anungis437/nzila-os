@@ -38,6 +38,16 @@ export const UE_TEST_USERS = {
     firstName: 'SyntheticQA', lastName: 'ProcedureHandler',
     orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'officer', status: 'active',
   },
+  procedureApproverOne: {
+    userId: 'ue-qa-procedure-approver-one', email: 'ue.qa.procedure.approver.one@nzila.test',
+    firstName: 'SyntheticQA', lastName: 'ProcedureApproverOne',
+    orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'vice_president', status: 'active',
+  },
+  procedureApproverTwo: {
+    userId: 'ue-qa-procedure-approver-two', email: 'ue.qa.procedure.approver.two@nzila.test',
+    firstName: 'SyntheticQA', lastName: 'ProcedureApproverTwo',
+    orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'vice_president', status: 'active',
+  },
   procedureMember: {
     userId: 'ue-qa-procedure-member', email: 'ue.qa.procedure.member@nzila.test',
     firstName: 'SyntheticQA', lastName: 'ProcedureMember',

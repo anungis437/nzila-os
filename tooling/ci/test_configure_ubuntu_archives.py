@@ -207,7 +207,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
                 archives.configure()
             answer = json.loads(output.getvalue())
             self.assertEqual(answer['aptNetworkEffective'], archives.APT_NETWORK_POLICY)
-            policy = (root / 'etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network').read_text()
+            policy = (root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network').read_text()
             self.assertEqual(len([line for line in policy.splitlines() if not line.startswith('//')]), 6)
             self.assertNotIn('Verify-Peer', policy)
             self.assertNotIn('AllowUnauthenticated', policy)
@@ -228,7 +228,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
     def test_refuses_unowned_network_file_without_overwriting_it(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_fixture(directory)
-            policy = root / 'etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+            policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
             policy.write_text('unowned existing configuration\n')
             with self.fixture_patches(root), self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
                 archives.configure()
@@ -263,7 +263,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
                 destination = root / 'outside-policy'
                 if not broken:
                     destination.write_text('preserve unrelated file\n')
-                policy = root / 'etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+                policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
                 policy.symlink_to(destination)
                 with self.fixture_patches(root), self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
                     archives.configure()
@@ -275,7 +275,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
     def test_refuses_network_policy_directory_without_mutating_it(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_fixture(directory)
-            policy = root / 'etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+            policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
             policy.mkdir()
             (policy / 'preserve').write_text('owned elsewhere')
             with self.fixture_patches(root), self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
@@ -287,7 +287,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
             root = self.make_fixture(directory)
             with self.fixture_patches(root):
                 archives.configure()
-                policy = root / 'etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+                policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
                 before = policy.stat()
                 archives.configure()
                 after = policy.stat()
@@ -297,7 +297,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
     def test_nofollow_refuses_link_created_after_precheck(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_fixture(directory)
-            policy = root / 'etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+            policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
             destination = root / 'outside-policy'
             destination.write_text('untouched')
             actual_open = os.open

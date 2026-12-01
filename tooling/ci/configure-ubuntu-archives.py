@@ -141,7 +141,9 @@ APT_NETWORK_POLICY = {
     'Binary::apt-get::Acquire::http::Timeout': 30,
     'Binary::apt-get::Acquire::https::Timeout': 30,
 }
-APT_NETWORK_CONFIG = '/etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+# Hosted images use zz-retries; apply our owned bounds after that file, then
+# retain the effective-value check so later overrides still refuse.
+APT_NETWORK_CONFIG = '/etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
 
 
 def configure_apt_network() -> dict[str, int]:

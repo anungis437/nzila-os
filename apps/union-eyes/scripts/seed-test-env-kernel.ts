@@ -41,7 +41,7 @@ type FixtureAuthorityParty = { readonly issuer: FixtureAuthorityPerson; readonly
 const primaryAuthorityParty: FixtureAuthorityParty = { issuer, approvers }
 const procedureAuthorityParty: FixtureAuthorityParty = {
   issuer: UE_TEST_USERS.procedureIssuer,
-  approvers: [UE_TEST_USERS.procedureHandler, UE_TEST_USERS.procedureAdopter],
+  approvers: [UE_TEST_USERS.procedureApproverOne, UE_TEST_USERS.procedureApproverTwo],
 }
 const deps = { memberships: activeMembershipSource }
 const fixtureCaseIds = [
@@ -392,17 +392,17 @@ async function seedQaProceduralRefusalAssignment(operatorUrl: string, context: Q
     let changed = 0
     for (const domain of ['supervisory','case_assignment'] as const)
       changed += await ensureRule(operator, context, domain, 'issue', party)
-    changed += await ensureSupervision(operator, context, UE_TEST_USERS.procedureAdopter, ['assign'], [fixture.claimId], party)
+    changed += await ensureSupervision(operator, context, UE_TEST_USERS.procedureApproverTwo, ['assign'], [fixture.claimId], party)
     const live = (await operator.query(`SELECT principal_user_id,origin,granted_by FROM public.ue_authority_resource_relationships
       WHERE organization_id=$1 AND resource_type='case' AND resource_id=$2 AND relation='assignee' AND status='active' AND revoked_at IS NULL`,
       [fixture.organizationId,fixture.claimId])).rows
     if (live.length) {
-      if (live.length !== 1 || live[0].origin !== 'explicit' || live[0].granted_by !== UE_TEST_USERS.procedureAdopter.userId ||
+      if (live.length !== 1 || live[0].origin !== 'explicit' || live[0].granted_by !== UE_TEST_USERS.procedureApproverTwo.userId ||
           live[0].principal_user_id !== UE_TEST_USERS.procedureHandler.userId)
         throw new Error('Existing isolated assignment lacks exact governed fixture provenance')
     } else {
-      await runQaAuthorityActor(context, UE_TEST_USERS.procedureAdopter.userId, tx => assignCase(tx, deps, {
-        organizationId: fixture.organizationId, issuerUserId: UE_TEST_USERS.procedureAdopter.userId,
+      await runQaAuthorityActor(context, UE_TEST_USERS.procedureApproverTwo.userId, tx => assignCase(tx, deps, {
+        organizationId: fixture.organizationId, issuerUserId: UE_TEST_USERS.procedureApproverTwo.userId,
         caseId: fixture.claimId, assigneeUserId: UE_TEST_USERS.procedureHandler.userId,
         effectiveAt: new Date(Date.now()-1000), expiresAt: new Date(Date.now()+24*60*60*1000),
       }))
