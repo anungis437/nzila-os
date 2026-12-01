@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import RoleExperienceGuard from './role-experience-guard';
 import { CORRESPONDENCE_STAFF_ROLES } from '@/lib/correspondence/roles';
 import { canAccessDashboardPath } from '@/lib/dashboard/role-experience';
+import { UserRole } from '@/lib/auth/roles';
 
 const navigation = vi.hoisted(() => ({ pathname: '/en-CA/dashboard/workbench', replace: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname, useRouter: () => ({ replace: navigation.replace }) }));
@@ -84,5 +85,17 @@ describe('local letter route survives its navigation experience', () => {
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(canAccessDashboardPath('/dashboard/security', 'executive', true, 'officer')).toBe(false);
     expect(canAccessDashboardPath('/dashboard/workbench/administration', 'member', true, 'member')).toBe(false);
+  });
+});
+
+
+describe('incident intake survives its navigation experience', () => {
+  const profiles = Object.values(UserRole).flatMap(role => ['en-CA', 'fr-CA'].map(locale => ({ role, locale })));
+  it.each(profiles)('keeps $locale incident intake open for $role', ({ role, locale }) => {
+    const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
+    navigation.pathname = `/${locale}/dashboard/health-safety/incidents/new`;
+    render(<RoleExperienceGuard userRole={role} />);
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

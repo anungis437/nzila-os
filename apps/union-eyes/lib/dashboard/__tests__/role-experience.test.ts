@@ -59,6 +59,16 @@ describe('lib/dashboard/role-experience', () => {
   });
 
   describe('canAccessDashboardPath', () => {
+    it.each(Object.values(UserRole))('keeps exact incident intake reachable for %s without opening clinical routes', role => {
+      const experience = getDashboardExperience(role);
+      for (const pilot of [false, true]) {
+        expect(canAccessDashboardPath('/dashboard/health-safety/incidents/new', experience, pilot, role)).toBe(true);
+        for (const path of ['/dashboard/health-safety', '/dashboard/health-safety/incidents', '/dashboard/health-safety/incidents/new/manage', '/dashboard/health-safety/incidents/11111111-1111-4111-8111-111111111111', '/dashboard/health-safety/hazards/new']) {
+          expect(canAccessDashboardPath(path, experience, pilot, role), path).toBe(false);
+        }
+      }
+    });
+
     it('admits exact case links without admitting staff to the member case collection or creation routes', () => {
       const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
       for (const experience of ['member', 'staff', 'executive', 'governance', 'admin'] as const) {

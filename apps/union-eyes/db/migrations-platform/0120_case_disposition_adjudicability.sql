@@ -245,8 +245,8 @@ BEGIN
   THEN RAISE EXCEPTION 'CASE_DECISION_CURRENT_INDEPENDENT_PARENT_REQUIRED' USING ERRCODE='23514';END IF;
  END IF;
  IF NEW.record_kind='abandonment' AND NEW.payload->>'basis'='missed_escalation_finding' THEN
-  IF NOT EXISTS(SELECT FROM public.grievance_deadlines d WHERE d.id::text=NEW.payload->>'missedDeadlineId'
-   AND d.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
+  IF NOT EXISTS(SELECT FROM public.grievance_deadlines d JOIN public.grievances deadline_parent ON deadline_parent.id=d.grievance_id WHERE d.id::text=NEW.payload->>'missedDeadlineId'
+   AND deadline_parent.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
    AND d.status NOT IN('completed','met','waived','cancelled','superseded') AND d.due_date<clock_timestamp()
    AND d.calculation_provenance->'caseSource'->'bindingId'=NEW.payload->'procedureBindingId'
    AND d.calculation_provenance->'ruleSet'->'id'=NEW.payload->'ruleSetId'
@@ -255,8 +255,8 @@ BEGIN
   THEN RAISE EXCEPTION 'CASE_DECISION_CURRENT_MISSED_ESCALATION_REQUIRED' USING ERRCODE='23514';END IF;
  END IF;
  IF NEW.record_kind='beyond_control_exception' AND NEW.payload->>'affectedDeadlineId' IS NOT NULL AND NOT EXISTS(
-  SELECT FROM public.grievance_deadlines d WHERE d.id::text=NEW.payload->>'affectedDeadlineId'
-   AND d.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
+  SELECT FROM public.grievance_deadlines d JOIN public.grievances deadline_parent ON deadline_parent.id=d.grievance_id WHERE d.id::text=NEW.payload->>'affectedDeadlineId'
+   AND deadline_parent.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
    AND d.calculation_provenance->'caseSource'->'bindingId'=NEW.payload->'procedureBindingId'
    AND d.calculation_provenance->'ruleSet'->'id'=NEW.payload->'ruleSetId'
    AND d.calculation_provenance->'ruleSet'->'version'=NEW.payload->'ruleSetVersion')
@@ -506,8 +506,8 @@ BEGIN
   THEN RAISE EXCEPTION 'CASE_DECISION_CURRENT_INDEPENDENT_PARENT_REQUIRED' USING ERRCODE='23514';END IF;
  END IF;
  IF NEW.record_kind='abandonment' AND NEW.payload->>'basis'='missed_escalation_finding' THEN
-  IF NOT EXISTS(SELECT FROM public.grievance_deadlines d WHERE d.id::text=NEW.payload->>'missedDeadlineId'
-   AND d.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
+  IF NOT EXISTS(SELECT FROM public.grievance_deadlines d JOIN public.grievances deadline_parent ON deadline_parent.id=d.grievance_id WHERE d.id::text=NEW.payload->>'missedDeadlineId'
+   AND deadline_parent.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
    AND d.status NOT IN('completed','met','waived','cancelled','superseded') AND d.due_date<clock_timestamp()
    AND d.calculation_provenance->'caseSource'->'bindingId'=NEW.payload->'procedureBindingId'
    AND d.calculation_provenance->'ruleSet'->'id'=NEW.payload->'ruleSetId'
@@ -516,8 +516,8 @@ BEGIN
   THEN RAISE EXCEPTION 'CASE_DECISION_CURRENT_MISSED_ESCALATION_REQUIRED' USING ERRCODE='23514';END IF;
  END IF;
  IF NEW.record_kind='beyond_control_exception' AND NEW.payload->>'affectedDeadlineId' IS NOT NULL AND NOT EXISTS(
-  SELECT FROM public.grievance_deadlines d WHERE d.id::text=NEW.payload->>'affectedDeadlineId'
-   AND d.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
+  SELECT FROM public.grievance_deadlines d JOIN public.grievances deadline_parent ON deadline_parent.id=d.grievance_id WHERE d.id::text=NEW.payload->>'affectedDeadlineId'
+   AND deadline_parent.organization_id=NEW.organization_id AND d.grievance_id=NEW.grievance_id AND d.superseded_at IS NULL
    AND d.calculation_provenance->'caseSource'->'bindingId'=NEW.payload->'procedureBindingId'
    AND d.calculation_provenance->'ruleSet'->'id'=NEW.payload->'ruleSetId'
    AND d.calculation_provenance->'ruleSet'->'version'=NEW.payload->'ruleSetVersion')
@@ -805,7 +805,7 @@ BEGIN
    OR ((policy->'eligibleCategories') ? binding.matter_category) IS NOT TRUE
   THEN RAISE EXCEPTION 'CASE_DECISION_COMMAND_ELIGIBLE_ADJUDICATION_REQUIRED' USING ERRCODE='23514';END IF;
   IF fresh_referral THEN
-   SELECT * INTO deadline FROM public.grievance_deadlines d WHERE d.organization_id=row_org AND d.grievance_id=case_id
+   SELECT d.* INTO deadline FROM public.grievance_deadlines d JOIN public.grievances deadline_parent ON deadline_parent.id=d.grievance_id WHERE deadline_parent.organization_id=row_org AND d.grievance_id=case_id
     AND d.deadline_type='procedural:'||(policy->>'referralClockKey') AND d.superseded_at IS NULL
     AND d.status NOT IN('cancelled','waived','superseded') AND d.due_date>=clock_timestamp()
     AND d.calculation_provenance->'caseSource'->>'bindingId'=binding.id::text

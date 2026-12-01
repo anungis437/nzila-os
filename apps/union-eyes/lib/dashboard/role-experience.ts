@@ -313,6 +313,10 @@ export function canAccessDashboardPath(pathname: string, experience: DashboardEx
   if (role != null && (pathname === '/dashboard/correspondence' || pathname.startsWith('/dashboard/correspondence/'))) {
     return isCorrespondenceStaffRole(role.toLowerCase());
   }
+  // Incident intake accepts any current organization member; the API decides
+  // typed case binding and report access. This exact form grants no list or
+  // clinical record access and must survive every navigation experience.
+  if (pathname === '/dashboard/health-safety/incidents/new') return true;
   // Every authenticated account can request its own information. The request
   // APIs enforce subject ownership and explicit conversation assignment.
   if (pathname === '/dashboard/privacy') return true;

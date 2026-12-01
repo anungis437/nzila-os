@@ -34,6 +34,7 @@ export default function NewIncidentPage() {
   const router = useRouter();
   const organizationId = useOrganizationId();
   const locale = useLocale();
+  const dashboardPath = `/${locale}/dashboard`;
   const boundary = incidentBoundaryCopy(locale);
   const incidentCopy = incidentFormCopy(locale);
   const activeOrganization=useRef<string|null>(organizationId??null);
@@ -84,7 +85,7 @@ export default function NewIncidentPage() {
   };
 
   const handleCancel = () => {
-    router.push("/dashboard/health-safety/incidents");
+    router.push(dashboardPath);
   };
 
   if (!organizationId) {
@@ -97,9 +98,7 @@ export default function NewIncidentPage() {
             <p className="text-muted-foreground mb-4">
               {t("noOrg.description")}
             </p>
-            <Link href="/dashboard/health-safety">
-              <Button>{t("noOrg.returnButton")}</Button>
-            </Link>
+            <Button asChild><Link href={dashboardPath}>{t("backToDashboard")}</Link></Button>
           </CardContent>
         </Card>
       </div>
@@ -115,12 +114,12 @@ export default function NewIncidentPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
         >
-          <Link href="/dashboard/health-safety/incidents">
-            <Button variant="ghost" size="sm" className="gap-2 mb-4">
+          <Button asChild variant="ghost" size="sm" className="gap-2 mb-4">
+            <Link href={dashboardPath}>
               <ArrowLeft className="h-4 w-4" />
-              {t("backToIncidents")}
-            </Button>
-          </Link>
+              {t("backToDashboard")}
+            </Link>
+          </Button>
 
           <div className="flex items-start gap-4">
             <div className="bg-blue-100 dark:bg-blue-900 p-3 rounded-lg">
@@ -177,7 +176,7 @@ export default function NewIncidentPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {currentReceipt ? <div role="status" className="space-y-3"><h2>{boundary.receipt}: {currentReceipt.incidentNumber}</h2><p>{currentReceipt.caseBound ? boundary.boundReceipt : boundary.unboundReceipt}</p><Button onClick={handleCancel}>{t("backToIncidents")}</Button></div> : <div key={organizationId} className="space-y-4">
+              {currentReceipt ? <div role="status" className="space-y-3"><h2>{boundary.receipt}: {currentReceipt.incidentNumber}</h2><p>{currentReceipt.caseBound ? boundary.boundReceipt : boundary.unboundReceipt}</p><Button onClick={handleCancel}>{t("backToDashboard")}</Button></div> : <div key={organizationId} className="space-y-4">
                 <IncidentCaseContext key={organizationId} organizationId={organizationId} value={caseBinding} onChange={setCaseBinding}/>
                 <IncidentReportForm locale={locale} onSubmit={handleSubmit} onCancel={handleCancel}/>
               </div>}

@@ -164,6 +164,7 @@ export async function runHealthSafetyServedAcceptance(input:{
     await step('actual-locale-host-and-form',async()=>{
      const pathname=profile.host==='case-inline'?`/${profile.locale}/dashboard/claims/${caseId}`:`/${profile.locale}/dashboard/health-safety/incidents/new`
      const response=await page.goto(origin+pathname,{waitUntil:'domcontentloaded'});assert.ok(response?.ok(),'ACTUAL_HOST_ROUTE_REQUIRED')
+     assert.equal(new URL(page.url()).pathname,pathname,'LOCALE_HOST_REDIRECTED')
      if(profile.host==='case-inline'){
       const panel=page.getByRole('region',{name:french?'Signaler un incident de santé et sécurité':'Report a health and safety incident',exact:true})
       await panel.getByRole('button',{name:french?'Rédiger un signalement':'Write a report',exact:true}).click()
@@ -174,7 +175,6 @@ export async function runHealthSafetyServedAcceptance(input:{
       await select.selectOption(`claim:${caseId}`)
      }
      for(const [id,label] of [['incidentDate',french?'Date de l’incident *':'Incident Date *'],['incidentTime',french?'Heure de l’incident *':'Incident Time *'],['location',french?'Lieu *':'Location *'],['incidentType',french?'Type d’incident *':'Incident Type *'],['severity',french?'Gravité *':'Severity *']])assert.equal(await page.locator(`label[for="${id}"]`).textContent(),label,'LOCALE_FORM_LABEL_REQUIRED')
-     assert.equal(new URL(page.url()).pathname,pathname,'LOCALE_HOST_REDIRECTED')
     })
     await step('actual-form-submit-receipt',async()=>{
      const date=await page.evaluate(()=>{const now=new Date();return {year:now.getFullYear(),month:now.getMonth(),day:15}})

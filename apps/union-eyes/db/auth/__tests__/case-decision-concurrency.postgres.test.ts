@@ -63,7 +63,7 @@ beforeEach(async()=>{
  await seedCaseDecisionGuardFixture({exec:text=>owner.query(text),query:(text,parameters)=>owner.query(text,parameters)})
  // Explicit synthetic procedure adopts no parent/representation requirement for this isolated ordering control.
  await owner.query("UPDATE procedural_rule_sets SET definition=jsonb_set(jsonb_set(definition,'{workflow,adjudication,parentApproval}','null'),'{workflow,adjudication,representationAuthority}','null')")
- await owner.query("INSERT INTO grievance_deadlines(id,organization_id,grievance_id,status,due_date,calculation_provenance,deadline_type) VALUES($1,$2,$3,'pending','2099-01-01',$4,'procedural:referral')",[X,O,C,{caseSource:{bindingId:B},ruleSet:{id:R,version:1}}])
+ await owner.query("INSERT INTO grievance_deadlines(id,grievance_id,status,due_date,calculation_provenance,deadline_type) VALUES($1,$2,'pending','2099-01-01',$3,'procedural:referral')",[X,C,{caseSource:{bindingId:B},ruleSet:{id:R,version:1}}])
 })
 afterAll(async()=>{await Promise.all(connections.map(client=>client.end()))})
 describe('PG16 restricted-role decision order and audit rollback',()=>{

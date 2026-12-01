@@ -5011,6 +5011,7 @@
     "title": "Report Safety Incident",
     "subtitle": "Document workplace safety incidents, near misses, and injuries. All reports are confidential and help improve workplace safety.",
     "backToIncidents": "Back to Incidents",
+    "backToDashboard": "Back to dashboard",
     "noOrg": {
       "title": "No Organization Selected",
       "description": "Please select an organization to report an incident.",

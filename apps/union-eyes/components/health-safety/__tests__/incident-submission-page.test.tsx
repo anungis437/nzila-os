@@ -11,7 +11,7 @@ vi.mock('next/navigation',()=>({useRouter:()=>({push:state.push})}))
 vi.mock('framer-motion',()=>({motion:{div:({children}:{children:ReactNode})=><div>{children}</div>}}))
 vi.mock('sonner',()=>({toast:{success:state.success}}))
 vi.mock('@/lib/logger',()=>({logger:{error:vi.fn()}}))
-vi.mock('@/components/health-safety/IncidentReportForm',()=>({IncidentReportForm:({onSubmit,locale}:{locale?:string;onSubmit:(form:IncidentFormData)=>Promise<unknown>})=><button data-locale={locale} onClick={()=>{state.pending=onSubmit(state.form!)}}>Send actual form payload</button>}))
+vi.mock('@/components/health-safety/IncidentReportForm',()=>({IncidentReportForm:({onSubmit,onCancel,locale}:{locale?:string;onSubmit:(form:IncidentFormData)=>Promise<unknown>;onCancel:()=>void})=><><button data-locale={locale} onClick={()=>{state.pending=onSubmit(state.form!)}}>Send actual form payload</button><button onClick={onCancel}>Cancel actual form</button></>}))
 vi.mock('@/components/health-safety/IncidentCaseContext',async()=>({...await vi.importActual<typeof import('../IncidentCaseContext')>('../IncidentCaseContext'),IncidentCaseContext:({onChange}:{onChange:(value:unknown)=>void})=><button onClick={()=>onChange({kind:'claim',id:'11111111-1111-4111-8111-111111111111'})}>Choose permitted case</button>}))
 import Page from '@/app/[locale]/dashboard/health-safety/incidents/new/page'
 const request=vi.fn()
@@ -57,3 +57,14 @@ it.each([['en-CA','The submission outcome is uncertain'],['fr-CA','Le résultat 
  await act(async()=>{await expect(state.pending).rejects.toThrow(expected)});
  expect(screen.getByText('Send actual form payload')).toBeVisible();expect(state.success).not.toHaveBeenCalled();expect(screen.queryByRole('status')).toBeNull();
 })
+
+
+it.each(['en-CA','fr-CA'])('keeps every %s intake exit on the accessible localized dashboard', async locale => {
+ state.locale=locale;request.mockResolvedValue(receipt());render(<Page/>);
+ expect(screen.getByRole('link',{name:'backToDashboard'})).toHaveAttribute('href',`/${locale}/dashboard`);
+ expect(screen.queryByRole('button',{name:'backToDashboard'})).toBeNull();
+ fireEvent.click(screen.getByText('Cancel actual form'));expect(state.push).toHaveBeenLastCalledWith(`/${locale}/dashboard`);
+ state.push.mockClear();fireEvent.click(screen.getByText('Send actual form payload'));await act(async()=>{await state.pending});
+ fireEvent.click(screen.getByRole('button',{name:'backToDashboard'}));expect(state.push).toHaveBeenLastCalledWith(`/${locale}/dashboard`);
+ expect(screen.queryByRole('link',{name:'backToIncidents'})).toBeNull();
+});

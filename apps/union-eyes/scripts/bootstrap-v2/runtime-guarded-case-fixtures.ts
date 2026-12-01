@@ -7,11 +7,17 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import type pg from 'pg'
 import postgres from 'postgres'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, sql, getTableName } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import * as schema from '../../db/schema'
 import { claims } from '../../db/schema/claims-schema'
-import { authenticatedOrgBindingSql } from '../../../../packages/platform-auth/src/org-binding'
+import { healthSafetyIncidentBindings } from '../../db/schema/domains/health-safety/health-safety-schema'
+import { authenticatedOrgBindingSql, type AuthenticatedOrgBinding } from '../../../../packages/platform-auth/src/org-binding'
+import { authUsers } from '@nzila/db/schema'
+import { authDb, withAuthContext } from '@nzila/platform-auth/auth-execution'
+import { canonicalMembershipRole } from '../../lib/auth/canonical-membership-role'
+import { withCanonicalRequestScope, currentCanonicalRequest, type CanonicalRequestProfile } from '../../lib/auth/canonical-request-scope'
+import { ensureOwnDirectoryProfile } from '../../lib/members/own-directory-profile'
 import type { RLSTx } from '../../lib/db/with-rls-context'
 import { persistAtomicAudit } from '../../lib/audit/atomic-audit'
 import { activeMembershipSource } from '../../lib/authority/store/active-membership-source'
@@ -304,7 +310,10 @@ const guardedHistoryTables = [
   ]),
 ]
 export type HistorySnapshot = Map<string, { ids: string[]; digest: string }>
-/** Exact row bytes of every named relation (each keyed by a uuid `id`), read by the owner. */
+const fixtureHistoryIdentities = new Map<string, string>([
+  [getTableName(healthSafetyIncidentBindings), healthSafetyIncidentBindings.incidentId.name],
+])
+/** Exact row bytes, with the declared incident-binding key and ordinary uuid `id` keys, read by the owner. */
 export async function readFixtureHistory(
   operator: pg.Client,
   tables: readonly string[],
@@ -315,7 +324,7 @@ export async function readFixtureHistory(
       tables
         .map(
           (name, index) =>
-            `SELECT '${name}'::text AS source_table,id::text AS id,to_jsonb(t)::text AS row FROM public.${quote(name)} t${original ? ` WHERE id=ANY($${index + 1}::uuid[])` : ''}`,
+            `SELECT '${name}'::text AS source_table,${quote(fixtureHistoryIdentities.get(name) ?? 'id')}::text AS id,to_jsonb(t)::text AS row FROM public.${quote(name)} t${original ? ` WHERE ${quote(fixtureHistoryIdentities.get(name) ?? 'id')}=ANY($${index + 1}::uuid[])` : ''}`,
         )
         .join(' UNION ALL ') + ' ORDER BY source_table,id',
       original ? tables.map((name) => original.get(name)!.ids) : [],
@@ -402,23 +411,58 @@ async function prepareParty(operator: pg.Client, organizationId: string): Promis
   }
 }
 
+type GuardedOperation<T> = (tx: RLSTx, exec: SqlExecutor) => Promise<T>
+export interface GuardedSessionOptions {
+  rollback?: boolean
+  missing?: 'user' | 'org' | 'bearer'
+  foreignOrg?: string
+  actorClass?: GuardedActorClass
+}
 export type GuardedWithin = <T>(
   actor: Actor,
-  operation: (tx: RLSTx, exec: SqlExecutor) => Promise<T>,
-  options?: {
-    rollback?: boolean
-    missing?: 'user' | 'org' | 'bearer'
-    foreignOrg?: string
-    actorClass?: GuardedActorClass
-  },
+  operation: GuardedOperation<T>,
+  options?: GuardedSessionOptions,
 ) => Promise<T>
+
+/** Read actual live identity metadata before the tenant transaction can hold its principal locks. */
+async function runtimeRequestProfile(binding: AuthenticatedOrgBinding): Promise<CanonicalRequestProfile> {
+  const profile = await withAuthContext({ phase: 'identity', userId: binding.userId }, async () => {
+    const rows = await authDb.select({
+      email: authUsers.email,
+      firstName: authUsers.firstName,
+      lastName: authUsers.lastName,
+      isSystemAdmin: authUsers.isSystemAdmin,
+    }).from(authUsers).where(and(
+      eq(authUsers.userId, binding.userId),
+      eq(authUsers.isActive, true),
+      eq(authUsers.lifecycleState, 'active'),
+    )).limit(2)
+    assert.equal(rows.length, 1, 'SOURCE_RUNTIME_LIVE_PROFILE_REQUIRED')
+    return rows[0]
+  })
+  const isSystemAdmin = profile.isSystemAdmin === true
+  assert.equal(isSystemAdmin, binding.isSystemAdmin, 'SOURCE_RUNTIME_PROFILE_BINDING_MISMATCH')
+  return {
+    ...profile,
+    userId: binding.userId,
+    organizationId: binding.organizationId,
+    role: canonicalMembershipRole(binding.role, isSystemAdmin),
+    isSystemAdmin,
+  }
+}
 /**
  * The owned loopback database, a genuinely restricted runtime LOGIN and a production-issued
  * canonical session for every actor transaction. Shared by every source-workflow fixture.
  */
 export function openGuardedSessionHarness(
   input: Pick<GuardedCaseRuntimeInput, 'operator' | 'runtime' | 'system' | 'sessions'>,
-): { databaseName: string; within: GuardedWithin; end: () => Promise<void> } {
+): {
+  databaseName: string
+  within: GuardedWithin
+  withinRequest: GuardedWithin
+  projectOwnDirectory(actor: Actor): Promise<{ memberId: string; created: boolean }>
+  end: () => Promise<void>
+} {
   const databaseName = input.operator.database
   assert.ok(typeof databaseName === 'string', 'GUARDED_CASE_DATABASE_REQUIRED')
   assert.match(databaseName, /^ue_[a-zA-Z0-9_]+$/)
@@ -449,13 +493,12 @@ export function openGuardedSessionHarness(
     onnotice: () => {},
   })
   const database = drizzle(connection, { schema })
-  const within: GuardedWithin = (actor, operation, options = {}) =>
-    input.sessions
-      .withActor(
-        actor.userId,
-        actor.organizationId,
-      )((binding) =>
-        database.transaction(async (tx) => {
+  const transaction = <T>(
+    binding: AuthenticatedOrgBinding,
+    actor: Actor,
+    operation: GuardedOperation<T>,
+    options: GuardedSessionOptions,
+  ): Promise<T> => database.transaction(async (tx) => {
           await tx.execute(sql`SET LOCAL search_path = pg_catalog, public, pg_temp`)
           await tx.execute(sql`SET LOCAL ROLE union_eyes_runtime`)
           await tx.execute(authenticatedOrgBindingSql(binding))
@@ -493,13 +536,31 @@ export function openGuardedSessionHarness(
           await tx.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`)
           if (options.rollback) throw new GuardedRollback(value)
           return value
-        }),
-      )
-      .catch((error) => {
-        if (options.rollback && error instanceof GuardedRollback) return error.value as never
-        throw error
-      })
-  return { databaseName, within, end: () => connection.end({ timeout: 5 }) }
+        })
+  const settleRollback = <T>(result: Promise<T>, options: GuardedSessionOptions): Promise<T> =>
+    result.catch((error) => {
+      if (options.rollback && error instanceof GuardedRollback) return error.value as never
+      throw error
+    })
+  const within: GuardedWithin = (actor, operation, options = {}) => settleRollback(
+    input.sessions.withActor(actor.userId, actor.organizationId)(binding =>
+      transaction(binding, actor, operation, options)),
+    options,
+  )
+  const withinRequest: GuardedWithin = (actor, operation, options = {}) => settleRollback(
+    input.sessions.withActor(actor.userId, actor.organizationId)(async binding => {
+      const profile = await runtimeRequestProfile(binding)
+      return withCanonicalRequestScope(binding, profile, () =>
+        transaction(binding, actor, operation, options))
+    }),
+    options,
+  )
+  const projectOwnDirectory = (actor: Actor) => withinRequest(actor, async tx => {
+    const request = currentCanonicalRequest({ expectedActorUserId: actor.userId, organizationId: actor.organizationId })
+    assert(request, 'SOURCE_RUNTIME_REQUEST_PROFILE_REQUIRED')
+    return ensureOwnDirectoryProfile(tx, request.profile)
+  })
+  return { databaseName, within, withinRequest, projectOwnDirectory, end: () => connection.end({ timeout: 5 }) }
 }
 
 /** Independent approvers vote in their own canonical sessions; the decision ids are returned. */
@@ -566,7 +627,7 @@ export async function adoptGuardedIssuanceRule(
  * disposable run needs a correspondence signing key. A synthetic key is scoped to this run and
  * the caller's value is restored afterwards (same pattern as member-letter-delivery.native).
  */
-const SYNTHETIC_CORRESPONDENCE_KEY = 'synthetic-native-guarded-case-correspondence-key-0001'
+export const SYNTHETIC_CORRESPONDENCE_KEY = 'synthetic-native-guarded-case-correspondence-key-0001'
 export async function qualifyGuardedCaseRuntimeSecurity(
   input: GuardedCaseRuntimeInput,
 ): Promise<GuardedCaseRuntimeResult> {

@@ -106,13 +106,14 @@ export async function prepareCaseDecisionIn(tx: RLSTx, actor: Actor, caseId: str
   if (['abandonment', 'beyond_control_exception', 'abandonment_review'].includes(kind)) {
     if (!disposition) conflict('disposition_rule_required', 'The adopted procedure must explicitly define abandonment and beyond-control review.')
     if (kind === 'abandonment' && data.basis === 'missed_escalation_finding') {
-      const [deadline] = await queryRows<{ id: string }>(tx, sql`SELECT id::text FROM grievance_deadlines
-        WHERE organization_id=${actor.organizationId}::uuid AND grievance_id=${caseId}::uuid AND id=${String(data.missedDeadlineId)}::uuid
-        AND superseded_at IS NULL AND status NOT IN ('completed','met','waived','cancelled','superseded') AND due_date<clock_timestamp()
-        AND calculation_provenance->'caseSource'->>'bindingId'=${selected.binding.id}
-        AND calculation_provenance->'ruleSet'->>'id'=${selected.ruleSet.id}
-        AND calculation_provenance->'ruleSet'->>'version'=${String(selected.ruleSet.version)}
-        AND deadline_type IN (${sql.join(disposition.escalationClockKeys.map(key => sql`${`procedural:${key}`}`), sql`, `)}) FOR SHARE`)
+      const [deadline] = await queryRows<{ id: string }>(tx, sql`SELECT d.id::text FROM grievance_deadlines d
+        JOIN grievances deadline_parent ON deadline_parent.id=d.grievance_id
+        WHERE deadline_parent.organization_id=${actor.organizationId}::uuid AND d.grievance_id=${caseId}::uuid AND d.id=${String(data.missedDeadlineId)}::uuid
+        AND d.superseded_at IS NULL AND d.status NOT IN ('completed','met','waived','cancelled','superseded') AND d.due_date<clock_timestamp()
+        AND d.calculation_provenance->'caseSource'->>'bindingId'=${selected.binding.id}
+        AND d.calculation_provenance->'ruleSet'->>'id'=${selected.ruleSet.id}
+        AND d.calculation_provenance->'ruleSet'->>'version'=${String(selected.ruleSet.version)}
+        AND d.deadline_type IN (${sql.join(disposition.escalationClockKeys.map(key => sql`${`procedural:${key}`}`), sql`, `)}) FOR SHARE OF d`)
       if (!deadline) conflict('current_escalation_deadline_required', 'A missed-escalation finding requires a current missed deadline from this exact adopted procedure.')
     }
     if (kind === 'abandonment_review') {

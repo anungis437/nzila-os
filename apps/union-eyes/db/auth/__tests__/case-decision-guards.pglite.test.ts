@@ -75,6 +75,31 @@ describe('source-bound case decisions0120',()=>{
  it('refuses a parent approving their own adjudicability finding',async()=>{await record('adjudicability_finding',decision(),{id:F});await expect(record('adjudication_approval',{...binding,sourceClause:'Synthetic referral',mandateId:M,parentPartyRef:'synthetic-affiliated-parent',parentRecordingMode:'approved_delegated_signatory',evidenceRef:'approval',note:'Self approval is not independent.'},{parent:F})).rejects.toThrow()})
 })
 
+describe('actual parent-owned deadline geometry in native0120 guard SQL',()=>{
+ const missed=()=>({...finding(),basis:'missed_escalation_finding',missedDeadlineId:X})
+ const exception=()=>({...binding,sourceClause:'Synthetic exception',reason:'Controlled native source mechanics exception',evidenceRef:'synthetic exception source',affectedDeadlineId:X})
+ async function deadline(parent=C){await pg.query(`INSERT INTO grievance_deadlines(id,grievance_id,status,due_date,calculation_provenance,deadline_type) VALUES($1,$2,'pending','2020-01-01',$3,'procedural:escalate')`,[X,parent,{caseSource:{bindingId:B},ruleSet:{id:R,version:1}}])}
+ it('uses the real source shape without a fabricated organization_id column',async()=>{
+  expect((await pg.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='grievance_deadlines' AND column_name='organization_id'")).rows).toEqual([])
+ })
+ it('records a genuinely current same-case missed finding and affected exception with atomic audit',async()=>{
+  await deadline();await expect(record('abandonment',missed(),{actor:'handler'})).resolves.toBeTruthy()
+  await expect(record('beyond_control_exception',exception(),{actor:'handler'})).resolves.toBeTruthy()
+  expect((await pg.query('SELECT status FROM grievances WHERE id=$1',[C])).rows).toEqual([{status:'filed'}])
+ })
+ it.each([['same-tenant wrong case',O],['foreign-tenant wrong case','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa']])('refuses %s with the exact missed-deadline guard, not a missing-column error',async(_label,org)=>{
+  await pg.query("INSERT INTO grievances(id,organization_id,status) VALUES($1,$2,'filed')",[F,org]);await deadline(F)
+  await expect(record('abandonment',missed(),{actor:'handler'})).rejects.toMatchObject({code:'23514',message:'CASE_DECISION_CURRENT_MISSED_ESCALATION_REQUIRED'})
+  await expect(record('beyond_control_exception',exception(),{actor:'handler'})).rejects.toMatchObject({code:'23514',message:'CASE_DECISION_CURRENT_AFFECTED_DEADLINE_REQUIRED'})
+  expect((await pg.query('SELECT * FROM grievance_representation_records')).rows).toHaveLength(0)
+ })
+ it('rechecks the actual grievance organization even when a controlled source-port verdict is permissive',async()=>{
+  await deadline();await pg.query('UPDATE grievances SET organization_id=$1 WHERE id=$2',['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',C])
+  await expect(record('abandonment',missed(),{actor:'handler'})).rejects.toMatchObject({code:'23514',message:'CASE_DECISION_CURRENT_MISSED_ESCALATION_REQUIRED'})
+  expect((await pg.query('SELECT * FROM grievance_representation_records')).rows).toHaveLength(0)
+ })
+})
+
 const M2='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',M3='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 async function grantPerson(id:string,person:string){
  await pg.query(`INSERT INTO ue_authority_mandates SELECT $1,organization_id,$2,kind,status,revoked_at,revoked_by,source_instrument,powers,scope,granted_by,requires_acceptance,effective_at,expires_at,created_at,issuance_rule_id,approval_request_id FROM ue_authority_mandates WHERE id=$3`,[id,person,M])
@@ -85,7 +110,7 @@ async function readyReferral(){
  await grantPerson(M2,'parent-approver');await grantPerson(M3,'representative')
  await record('adjudication_approval',{...binding,sourceClause:'Synthetic referral',mandateId:M2,parentPartyRef:'synthetic-affiliated-parent',parentRecordingMode:'approved_delegated_signatory',evidenceRef:'parent approval',note:'Explicit adopted parent approval.'},{actor:'parent-approver',parent:F})
  await record('adjudication_representation',{...binding,sourceClause:'Synthetic referral',mandateId:M3,evidenceRef:'representation decision',note:'Accepted source-bound representation.'},{actor:'representative',parent:F})
- await pg.query(`INSERT INTO grievance_deadlines(id,organization_id,grievance_id,status,due_date,calculation_provenance,deadline_type) VALUES($1,$2,$3,'pending','2099-01-01',$4,'procedural:referral')`,[X,O,C,{caseSource:{bindingId:B},ruleSet:{id:R,version:1}}])
+ await pg.query(`INSERT INTO grievance_deadlines(id,grievance_id,status,due_date,calculation_provenance,deadline_type) VALUES($1,$2,'pending','2099-01-01',$3,'procedural:referral')`,[X,C,{caseSource:{bindingId:B},ruleSet:{id:R,version:1}}])
 }
 async function command(table:'arbitrations'|'grievances',options:{status?:string;audit?:boolean;reviewId?:string;basis?:string}={}){
  await pg.exec('BEGIN')

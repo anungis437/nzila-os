@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
+import { NextRequest } from 'next/server';
 import { drizzle } from 'drizzle-orm/pglite';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -39,6 +41,9 @@ vi.mock('@/lib/blob-client', () => ({ generateSasUrl: state.sas,
 
 const lifecycle = await import('@/lib/documents/intake-lifecycle');
 const admission = await import('../document-admission');
+const { sourceAdmissionExists } = await import('../document-admission-contract');
+const admissionPredicate = new PgDialect().sqlToQuery(sourceAdmissionExists);
+if (admissionPredicate.params.length) throw new Error('Admission namespace control requires the actual closed source predicate');
 const { issueDocumentDownload } = await import('@/lib/documents/download-issuance');
 const { POST } = await import('@/app/api/documents/repository/[id]/versions/route');
 const stub = await import('@/app/api/__tests__/support/with-api-stub');
@@ -50,7 +55,7 @@ const evidence = async () => (await q('SELECT * FROM ue_imported_document_eviden
 const versions = async () => (await q('SELECT * FROM document_versions WHERE document_id = $1 ORDER BY version_no', [DOC])).rows;
 const post = (body: Record<string, unknown>, user = USER) => {
   stub.resetCaller(); stub.caller.organizationId = ORG; stub.caller.userId = user; stub.caller.role = 'admin';
-  return POST(new Request(`https://app.example.org/api/documents/repository/${DOC}/versions`, { method: 'POST', body: JSON.stringify(body) }), { params: { id: DOC } });
+  return POST(new NextRequest(`https://app.example.org/api/documents/repository/${DOC}/versions`, { method: 'POST', body: JSON.stringify(body) }), { params: { id: DOC } });
 };
 async function intake(bytes = BYTES, input: Partial<Parameters<typeof lifecycle.openIntake>[0]> = {}) {
   const result = await lifecycle.openIntake({ organizationId: ORG, userId: USER, operation: 'append_version', targetDocumentId: DOC,
@@ -72,6 +77,13 @@ beforeAll(async () => {
       || statement.includes('ue_imported_document_evidence_org_idx') || statement.includes('FUNCTION public.ue_imported_document_evidence_guard()')
       || statement.includes('TRIGGER ue_imported_document_evidence_guard') || statement.includes('TRIGGER IF EXISTS ue_imported_document_evidence_guard')) await pg.exec(statement);
   }
+  // The namespace controls use a strict private role with only the columns the source predicate reads.
+  // They do not qualify canonical sessions, provider scanning or whole installed companion authority.
+  await q('CREATE ROLE ue_admission_namespace_reader NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT');
+  await q('GRANT USAGE ON SCHEMA public TO ue_admission_namespace_reader');
+  await q('GRANT SELECT(id,organization_id,document_id,source_declared_digest) ON public.ue_imported_document_evidence TO ue_admission_namespace_reader');
+  await q('GRANT SELECT(id,organization_id,document_id,content_hash,metadata,storage_key) ON public.document_versions TO ue_admission_namespace_reader');
+  await q('GRANT SELECT(id,organization_id,accepted_version_id,accepted_document_id,status,operation,target_document_id,content_hash,storage_key) ON public.document_intakes TO ue_admission_namespace_reader');
 });
 afterAll(async () => { await pg.close(); vi.unstubAllEnvs(); });
 beforeEach(async () => {
@@ -87,6 +99,35 @@ beforeEach(async () => {
   await q(`INSERT INTO document_versions (organization_id,document_id,version_no,storage_key,content_hash,uploaded_by)
     VALUES ($1,$2,1,'https://source.example.org/reference.pdf',$3,$4)`, [ORG, DOC, 'unverified:' + DOC, USER]);
   await q(`INSERT INTO ue_imported_document_evidence (organization_id,document_id,batch_id,source_declared_digest) VALUES ($1,$2,$3,$4)`, [ORG, DOC, BATCH, sha(BYTES)]);
+});
+
+describe('shared imported admission SQL under a fixed private search path',()=>{
+  it('resolves actual public models with pg_catalog alone without treating a source reference as admitted content',async()=>{
+    await q('BEGIN');
+    try {
+      await q('SET LOCAL ROLE ue_admission_namespace_reader');
+      await q('SET LOCAL search_path=pg_catalog');
+      const result=await q(`SELECT ${admissionPredicate.sql} AS admitted FROM public.ue_imported_document_evidence e WHERE e.document_id=$1`,[DOC]);
+      expect(result.rows).toEqual([{admitted:false}]);
+    } finally { await q('ROLLBACK'); }
+  });
+  it('rejects forged TEMP intake/version facts while the real public source remains unadmitted',async()=>{
+    const source=await evidence(),version=randomUUID(),intakeId=randomUUID();
+    await q('BEGIN');
+    try {
+      await q('CREATE TEMP TABLE document_versions(id uuid,organization_id uuid,document_id uuid,content_hash text,metadata jsonb,storage_key text)');
+      await q('CREATE TEMP TABLE document_intakes(id uuid,organization_id uuid,accepted_version_id uuid,accepted_document_id uuid,status text,operation text,target_document_id uuid,content_hash text,storage_key text)');
+      // Adversarial fabricated labels are TEMP-only counterexamples, never accepted provider evidence.
+      await q('INSERT INTO pg_temp.document_versions VALUES($1,$2,$3,$4,$5,$6)',[version,ORG,DOC,sha(BYTES),JSON.stringify({importAdmission:{evidenceId:source.id,intakeId,scanStatus:'clean',scanEngine:'clamav'}}),'forged-temp-key']);
+      await q("INSERT INTO pg_temp.document_intakes VALUES($1,$2,$3,$4,'accepted','append_version',$4,$5,$6)",[intakeId,ORG,version,DOC,sha(BYTES),'forged-temp-key']);
+      await q('GRANT SELECT ON pg_temp.document_versions,pg_temp.document_intakes TO ue_admission_namespace_reader');
+      await q('SET LOCAL ROLE ue_admission_namespace_reader');
+      await q('SET LOCAL search_path=pg_catalog');
+      expect((await q('SELECT count(*)::int AS n FROM document_versions')).rows).toEqual([{n:1}]);
+      const result=await q(`SELECT ${admissionPredicate.sql} AS admitted FROM public.ue_imported_document_evidence e WHERE e.document_id=$1`,[DOC]);
+      expect(result.rows).toEqual([{admitted:false}]);
+    } finally { await q('ROLLBACK'); }
+  });
 });
 
 describe('imported file admission through the real intake/version route', () => {

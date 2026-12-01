@@ -5011,6 +5011,7 @@
     "title": "Signaler un incident de sécurité",
     "subtitle": "Documentez les incidents de sécurité au travail, les quasi-accidents et les blessures. Tous les rapports sont confidentiels et aident à améliorer la sécurité au travail.",
     "backToIncidents": "Retour aux incidents",
+    "backToDashboard": "Retour au tableau de bord",
     "noOrg": {
       "title": "Aucune organisation sélectionnée",
       "description": "Veuillez sélectionner une organisation pour signaler un incident.",
