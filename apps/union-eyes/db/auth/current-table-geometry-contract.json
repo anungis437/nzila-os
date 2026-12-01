@@ -139,7 +139,7 @@
     "public.user_signatures",
     "public.workplace_incidents"
   ],
-  "sourceSha256": "8a4d28ca55bbca59c29aa4675f5b6b9e5b8551482f9841471f3ee6cd733d1986",
+  "sourceSha256": "d8a33275dd7d837d38220de1dedd1a4bed270e1adaa87cf6ca868a2b46df336c",
   "tables": [
     {
       "databaseCollation": {

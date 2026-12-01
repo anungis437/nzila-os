@@ -141,10 +141,10 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "26dc52aafeb26789fbc902bdc45edc73b2ce156044cd443c2291e3c13a233acc",
-    "sourceSha256": "20c65856c220d7682908ae3b4bda36b6c3a1ba960464818b61cd3b5a2f2f3da9",
+    "programmesSha256": "05aa7bcc1417638fab8ca8bd361192908a653a3ca9a0fb99b0f702e8d6551e53",
+    "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "8a4d28ca55bbca59c29aa4675f5b6b9e5b8551482f9841471f3ee6cd733d1986"
+    "physicalSourceSha256": "d8a33275dd7d837d38220de1dedd1a4bed270e1adaa87cf6ca868a2b46df336c"
   },
   "scope": {
     "tables": [
@@ -257720,7 +257720,7 @@
         "roles": [
           "ue_external_packet_reader"
         ],
-        "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY ((ARRAY[(NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::character varying, ((ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text)::character varying])::text[])))",
+        "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY (ARRAY[NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text), (ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text])))",
         "command": "SELECT",
         "permissive": "PERMISSIVE"
       }
@@ -368995,7 +368995,7 @@
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY ((ARRAY[(NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::character varying, ((ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text)::character varying])::text[])))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY (ARRAY[NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text), (ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text])))",
           "with_check": null,
           "roles": [
             "ue_external_packet_reader"
@@ -594556,7 +594556,7 @@
           "polname": "ue_packet_recipient_code_audit_read",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY ((ARRAY[(NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::character varying, ((ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text)::character varying])::text[])))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY (ARRAY[NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text), (ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text])))",
           "with_check": null,
           "roles": [
             "ue_external_packet_reader"

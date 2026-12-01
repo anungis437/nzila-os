@@ -1,7 +1,7 @@
 {
   "version": "UE_COMPLETE_SOURCE_POLICIES_PG16/1",
   "postgresMajor": 16,
-  "sourceSha256": "20c65856c220d7682908ae3b4bda36b6c3a1ba960464818b61cd3b5a2f2f3da9",
+  "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
   "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
   "policies": [
     {
@@ -349,7 +349,7 @@
       "roles": [
         "ue_external_packet_reader"
       ],
-      "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY ((ARRAY[(NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::character varying, ((ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text)::character varying])::text[])))",
+      "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((resource_type)::text = 'external_recipient_code'::text) AND ((action)::text = ANY ((ARRAY['external_recipient_code.created'::character varying, 'external_recipient_code.revoked'::character varying, 'external_recipient_code.consumed'::character varying])::text[])) AND ((resource_id)::text = ANY (ARRAY[NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text), (ue_external_recipient_terminal_id_v1((NULLIF(current_setting('ue.external_recipient_code'::text, true), ''::text))::uuid))::text])))",
       "check": null
     },
     {

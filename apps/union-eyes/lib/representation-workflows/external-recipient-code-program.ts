@@ -212,8 +212,8 @@ export const EXTERNAL_RECIPIENT_CODE_POLICIES=[
   organization_id::text=NULLIF(current_setting('app.current_org_id',true),'')
   AND user_id=NULLIF(current_setting('app.current_user_id',true),'') AND resource_type='external_recipient_code'
   AND action IN('external_recipient_code.created','external_recipient_code.revoked','external_recipient_code.consumed')
-  AND resource_id IN(NULLIF(current_setting('ue.external_recipient_code',true),''),
-   public.ue_external_recipient_terminal_id_v1(NULLIF(current_setting('ue.external_recipient_code',true),'')::uuid)::text)`},
+  AND resource_id::text = ANY(ARRAY[NULLIF(current_setting('ue.external_recipient_code',true),'')::text,
+   public.ue_external_recipient_terminal_id_v1(NULLIF(current_setting('ue.external_recipient_code',true),'')::uuid)::text])`},
  {name:'ue_packet_recipient_code_select',table:'ue_authority_requests',command:'SELECT',restrictive:false,predicate:`operation='${operation}'
   AND id IN(NULLIF(current_setting('ue.external_recipient_code',true),'')::uuid,
    public.ue_external_recipient_terminal_id_v1(NULLIF(current_setting('ue.external_recipient_code',true),'')::uuid))`},

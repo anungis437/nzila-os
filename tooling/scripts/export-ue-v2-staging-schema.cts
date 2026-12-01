@@ -19,6 +19,7 @@ const {
 } = require(path.join(base, 'installer.ts'))
 const { compileMinimumRoleProvisioningSql } = require(path.join(base, 'minimum-installer.ts'))
 const { qualifyNativePrivileges } = require(path.join(base, 'manifest-security.ts'))
+const { canonicalCatalogObject } = require(path.join(base, 'catalog-normalization.ts'))
 const { sqlFromGuardedDump } = require('./lib/ue-guarded-postgres-dump.mjs')
 const { transformSchemaDump, transformReceiptDump } = require(
   path.join(root, 'apps/union-eyes/scripts/production/prepare-bootstrap-restore.ts'),
@@ -209,13 +210,16 @@ async function main() {
   if (catalogDigest(restoredCatalog) !== catalogDigest(expected)) {
     const expectedById = new Map(expected.map((o: any) => [`${o.kind}:${o.id}`, o]))
     const actualById = new Map(restoredCatalog.map((o: any) => [`${o.kind}:${o.id}`, o]))
-    const differences = [...new Set([...expectedById.keys(), ...actualById.keys()])].flatMap(id => {
+    const rawDifferences = [...new Set([...expectedById.keys(), ...actualById.keys()])].flatMap(id => {
       const a: any = expectedById.get(id), b: any = actualById.get(id)
       if (JSON.stringify(a) === JSON.stringify(b)) return []
       return [{ id, expected: a, actual: b }]
     })
+    const differences = rawDifferences.filter(d => !d.expected || !d.actual ||
+      JSON.stringify(canonicalCatalogObject(d.expected)) !== JSON.stringify(canonicalCatalogObject(d.actual)))
+    fs.writeFileSync(out + '.raw-catalog-differences.json', JSON.stringify(rawDifferences, null, 2) + '\n')
     fs.writeFileSync(out + '.catalog-differences.json', JSON.stringify(differences, null, 2) + '\n')
-    console.error(JSON.stringify({ restoreCatalogDifferences: differences.length, examples: differences.slice(0, 12).map(d => ({ id: d.id, expected: JSON.stringify(d.expected?.definition).slice(0, 450), actual: JSON.stringify(d.actual?.definition).slice(0, 450) })) }))
+    console.error(JSON.stringify({ restoreCatalogDifferences: differences.length, rawCatalogDifferences: rawDifferences.length, examples: differences.slice(0, 12).map(d => ({ id: d.id, expected: JSON.stringify(d.expected?.definition).slice(0, 450), actual: JSON.stringify(d.actual?.definition).slice(0, 450) })) }))
     throw new Error('RESTORE_CATALOG_MISMATCH')
   }
   phase = 'ROUNDTRIP_PRIVILEGES'
