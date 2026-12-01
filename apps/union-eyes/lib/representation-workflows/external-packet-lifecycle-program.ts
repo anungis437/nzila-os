@@ -263,7 +263,7 @@ BEGIN
    AND a.action='external_packet.'||NEW.event_kind AND (a.details->>'requestId')=NEW.request_id::text
    AND (a.details->>'operationId')=NEW.operation_id::text AND (a.details->>'bindingSha256')=(NEW.payload->>'bindingSha256')
    AND (a.details->>'payloadSha256')=encode(sha256(convert_to(NEW.payload::text,'UTF8')),'hex')
-   AND public.ue_external_packet_row_current_v1(a.xmin))
+   AND public.ue_external_packet_current_audit_row_v1(a.id,a.organization_id))
    THEN RAISE EXCEPTION 'EXTERNAL_PACKET_MANDATORY_CURRENT_AUDIT_REQUIRED' USING ERRCODE='23514';END IF;
  ${restore}RETURN NULL;
 EXCEPTION WHEN OTHERS THEN ${restore}RAISE;END;`

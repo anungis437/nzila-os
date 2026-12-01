@@ -6,6 +6,7 @@ import {caseDomainFixture} from '../__tests__/case-primary-domain-testkit'
 import {EXTERNAL_RECIPIENT_ACTOR_FUNCTIONS} from './external-recipient-actor'
 import {EXTERNAL_RECIPIENT_SOURCE_FUNCTION,EXTERNAL_RECIPIENT_CONTEXT_FUNCTION} from './external-recipient-source'
 import {EXTERNAL_RECIPIENT_RECEIPT_AUTHORITY_FUNCTION} from './external-recipient-receipt'
+import {installCurrentPacketAuditFixture} from '../../lib/representation-workflows/__tests__/external-recipient-code-fixture'
 import {compileExternalRecipientCodeSql} from '../../lib/representation-workflows/external-recipient-code-program'
 import {compileExternalRecipientLinkSql} from '../../lib/representation-workflows/external-recipient-link-program'
 import {externalRecipientSharingCode} from '../../lib/representation-workflows/external-recipient-code'
@@ -25,7 +26,7 @@ export async function externalRecipientLinkFixture(){
  })
  await f.db.exec(`CREATE ROLE ue_external_packet_reader NOLOGIN NOINHERIT;GRANT USAGE ON SCHEMA public TO ue_external_packet_reader;
   GRANT SELECT,INSERT ON public.ue_authority_requests TO ue_external_packet_reader;
-  GRANT SELECT ON public.audit_logs TO ue_external_packet_reader;
+  GRANT SELECT(id,organization_id,user_id,resource_type,resource_id,action,details) ON public.audit_logs TO ue_external_packet_reader;
   CREATE TABLE public.representation_authorities(id uuid PRIMARY KEY,organization_id uuid NOT NULL,matter_type text NOT NULL,matter_id uuid NOT NULL,
    represented_person_id uuid NOT NULL,representative_user_id text NOT NULL,representative_organization_id uuid NOT NULL,scope text[] NOT NULL,
    source text NOT NULL,status text NOT NULL,effective_at timestamptz NOT NULL,expires_at timestamptz,revoked_at timestamptz,revoked_by text,
@@ -34,6 +35,7 @@ export async function externalRecipientLinkFixture(){
   GRANT SELECT,INSERT,UPDATE,DELETE ON public.representation_authorities TO union_eyes_runtime;
   CREATE POLICY fixture_existing_representation_runtime ON public.representation_authorities TO union_eyes_runtime
    USING(organization_id::text=current_setting('app.current_org_id',true)) WITH CHECK(organization_id::text=current_setting('app.current_org_id',true));`)
+ await installCurrentPacketAuditFixture(f.db)
  await f.db.exec(compileExternalRecipientCodeSql())
  for(const fn of[...EXTERNAL_RECIPIENT_ACTOR_FUNCTIONS,EXTERNAL_RECIPIENT_SOURCE_FUNCTION,EXTERNAL_RECIPIENT_CONTEXT_FUNCTION,EXTERNAL_RECIPIENT_RECEIPT_AUTHORITY_FUNCTION]){
   const types=fn.args.split(',').filter(Boolean).map(v=>v.trim().split(/\s+/).slice(1).join(' ')).join(',')

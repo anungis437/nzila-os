@@ -188,7 +188,7 @@ BEGIN
   OR NOT EXISTS(SELECT FROM public.audit_logs a WHERE a.organization_id=NEW.organization_id AND a.user_id=NEW.issuer_user_id
     AND a.resource_type='external_packet_request' AND a.resource_id=NEW.id::text AND a.action='external_packet.prepared'
     AND (a.details->>'operationId')=NEW.operation_id::text AND (a.details->>'bindingSha256')=NEW.binding_sha256
-    AND public.ue_external_packet_row_current_v1(a.xmin))
+    AND public.ue_external_packet_current_audit_row_v1(a.id,a.organization_id))
   THEN RAISE EXCEPTION 'EXTERNAL_PACKET_PREPARE_CURRENT_AUDIT_REQUIRED' USING ERRCODE='23514';END IF;
  ${restore}RETURN NULL;
 EXCEPTION WHEN OTHERS THEN ${restore}RAISE;END;`

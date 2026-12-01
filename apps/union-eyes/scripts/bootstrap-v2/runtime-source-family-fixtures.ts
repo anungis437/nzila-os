@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import type { WorkflowRuntimeInput } from './runtime-workflow-fixtures'
 import type { ColumnTableReport } from './runtime-column-security'
 import type { SystemMutationContract } from './system-mutation-contracts'
-import { failureSummary } from './runtime-guarded-case-fixtures'
+import { failureSummary, SYNTHETIC_CORRESPONDENCE_KEY } from './runtime-guarded-case-fixtures'
 import { MEMBER_RUNTIME_TABLES, prepareMemberRuntimeFixtures, memberRuntimeReportComplete } from './runtime-member-fixtures'
 import { OPERATIONAL_RUNTIME_TABLES, prepareOperationalRuntimeFixtures, operationalRuntimeReportComplete } from './runtime-operational-fixtures'
 import { SENSITIVE_RUNTIME_TABLES, prepareSensitiveRuntimeFixtures, sensitiveRuntimeReportComplete } from './runtime-sensitive-fixtures'
@@ -49,6 +49,15 @@ export async function prepareSourceFamilyRuntimeFixtures(input:WorkflowRuntimeIn
   const provenance:Record<string,unknown>={qualification:'CHRONOLOGICAL_NATIVE_COMPONENTS_NOT_A_SINGLE_FINAL_AUTHORIZATION_STATE'}
   const seedRows:Rows={},disposers:(()=>Promise<void>)[]=[]
   let ended=false,stage='PRIMARY_PREPARATION'
+  const observe=()=>{
+    const snapshot=(values:ReadonlyMap<string,ColumnTableReport>)=>[...values.values()].map(report=>({
+      table:report.table,status:report.status,cases:[...report.cases],
+      ...(typeof report.failure==='string'?{failure:report.failure}:{}),
+    }))
+    provenance.lastStage=stage
+    provenance.observedRuntimeReports=snapshot(reports)
+    provenance.observedSystemReports=snapshot(systemReports)
+  }
   const end=async()=>{
     if(ended)return;ended=true
     const results=await Promise.allSettled(disposers.reverse().map(dispose=>dispose()))
@@ -80,6 +89,8 @@ export async function prepareSourceFamilyRuntimeFixtures(input:WorkflowRuntimeIn
     if(report.status==='PASS')assert(sourceFamilySystemReportComplete(report),'SOURCE_FAMILY_INCOMPLETE_SYSTEM_REPORT')
     systemReports.set(table,report)
   }
+  const priorEvidenceKey=process.env.EVIDENCE_SEAL_KEY
+  process.env.EVIDENCE_SEAL_KEY=SYNTHETIC_CORRESPONDENCE_KEY
   try {
     const member=own(await prepareMemberRuntimeFixtures(input))
     const operational=own(await prepareOperationalRuntimeFixtures(input))
@@ -106,8 +117,10 @@ export async function prepareSourceFamilyRuntimeFixtures(input:WorkflowRuntimeIn
     for(const table of PROCEDURE_RUNTIME_TABLES)if(!reports.has(table))
       await record(table,()=>procedure.qualifyTable(table))
     await record('grievance_deadlines',()=>deadlines.qualifyTable('grievance_deadlines'))
+    stage='EXTERNAL_PACKET_PREPARATION'
     const packets=own(await prepareExternalPacketRuntimeFixtures(input,procedure.sourceForCase))
     for(const table of EXTERNAL_PACKET_RUNTIME_TABLES)await record(table,()=>packets.qualifyTable(table))
+    stage='ARBITRATION_PREPARATION'
     const arbitration=own(await prepareArbitrationRuntimeFixtures(input,procedure.sourceForCase))
     for(const table of ARBITRATION_RUNTIME_TABLES)await record(table,()=>arbitration.qualifyTable(table))
     for(const table of SOURCE_FAMILY_SYSTEM_TABLES)if(table!=='document_intakes')
@@ -122,8 +135,10 @@ export async function prepareSourceFamilyRuntimeFixtures(input:WorkflowRuntimeIn
       phase:formal.has(table)?'FORMAL_AFTER_ORIGINAL_ESCALATION':'PRIMARY_BEFORE_ORIGINAL_ESCALATION',
       rows:pair?.map(row=>Object.fromEntries(fields.filter(field=>field in row).map(field=>[field,row[field]])))}))
     assert.equal(reports.size,SOURCE_FAMILY_RUNTIME_TABLES.length,'SOURCE_FAMILY_DENOMINATOR_CHANGED')
+    observe()
     return{reports,systemReports,seedRows,provenance,end}
   } catch(error) {
+    observe()
     // Preserve every actual observation already made; unexecuted rows remain explicit failures.
     const failure=`${stage}:${failureSummary(error,['SOURCE_FAMILY_PRIMARY_PHASE_NOT_QUALIFIED'])}`
     for(const table of SOURCE_FAMILY_RUNTIME_TABLES)if(!reports.has(table))
@@ -132,5 +147,8 @@ export async function prepareSourceFamilyRuntimeFixtures(input:WorkflowRuntimeIn
       systemReports.set(table,{table,status:'FAIL',cases:[],failure})
     try{await end()}catch(cleanup){throw new AggregateError([error,cleanup],'Source fixture preparation and cleanup failed',{cause:error})}
     return{reports,systemReports,seedRows,provenance,end}
+  } finally {
+    if(priorEvidenceKey===undefined)delete process.env.EVIDENCE_SEAL_KEY
+    else process.env.EVIDENCE_SEAL_KEY=priorEvidenceKey
   }
 }

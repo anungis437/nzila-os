@@ -24,13 +24,14 @@ type Row=Record<string,unknown>
 const witnesses=()=>[
   'FORMAL_AFTER_ORIGINAL_ESCALATION_VERIFIED','SYNTHETIC_ADOPTED_POLICY_AND_ACCEPTED_SOURCE_MANDATES_VERIFIED',
   'MISSING_FINDING_APPROVAL_AND_REPRESENTATION_DENIED_WITHOUT_WRITES',
-  'REAL_ORDERED_DECISIONS_AND_ORIGINAL_ARBITRATION_CREATE_AUDIT_VERIFIED',
+  'REAL_ORDERED_DECISIONS_AND_ORIGINAL_ARBITRATION_CREATE_AUDIT_VERIFIED','SOURCE_CREATED_SAME_ORGANIZATION_PARENT_ROWS_VERIFIED',
   'BOTH_CURRENT_CASEHOLDER_UNAUDITED_UPDATES_DENIED_23514','BOTH_AUTHORIZED_ORIGINAL_PATCH_AND_AUDIT_ROLLED_BACK','ALL_ORIGINAL_HISTORY_BYTES_PRESERVED',
   ...GUARDED_CASE_ACTOR_CLASSES.flatMap(actor=>GUARDED_CASE_PARTIES.flatMap(party=>[
     `${actor}:${party}:LIVE_TENANT_READ_AND_FOREIGN_ISOLATION_VERIFIED`,
     `${actor}:${party}:MISSING_AND_FORGED_CONTEXT_DENIED`,
     `${actor}:${party}:ROW_SECURITY_AND_OWNER_SYSTEM_BYPASS_DENIED`,
-    `${actor}:${party}:FOREIGN_PARENT_SUBSTITUTION_DENIED_23514`,
+    `${actor}:${party}:FOREIGN_PARENT_SUBSTITUTION_DENIED_BY_RLS_42501`,
+    `${actor}:${party}:SAME_ORGANIZATION_PARENT_SUBSTITUTION_DENIED_23514`,
   ])),
 ].map(value=>`arbitrations:${value}`)
 export function arbitrationRuntimeReportComplete(report:ColumnTableReport):boolean {
@@ -46,7 +47,7 @@ export function arbitrationFixtureRefusal(error:unknown,code:string,message:stri
 export async function prepareArbitrationRuntimeFixtures(input:WorkflowRuntimeInput,
   sourceForCase:(caseId:string)=>Promise<NativeProcedureCaseSource>){
   const parties=input.guarded.parties;assert(parties&&parties.length===2,'ARBITRATION_GENUINE_PARTIES_REQUIRED')
-  const harness=openGuardedSessionHarness(input),ids:[string,string]=['','']
+  const harness=openGuardedSessionHarness(input),ids:[string,string]=['',''],sameOrganizationParents:[string,string]=['','']
   const seedRows:Partial<Record<'arbitrations',[Row,Row]>>={}
   let prepared:Promise<void>|undefined,ended=false
   const cases:string[]=[]
@@ -79,6 +80,13 @@ export async function prepareArbitrationRuntimeFixtures(input:WorkflowRuntimeInp
       assert.equal(source.authoritySourceInstrument,'Synthetic native fixture adjudication authority; no institutional adoption')
       assert.equal(source.executiveMandateIds.length,3)
       assert.equal(new Set(source.executiveMandateIds).size,3)
+      // Read the other parent produced by the original member group-intake command; no test parent is invented.
+      const groupParents=(await input.operator.query<{id:string}>(`SELECT id::text FROM public.grievances
+        WHERE organization_id=$1 AND represented_member_user_id=$2 AND created_by=$2 AND type='group'
+          AND is_group_grievance IS TRUE AND status='draft' AND title='Synthetic native group intake' AND id<>$3`,
+        [party.party.organizationId,party.party.member.userId,party.caseId])).rows
+      assert.equal(groupParents.length,1,'ARBITRATION_SOURCE_CREATED_SAME_ORGANIZATION_PARENT_REQUIRED')
+      sameOrganizationParents[index]=groupParents[0].id
       await harness.withinRequest(party.party.handler,async(tx,exec)=>{
         const formal=(await exec.query<{id:string}>(`SELECT b.id::text FROM grievance_procedure_bindings b
           JOIN grievances g ON g.id=b.grievance_id AND g.organization_id=b.organization_id
@@ -139,6 +147,7 @@ export async function prepareArbitrationRuntimeFixtures(input:WorkflowRuntimeInp
     mark('SYNTHETIC_ADOPTED_POLICY_AND_ACCEPTED_SOURCE_MANDATES_VERIFIED')
     mark('MISSING_FINDING_APPROVAL_AND_REPRESENTATION_DENIED_WITHOUT_WRITES')
     mark('REAL_ORDERED_DECISIONS_AND_ORIGINAL_ARBITRATION_CREATE_AUDIT_VERIFIED')
+    mark('SOURCE_CREATED_SAME_ORGANIZATION_PARENT_ROWS_VERIFIED')
     const pair:Row[]=[]
     for(const id of ids){const [value]=(await input.operator.query<{row:Row;ue_v2_ctid:string}>(
       'SELECT to_jsonb(a) AS row,ctid::text AS ue_v2_ctid FROM arbitrations a WHERE id=$1',[id])).rows
@@ -162,9 +171,19 @@ export async function prepareArbitrationRuntimeFixtures(input:WorkflowRuntimeInp
         await assert.rejects(harness.within(actor,async(_tx,exec)=>{await exec.query('SET LOCAL row_security=off');return visible(exec)},{actorClass}),exactDenied)
         for(const role of ['union_eyes_system','ue_v2_owner'])await assert.rejects(harness.within(actor,(_tx,exec)=>exec.query(`SET LOCAL ROLE ${role}`),{actorClass}),exactDenied)
         await unchanged(before);mark(`${stage}:ROW_SECURITY_AND_OWNER_SYSTEM_BYPASS_DENIED`)
-        await assert.rejects(harness.within(actor,(_tx,exec)=>exec.query('UPDATE arbitrations SET grievance_id=$1 WHERE id=$2',
-          [parties[1-index].caseId,ids[index]]),{actorClass}),error=>arbitrationFixtureRefusal(error,'23514','CASE_DECISION_ARBITRATION_PARENT_IMMUTABLE'))
-        await unchanged(before);mark(`${stage}:FOREIGN_PARENT_SUBSTITUTION_DENIED_23514`)
+        const refuseParent=async(parentId:string,code:string,message:string)=>{
+          await assert.rejects(harness.within(actor,(_tx,exec)=>exec.query('UPDATE arbitrations SET grievance_id=$1 WHERE id=$2',
+            [parentId,ids[index]]),{actorClass,rollback:true}),error=>{
+            if(arbitrationFixtureRefusal(error,code,message))return true
+            throw error // Keep the actual PostgreSQL cause for safe source-failure attribution.
+          })
+          await unchanged(before)
+        }
+        // The foreign parent's RLS check runs before deferred command guards; test each independent layer.
+        await refuseParent(parties[1-index].caseId,'42501','new row violates row-level security policy for table "arbitrations"')
+        mark(`${stage}:FOREIGN_PARENT_SUBSTITUTION_DENIED_BY_RLS_42501`)
+        await refuseParent(sameOrganizationParents[index],'23514','CASE_DECISION_ARBITRATION_PARENT_IMMUTABLE')
+        mark(`${stage}:SAME_ORGANIZATION_PARENT_SUBSTITUTION_DENIED_23514`)
       }
       for(const[index,party]of parties.entries()){
         await assert.rejects(harness.within(party.party.handler,(_tx,exec)=>exec.query("UPDATE arbitrations SET location='Unaudited native bypass attempt' WHERE id=$1",[ids[index]])),

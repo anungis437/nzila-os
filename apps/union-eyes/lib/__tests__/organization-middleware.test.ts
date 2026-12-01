@@ -9,8 +9,11 @@
  * Tier 1 — Security Perimeter
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { AuthOrgBindingError } from '@nzila/platform-auth/org-binding';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
+
+const mockOrganizationLoggerError = vi.hoisted(() => vi.fn());
 
 const mockCookieGet = vi.fn();
 vi.mock('next/headers', () => ({
@@ -48,7 +51,7 @@ vi.mock('@/lib/db/with-rls-context', () => ({
 
 vi.mock('@nzila/os-core', () => ({
   createLogger: vi.fn(() => ({
-    info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(),
+    info: vi.fn(), warn: vi.fn(), error: mockOrganizationLoggerError, debug: vi.fn(),
   })),
 }));
 
@@ -363,6 +366,95 @@ describe('withOrganizationAuth canonical V2 execution', () => {
     mockCanonicalEnabled.mockReturnValue(true);
     mockRequireUser.mockResolvedValue({ userId: 'user_1' } as unknown as Awaited<ReturnType<typeof mockRequireUser>>);
     mockCanonicalContext.mockResolvedValue({ userId: 'user_1', organizationId: 'org-1' });
+  });
+
+  describe('canonical binding transport', () => {
+    it.each(['UNAUTHENTICATED', 'ACTOR_MISMATCH', 'SESSION_AUTHORITY_REQUIRED'] as const)(
+      'returns the existing 401 envelope for %s at either canonical boundary', async code => {
+        const handler = vi.fn()
+        const request = new NextRequest('http://127.0.0.1/api/grievances')
+        mockRequireUser.mockRejectedValueOnce(new AuthOrgBindingError(code))
+        await withOrganizationAuth(handler)(request)
+        expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Unauthorized - Authentication required' }, { status: 401 })
+        mockCanonicalContext.mockRejectedValueOnce(new AuthOrgBindingError(code))
+        await withOrganizationAuth(handler)(request)
+        expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Unauthorized - Authentication required' }, { status: 401 })
+        expect(handler).not.toHaveBeenCalled()
+        expect(mockWithRLS).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['MEMBERSHIP_REQUIRED', 'INVALID_ORGANIZATION', 'ROLE_REQUIRED'] as const)(
+      'returns the existing 403 envelope for %s at either canonical boundary', async code => {
+        const handler = vi.fn()
+        const request = new NextRequest('http://127.0.0.1/api/grievances')
+        mockRequireUser.mockRejectedValueOnce(new AuthOrgBindingError(code))
+        await withOrganizationAuth(handler)(request)
+        expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Forbidden - User is not a member of this organization' }, { status: 403 })
+        mockCanonicalContext.mockRejectedValueOnce(new AuthOrgBindingError(code))
+        await withOrganizationAuth(handler)(request)
+        expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Forbidden - User is not a member of this organization' }, { status: 403 })
+        expect(handler).not.toHaveBeenCalled()
+        expect(mockWithRLS).not.toHaveBeenCalled()
+      },
+    )
+
+    it('keeps canonical storage errors at 500 without invoking the handler', async () => {
+      const handler = vi.fn()
+      mockCanonicalContext.mockRejectedValueOnce(new Error('binding storage unavailable'))
+      await withOrganizationAuth(handler)(new NextRequest('http://127.0.0.1/api/grievances'))
+      expect(handler).not.toHaveBeenCalled()
+      expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Internal server error' }, { status: 500 })
+    })
+
+    it('does not classify a lookalike code object as a canonical binding error', async () => {
+      const handler = vi.fn()
+      mockRequireUser.mockRejectedValueOnce({ code: 'UNAUTHENTICATED', message: 'untrusted' })
+      await withOrganizationAuth(handler)(new NextRequest('http://127.0.0.1/api/grievances'))
+      expect(handler).not.toHaveBeenCalled()
+      expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Internal server error' }, { status: 500 })
+    })
+
+    it('leaves the legacy error transport unchanged outside canonical mode', async () => {
+      mockCanonicalEnabled.mockReturnValue(false)
+      mockRequireUser.mockRejectedValueOnce(new AuthOrgBindingError('UNAUTHENTICATED'))
+      await withOrganizationAuth(vi.fn())(new NextRequest('http://127.0.0.1/api/grievances'))
+      expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Internal server error' }, { status: 500 })
+    })
+  })
+
+  it('keeps SQL parameters and private narratives out of catch logs while retaining safe diagnostics', async () => {
+    const canary = 'SYNTHETIC_PRIVATE_NARRATIVE_MUST_NOT_LOG';
+    const cause = Object.assign(new Error(`driver parameters: ${canary}`), { code: '23514' });
+    cause.name = 'DatabaseError';
+    mockCanonicalContext.mockRejectedValueOnce(new Error(`SELECT narrative WHERE value=$1; params: ${canary}`, { cause }));
+    const handler = vi.fn();
+    await withOrganizationAuth(handler)(new NextRequest('http://127.0.0.1/api/grievances'));
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(mockOrganizationLoggerError).toHaveBeenLastCalledWith('withOrganizationAuth failed', {
+      error: 'Error', cause: 'DatabaseError', sqlstate: '23514',
+    });
+    const logged = JSON.stringify(mockOrganizationLoggerError.mock.calls.at(-1));
+    expect(logged).not.toContain(canary);
+    expect(logged).not.toContain('SELECT');
+    expect(logged).not.toContain('params');
+    expect(logged).not.toContain('stack');
+    expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Internal server error' }, { status: 500 });
+  });
+
+  it('does not log malformed diagnostic names or SQLSTATE strings', async () => {
+    const canary = 'SYNTHETIC_MALFORMED_DIAGNOSTIC_MUST_NOT_LOG';
+    const failure = new Error(canary, { cause: { code: `23514\n${canary}` } });
+    failure.name = `Bearer ${canary}`;
+    mockCanonicalContext.mockRejectedValueOnce(failure);
+    await withOrganizationAuth(vi.fn())(new NextRequest('http://127.0.0.1/api/grievances'));
+
+    expect(mockOrganizationLoggerError).toHaveBeenLastCalledWith('withOrganizationAuth failed', {
+      error: 'UnknownError', cause: undefined, sqlstate: undefined,
+    });
+    expect(JSON.stringify(mockOrganizationLoggerError.mock.calls.at(-1))).not.toContain(canary);
+    expect(NextResponse.json).toHaveBeenLastCalledWith({ error: 'Internal server error' }, { status: 500 });
   });
 
   it('runs the handler inside the canonical organization RLS transaction and awaits its failures', async () => {

@@ -17,6 +17,7 @@ import { cookies } from 'next/headers'
 import { createLogger } from '@nzila/os-core'
 import { currentStateContextEnabled } from '@/lib/auth/canonical-bootstrap'
 import { getCanonicalOrganizationContext } from '@/lib/auth/canonical-context'
+import { AuthOrgBindingError } from '@nzila/platform-auth/org-binding'
 
 const logger = createLogger('organization-middleware')
 
@@ -100,10 +101,29 @@ export function withOrganizationAuth<T = any>(
       })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Internal server error'
+      // Driver messages and stacks can contain SQL parameters and private case narratives.
+      const cause = error instanceof Error ? error.cause : undefined
+      const sqlstate = cause && typeof cause === 'object' ? Reflect.get(cause, 'code') : undefined
       logger.error('withOrganizationAuth failed', {
-        error: message,
-        stack: error instanceof Error ? error.stack : undefined,
+        error: error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name)
+          ? error.name : 'UnknownError',
+        cause: cause instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(cause.name)
+          ? cause.name : undefined,
+        sqlstate: typeof sqlstate === 'string' && /^[0-9A-Z]{5}$/.test(sqlstate)
+          ? sqlstate : undefined,
       })
+      if (currentStateContextEnabled() && error instanceof AuthOrgBindingError) {
+        if (['UNAUTHENTICATED', 'ACTOR_MISMATCH', 'SESSION_AUTHORITY_REQUIRED'].includes(error.code)) {
+          return NextResponse.json(
+            { error: 'Unauthorized - Authentication required' },
+            { status: 401 },
+          )
+        }
+        return NextResponse.json(
+          { error: 'Forbidden - User is not a member of this organization' },
+          { status: 403 },
+        )
+      }
       if (message === 'Unauthorized') {
         return NextResponse.json(
           { error: 'Unauthorized - Authentication required' },

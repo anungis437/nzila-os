@@ -192,7 +192,7 @@ BEGIN
  IF NOT EXISTS(SELECT FROM public.audit_logs a WHERE a.organization_id=NEW.organization_id AND a.user_id=NEW.actor
   AND a.resource_type='external_recipient_code' AND a.resource_id=NEW.id::text
   AND a.action='external_recipient_code.'||(NEW.result->>'phase') AND a.details->>'requestHash'=NEW.request_hash
-  AND a.details->>'codeId'=code_id::text AND public.ue_external_packet_row_current_v1(a.xmin))
+  AND a.details->>'codeId'=code_id::text AND public.ue_external_packet_current_audit_row_v1(a.id,a.organization_id))
   THEN RAISE EXCEPTION 'RECIPIENT_CODE_MANDATORY_AUDIT_REQUIRED' USING ERRCODE='23514';END IF;
  ${restore}RETURN NULL;EXCEPTION WHEN OTHERS THEN ${restore}RAISE;END;`
 export const EXTERNAL_RECIPIENT_CODE_FUNCTIONS=[

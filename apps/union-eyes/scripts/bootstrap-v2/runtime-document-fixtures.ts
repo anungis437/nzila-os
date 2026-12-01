@@ -1,6 +1,9 @@
 /** Owned native document SQL/service components; never cloud, malware, HTTP or app-authority qualification. */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { hash, root } from './source'
 import { eq, sql } from 'drizzle-orm'
 import type { SystemMutationContract } from './system-mutation-contracts'
 import type { WorkflowRuntimeInput } from './runtime-workflow-fixtures'
@@ -179,7 +182,7 @@ export async function prepareDocumentRuntimeFixtures(input: WorkflowRuntimeInput
   async function qualifySystemTable(table:string,contract:Pick<SystemMutationContract,'table'|'caller'|'callerDigest'>):Promise<ColumnTableReport> {
     const cases:string[]=[]
     try {
-      assert.equal(table,'document_intakes');assert.equal(contract.table,table);assert.equal(contract.caller,'lib/documents/intake-lifecycle.ts');assert.equal(contract.callerDigest,input.plan.sourceCommitments['apps/union-eyes/'+contract.caller]);await assertPrimaryPhase();cases.push(`${table}:PHASE:PRIMARY_BEFORE_FORMALIZATION`);await bases()
+      assert.equal(table,'document_intakes');assert.equal(contract.table,table);assert.equal(contract.caller,'lib/documents/intake-lifecycle.ts');assert.equal(contract.callerDigest,hash(readFileSync(path.join(root,'apps','union-eyes',...contract.caller.split('/')),'utf8')),'DOCUMENT_SYSTEM_ACTUAL_CALLER_SOURCE_DRIFT');const committed=input.plan.sourceCommitments['apps/union-eyes/'+contract.caller];if(committed)assert.equal(contract.callerDigest,committed,'DOCUMENT_SYSTEM_PLAN_CALLER_SOURCE_DRIFT');await assertPrimaryPhase();cases.push(`${table}:PHASE:PRIMARY_BEFORE_FORMALIZATION`);await bases()
       const earliest=(await input.operator.query<{at:string|null}>('SELECT min(expires_at)::text AS at FROM public.document_intakes WHERE status=\'open\'')).rows[0].at
       const cutoff=new Date((earliest?new Date(earliest).getTime():Date.now())-3600000)
       const ownedIds:string[]=[]

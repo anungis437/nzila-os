@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto'
 import {PGlite} from '@electric-sql/pglite'
 import {it,expect} from 'vitest'
 import {CASE_DOMAIN_ROW_CURRENT_BODY} from '@/db/auth/case-primary-domain-guards'
+import {installCurrentPacketAuditFixture} from './external-recipient-code-fixture'
 import {externalArchiveFixture} from './external-packet-fixtures'
 import {externalPacketBindingHash} from '../external-packet-seal'
 import {compileExternalPacketLifecycleSql,EXTERNAL_PACKET_LIFECYCLE_FUNCTIONS} from '../external-packet-lifecycle-program'
@@ -39,6 +40,25 @@ async function fixture(){
   action text,resource_type text,resource_id text,user_id text,details jsonb,changes jsonb,content_hash text,previous_hash text,correlation_id uuid);
  `)
  await db.exec(declaration)
+ const literal=(value:string)=>"'"+value.replaceAll("'","''")+"'"
+ await db.exec(`CREATE SCHEMA user_management;
+  -- Controlled standing remains exactly the named fixture principal/org tuple, not real app authentication.
+  CREATE FUNCTION user_management.auth_business_org_authorized(row_org uuid,required_roles text[]) RETURNS boolean LANGUAGE sql AS $$SELECT required_roles IS NULL AND
+   CASE current_setting('fixture.party',true)
+    WHEN 'issuer' THEN row_org=${literal(b.organizationId)}::uuid AND current_setting('app.current_user_id',true)=${literal(b.issuerUserId)}
+    WHEN 'member' THEN row_org=${literal(b.organizationId)}::uuid AND current_setting('app.current_user_id',true)=${literal(b.representedMemberUserId)}
+    WHEN 'recipient' THEN row_org=${literal(b.representativeOrganizationId)}::uuid AND current_setting('app.current_user_id',true)=${literal(b.representativeUserId)}
+    ELSE false END$$;
+  ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;ALTER TABLE public.audit_logs FORCE ROW LEVEL SECURITY;
+  -- The actual packet source writer uses these same org/actor/resource audit policy predicates.
+  CREATE POLICY ue_packet_lifecycle_audit_chain_read ON public.audit_logs FOR SELECT TO ue_external_packet_reader
+   USING(organization_id=NULLIF(current_setting('ue.external_packet_org',true),'')::uuid);
+  CREATE POLICY ue_packet_lifecycle_audit_insert ON public.audit_logs FOR INSERT TO ue_external_packet_reader
+   WITH CHECK(organization_id=NULLIF(current_setting('ue.external_packet_org',true),'')::uuid AND user_id=NULLIF(current_setting('app.current_user_id',true),'')
+    AND ((resource_type='external_packet_event' AND action IN('external_packet.member_consented','external_packet.member_withdrew',
+     'external_packet.grant_issued','external_packet.grant_revoked','external_packet.approval_cast','external_packet.archive_released','external_packet.recipient_acknowledged'))
+      OR(resource_type='external_packet_request' AND action='external_packet.prepared')));`)
+ await installCurrentPacketAuditFixture(db)
  await db.exec(`CREATE FUNCTION public.fixture_party(id uuid) RETURNS text LANGUAGE sql AS $$SELECT nullif(current_setting('fixture.party',true),'')$$;
  CREATE FUNCTION public.ue_external_packet_current_party_v1(id uuid) RETURNS text LANGUAGE sql AS $$SELECT public.fixture_party(id)$$;
  CREATE FUNCTION public.ue_external_packet_scope_v1(id uuid) RETURNS jsonb LANGUAGE sql AS $$SELECT binding FROM public.ue_external_packet_requests
@@ -55,6 +75,9 @@ async function fixture(){
  await db.exec(`CREATE OR REPLACE FUNCTION public.ue_external_packet_institution_valid_v1(requested_request_id uuid) RETURNS boolean LANGUAGE sql AS
   $$SELECT coalesce(current_setting('fixture.institution',true),'true')='true'$$;
  GRANT SELECT ON ALL TABLES IN SCHEMA public TO ue_external_packet_reader;
+ REVOKE SELECT ON public.audit_logs FROM ue_external_packet_reader;
+ GRANT SELECT(id,audit_id,created_at,updated_at,organization_id,action,resource_type,resource_id,user_id,correlation_id,details,changes,content_hash,previous_hash)
+  ON public.audit_logs TO ue_external_packet_reader;
  GRANT INSERT ON public.ue_external_packet_requests,public.ue_external_packet_events,public.audit_logs TO ue_external_packet_reader;
  ALTER TABLE public.ue_external_packet_requests ENABLE ROW LEVEL SECURITY;ALTER TABLE public.ue_external_packet_requests FORCE ROW LEVEL SECURITY;
  ALTER TABLE public.ue_external_packet_events ENABLE ROW LEVEL SECURITY;ALTER TABLE public.ue_external_packet_events FORCE ROW LEVEL SECURITY;`)

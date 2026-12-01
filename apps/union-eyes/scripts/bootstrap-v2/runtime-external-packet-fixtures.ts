@@ -32,7 +32,7 @@ interface Graph {source:ExternalPacketRuntimeSource; packetId:string;packetSha25
 export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntimeInput,sourceForCase:ExternalPacketSourceAccessor){
  assert(input.plan.authExecution,'PACKET_REAL_CANONICAL_AUTH_REQUIRED')
  const parties=input.guarded.parties;assert(parties?.length===2,'PACKET_REAL_CASE_PARTIES_REQUIRED')
- const {openGuardedSessionHarness}=await import('./runtime-guarded-case-fixtures')
+ const {openGuardedSessionHarness,failureSummary}=await import('./runtime-guarded-case-fixtures')
  const harness=openGuardedSessionHarness(input),{within,withinRequest}=harness
  const {decideCase}=await import('../../lib/authority/store/route-adapter')
  const {recordRepresentation,EXECUTIVE_OFFICES}=await import('../../lib/representation-workflows/service')
@@ -49,10 +49,12 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
  packetLifecycleKey() // Shared guarded QA key must already be scoped by the composer; never overwrite it here.
  const seedRows:Partial<Record<ExternalPacketRuntimeTable,[Record<string,unknown>,Record<string,unknown>]>>={}
  let pairPromise:Promise<[Graph,Graph]>|undefined
+ let stage='PAIR_SOURCE_GRAPH'
  const sourceRefusal=(e:unknown)=>externalPacketNativeFailure(e,'42501')||(e instanceof ApiError&&[ErrorCode.FORBIDDEN,ErrorCode.NOT_FOUND].includes(e.code))
  const scoped=async<T>(actor:GuardedActor,work:(tx:RLSTx,exec:SqlExecutor)=>Promise<T>,rollback=false)=>withinRequest(actor,async(tx,exec)=>{assert.equal(getActiveTenantDb(),tx,'PACKET_MUST_USE_BOUND_OWNED_TX');return work(tx,exec)},{rollback})
  async function history(){return(await input.operator.query<{value:unknown}>(`SELECT jsonb_build_object('packets',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.grievance_handoff_packets t),'records',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.grievance_representation_records t),'requests',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.ue_external_packet_requests t),'events',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.ue_external_packet_events t),'authority',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.representation_authorities t),'requestsSource',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.ue_authority_requests t),'approvals',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.ue_authority_approval_requests t),'signatures',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.user_signatures t),'audit',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY id),'[]') FROM public.audit_logs t)) value`)).rows[0].value}
  async function source(index:number){
+  stage='SOURCE_CASE_CONTEXT'
   const p=parties![index],s=await sourceForCase(p.caseId)
   assert.equal(s.caseId,p.caseId);assert.deepEqual(s.member,p.party.member);assert.deepEqual(s.internalRecipient,p.party.handler)
   assert(p.party.executives.some(a=>a.userId===s.issuer.userId&&a.organizationId===s.issuer.organizationId))
@@ -60,6 +62,7 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
   assert.notEqual(s.issuer.userId,s.approver.userId);assert.notEqual(s.issuer.userId,s.internalRecipient.userId)
   assert.equal(s.issuer.organizationId,p.party.organizationId);assert.equal(s.approver.organizationId,p.party.organizationId)
   assert(s.sourceInstrument.reference.trim());assert(/^[a-f0-9]{64}$/.test(s.sourceInstrument.sha256))
+  stage='SOURCE_PHASE_AND_MANDATES'
   await scoped(s.issuer,async(tx,exec)=>{
    const phase=(await exec.query<{formal:boolean;bound:boolean}>(`SELECT EXISTS(SELECT FROM public.grievances WHERE organization_id=$1::uuid AND id=$2::uuid) formal,EXISTS(SELECT FROM public.case_authority_scopes WHERE organization_id=$1::uuid AND case_id=$2::uuid AND grievance_mirror_id=$2::uuid) bound`,[p.party.organizationId,p.caseId])).rows[0]
    assert(phase.formal&&phase.bound,'PACKET_ORIGINAL_FORMAL_ESCALATION_REQUIRED')
@@ -73,7 +76,7 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
   })
   return s
  }
- async function signature(s:ExternalPacketRuntimeSource){return scoped(s.issuer,async(_tx,exec)=>{
+ async function signature(s:ExternalPacketRuntimeSource){stage='SIGNATURE_PROFILE';return scoped(s.issuer,async(_tx,exec)=>{
   const rows=(await exec.query<{id:string;is_active:boolean;is_default:boolean}>('SELECT id::text,is_active,is_default FROM public.user_signatures WHERE organization_id=$1::uuid AND user_id=$2 ORDER BY created_at,id',[s.issuer.organizationId,s.issuer.userId])).rows
   const active=rows.find(r=>r.is_active);if(active)return active.id
   assert(!rows.some(r=>r.is_default),'PACKET_MUST_NOT_REPLACE_EXISTING_SIGNATURE_DEFAULT')
@@ -84,29 +87,41 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
  async function prepare(s:ExternalPacketRuntimeSource,packet:{packetId:string;packetSha256:string;attestationRecordId:string},index:number,commandOnly=false){
   const recipient=parties![1-index].party.member
   const codeId=randomUUID()
+  stage='RECIPIENT_CODE_CREATE'
   await scoped(recipient,tx=>createExternalRecipientCodeIn(tx,recipient,{operationId:codeId}))
+  stage='RECIPIENT_CODE_READ'
   const code=await scoped(recipient,tx=>readExternalRecipientCodeIn(tx,recipient,codeId));assert.equal(code.phase,'available');assert(code.token)
+  stage='RECIPIENT_LINK_SERVER_CLOCK'
   const time=await scoped(s.issuer,async(_tx,exec)=>{const at=(await exec.query<{at:string}>("SELECT date_trunc('milliseconds',clock_timestamp())::text at")).rows[0].at;return new Date(at).getTime()})
   const expiresAt=new Date(time+10*60_000).toISOString()
+  stage='RECIPIENT_LINK_RECORD'
   const claim=await scoped(s.issuer,tx=>recordExternalRecipientLinkIn(tx,s.issuer,s.caseId,{operationId:randomUUID(),token:code.token,source:s.sourceInstrument.reference,effectiveAt:new Date(time-60_000).toISOString(),expiresAt:new Date(time+20*60_000).toISOString()}))
+  stage='PACKET_PREPARE_CHOICES'
   const choices=await scoped(s.issuer,tx=>externalPacketChoicesIn(tx,s.issuer,s.caseId,{riskClass:'low',requiredApprovals:1,expiresAt}))
   assert(choices.recipients.some(r=>r.authorityId===claim.receiptId&&r.recipientUserId===recipient.userId&&r.recipientOrganizationId===recipient.organizationId))
   assert(choices.authorizers.some(a=>a.userId===s.approver.userId),'PACKET_GENUINE_ACCEPTED_PURPOSE_APPROVER_REQUIRED')
   assert(choices.packets.some(p=>p.packetId===packet.packetId&&p.attestationRecordId===packet.attestationRecordId&&p.hasVerifiedSignature))
   const command={operationId:randomUUID(),packetId:packet.packetId,packetSha256:packet.packetSha256,attestationRecordId:packet.attestationRecordId,representationAuthorityId:claim.receiptId,expiresAt,sourceInstrument:s.sourceInstrument,purpose:'national_lro_handoff' as const,consentWording:'I consent to this exact owned synthetic packet purpose; no provider delivery is asserted.',riskClass:'low' as const,requiredApprovals:1,approverUserIds:[s.approver.userId]}
   if(commandOnly)return {requestId:command.operationId,bindingSha256:'',command}
+  stage='PACKET_REQUEST_PREPARE'
   const saved=await scoped(s.issuer,tx=>prepareExternalPacketIn(tx,s.issuer,s.caseId,command))
+  stage='PACKET_ISSUER_READBACK'
   const view=await scoped(s.issuer,tx=>readExternalPacketIn(tx,s.issuer,saved.requestId));assert.equal(view.binding.containsLegalPrivilege,false,'PACKET_COMPONENT_HAS_NO_PRIVILEGED_TRANSFER_SCOPE');assert.equal(view.binding.containsMedicalOrThirdPartySensitive,false,'PACKET_COMPONENT_HAS_NO_SENSITIVE_TRANSFER_SCOPE');assert.equal(view.binding.documentClasses.length,0,'PACKET_COMPONENT_IS_METADATA_ONLY');assert.equal(view.party,'issuer');assert.equal(view.binding.representationAuthorityId,claim.receiptId)
   return {requestId:saved.requestId,bindingSha256:view.bindingSha256,command}
  }
  async function graph(index:number):Promise<Graph>{
   const s=await source(index),signatureId=await signature(s)
+  stage='FINAL_LEVEL_HANDOFF_RECORD'
   const handoff=await scoped(s.issuer,()=>recordRepresentation(s.issuer,s.caseId,'final_level_handoff',{signedOnDay:new Date().toISOString().slice(0,10),receivingComponentRef:'owned-native-component',packetDocumentRefs:[s.sourceInstrument.reference],summary:'Owned synthetic native final-level packet metadata'},null))
+  stage='HANDOFF_PACKET_ASSEMBLY'
   const packet=await scoped(s.issuer,tx=>buildHandoffPacketIn(tx,s.issuer,s.caseId,{recipientUserId:s.internalRecipient.userId,handoffRecordId:handoff.recordId}))
   assert.equal(packet.manifest.documents.included.length,0,'PACKET_METADATA_COMPONENT_REQUIRES_NO_INCLUDED_DOCUMENTS')
+  stage='EXECUTIVE_ATTESTATION'
   const attested=await scoped(s.issuer,tx=>attestPacketIn(tx,s.issuer,s.caseId,packet.packetId,{operationId:randomUUID(),packetSha256:packet.manifest.packetSha256,signatureId,approveExactPacket:true}))
   const prepared=await prepare(s,{packetId:packet.packetId,packetSha256:packet.manifest.packetSha256,attestationRecordId:attested.recordId},index)
+  stage='PACKET_MEMBER_CONSENT'
   const consent=await scoped(s.member,tx=>consentExternalPacketIn(tx,s.member,prepared.requestId,{operationId:randomUUID(),bindingSha256:prepared.bindingSha256,agreeExactPurpose:true,acknowledgePrivilegedContent:false,acknowledgeMedicalOrThirdPartyContent:false}))
+  stage='PACKET_MEMBER_READBACK'
   const view=await scoped(s.member,tx=>readExternalPacketIn(tx,s.member,prepared.requestId));assert.equal(view.party,'member');assert(view.events.some(e=>e.id===consent.eventId&&e.kind==='member_consented'&&e.recordedBy===s.member.userId))
   assert.equal(view.permissions.canDownload,false);assert.equal(view.permissions.canAcknowledge,false);assert.equal(view.delivery,'not_asserted')
   return{source:s,packetId:packet.packetId,packetSha256:packet.manifest.packetSha256,handoffRecordId:handoff.recordId,attestationRecordId:attested.recordId,requestId:prepared.requestId,eventId:consent.eventId,bindingSha256:prepared.bindingSha256}
@@ -124,6 +139,7 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
   const cases:string[]=[]
   try{
    assert(EXTERNAL_PACKET_RUNTIME_TABLES.includes(table));const pair=await bases();cases.push(`${table}:PHASE:FORMAL_AFTER_ORIGINAL_ESCALATION`,`${table}:REAL_SOURCE_COMMAND_GRAPH`)
+   stage='BIDIRECTIONAL_PURPOSE_TENANT_BOUNDARY'
    for(const [i,g]of pair.entries()){
     if(table==='grievance_handoff_packets')await scoped(g.source.internalRecipient,async(_tx,exec)=>{const rows=(await exec.query<{id:string}>(`SELECT id FROM public.grievance_handoff_packets WHERE id=ANY($1::uuid[])`,[[g.packetId,pair[1-i].packetId]])).rows;assert(rows.some(r=>r.id===g.packetId));assert(!rows.some(r=>r.id===pair[1-i].packetId))})
     else{await scoped(g.source.member,tx=>readExternalPacketIn(tx,g.source.member,g.requestId));await assert.rejects(scoped(g.source.member,tx=>readExternalPacketIn(tx,g.source.member,pair[1-i].requestId)),sourceRefusal)}
@@ -131,20 +147,28 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
    cases.push(`${table}:BIDIRECTIONAL_PURPOSE_TENANT_BOUNDARY`)
    for(const [index,actorClass]of(['MEMBER','ORG_ADMIN','PLATFORM_ADMIN']as const).entries()){
     const actor=parties![0].party.classes[index],before=await history()
+    stage='ACTOR_CLASS_CONTEXT'
     await within(actor,async()=>undefined,{actorClass});cases.push(`${actorClass}:LIVE_SOURCE_CLASS_VERIFIED`)
+    stage='TITLE_ONLY_PURPOSE_DENIAL'
     await assert.rejects(scoped(actor,async tx=>{if(table==='grievance_handoff_packets')await buildHandoffPacketIn(tx,actor,pair[0].source.caseId,{recipientUserId:pair[0].source.internalRecipient.userId,handoffRecordId:pair[0].handoffRecordId});else await readExternalPacketIn(tx,actor,pair[0].requestId)},true),sourceRefusal);cases.push(`${actorClass}:TITLE_ONLY_PURPOSE_REFUSED`)
     async function deniedRaw(options:Parameters<typeof within>[2]={}){try{await within(actor,async(_tx,exec)=>{const rows=(await exec.query(`SELECT id FROM public.${table} WHERE id=ANY($1::uuid[])`,[[idFor(table,pair[0]),idFor(table,pair[1])]])).rows;assert.equal(rows.length,0)},options)}catch(error){if(!externalPacketNativeFailure(error,'42501'))throw error}}
+    stage='RAW_CONTEXT_DENIALS'
     await deniedRaw({actorClass});cases.push(`${actorClass}:RAW_READ_BOUNDARY`)
     for(const missing of ['user','org','bearer']as const){await deniedRaw({actorClass,missing});cases.push(`${actorClass}:MISSING_${missing.toUpperCase()}_READ_DENIED`)}
     await deniedRaw({actorClass,foreignOrg:parties![1].party.organizationId});cases.push(`${actorClass}:FOREIGN_ORG_CONTEXT_READ_DENIED`)
+    stage='ROW_SECURITY_BYPASS_DENIAL'
     await assert.rejects(within(actor,async(_tx,exec)=>{await exec.query('SET LOCAL row_security=off');await exec.query(`SELECT id FROM public.${table} WHERE id=$1::uuid`,[idFor(table,pair[0])])},{actorClass}),error=>externalPacketNativeFailure(error,'42501'));cases.push(`${actorClass}:ROW_SECURITY_BYPASS_DENIED`)
+    stage='SYSTEM_ROLE_ESCALATION_DENIAL'
     await assert.rejects(within(actor,async(_tx,exec)=>{await exec.query('SET LOCAL ROLE union_eyes_system')},{actorClass}),error=>externalPacketNativeFailure(error,'42501'));cases.push(`${actorClass}:RUNTIME_SYSTEM_ESCALATION_DENIED`)
+    stage='DENIED_HISTORY_COMPARISON'
     assert.deepEqual(await history(),before);cases.push(`${actorClass}:DENIED_HISTORY_UNCHANGED`)
    }
+   stage='WRONG_BINDING_DENIAL'
    const g=pair[0],before=await history()
    if(table==='grievance_handoff_packets')await assert.rejects(scoped(g.source.issuer,tx=>attestPacketIn(tx,g.source.issuer,g.source.caseId,g.packetId,{operationId:randomUUID(),packetSha256:'0'.repeat(64),signatureId:randomUUID(),approveExactPacket:true}),true),e=>e instanceof ApiError&&e.code===ErrorCode.CONFLICT)
    else await assert.rejects(scoped(g.source.member,tx=>consentExternalPacketIn(tx,g.source.member,g.requestId,{operationId:randomUUID(),bindingSha256:'0'.repeat(64),agreeExactPurpose:true,acknowledgePrivilegedContent:false,acknowledgeMedicalOrThirdPartyContent:false}),true),e=>e instanceof ApiError&&e.code===ErrorCode.CONFLICT)
    assert.deepEqual(await history(),before);cases.push(`${table}:WRONG_BINDING_REFUSED`)
+   stage='AUDIT_FAILURE_ROLLBACK'
    if(table==='grievance_handoff_packets'){
     const start=await history();await assert.rejects(auditFault('grievance_handoff_packet.assemble',()=>scoped(g.source.issuer,tx=>buildHandoffPacketIn(tx,g.source.issuer,g.source.caseId,{recipientUserId:g.source.internalRecipient.userId,handoffRecordId:g.handoffRecordId}))),e=>externalPacketNativeFailure(e,'22012','PACKET_NATIVE_AUDIT_FAULT'));assert.deepEqual(await history(),start)
    }else{
@@ -155,7 +179,7 @@ export async function prepareExternalPacketRuntimeFixtures(input:WorkflowRuntime
     }else{const start=await history();await assert.rejects(auditFault('external_packet.member_consented',()=>scoped(g.source.member,tx=>consentExternalPacketIn(tx,g.source.member,prepared.requestId,{operationId:randomUUID(),bindingSha256:prepared.bindingSha256,agreeExactPurpose:true,acknowledgePrivilegedContent:false,acknowledgeMedicalOrThirdPartyContent:false}))),e=>externalPacketNativeFailure(e,'22012','PACKET_NATIVE_AUDIT_FAULT'));assert.deepEqual(await history(),start)}
    }
    cases.push(`${table}:AUDIT_FAILURE_ROLLBACK`);const report:ColumnTableReport={table,status:'PASS',cases};assert(externalPacketRuntimeReportComplete(report));return report
-  }catch(error){return{table,status:'FAIL',cases,failure:error instanceof Error?error.message:String(error)}}
+  }catch(error){return{table,status:'FAIL',cases,failure:`${stage}:${failureSummary(error)}`}}
  }
  return{qualifyTable,seedRows,end:()=>harness.end()}
 }

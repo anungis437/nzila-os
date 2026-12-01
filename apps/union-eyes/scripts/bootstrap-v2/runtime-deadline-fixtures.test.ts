@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest'
 import type {ColumnTableReport} from './runtime-column-security'
-import { deadlineFixtureRefusal,deadlineNativeReportComplete,deadlineSystemReportComplete } from './runtime-deadline-fixtures'
+import { deadlineFixtureRefusal,deadlineNativeReportComplete,deadlineSystemReportComplete,deadlineAuditObservationsComplete } from './runtime-deadline-fixtures'
 
 describe('native deadline fixture exact refusal attribution',()=>{
   it('credits only the exact declared source guard code and message, including a real nested driver cause',()=>{
@@ -74,6 +74,7 @@ describe('native deadline report protocol structural controls; not runtime evide
   it('requires every exact SYSTEM source-call, rollback, non-delivery and escalation observation and no others',()=>{
     const cases=['SOURCE_PHASE:FORMAL_SYSTEM_COMPONENT_AFTER_GENUINE_ESCALATION','SOURCE_UNAUTHORIZED_SYSTEM_OPERATIONS_DENIED_42501',
       'GENUINE_NOINHERIT_SYSTEM_ROLE_NO_SUPERUSER_NO_BYPASSRLS','ACTUAL_SOURCE_CALLER_COUPLED_FIELDS_AND_AUDIT',
+      'ACTUAL_AUDIT_INSERT_OBSERVED_WITHOUT_SYSTEM_READ',
       'SYSTEM_MUTATIONS_ROLLED_BACK_WITH_EXACT_ROW_SNAPSHOT','NO_PROVIDER_SUCCESS_OR_DELIVERY_CLAIM','ORDINARY_LOGIN_CANNOT_ESCALATE_TO_SYSTEM_OR_OWNER']
     for(const table of ['deadline_reassignment_convergence','deadline_reminders','deadline_reminder_executions']){
       const report:ColumnTableReport={table,status:'PASS',cases};expect(deadlineSystemReportComplete(report)).toBe(true)
@@ -83,5 +84,32 @@ describe('native deadline report protocol structural controls; not runtime evide
       expect(deadlineSystemReportComplete({...report,status:'FAIL'})).toBe(false)
     }
     expect(deadlineSystemReportComplete({table:'claim_deadlines',status:'PASS',cases})).toBe(false)
+  })
+})
+
+// Metadata parsing controls only: native insertion/transaction/rollback evidence is produced separately.
+describe('deadline owned audit INSERT observation boundary',()=>{
+  const expected={organizationId:'00000000-0000-4000-8000-000000000001',sourceDeadlineId:'00000000-0000-4000-8000-000000000002',eventType:'reminder.dead_lettered',transactionId:'12345'}
+  const event={id:'00000000-0000-4000-8000-000000000003',...expected}
+  it('requires a nonempty actual-shaped event set before crediting an audit append',()=>{
+    expect(deadlineAuditObservationsComplete([event],expected)).toBe(true)
+    for(const value of [null,{},[],[null],[{...event,id:'invalid'}]])
+      expect(deadlineAuditObservationsComplete(value,expected)).toBe(false)
+  })
+  it('refuses foreign organization, deadline or event metadata',()=>{
+    for(const patch of [{organizationId:'00000000-0000-4000-8000-000000000004'},
+      {sourceDeadlineId:'00000000-0000-4000-8000-000000000004'},{eventType:'reminder.sent'}])
+      expect(deadlineAuditObservationsComplete([{...event,...patch}],expected)).toBe(false)
+  })
+  it('refuses another transaction and unexpected metadata fields',()=>{
+    expect(deadlineAuditObservationsComplete([{...event,transactionId:'12346'}],expected)).toBe(false)
+    expect(deadlineAuditObservationsComplete([{...event,authority:'invented'}],expected)).toBe(false)
+    const {transactionId:omitted,...missing}=event
+    expect(omitted).toBe('12345')
+    expect(deadlineAuditObservationsComplete([missing],expected)).toBe(false)
+  })
+  it('refuses duplicate audit identities while allowing distinct matching events',()=>{
+    expect(deadlineAuditObservationsComplete([event,event],expected)).toBe(false)
+    expect(deadlineAuditObservationsComplete([event,{...event,id:'00000000-0000-4000-8000-000000000004'}],expected)).toBe(true)
   })
 })

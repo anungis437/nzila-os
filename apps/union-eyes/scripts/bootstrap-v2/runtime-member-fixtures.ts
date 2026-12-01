@@ -1,7 +1,7 @@
 /** Documentary mechanics on the owned native fixture; no account, office, dues or institution authority is inferred. */
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { recordMemberHistory } from '../../lib/membership/history-integrity'
+import { recordMemberHistory, readMemberHistory, MemberHistoryError } from '../../lib/membership/history-integrity'
 import { recordMemberFactIn } from '../../lib/membership/lifecycle/service'
 import { requestMemberTransferIn } from '../../lib/membership/lifecycle/transfers'
 import { openMemberIdentityReviewIn } from '../../lib/membership/lifecycle/identity-reviews'
@@ -39,6 +39,7 @@ export function memberRuntimeReportComplete(report: ColumnTableReport): boolean 
   const names = [
     'PRIMARY_BEFORE_ORIGINAL_ESCALATION_VERIFIED', 'REAL_ADMIN_COMMAND_ROWS_AND_AUDIT_VERIFIED', 'ACTUAL_SUBJECT_ACCESS_VERIFIED',
     'SOURCE_COMMAND_AND_AUDIT_ROLLED_BACK', 'ORIGINAL_HISTORY_BYTES_PRESERVED',
+    ...(report.table === 'member_history_events' ? ['HISTORY_SERVICE_SELF_ADMIN_AND_UNRELATED_READ_BOUNDARIES_VERIFIED', 'HISTORY_SERVICE_HIDDEN_EVENT_FILTER_VERIFIED'] : []),
     ...GUARDED_CASE_ACTOR_CLASSES.flatMap(actor => GUARDED_CASE_PARTIES.flatMap(party => [
       `${actor}:${party}:LIVE_SOURCE_READ_DECISION_VERIFIED`,
       `${actor}:${party}:FOREIGN_AND_ALL_MISSING_CONTEXTS_DENIED`,
@@ -57,6 +58,7 @@ export async function prepareMemberRuntimeFixtures(input: WorkflowRuntimeInput):
   const ids: [Partial<Record<MemberRuntimeTable, string>>, Partial<Record<MemberRuntimeTable, string>>] = [{}, {}]
   const seedRows: Partial<Record<MemberRuntimeTable, [Row, Row]>> = {}
   const directories: [string, string] = ['', '']
+  const hiddenHistoryIds: [string, string] = ['', '']
   const destinations: [string, string] = [randomUUID(), randomUUID()]
   const effective = new Date(Date.now() - 86400000).toISOString()
   let prepared: Promise<void> | undefined
@@ -108,6 +110,27 @@ export async function prepareMemberRuntimeFixtures(input: WorkflowRuntimeInput):
       [destinations[index], `native-transfer-${destinations[index]}`])
       for (const table of MEMBER_RUNTIME_TABLES)
         ids[index][table] = await harness.within(party.party.classes[1], tx => command(table, index, tx), { actorClass: 'ORG_ADMIN' })
+      // A genuine local administrator records the non-member-visible observation through the same audited source command.
+      hiddenHistoryIds[index] = await harness.withinRequest(party.party.classes[1], async tx => {
+        const result = await recordMemberHistory(tx, { ...actorContext(party), memberUserId: party.party.member.userId,
+          operationId: randomUUID(), title: 'Owned native administrator-only documentary observation',
+          eventDate: effective, visibleToMember: false })
+        assert.equal(result.repeated, false)
+        assert.equal(result.event.userId, party.party.member.userId)
+        assert.equal(result.event.organizationId, party.party.organizationId)
+        assert.equal(result.event.actorId, party.party.classes[1].userId)
+        assert.equal(result.event.identityState, 'canonical')
+        assert.equal(result.event.visibleToMember, false)
+        return result.event.id
+      }, { actorClass: 'ORG_ADMIN' })
+      const hidden = await input.operator.query<{count:string}>(
+        `SELECT count(*)::text AS count FROM member_history_events h JOIN audit_logs a
+          ON a.resource_id::text=h.id::text AND a.organization_id=h.organization_id
+          WHERE h.id=$1 AND h.organization_id=$2 AND h.user_id=$3 AND h.actor_id=$4
+          AND h.identity_state='canonical' AND h.visible_to_member=false
+          AND a.user_id=$4 AND a.action='member.history_event.record' AND a.resource_type='member_history_events'`,
+        [hiddenHistoryIds[index], party.party.organizationId, party.party.member.userId, party.party.classes[1].userId])
+      assert.equal(hidden.rows[0].count, '1', 'MEMBER_HIDDEN_HISTORY_COMMAND_AND_AUDIT_REQUIRED')
     }
     for (const table of MEMBER_RUNTIME_TABLES) {
       const pair: Row[] = []
@@ -140,18 +163,53 @@ export async function prepareMemberRuntimeFixtures(input: WorkflowRuntimeInput):
       const before = await history()
       for (const [index, party] of parties.entries()) {
         // Manual identity review is administrator-only; ordinary documentary facts/history/transfer are also visible to their actual subject.
-        await harness.within(party.party.member, async (_tx, exec) => {
+        await (table === 'member_history_events' ? harness.withinRequest : harness.within)(party.party.member, async (tx, exec) => {
           const found = await visible(table, exec)
           assert.equal(found.includes(ids[index][table]!), table !== 'ue_member_identity_review_events')
           assert(!found.includes(ids[1 - index][table]!))
+          if (table === 'member_history_events') {
+            const subject = { organizationId: party.party.organizationId, actorUserId: party.party.member.userId,
+              memberUserId: party.party.member.userId, limit: 100 }
+            const page = await readMemberHistory(tx, subject)
+            assert(page.events.some(event => event.id === ids[index][table]), 'MEMBER_HISTORY_SOURCE_SERVICE_RECORD_REQUIRED')
+            assert(!page.events.some(event => event.id === hiddenHistoryIds[index]), 'MEMBER_HISTORY_SOURCE_SERVICE_HIDDEN_FILTER_REQUIRED')
+            assert(page.events.every(event => event.userId === party.party.member.userId &&
+              event.organizationId === party.party.organizationId && event.identityState === 'canonical' && event.visibleToMember === true),
+              'MEMBER_HISTORY_SOURCE_SERVICE_SUBJECT_SCOPE_REQUIRED')
+            await assert.rejects(readMemberHistory(tx, { ...subject, includeSuperseded: true }),
+              (error: unknown) => error instanceof MemberHistoryError && error.status === 403 && error.message === 'Historical corrections require records administration',
+              'MEMBER_HISTORY_SOURCE_SERVICE_REFUSAL_REQUIRED')
+            await assert.rejects(readMemberHistory(tx, { ...subject, memberUserId: parties[1 - index].party.member.userId }),
+              (error: unknown) => error instanceof MemberHistoryError && error.status === 404 && error.message === 'Member history not found',
+              'MEMBER_HISTORY_SOURCE_SERVICE_REFUSAL_REQUIRED')
+          }
         })
         for (const [actorIndex, actor] of party.party.classes.entries()) {
           const actorClass = GUARDED_CASE_ACTOR_CLASSES[actorIndex], label = `${actorClass}:${GUARDED_CASE_PARTIES[index]}`
-          await harness.within(actor, async (_tx, exec) => {
+          await (table === 'member_history_events' ? harness.withinRequest : harness.within)(actor, async (tx, exec) => {
             const found = await visible(table, exec)
-            // These class witnesses are distinct from the subject; only the current direct org administrator reads another person's records.
-            assert.equal(found.includes(ids[index][table]!), actorClass === 'ORG_ADMIN')
+            // History SQL policy is tenant-scoped. Its public service separately enforces self/direct-local-admin reads.
+            // The other three documentary tables additionally restrict their SQL rows to subject/direct administrator.
+            assert.equal(found.includes(ids[index][table]!), table === 'member_history_events' || actorClass === 'ORG_ADMIN',
+              'MEMBER_SOURCE_DATABASE_READ_SCOPE_REQUIRED')
             assert(!found.includes(ids[1 - index][table]!))
+            if (table === 'member_history_events') {
+              const request = { organizationId: party.party.organizationId, actorUserId: actor.userId,
+                memberUserId: party.party.member.userId, limit: 100 }
+              if (actorClass === 'ORG_ADMIN') {
+                const page = await readMemberHistory(tx, request)
+                assert(page.events.some(event => event.id === ids[index][table]), 'MEMBER_HISTORY_SOURCE_SERVICE_RECORD_REQUIRED')
+                assert(page.events.some(event => event.id === hiddenHistoryIds[index] && event.visibleToMember === false),
+                  'MEMBER_HISTORY_SOURCE_SERVICE_HIDDEN_FILTER_REQUIRED')
+                assert(page.events.every(event => event.userId === party.party.member.userId &&
+                  event.organizationId === party.party.organizationId && event.identityState === 'canonical'),
+                  'MEMBER_HISTORY_SOURCE_SERVICE_SUBJECT_SCOPE_REQUIRED')
+              } else {
+                await assert.rejects(readMemberHistory(tx, request),
+                  (error: unknown) => error instanceof MemberHistoryError && error.status === 403 && error.message === 'Direct organization administration is required',
+                  'MEMBER_HISTORY_SOURCE_SERVICE_REFUSAL_REQUIRED')
+              }
+            }
           }, { actorClass })
           mark(`${label}:LIVE_SOURCE_READ_DECISION_VERIFIED`)
           for (const missing of ['user', 'org', 'bearer'] as const)
@@ -174,6 +232,10 @@ export async function prepareMemberRuntimeFixtures(input: WorkflowRuntimeInput):
           await unchanged(before); mark(`${label}:RLS_BYPASS_AND_SYSTEM_ROLE_DENIED`)
         }
       }
+      if (table === 'member_history_events') {
+        mark('HISTORY_SERVICE_SELF_ADMIN_AND_UNRELATED_READ_BOUNDARIES_VERIFIED')
+        mark('HISTORY_SERVICE_HIDDEN_EVENT_FILTER_VERIFIED')
+      }
       mark('ACTUAL_SUBJECT_ACCESS_VERIFIED')
       for(const index of [0,1])await harness.within(parties[index].party.classes[1], async(tx,exec) => {
         const auditCount=async()=>Number((await exec.query<{count:string}>(
@@ -189,7 +251,10 @@ export async function prepareMemberRuntimeFixtures(input: WorkflowRuntimeInput):
       assert(memberRuntimeReportComplete(report))
       return report
     } catch (error) {
-      return { table, status: 'FAIL', cases, failure: failureSummary(error, ['MEMBER_SOURCE_DIRECTORY_REQUIRED','MEMBER_REAL_GUARDED_PARTIES_REQUIRED']) }
+      return { table, status: 'FAIL', cases, failure: failureSummary(error, ['MEMBER_SOURCE_DIRECTORY_REQUIRED','MEMBER_REAL_GUARDED_PARTIES_REQUIRED',
+        'MEMBER_SOURCE_DATABASE_READ_SCOPE_REQUIRED','MEMBER_HISTORY_SOURCE_SERVICE_RECORD_REQUIRED',
+        'MEMBER_HISTORY_SOURCE_SERVICE_SUBJECT_SCOPE_REQUIRED','MEMBER_HISTORY_SOURCE_SERVICE_REFUSAL_REQUIRED',
+        'MEMBER_HIDDEN_HISTORY_COMMAND_AND_AUDIT_REQUIRED','MEMBER_HISTORY_SOURCE_SERVICE_HIDDEN_FILTER_REQUIRED']) }
     }
   }
   return { qualifyTable, seedRows, end }

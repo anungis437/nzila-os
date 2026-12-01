@@ -58,6 +58,21 @@ export function deadlineFixtureRefusal(error: unknown, code: string, message?: s
   return deadlineFixtureRefusal(value.cause, code, message)
 }
 
+/** Validates only metadata observed by the owned AFTER INSERT trigger; this never substitutes for an audit INSERT. */
+export function deadlineAuditObservationsComplete(value:unknown,expected:{organizationId:string;sourceDeadlineId:string;eventType:string;transactionId:string}):boolean {
+  if(!Array.isArray(value)||value.length===0)return false
+  const ids=new Set<string>(),uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+  return value.every(row=>{
+    if(!row||typeof row!=='object'||Array.isArray(row))return false
+    const actual=row as Record<string,unknown>
+    if(Object.keys(actual).sort().join(',')!=='eventType,id,organizationId,sourceDeadlineId,transactionId'
+      ||typeof actual.id!=='string'||!uuid.test(actual.id)||ids.has(actual.id))return false
+    ids.add(actual.id)
+    return actual.organizationId===expected.organizationId&&actual.sourceDeadlineId===expected.sourceDeadlineId
+      &&actual.eventType===expected.eventType&&actual.transactionId===expected.transactionId
+  })
+}
+
 /** Structural closure only: synthetic control reports are never native execution evidence. */
 export function deadlineNativeReportComplete(report:ColumnTableReport):boolean {
   const table=DEADLINE_RUNTIME_TABLES.find(name=>name===report.table)
@@ -84,6 +99,7 @@ export function deadlineSystemReportComplete(report:ColumnTableReport):boolean {
     || Object.hasOwn(report,'failure') || Object.hasOwn(report,'failedProof') || !Array.isArray(report.cases))return false
   const required=['SOURCE_PHASE:FORMAL_SYSTEM_COMPONENT_AFTER_GENUINE_ESCALATION','SOURCE_UNAUTHORIZED_SYSTEM_OPERATIONS_DENIED_42501',
     'GENUINE_NOINHERIT_SYSTEM_ROLE_NO_SUPERUSER_NO_BYPASSRLS','ACTUAL_SOURCE_CALLER_COUPLED_FIELDS_AND_AUDIT',
+    'ACTUAL_AUDIT_INSERT_OBSERVED_WITHOUT_SYSTEM_READ',
     'SYSTEM_MUTATIONS_ROLLED_BACK_WITH_EXACT_ROW_SNAPSHOT','NO_PROVIDER_SUCCESS_OR_DELIVERY_CLAIM','ORDINARY_LOGIN_CANNOT_ESCALATE_TO_SYSTEM_OR_OWNER']
   const observed=new Set(report.cases)
   return observed.size===report.cases.length && observed.size===required.length && required.every(name=>observed.has(name))
@@ -302,6 +318,43 @@ export async function prepareDeadlineRuntimeFixtures(input: WorkflowRuntimeInput
       return report
     } catch(error) {return {table,status:'FAIL',cases,failure:`${stage}:${failureSummary(error,['DEADLINE_SOURCE_CREATED_FORMAL_MIRROR_REQUIRED','DEADLINE_VERIFIED_RECIPIENT_AND_CAPABILITY_REQUIRED'])}`}}
   }
+  const withAuditObservation=async<T>(organizationId:string,sourceDeadlineId:string,eventType:'reminder.recipients_refreshed'|'reminder.dead_lettered',operation:(nonce:string)=>Promise<T>):Promise<T>=>{
+    const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+    assert(uuid.test(organizationId)&&uuid.test(sourceDeadlineId))
+    const nonce=randomUUID(),name='ue_native_deadline_audit_observer'
+    const absent=(await input.operator.query<{function_absent:boolean;trigger_absent:boolean}>(`SELECT to_regprocedure('public.${name}()') IS NULL AS function_absent,
+      NOT EXISTS(SELECT FROM pg_catalog.pg_trigger WHERE tgname=$1 AND tgrelid='public.deadline_audit_events'::regclass) AS trigger_absent`,[name])).rows[0]
+    assert(absent.function_absent&&absent.trigger_absent,'DEADLINE_QA_OBSERVER_MUST_BE_NEW_AND_OWNED')
+    let createdFunction=false,createdTrigger=false,outcome:{ok:true;value:T}|{ok:false;error:unknown}
+    try{
+      // INVOKER sees only the actual NEW row. No source privilege, SECURITY DEFINER, or stored audit data is changed.
+      await input.operator.query(`CREATE FUNCTION public.${name}() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $observe$
+        BEGIN
+          IF NEW.organization_id='${organizationId}'::uuid AND NEW.source_table='grievance_deadlines'
+            AND NEW.source_deadline_id='${sourceDeadlineId}'::uuid AND NEW.event_type='${eventType}'
+            AND current_setting('ue.native.deadline.audit_nonce',true)='${nonce}' THEN
+            PERFORM set_config('ue.native.deadline.audit_observed',
+              (coalesce(nullif(current_setting('ue.native.deadline.audit_observed',true),''),'[]')::jsonb||
+                jsonb_build_array(jsonb_build_object('id',NEW.id::text,'organizationId',NEW.organization_id::text,
+                  'sourceDeadlineId',NEW.source_deadline_id::text,'eventType',NEW.event_type,'transactionId',txid_current()::text)))::text,true);
+          END IF;
+          RETURN NEW;
+        END $observe$`);createdFunction=true
+      await input.operator.query(`CREATE TRIGGER ${name} AFTER INSERT ON public.deadline_audit_events FOR EACH ROW EXECUTE FUNCTION public.${name}()`);createdTrigger=true
+      outcome={ok:true,value:await operation(nonce)}
+    }catch(error){outcome={ok:false,error}}
+    const failures:unknown[]=[]
+    if(createdTrigger)try{await input.operator.query(`DROP TRIGGER ${name} ON public.deadline_audit_events`)}catch(error){failures.push(error)}
+    if(createdFunction)try{await input.operator.query(`DROP FUNCTION public.${name}()`)}catch(error){failures.push(error)}
+    try{
+      const remaining=(await input.operator.query<{function_absent:boolean;trigger_absent:boolean}>(`SELECT to_regprocedure('public.${name}()') IS NULL AS function_absent,
+        NOT EXISTS(SELECT FROM pg_catalog.pg_trigger WHERE tgname=$1 AND tgrelid='public.deadline_audit_events'::regclass) AS trigger_absent`,[name])).rows[0]
+      assert(remaining.function_absent&&remaining.trigger_absent,'DEADLINE_QA_OBSERVER_CLEANUP_REQUIRED')
+    }catch(error){failures.push(error)}
+    if(failures.length)throw new AggregateError(outcome.ok?failures:[outcome.error,...failures],'DEADLINE_QA_OBSERVER_CLEANUP_FAILED')
+    if(!outcome.ok)throw outcome.error
+    return outcome.value
+  }
   const qualifySystemTable = async (table:DeadlineRuntimeTable,contract:SystemMutationContract):Promise<ColumnTableReport> => {
     const cases:string[]=[]
     try {
@@ -313,19 +366,29 @@ export async function prepareDeadlineRuntimeFixtures(input: WorkflowRuntimeInput
       const probe=table==='deadline_reassignment_convergence'?null:await create(parties[0],'grievance_deadlines',primaryDue)
       const pendingTask=table==='deadline_reassignment_convergence'?await createConvergence(parties[0],'grievance'):null
       const before=await history()
-      await nativeSystem(async tx=>{
+      const organizationId=parties[0].party.organizationId
+      let sourceDeadlineId:string
+      if(table==='deadline_reassignment_convergence')sourceDeadlineId=ids[0].grievance_deadlines[0]
+      else {assert(probe);sourceDeadlineId=probe.id}
+      const eventType=table==='deadline_reassignment_convergence'?'reminder.recipients_refreshed':'reminder.dead_lettered'
+      await withAuditObservation(organizationId,sourceDeadlineId,eventType,nonce=>nativeSystem(async tx=>{
+        await tx.execute(sql`SELECT set_config('ue.native.deadline.audit_nonce',${nonce},true),set_config('ue.native.deadline.audit_observed','[]',true)`)
+        const transactionId=(await tx.execute<{id:string}>(sql`SELECT txid_current()::text AS id`))[0].id
+        const assertAuditObserved=async()=>{
+          const observed=(await tx.execute<{value:string}>(sql`SELECT current_setting('ue.native.deadline.audit_observed',true) AS value`))[0].value
+          assert(deadlineAuditObservationsComplete(JSON.parse(observed),{organizationId,sourceDeadlineId,eventType,transactionId}),
+            'DEADLINE_ACTUAL_SOURCE_AUDIT_INSERT_METADATA_REQUIRED')
+        }
         if(table==='deadline_reassignment_convergence') {
           assert(pendingTask)
           const initial=(await tx.execute<{status:string;attempt_count:number;converged_at:Date|null}>(sql`SELECT status,attempt_count,converged_at FROM deadline_reassignment_convergence WHERE id=${pendingTask}::uuid`))[0]
           assert.deepEqual(initial,{status:'pending',attempt_count:0,converged_at:null})
-          const previousAudit=(await tx.execute<{count:string}>(sql`SELECT count(*)::text AS count FROM deadline_audit_events WHERE source_deadline_id=${ids[0].grievance_deadlines[0]}::uuid AND event_type='reminder.recipients_refreshed'`))[0]
           const result=await processAssignmentConvergence(pendingTask,{type:'worker',id:'native-deadline-source-component'})
           assert(result.converged && result.refreshedDeadlineIds.includes(ids[0].grievance_deadlines[0]))
           const settled=(await tx.execute<{status:string;attempt_count:number;converged_at:Date|null;last_attempted_at:Date|null;last_error:string|null}>(sql`SELECT status,attempt_count,converged_at,last_attempted_at,last_error FROM deadline_reassignment_convergence WHERE id=${pendingTask}::uuid`))[0]
           assert.equal(settled.status,'converged');assert.equal(settled.attempt_count,1)
           assert(settled.converged_at && settled.last_attempted_at);assert.equal(settled.last_error,null)
-          const recorded=(await tx.execute<{count:string}>(sql`SELECT count(*)::text AS count FROM deadline_audit_events WHERE source_deadline_id=${ids[0].grievance_deadlines[0]}::uuid AND event_type='reminder.recipients_refreshed'`))[0]
-          assert(BigInt(recorded.count)>BigInt(previousAudit.count),'DEADLINE_ACTUAL_CONVERGENCE_AUDIT_REQUIRED')
+          await assertAuditObserved()
         } else {
           assert(probe)
           const party=parties[0],id=probe.id
@@ -341,12 +404,15 @@ export async function prepareDeadlineRuntimeFixtures(input: WorkflowRuntimeInput
             SELECT e.outcome,e.error_code,e.provider,e.provider_message_id FROM deadline_reminder_executions e
             JOIN deadline_reminders r ON r.id=e.reminder_id WHERE r.source_deadline_id=${id}::uuid`))
           assert(observed.some(row=>row.outcome==='permanent_failure'&&row.error_code==='EMAIL_DISABLED'&&row.provider===null&&row.provider_message_id===null))
-          const audit=(await tx.execute<{count:string}>(sql`SELECT count(*)::text AS count FROM deadline_audit_events
-            WHERE organization_id=${party.party.organizationId}::uuid AND source_deadline_id=${id}::uuid AND event_type='reminder.dead_lettered'`))[0]
-          assert(BigInt(audit.count)>0n,'DEADLINE_ACTUAL_WORKER_AUDIT_REQUIRED')
+          await assertAuditObserved()
         }
-      },true)
+      },true))
       await unchanged(before)
+      // The genuine SYSTEM principal must still be unable to read stored audit rows. Use a separate failed TX.
+      await assert.rejects(nativeSystem(tx=>tx.execute(sql`SELECT id FROM public.deadline_audit_events
+        WHERE organization_id=${organizationId}::uuid AND source_deadline_id=${sourceDeadlineId}::uuid LIMIT 1`),true),exactDenied)
+      await unchanged(before)
+      cases.push('ACTUAL_AUDIT_INSERT_OBSERVED_WITHOUT_SYSTEM_READ')
       const relation=sql.raw(q(table)),ownId=ids[0][table][0]
       const deniedStatements=table==='deadline_reassignment_convergence'
         ?[sql`INSERT INTO ${relation}(id) VALUES(${randomUUID()}::uuid)`,sql`DELETE FROM ${relation} WHERE id=${ownId}::uuid`]

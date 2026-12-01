@@ -10,6 +10,7 @@ import {EXTERNAL_RECIPIENT_SOURCE_FUNCTION,EXTERNAL_RECIPIENT_CONTEXT_FUNCTION} 
 import {EXTERNAL_RECIPIENT_RECEIPT_AUTHORITY_FUNCTION} from './external-recipient-receipt'
 import {EXTERNAL_PACKET_PREPARE_IDENTITY_FUNCTION} from './external-packet-prepare-identity'
 import {readStructuralCasePersonSql} from './formal-person-source-interface'
+import {ExternalPacketEventKindSchema} from '../../lib/representation-workflows/external-packet-contract'
 import {ACTIVE_RECUSAL_SQL,ACTIVE_CASE_RESPONDENT_SQL} from '../../lib/authority/common'
 const oldActor="DECLARE actor text:=NULLIF(current_setting('app.current_user_id',true),'');"
 const oldGate="requested_action NOT IN ('case:transition','case:close','case:disclose_to_member','case:comment','case:write_notes','case:assign')"
@@ -178,7 +179,36 @@ EXCEPTION WHEN OTHERS THEN
  PERFORM set_config('ue.case_domain_case',coalesce(prior_case,''),true);RAISE;
 END;
 `
+/** Current-transaction metadata only. The existing canonical owner already has SELECT(xmin);
+ * the packet owner retains its exact named-column grants and never gains raw system-column access.
+ * Original deferred guards retain every audit identity/payload predicate around this boolean.
+ * App authentication stays in the real caller's org. The private guard supplies the audit org from its matched row;
+ * recipient events legitimately keep the issuer's audit org while the recipient belongs to a different org.
+ */
+const packetAuditCurrentBody=`
+DECLARE app_org uuid:=NULLIF(current_setting('app.current_org_id',true),'')::uuid;
+ actor text:=NULLIF(current_setting('app.current_user_id',true),'');valid boolean:=false;
+ prior_org text:=current_setting('ue.case_domain_org',true);
+BEGIN
+ IF requested_audit_id IS NULL OR expected_audit_org IS NULL OR app_org IS NULL OR actor IS NULL
+  OR user_management.auth_business_org_authorized(app_org,NULL::text[]) IS NOT TRUE THEN RETURN false;END IF;
+ PERFORM set_config('ue.case_domain_org',expected_audit_org::text,true);
+ SELECT EXISTS(SELECT FROM public.audit_logs a WHERE a.id=requested_audit_id
+  AND a.organization_id=expected_audit_org AND a.user_id=actor
+  AND ((a.resource_type='external_recipient_code' AND a.organization_id=app_org AND a.action=ANY(ARRAY[
+    'external_recipient_code.created','external_recipient_code.revoked','external_recipient_code.consumed']::text[]))
+   OR (a.resource_type='external_packet_request' AND a.organization_id=app_org AND a.action='external_packet.prepared')
+   OR (a.resource_type='external_packet_event' AND a.action=ANY(ARRAY[
+    ${ExternalPacketEventKindSchema.options.map(kind=>`'external_packet.${kind}'`).join(',')} ]::text[])))
+  AND public.ue_case_domain_row_current(a.xmin)) INTO valid;
+ PERFORM set_config('ue.case_domain_org',coalesce(prior_org,''),true);RETURN valid;
+EXCEPTION WHEN OTHERS THEN
+ PERFORM set_config('ue.case_domain_org',coalesce(prior_org,''),true);RAISE;
+END;
+`
 export const EXTERNAL_PACKET_AUTH_BRIDGE_FUNCTIONS=[
+ {schema:'public',name:'ue_external_packet_current_audit_row_v1',args:'requested_audit_id uuid, expected_audit_org uuid',returns:'boolean',body:packetAuditCurrentBody,
+  owner:CASE_AUTHORITY_READER_ROLE,securityDefiner:true,volatility:'v',searchPath:['pg_catalog'],callers:['ue_external_packet_reader']},
  ...EXTERNAL_PACKET_PARTY_FUNCTIONS,
  EXTERNAL_RECIPIENT_SOURCE_FUNCTION,
  EXTERNAL_RECIPIENT_CONTEXT_FUNCTION,

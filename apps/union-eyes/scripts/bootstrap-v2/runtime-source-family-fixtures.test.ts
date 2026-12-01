@@ -49,6 +49,8 @@ describe('source fixture refusal oracles (structural controls, not native eviden
     expect(syntheticParameter('text','{}')).toBe('{}')
   })
   it('accepts only an attached exact immutable UPDATE guard for each procedure table',()=>{
+    expect(procedureParentMutationRefused('grievance_procedural_exceptions',databaseError('grievance_procedural_exceptions: only the resolution may be recorded','23514'))).toBe(true)
+    expect(procedureParentMutationRefused('grievance_procedural_exceptions',databaseError('grievance_procedural_exceptions: a resolved exception cannot change','23514'))).toBe(false)
     expect(procedureParentMutationRefused('grievance_procedural_facts',databaseError('grievance_procedural_facts: only the closing columns may be set','23514'))).toBe(true)
     expect(procedureParentMutationRefused('grievance_procedural_facts',databaseError('CASE_PROCEDURE_CLAIM_ORGANIZATION_MISMATCH','23514'))).toBe(false)
     expect(procedureParentMutationRefused('grievances',databaseError('grievances: rows are append-only','23514'))).toBe(false)

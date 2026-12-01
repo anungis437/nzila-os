@@ -5,6 +5,7 @@ import { submitIncident } from '../../lib/health-safety/incident-intake'
 import { proposeCommitteeContext, handleCommitteeContext, handleIntakeFollowup } from '../../lib/health-safety/workflows'
 import { requestSupportAccess, decideSupportAccess } from '../../lib/support-access/support-access-service'
 import { createTenantExitRequestIn, prepareTenantExitArtifactIn, cancelTenantExitRequestIn } from '../../lib/tenant-exit/service'
+import { decideCase } from '../../lib/authority/store/route-adapter'
 import { openInstitutionExitIn, assessInstitutionExitIn, cancelInstitutionExitIn } from '../../lib/institution-exit/service'
 import type { WorkflowRuntimeInput } from './runtime-workflow-fixtures'
 import type { ColumnTableReport } from './runtime-column-security'
@@ -62,11 +63,29 @@ export async function prepareSensitiveRuntimeFixtures(input:WorkflowRuntimeInput
     const rows=await input.operator.query<{count:string}>('SELECT count(*)::text AS count FROM grievances WHERE id=ANY($1::uuid[])',[parties.map(party=>party.caseId)])
     assert.equal(rows.rows[0].count,'0','SENSITIVE_PRIMARY_PRE_FORMAL_PHASE_REQUIRED')
   }
-  const tenantRequest=async(index:number,rollback=false)=>evidenceScope(()=>harness.withinRequest(parties[index].party.member,async tx=>{
-    const party=parties[index],actor=party.party.member
+  const tenantMemberRefusal=async(index:number)=>{
+    const before=await history(),party=parties[index],actor=party.party.member
+    await evidenceScope(()=>harness.withinRequest(actor,async tx=>{
+      assert.equal((await decideCase(tx,{...actor,caseId:party.caseId,action:'case:export_sealed_evidence'})).effect,'deny',
+        'SENSITIVE_REPRESENTED_MEMBER_EXPORT_MUST_REMAIN_DENIED')
+      const request=await createTenantExitRequestIn(tx,actor,{operationId:randomUUID(),reason:'Synthetic native denied selected-case intent only',cases:[{kind:'claim',id:party.caseId}]})
+      const refused=await prepareTenantExitArtifactIn(tx,actor,request.id)
+      assert.equal(refused.status,'blocked')
+      assert.equal(refused.blockReason,'no_selected_case_export_authority')
+      assert.equal(refused.artifact,null)
+    },{rollback:true}))
+    await unchanged(before)
+  }
+  const tenantRequest=async(index:number,rollback=false)=>evidenceScope(()=>harness.withinRequest(parties[index].party.handler,async tx=>{
+    const party=parties[index],actor=party.party.handler
+    // The existing independently issued assignee relationship supplies case authority; title or represented identity does not.
+    for(const action of ['case:export_sealed_evidence','case:read_internal'] as const)
+      assert.equal((await decideCase(tx,{...actor,caseId:party.caseId,action})).effect,'allow',
+        'SENSITIVE_ACTUAL_PRIMARY_HANDLER_EXPORT_AUTHORITY_REQUIRED')
     const request=await createTenantExitRequestIn(tx,actor,{operationId:randomUUID(),reason:'Synthetic native selected-case intent only',cases:[{kind:'claim',id:party.caseId}]})
     const prepared=await prepareTenantExitArtifactIn(tx,actor,request.id)
-    assert(prepared.artifact&&prepared.artifact.state==='stored_verified','SENSITIVE_ACTUAL_EXIT_ARTIFACT_REQUIRED')
+    assert(prepared.artifact&&prepared.artifact.state==='stored_verified',
+      'SENSITIVE_ACTUAL_EXIT_ARTIFACT_REQUIRED:'+prepared.blockReason)
     assert.equal(prepared.artifact.downloadRequiresCurrentCaseAuthority,true)
     return {requestId:request.id,artifactId:prepared.artifact.id}
   },{rollback}))
@@ -117,6 +136,7 @@ export async function prepareSensitiveRuntimeFixtures(input:WorkflowRuntimeInput
       }))
       ids[index].ue_hs_committee_case_contexts=context.data.id
       ids[index].ue_support_access_grants=(await supportRequest(index)).id
+      await tenantMemberRefusal(index)
       const tenant=await tenantRequest(index)
       ids[index].ue_tenant_exit_requests=tenant.requestId;ids[index].ue_tenant_exit_artifacts=tenant.artifactId
       const institution=await institutionRequest(index)
@@ -136,7 +156,8 @@ export async function prepareSensitiveRuntimeFixtures(input:WorkflowRuntimeInput
   const visible=async(table:SensitiveRuntimeTable,exec:SqlExecutor)=>(await exec.query<{id:string}>(
     `SELECT "${key(table)}"::text AS id FROM ${q(table)} WHERE "${key(table)}"=ANY($1::uuid[])`,[[ids[0][table],ids[1][table]]])).rows.map(row=>row.id)
   const writer=(table:SensitiveRuntimeTable,index:number)=>{
-    if(table.startsWith('ue_tenant_exit_')||table.startsWith('ue_institution_exit_'))return parties[index].party.member
+    if(table.startsWith('ue_tenant_exit_'))return parties[index].party.handler
+    if(table.startsWith('ue_institution_exit_'))return parties[index].party.member
     if(table==='ue_hs_intake_followups'||table==='ue_support_access_grants')return parties[index].party.classes[1]
     return parties[index].party.handler
   }
@@ -151,8 +172,8 @@ export async function prepareSensitiveRuntimeFixtures(input:WorkflowRuntimeInput
       organizationId:party.party.organizationId,grantId:ids[index][table]!,decidedBy:party.party.executives[0].userId,decision:'approve',
     }),{rollback:true})
     if(table==='ue_tenant_exit_artifacts')return tenantRequest(index,true)
-    if(table==='ue_tenant_exit_requests')return evidenceScope(()=>harness.withinRequest(party.party.member,tx=>
-      cancelTenantExitRequestIn(tx,party.party.member,ids[index][table]!),{rollback:true}))
+    if(table==='ue_tenant_exit_requests')return evidenceScope(()=>harness.withinRequest(party.party.handler,tx=>
+      cancelTenantExitRequestIn(tx,party.party.handler,ids[index][table]!),{rollback:true}))
     if(table==='ue_institution_exit_receipts')return evidenceScope(()=>harness.withinRequest(party.party.member,tx=>
       assessInstitutionExitIn(tx,party.party.member,ids[index].ue_institution_exit_requests!,{operationId:randomUUID()}),{rollback:true}))
     return evidenceScope(()=>harness.withinRequest(party.party.member,tx=>cancelInstitutionExitIn(tx,party.party.member,ids[index][table]!),{rollback:true}))
@@ -183,7 +204,16 @@ export async function prepareSensitiveRuntimeFixtures(input:WorkflowRuntimeInput
             await harness.within(actor,async(_tx,exec)=>assert.equal((await visible(table,exec)).length,0),{actorClass,missing})
           await harness.within(actor,async(_tx,exec)=>assert.equal((await visible(table,exec)).length,0),{actorClass,foreignOrg:parties[1-index].party.organizationId})
           mark(`${label}:MISSING_AND_FORGED_CONTEXT_DENIED`)
-          await assert.rejects(harness.within(actor,(_tx,exec)=>exec.query(`DELETE FROM ${q(table)} WHERE "${key(table)}"=$1`,[ids[index][table]]),{actorClass}),exactDenied)
+          if(table==='workplace_incidents'){
+            // The source restrictive DELETE USING false may hide all rows without raising a privilege error.
+            try{
+              await harness.within(actor,async(_tx,exec)=>{
+                const deleted=await exec.query<{id:string}>(
+                  `DELETE FROM ${q(table)} WHERE "${key(table)}"=$1 RETURNING id::text AS id`,[ids[index][table]])
+                assert.equal(deleted.rows.length,0,'SENSITIVE_WORKPLACE_RAW_DELETE_MUST_AFFECT_ZERO_ROWS')
+              },{actorClass,rollback:true})
+            }catch(error){if(!exactDenied(error))throw error}
+          }else await assert.rejects(harness.within(actor,(_tx,exec)=>exec.query(`DELETE FROM ${q(table)} WHERE "${key(table)}"=$1`,[ids[index][table]]),{actorClass}),exactDenied)
           await unchanged(before);mark(`${label}:RAW_DELETE_DENIED_WITHOUT_RESIDUE`)
           await assert.rejects(harness.within(actor,async(_tx,exec)=>{
             await exec.query('SET LOCAL row_security=off',[]);await exec.query(`SELECT "${key(table)}" FROM ${q(table)}`,[])

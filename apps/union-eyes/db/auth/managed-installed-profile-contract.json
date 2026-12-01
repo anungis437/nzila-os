@@ -141,12 +141,12 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "e65846ffa8e04b70c3dfec5e7bd2de547f30a76f45ad7dfa8d53745ad12a31d1",
+    "programmesSha256": "bb884d2ead1ce977ab787fe003320fad69241b830bfd528a609e73554dac8c9a",
     "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "10337c44236ec07e8fcbbba1c1fa2f9650369023059876ee8a37169001195c05"
+    "physicalSourceSha256": "87a8505f456e201aa36d8255f9f415c53a6b71fe9582a5485355b5846fb40738"
   },
-  "freshGeometryArtifactSha256": "029b4cfe1e3d3b2ea235c76fef584835e129d63975c538a1a3a4813b7ebf2de3",
+  "freshGeometryArtifactSha256": "0073bb92e99d77beb1279035af13b2317a8e87383f1e2e469aa2ca756e162992",
   "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
   "geometryInputs": {
     "baseline": {
@@ -100383,17 +100383,17 @@
       {
         "phase": "function",
         "object": "ue_check_external_packet_event_audit_v1()",
-        "sqlSha256": "18f97b47ed0d61d1d263bff95a9089ecee7a96af1de69792e5ae8348233dbd00"
+        "sqlSha256": "23432a7138391bf85a4514972ebc1d229c8a0451f20a0f9681c7ab13d0ce2bb8"
       },
       {
         "phase": "function",
         "object": "ue_check_external_packet_request_audit_v1()",
-        "sqlSha256": "69bc2f53f5df1fc89419c03133cb2561a4121354b0702f2d5fe5745edcdb56c7"
+        "sqlSha256": "c14a7ca63dda9a9791247cf92b13b274cf13b3029812f7546b5fdd2b62ecf41f"
       },
       {
         "phase": "function",
         "object": "ue_check_external_recipient_code_audit_v1()",
-        "sqlSha256": "5a4614857df5bffdf04c2ff3c831e551f90ba3036a6b6e342959cbc23d30e307"
+        "sqlSha256": "0a9a8a3b4da2a23245962d34ea84cee02941ff5631ab5697a9d2c46bdae0acb5"
       },
       {
         "phase": "function",
@@ -100590,6 +100590,16 @@
         "phase": "function",
         "object": "ue_external_packet_current_actor_v1()",
         "sqlSha256": "38ac91cb88501f992d99cbfd3ba8d307d8716b6add609f1e495a39abcc391edc"
+      },
+      {
+        "phase": "function",
+        "object": "ue_external_packet_current_audit_row_v1(uuid,uuid)",
+        "sqlSha256": "805809fe14a5cc87bea3d80221e3486d2f915ebfb4f26a40c05b5c0da7e630f8"
+      },
+      {
+        "phase": "function",
+        "object": "ue_external_packet_current_audit_row_v1(uuid,uuid)",
+        "sqlSha256": "2eb86002ab7f5f3ebe772b5f5cde4b989fb2c8cb427c1900edd97469448bf7e5"
       },
       {
         "phase": "function",
@@ -126755,6 +126765,12 @@
       },
       {
         "phase": "reset-function-acl",
+        "object": "ue_external_packet_current_audit_row_v1(uuid,uuid)",
+        "sqlSha256": "a421d11c4434ee1755217f73cb624b35ac780e33d358687ebff2090115fe1006",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
         "object": "ue_external_packet_current_authorizer_v1(uuid)",
         "sqlSha256": "98723bfe2de70f917b554f0ec610e75cf4a6fc264f58c9bf64ba91e62be7f1b5",
         "role": "nzila_auth_org_authority_reader"
@@ -128807,6 +128823,18 @@
         "phase": "target-acl",
         "object": "public.FUNCTION ue_external_packet_current_actor_v1()",
         "sqlSha256": "ebe066265df58606581bb000cb16d08fc806e2c62a0d1612d719b1aea8037c59",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_external_packet_current_audit_row_v1(requested_audit_id uuid, expected_audit_org uuid)",
+        "sqlSha256": "92dbacb4551f6523eb6293beb02a608c617cb5069a9bc35307af007639d601e1",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_external_packet_current_audit_row_v1(requested_audit_id uuid, expected_audit_org uuid)",
+        "sqlSha256": "17ffb054e0df749b47c0df1dd62171c2c087b7ea15b1b180ad29519834737dec",
         "role": "nzila_auth_org_authority_reader"
       },
       {
@@ -144957,7 +144985,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "f317fc168d8536debaea4e4a81cf57a4451322d1ae01db4f534f950ec9f196b6",
+  "managedGeometryArtifactSha256": "99a3ee0eff2a907e3bddd1229d98dcbe62c7bb86fe5952d40be17a53117265fe",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

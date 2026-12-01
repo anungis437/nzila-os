@@ -91,8 +91,14 @@ export async function prepareProcedureRuntimeFixtures(input:WorkflowRuntimeInput
   let primaryPrepared:Promise<void>|undefined,formalPrepared:Promise<void>|undefined,ended=false
   const end=async()=>{if(!ended){ended=true;await harness.end()}}
   const evidenceScope=async<T>(operation:()=>Promise<T>):Promise<T>=>{
-    const prior=process.env.EVIDENCE_SEAL_KEY;process.env.EVIDENCE_SEAL_KEY=SYNTHETIC_CORRESPONDENCE_KEY
-    try{return await operation()}finally{if(prior===undefined)delete process.env.EVIDENCE_SEAL_KEY;else process.env.EVIDENCE_SEAL_KEY=prior}
+    const prior=process.env.EVIDENCE_SEAL_KEY,priorNar=process.env.NAR_SIGNING_SECRET
+    process.env.EVIDENCE_SEAL_KEY=SYNTHETIC_CORRESPONDENCE_KEY
+    // Original canonical decision proofs sign, persist and verify with this same owned synthetic key.
+    process.env.NAR_SIGNING_SECRET=SYNTHETIC_CORRESPONDENCE_KEY
+    try{return await operation()}finally{
+      if(prior===undefined)delete process.env.EVIDENCE_SEAL_KEY;else process.env.EVIDENCE_SEAL_KEY=prior
+      if(priorNar===undefined)delete process.env.NAR_SIGNING_SECRET;else process.env.NAR_SIGNING_SECRET=priorNar
+    }
   }
   const history=()=>readFixtureHistory(input.operator,HISTORY)
   const unchanged=(before:Awaited<ReturnType<typeof history>>)=>assertFixtureHistory(input.operator,HISTORY,before,'PROCEDURE_NATIVE_HISTORY_CHANGED')
@@ -167,15 +173,16 @@ export async function prepareProcedureRuntimeFixtures(input:WorkflowRuntimeInput
         ids[index].grievance_procedure_bindings=recorded.bindingId
         const missing=await computeGrievanceDeadlineIn(tx,{...actor,caseKind:'claim'},party.caseId,REFERRAL_CLOCK)
         assert.equal(missing.status,'exception','PROCEDURE_REAL_MISSING_TRIGGER_EXCEPTION_REQUIRED')
-        const fact=await recordProceduralFactIn(tx,{...actor,caseKind:'claim'},party.caseId,'trigger',{
-          event:REFERRAL_EVENT,occurredAt:new Date().toISOString(),evidenceRef:'Synthetic native trigger observation',
+        // Preserve a real open missing-trigger exception for the primary resolution/rollback proof.
+        const fact=await recordProceduralFactIn(tx,{...actor,caseKind:'claim'},party.caseId,'level_hearing',{
+          stageKey:FINAL_STAGE,employerDecisionMakerRef:'Synthetic native initial hearing actor',heardOnDay:day,
         })
         ids[index].grievance_procedural_facts=fact.factId
       })
       const exceptions=(await input.operator.query<{id:string}>(
-        "SELECT id::text FROM grievance_procedural_exceptions WHERE organization_id=$1 AND case_kind='claim' AND claim_id=$2 ORDER BY raised_at,id",
-        [party.party.organizationId,party.caseId])).rows
-      assert(exceptions.length>0,'PROCEDURE_REAL_EXCEPTION_ROW_REQUIRED')
+        "SELECT id::text FROM grievance_procedural_exceptions WHERE organization_id=$1 AND case_kind='claim' AND claim_id=$2 AND clock_key=$3 AND status='open' ORDER BY raised_at,id",
+        [party.party.organizationId,party.caseId,REFERRAL_CLOCK])).rows
+      assert.equal(exceptions.length,1,'PROCEDURE_EXACT_OPEN_EXCEPTION_ROW_REQUIRED')
       ids[index].grievance_procedural_exceptions=exceptions[0].id
     }
   })()
@@ -209,6 +216,11 @@ export async function prepareProcedureRuntimeFixtures(input:WorkflowRuntimeInput
     await preparePrimary()
     const {POST:escalatePrimary}=await import('../../app/api/cases/[caseId]/escalate/route')
     for(const [index,party]of parties.entries()){
+      // Only after primary observations: the real trigger recalculates and supersedes the open exception.
+      await harness.withinRequest(party.party.handler,async tx=>recordProceduralFactIn(tx,
+        {...await getCaseActor(),caseKind:'claim'},party.caseId,'trigger',{
+          event:REFERRAL_EVENT,occurredAt:new Date().toISOString(),evidenceRef:'Synthetic native trigger observation',
+        }))
       await evidenceScope(()=>harness.withinRequest(party.party.handler,async()=>requireResponse(await escalatePrimary(
         new NextRequest(`http://127.0.0.1/api/cases/${party.caseId}/escalate`,{method:'POST',headers:{'content-type':'application/json'},
           body:JSON.stringify({prepareForFiling:true,notes:'Synthetic native governed continuation; no settlement or institution policy claim'})}),
