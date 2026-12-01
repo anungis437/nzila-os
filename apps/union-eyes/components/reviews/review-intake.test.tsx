@@ -23,6 +23,25 @@ function renderIntake(audience: 'member' | 'oversight', locale: 'en-CA' | 'fr-CA
 }
 
 describe('ReviewIntake', () => {
+  it.each(['en-CA', 'fr-CA'] as const)('keeps native field labels exact and independent of option/content text in %s', async locale => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(empty)))
+    renderIntake('member', locale)
+    await screen.findByTestId('own-reviews-empty')
+    const copy = (locale === 'fr-CA' ? fr : en).reviewIntake
+    const select = document.getElementById('review-type')
+    const adverse = document.getElementById('review-adverse')
+    if (!(select instanceof HTMLSelectElement) || !(adverse instanceof HTMLTextAreaElement)) throw new Error('Real native review controls required')
+    expect(select.labels).toHaveLength(1)
+    expect(select.labels?.[0]?.textContent?.trim()).toBe(copy.typeLabel)
+    expect(adverse.labels).toHaveLength(1)
+    expect(adverse.labels?.[0]?.textContent?.trim()).toBe(copy.adverseLabel)
+    expect(screen.getByLabelText(copy.typeLabel, { exact: true })).toBe(select)
+    fireEvent.change(select, { target: { value: 'appeal' } })
+    fireEvent.change(adverse, { target: { value: 'owned-adverse-person' } })
+    expect(select.labels?.[0]?.textContent?.trim()).toBe(copy.typeLabel)
+    expect(adverse.labels?.[0]?.textContent?.trim()).toBe(copy.adverseLabel)
+  })
+
   it('shows an empty member list in English and the French intake form', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(empty)))
     renderIntake('member', 'en-CA')

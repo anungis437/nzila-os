@@ -244,6 +244,7 @@ jobs:
         run: pnpm --filter @nzila/union-eyes e2e --shard=${{ matrix.shard }}/${{ matrix.shards }}
         env:
           CI: true
+          QA_TEST_ENV: 'true'
       - name: Install k6 (application performance smoke)
         if: matrix.app == 'union-eyes' && matrix.shard == 1
         run: |
@@ -485,6 +486,7 @@ jobs:
         run: pnpm --filter @nzila/union-eyes e2e --shard=${{ matrix.shard }}/${{ matrix.shards }}
         env:
           CI: true
+          QA_TEST_ENV: 'true'
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4

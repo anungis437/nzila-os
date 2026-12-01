@@ -31,8 +31,7 @@ import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import { PLATFORM_MODULES } from '@/services/platform-economics/entitlement-guard'
 
 /** Synthetic grants for the QA organizations only; idempotent and marked so they can never be mistaken for a contract. */
-async function seedQaEntitlements(organizationIds: string[]): Promise<number> {
-  const keys = Object.values(PLATFORM_MODULES)
+async function seedQaEntitlements(organizationIds: string[], keys: readonly string[] = Object.values(PLATFORM_MODULES)): Promise<number> {
   let granted = 0
   for (const organizationId of organizationIds) {
     for (const featureKey of keys) {
@@ -442,6 +441,7 @@ async function seed(): Promise<void> {
     UE_TEST_ORGS.secondary.id,
   ])
   console.log(`[ue:seed:test-env] QA module entitlements granted: ${entitlementCount}`)
+  await seedQaEntitlements([UE_TEST_ORGS.proceduralRefusal.id], ['grievance_case_suite'])
 
   // Required containment artifacts for external UX tester access.
   console.log('[ue:seed:test-env] Seed complete')

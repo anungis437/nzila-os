@@ -19,7 +19,10 @@ export default defineConfig({
   timeout: 60_000,
   retries: process.env.CI ? 2 : 0,
   workers: 1,
-  testIgnore: ['tests/e2e/ue-workflow.spec.ts', '**/.next/**', '**/node_modules/**'],
+  // Dedicated native runtime cohorts have explicit project/state/restart contracts.
+  // ue-http-runtime.yml executes them completely through ue-runtime-up.mjs all;
+  // this broad four-shard smoke must not replay them as unordered chromium tests.
+  testIgnore: ['e2e/runtime/**', 'tests/e2e/ue-workflow.spec.ts', '**/.next/**', '**/node_modules/**'],
   reporter: process.env.CI
     ? [['html', { open: 'never' }], ['github']]
     : [['html', { open: 'on-failure' }]],

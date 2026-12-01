@@ -11,7 +11,7 @@ import { withRLSContext, type RLSTx } from '@/lib/db/with-rls-context'
 import { loadProcedureParentIn } from '@/lib/procedural-rules/case-source'
 import { EXECUTIVE_OFFICES, type RepresentationActor } from './service'
 import { buildHandoffPacketIn } from './handoff-packet'
-import { verifyHandoffArchiveSource } from './handoff-archive-contract'
+import { verifyHandoffArchiveSource,verifyHandoffPacketIntegrityProjection } from './handoff-archive-contract'
 import { packetSourceFingerprint as sourceDigest } from './packet-lifecycle-source'
 import { PacketAttestationCommandSchema, PacketReceiptCommandSchema, type PacketAttestationCommand, type PacketReceiptCommand, type PacketAttestation } from './packet-lifecycle-contract'
 import { sealPacketAttestation, sealPacketReceipt, verifiedPacketAttestation, verifiedPacketReceipt,
@@ -19,7 +19,7 @@ import { sealPacketAttestation, sealPacketReceipt, verifiedPacketAttestation, ve
 
 interface PacketRow {
   id: string; grievance_id: string; recipient_user_id: string; assembled_by: string;
-  handoff_record_id: string | null; packet_sha256: string; manifest: unknown; content: unknown;
+  handoff_record_id: string | null; packet_sha256: string; manifest: unknown; source_sha256:string;
 }
 interface RecordRow { id: string; record_kind: string; parent_record_id: string | null; recorded_by: string; payload: unknown }
 const kinds = ['packet_executive_attestation', 'packet_recipient_receipt'] as const
@@ -28,12 +28,13 @@ const unavailable = () => ApiError.conflict('This packet needs a verified curren
 async function packetContextIn(tx: RLSTx, actor: RepresentationActor, caseId: string, packetId: string) {
   const exec = drizzleExecutor(tx)
   // Scoped census grants no access. Full principal/resource set precedes all physical-parent reads.
-  const row = (await exec.query<PacketRow>(`SELECT id::text,grievance_id::text,recipient_user_id,assembled_by,
-    handoff_record_id::text,packet_sha256,manifest,content FROM public.grievance_handoff_packets
-    WHERE organization_id=$1::uuid AND grievance_id=$2::uuid AND case_kind='grievance' AND id=$3::uuid`,
-  [actor.organizationId, caseId, packetId])).rows[0]
-  if (!row) throw ApiError.notFound('Handoff packet')
-  const source = verifyHandoffArchiveSource(row)
+  const stored = (await exec.query<Omit<PacketRow,'source_sha256'>&{content_proof:unknown}>(`SELECT source.*
+    FROM jsonb_to_record(public.ue_handoff_packet_lifecycle_integrity_v1($1::uuid,$2::uuid,$3::uuid))
+    AS source(id text,grievance_id text,recipient_user_id text,assembled_by text,handoff_record_id text,packet_sha256 text,manifest jsonb,content_proof jsonb)
+    WHERE source.id IS NOT NULL`,[actor.organizationId,caseId,packetId])).rows[0]
+  if (!stored) throw ApiError.notFound('Handoff packet')
+  const source=verifyHandoffPacketIntegrityProjection(stored)
+  const row:PacketRow={...stored,source_sha256:source.sourceSha256}
   const census = async () => (await exec.query<{ id: string }>(`SELECT DISTINCT document_id::text id FROM public.document_links
     WHERE organization_id=$1::uuid AND linked_entity_id=$2::uuid AND linked_entity_type::text IN('case','grievance')`,
   [actor.organizationId, caseId])).rows.map(x => x.id)
@@ -71,7 +72,7 @@ async function assertOperationScopeIn(tx: RLSTx, actor: RepresentationActor, cas
 const signedBinding = (value: ReturnType<typeof verifiedPacketAttestation>, row: PacketRow, org: string) => {
   if (value.organizationId !== org || value.caseId !== row.grievance_id || value.packetId !== row.id
     || value.packetSha256 !== row.packet_sha256 || value.recipientUserId !== row.recipient_user_id
-    || value.handoffRecordId !== row.handoff_record_id || value.sourceSha256 !== sourceDigest(verifyHandoffArchiveSource(row))) throw unavailable()
+    || value.handoffRecordId !== row.handoff_record_id || value.sourceSha256 !== row.source_sha256) throw unavailable()
 }
 async function nowIn(tx: RLSTx) {
   const row = (await drizzleExecutor(tx).query<{ at: string }>("SELECT date_trunc('milliseconds',clock_timestamp())::text at")).rows[0]
@@ -139,7 +140,7 @@ export async function attestPacketIn(tx: RLSTx, actor: RepresentationActor, case
   if (!office || !(EXECUTIVE_OFFICES as readonly string[]).includes(office)) throw ApiError.forbidden('A current executive office holder must sign.')
   const current = await buildHandoffPacketIn(tx, actor, caseId,
     { recipientUserId: row.recipient_user_id, handoffRecordId: row.handoff_record_id }, row.id)
-  const sourceSha256 = sourceDigest(source)
+  const sourceSha256 = source.sourceSha256
   if (sourceSha256 !== sourceDigest(verifyHandoffArchiveSource({ ...row, manifest: current.manifest,
     content: current.content, assembled_by: actor.userId, packet_sha256: current.manifest.packetSha256 }))) throw unavailable()
   const decisions = await caseDocumentReadDecisionsIn(tx, actor, source.manifest.documents.included.map(x => x.documentId))

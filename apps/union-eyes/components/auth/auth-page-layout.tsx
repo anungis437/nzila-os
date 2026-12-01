@@ -17,6 +17,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useTranslations } from 'next-intl';
+import { useOrganization } from '@/contexts/organization-context';
 
 interface AuthStat {
   value: string;
@@ -56,6 +57,9 @@ export default function AuthPageLayout({
 }: AuthPageLayoutProps) {
   const auth = useTranslations('auth');
   const common = useTranslations('common');
+  // This is the keyed parent's readiness, not a second independently resolving auth hook.
+  // Keep every public auth form out of the identity epoch that is about to be discarded.
+  const { isLoading: identityPending } = useOrganization();
   return (
     <div className="flex min-h-screen">
       {/* The app shell already provides the page's single main landmark; this is the first Tab stop and jumps past the brand panel. */}
@@ -172,7 +176,9 @@ export default function AuthPageLayout({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
           >
-            {children}
+            {identityPending ? (
+              <p role="status" aria-live="polite" aria-busy="true">{common('loading')}</p>
+            ) : children}
           </motion.div>
         </div>
 

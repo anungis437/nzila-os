@@ -11,7 +11,7 @@ const signatureOperation = randomUUID(), downloadId = randomUUID(), nonce = rand
 beforeAll(async () => {
   f = await caseDomainFixture()
   await f.db.exec(`
-    CREATE TABLE public.grievance_handoff_packets(id uuid PRIMARY KEY,organization_id uuid,case_kind text,claim_id uuid,grievance_id uuid,handoff_record_id uuid,recipient_user_id text,packet_sha256 text);
+    CREATE TABLE public.grievance_handoff_packets(id uuid PRIMARY KEY,organization_id uuid,case_kind text,claim_id uuid,grievance_id uuid,handoff_record_id uuid,recipient_user_id text,packet_sha256 text,assembled_by text,assembled_at timestamptz,included_documents integer,withheld_documents integer,manifest jsonb,content jsonb);
     CREATE TABLE public.grievance_representation_records(id uuid PRIMARY KEY,organization_id uuid,case_kind text,claim_id uuid,grievance_id uuid,parent_record_id uuid,record_kind text,recorded_by text,recorded_at timestamptz,payload jsonb,actor_office text);
     ALTER TABLE public.grievance_handoff_packets ENABLE ROW LEVEL SECURITY;ALTER TABLE public.grievance_handoff_packets FORCE ROW LEVEL SECURITY;
     ALTER TABLE public.grievance_representation_records ENABLE ROW LEVEL SECURITY;ALTER TABLE public.grievance_representation_records FORCE ROW LEVEL SECURITY;
@@ -22,7 +22,7 @@ beforeAll(async () => {
     await f.db.query('UPDATE public.case_authority_scopes SET claim_id=NULL,grievance_id=$1 WHERE organization_id=$2 AND case_id=$1', [f.caseId, f.org])
   })
   await f.db.exec(compilePacketReceiptAuthoritySql())
-  await f.db.query(`INSERT INTO public.grievance_handoff_packets VALUES($1,$2,'grievance',NULL,$3,$4,$5,$6)`, [packet, f.org, f.caseId, handoff, f.actor, sha])
+  await f.db.query(`INSERT INTO public.grievance_handoff_packets(id,organization_id,case_kind,claim_id,grievance_id,handoff_record_id,recipient_user_id,packet_sha256) VALUES($1,$2,'grievance',NULL,$3,$4,$5,$6)`, [packet, f.org, f.caseId, handoff, f.actor, sha])
   await f.db.query(`INSERT INTO public.grievance_representation_records VALUES($1,$2,'grievance',NULL,$3,$4,'packet_executive_attestation','declared-executive',now()-interval '1 minute',$5,'president')`,
     [attestation, f.org, f.caseId, handoff, { purpose: 'ue-packet-executive-attestation/1', organizationId: f.org, caseKind: 'grievance',
       caseId: f.caseId, packetId: packet, packetSha256: sha, recipientUserId: f.actor, handoffRecordId: handoff,
@@ -96,7 +96,7 @@ it('retains context restoration and scoped reader-only policies with typed role-
   })
   const rows = (await f.db.query<{ policyname: string; roles: string[]; qual: string }>(`SELECT policyname,roles::text[] AS roles,qual
     FROM pg_policies WHERE policyname=ANY($1::text[]) ORDER BY policyname`, [PACKET_RECEIPT_POLICIES.map(x => x.name)])).rows
-  expect(rows).toHaveLength(5)
+  expect(rows).toHaveLength(6)
   for (const row of rows) expect(row.roles).toEqual(['nzila_auth_org_authority_reader'])
   expect((await f.db.query<{ ok: boolean }>("SELECT has_function_privilege('union_eyes_system','public.ue_packet_receipt_authorized(uuid,uuid,uuid,uuid,text,uuid)','EXECUTE') ok")).rows[0].ok).toBe(false)
 })

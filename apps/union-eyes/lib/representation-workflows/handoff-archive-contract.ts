@@ -57,3 +57,34 @@ export function verifyHandoffArchiveSource(row: { id: string; grievance_id: stri
     throw new Error('Limited handoff packet contains internal case sections')
   return { manifest: parsed, content: snapshot }
 }
+
+/** Only the fixed source-owned lifecycle projection supplies this non-content
+ * evidence. No HTTP command accepts these values as an authority claim. */
+const integrityProof = z.object({validShape:z.literal(true),limitedSafe:z.boolean(),caseRecordId:z.string().uuid(),
+ packetSha256:hash,sourceSha256:hash,
+ sections:z.array(z.object({name:z.enum(['caseRecord','timeline','deadlines','representationRecords','documents']),count:z.number().int().nonnegative(),sha256:hash}).strict()).length(5),
+ documents:z.array(document.omit({basis:true})).max(HANDOFF_MAX_DOCUMENTS)}).strict()
+export function verifyHandoffPacketIntegrityProjection(row:{id:string;grievance_id:string;recipient_user_id:string;assembled_by:string;
+ handoff_record_id:string|null;packet_sha256:string;manifest:unknown;content_proof:unknown}){
+ const parsed=manifest.parse(row.manifest),proof=integrityProof.parse(row.content_proof)
+ if(parsed.packetSha256!==row.packet_sha256||proof.packetSha256!==row.packet_sha256
+  ||parsed.packetId!==row.id||parsed.grievanceId!==row.grievance_id||proof.caseRecordId!==row.grievance_id
+  ||parsed.recipientUserId!==row.recipient_user_id||parsed.assembledBy!==row.assembled_by||parsed.handoffRecordId!==row.handoff_record_id
+  ||parsed.contentPolicy.recipientCanReadInternal!==(parsed.contentPolicy.mode==='internal')
+  ||parsed.handoffRecordId&&parsed.contentPolicy.mode!=='internal'
+  ||parsed.contentPolicy.purpose!==(parsed.handoffRecordId?'final_level_handoff':'recipient_snapshot'))
+  throw new Error('Handoff packet source identity or digest does not match')
+ if(new Set(parsed.sections.map(s=>s.name)).size!==5||new Set(proof.sections.map(s=>s.name)).size!==5)
+  throw new Error('Handoff packet section census is contradictory')
+ for(const expected of parsed.sections){const actual=proof.sections.find(s=>s.name===expected.name)
+  if(!actual||actual.count!==expected.count||actual.sha256!==expected.sha256)throw new Error('Handoff packet section differs from its content')}
+ const ids=new Set(parsed.documents.included.map(d=>d.documentId))
+ if(ids.size!==parsed.documents.included.length||proof.documents.length!==ids.size||new Set(proof.documents.map(d=>d.documentId)).size!==ids.size)
+  throw new Error('Handoff packet document census is contradictory')
+ for(const actual of proof.documents){const expected=parsed.documents.included.find(d=>d.documentId===actual.documentId)
+  if(!expected||expected.versionId!==actual.versionId||expected.versionNo!==actual.versionNo||expected.contentSha256!==actual.contentSha256
+   ||expected.storageKeySha256!==actual.storageKeySha256||expected.admission!==actual.admission||expected.class!==actual.class)
+   throw new Error('Handoff packet snapshot document differs from its admitted reference')}
+ if(parsed.contentPolicy.mode==='limited'&&!proof.limitedSafe)throw new Error('Limited handoff packet contains internal case sections')
+ return {manifest:parsed,sourceSha256:proof.sourceSha256}
+}

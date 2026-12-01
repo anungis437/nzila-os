@@ -332,8 +332,9 @@ export async function listHandoffPackets(actor: RepresentationActor, grievanceId
       throw ApiError.forbidden('This action is not permitted for this grievance.')
     return queryRows<Record<string, unknown>>(
       tx,
-      sql`SELECT id::text, recipient_user_id, assembled_by, assembled_at, packet_sha256, included_documents, withheld_documents, manifest
-      FROM grievance_handoff_packets WHERE grievance_id = ${grievanceId}::uuid AND organization_id = ${actor.organizationId}::uuid ORDER BY assembled_at DESC, id`,
+      sql`SELECT source.* FROM jsonb_to_recordset(public.ue_handoff_packet_metadata_v1(${actor.organizationId}::uuid,${grievanceId}::uuid))
+      AS source(id text,recipient_user_id text,assembled_by text,assembled_at timestamptz,packet_sha256 text,included_documents integer,withheld_documents integer,manifest jsonb)
+      ORDER BY source.assembled_at DESC,source.id`,
     )
   })
 }

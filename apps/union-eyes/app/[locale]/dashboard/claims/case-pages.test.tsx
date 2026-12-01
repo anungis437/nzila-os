@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { canAccessDashboardPath, getDashboardExperience } from '@/lib/dashboard/role-experience'
 import { requireUser, getUserRole, normalizeRole } from '@/lib/api-auth-guard'
 import ClaimsPage from './page'
 import NewClaimPage from './new/page'
@@ -29,7 +30,11 @@ describe('case list and intake use case capacity rather than dashboard seniority
     'offers %s the staff surface without granting access to any case', async role => {
       select(role)
       expect((await ClaimsPage()).props.view).toBe('staff')
-      expect((await NewClaimPage()).props).toMatchObject({ landOnSubmittedCase: false, returnPath: '/dashboard/inbox?type=intake' })
+      const page = await NewClaimPage()
+      const executive = ['officer', 'president', 'vice_president', 'secretary_treasurer'].includes(role)
+      expect(page.props).toMatchObject({ landOnSubmittedCase: false, returnPath: executive ? '/dashboard/claims' : '/dashboard/inbox?type=intake' })
+      expect(canAccessDashboardPath(page.props.returnPath.split('?')[0], getDashboardExperience(role), false, role)).toBe(true)
+      if (executive) expect(canAccessDashboardPath('/dashboard/inbox', getDashboardExperience(role), false, role)).toBe(false)
     },
   )
 

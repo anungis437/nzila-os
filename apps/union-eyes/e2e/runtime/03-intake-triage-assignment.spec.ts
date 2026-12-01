@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type APIRequestContext } from '@playwright/test'
-import { ageQaCase, assignmentAudit, inspectCase } from '../../scripts/runtime/db-inspect'
+import { ageQaCase, assignmentAudit, inspectCase, inspectCaseFormalizationHistory } from '../../scripts/runtime/db-inspect'
 import { UE_TEST_ORGS } from '../../tests/fixtures/test-orgs'
 import { UE_TEST_USERS } from '../../tests/fixtures/test-users'
 
@@ -225,6 +225,7 @@ test.describe('R-13: intake to assignment to representation to oversight, on a n
       expect(moved.status(), `${status}: ${await moved.text()}`).toBe(200)
     }
     await ageQaCase(caseId, 72)
+    const beforeFormalHistory = await inspectCaseFormalizationHistory(caseId, U.stewardPrimary.userId)
     const escalated = await steward.post(`/api/cases/${caseId}/escalate`, {
       data: { priority: 'high', notes: 'runtime acceptance escalation' },
     })
@@ -232,7 +233,13 @@ test.describe('R-13: intake to assignment to representation to oversight, on a n
     expect(await inspectCase(caseId)).toMatchObject({
       resolutionOutcome: 'escalated_to_grievance',
       grievances: 1,
-      grievanceEvents: 1,
+      grievanceEvents: 2,
+    })
+    expect(beforeFormalHistory).toEqual({ totalEvents: 0, createdEvents: 0, filedEvents: 0,
+      expectedEventActors: true, escalationAudits: 0, filingAudits: 0, expectedAuditActors: true })
+    expect(await inspectCaseFormalizationHistory(caseId, U.stewardPrimary.userId)).toEqual({
+      totalEvents: 2, createdEvents: 1, filedEvents: 1, expectedEventActors: true,
+      escalationAudits: 1, filingAudits: 1, expectedAuditActors: true,
     })
   })
 

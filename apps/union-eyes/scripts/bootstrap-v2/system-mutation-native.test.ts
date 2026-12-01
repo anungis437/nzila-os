@@ -7,6 +7,7 @@ import { openRuntimeSessionFactory } from './runtime-column-fixtures'
 import { compileSecurity } from './security'
 import { folder, type V2Plan } from './source'
 import { systemMutationContracts, systemMutationRules } from './system-mutation-contracts'
+import { isSourceFamilySystemTable, sourceFamilySystemReportComplete } from './runtime-source-family-fixtures'
 
 const native = process.env.UE_V2_NATIVE_MANIFEST === '1' ? describe : describe.skip
 native('source-authorized native SYSTEM mutation SQL components (not whole caller mapping)', () => {
@@ -51,6 +52,12 @@ native('source-authorized native SYSTEM mutation SQL components (not whole calle
       reports.push(report)
       expect(report.table).toBe(rule.table)
       expect(report.status, report.failure).toBe('PASS')
+      // Source workflow components prove their exact coupled commands and rollback
+      // protocols. Generic SQL-shape markers describe the remaining components.
+      if (isSourceFamilySystemTable(rule.table)) {
+        expect(sourceFamilySystemReportComplete(report)).toBe(true)
+        return
+      }
       for (const privilege of rule.systemPrivileges.filter((value) =>
         ['INSERT', 'UPDATE', 'DELETE'].includes(value),
       )) {

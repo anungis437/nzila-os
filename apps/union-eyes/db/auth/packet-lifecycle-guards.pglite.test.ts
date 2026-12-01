@@ -20,7 +20,7 @@ beforeAll(async () => {
   f = await caseDomainFixture()
   await f.db.exec(`
     CREATE TABLE public.document_links(organization_id uuid,document_id uuid,linked_entity_id uuid,linked_entity_type text);
-    CREATE TABLE public.grievance_handoff_packets(id uuid PRIMARY KEY,organization_id uuid,case_kind text DEFAULT 'grievance',claim_id uuid,grievance_id uuid,handoff_record_id uuid,recipient_user_id text,packet_sha256 text,manifest jsonb);
+    CREATE TABLE public.grievance_handoff_packets(id uuid PRIMARY KEY,organization_id uuid,case_kind text DEFAULT 'grievance',claim_id uuid,grievance_id uuid,handoff_record_id uuid,recipient_user_id text,packet_sha256 text,manifest jsonb,assembled_by text,assembled_at timestamptz,included_documents integer,withheld_documents integer,content jsonb);
     CREATE TABLE public.grievance_representation_records(id uuid PRIMARY KEY,organization_id uuid,case_kind text DEFAULT 'grievance',claim_id uuid,grievance_id uuid,parent_record_id uuid,record_kind text,recorded_by text,recorded_at timestamptz,payload jsonb,actor_office text,
       CONSTRAINT grievance_representation_records_record_kind_check CHECK(record_kind IN ('final_level_handoff','handoff_receipt')),
       CONSTRAINT grievance_representation_records_parent_ck CHECK((record_kind='handoff_receipt')=(parent_record_id IS NOT NULL)));
@@ -42,7 +42,7 @@ beforeAll(async () => {
       VALUES($1,'collaborator','case',$2,'collaborator','explicit','declared-issuer',$3,ARRAY['read','read_internal'],now()-interval '1 hour')`, [f.org, f.caseId, rule.issuance_rule_id])
   })
   await f.db.query(`INSERT INTO public.grievance_representation_records VALUES($1,$2,'grievance',NULL,$3,NULL,'final_level_handoff',$4,now()-interval '1 hour','{"summary":"Preserved documentary source"}', 'president')`, [handoff, f.org, f.caseId, f.actor])
-  await f.db.query(`INSERT INTO public.grievance_handoff_packets VALUES($1,$2,'grievance',NULL,$3,$4,'collaborator',$5,$6)`, [packet, f.org, f.caseId, handoff, sha,
+  await f.db.query(`INSERT INTO public.grievance_handoff_packets(id,organization_id,case_kind,claim_id,grievance_id,handoff_record_id,recipient_user_id,packet_sha256,manifest) VALUES($1,$2,'grievance',NULL,$3,$4,'collaborator',$5,$6)`, [packet, f.org, f.caseId, handoff, sha,
     { contentPolicy: { mode: 'internal', purpose: 'final_level_handoff' } }])
   await f.db.query(`INSERT INTO public.user_signatures VALUES($1,$2,$3,$4,'Synthetic Executive',NULL,true)`, [signature, f.org, f.actor, 'c'.repeat(64)])
   await f.db.exec(compilePacketReceiptAuthoritySql())

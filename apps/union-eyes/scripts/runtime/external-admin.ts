@@ -162,8 +162,8 @@ async function main(): Promise<void> {
       // actual server-owned row identity. Never retarget an old profile/case.
       let directory = await one('SELECT id::text,user_id,status,deleted_at FROM public.organization_members WHERE organization_id=$1 AND user_id=$2',[org,who.member])
       if (!directory.length) {
-        const made=await operator.query<{id:string}>(`INSERT INTO public.organization_members(organization_id,user_id,name,email,role,status)
-          VALUES($1,$2,'Synthetic external fixture represented member','external-member-v2@example.invalid','member','active') RETURNING id::text`,[org,who.member])
+        const made=await operator.query<{id:string}>(`INSERT INTO public.organization_members(organization_id,user_id,name,email,role,status,exempt_from_per_capita)
+          VALUES($1,$2,'Synthetic external fixture represented member','external-member-v2@example.invalid','member','active',false) RETURNING id::text`,[org,who.member])
         assert.equal(made.rows.length,1,'Exact new fixture directory receipt required')
         directory=await one('SELECT id::text,user_id,status,deleted_at FROM public.organization_members WHERE organization_id=$1 AND user_id=$2',[org,who.member])
         assert.equal(directory[0]?.id,made.rows[0].id,'Directory receipt must independently read back')

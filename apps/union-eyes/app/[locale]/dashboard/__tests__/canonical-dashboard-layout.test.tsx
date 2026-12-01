@@ -61,15 +61,15 @@ describe('canonical dashboard admission', () => {
     expect(mocks.legacySelect).not.toHaveBeenCalled()
   })
 
-  it('redirects a real membership refusal to the existing access request flow without provisioning', async () => {
-    mocks.binding.mockRejectedValue(new AuthOrgBindingError('MEMBERSHIP_REQUIRED'))
+  it.each(['MEMBERSHIP_REQUIRED','ROLE_REQUIRED'] as const)('redirects a real %s eligibility refusal to the existing access request flow without provisioning', async (code) => {
+    mocks.binding.mockRejectedValue(new AuthOrgBindingError(code))
     await expect(DashboardLayout({children:'protected'})).rejects.toThrow('REDIRECT:/pilot-request')
     expect(mocks.rls).not.toHaveBeenCalled()
     expect(mocks.legacySelect).not.toHaveBeenCalled()
     expect(mocks.currentUser).not.toHaveBeenCalled()
   })
 
-  it.each(['ACTOR_MISMATCH','SESSION_AUTHORITY_REQUIRED','INVALID_ORGANIZATION','ROLE_REQUIRED','UNAUTHENTICATED'] as const)(
+  it.each(['ACTOR_MISMATCH','SESSION_AUTHORITY_REQUIRED','INVALID_ORGANIZATION','UNAUTHENTICATED'] as const)(
     'propagates real %s instead of disguising it as a membership request',async(code)=>{
       const failure=new AuthOrgBindingError(code)
       mocks.binding.mockRejectedValue(failure)

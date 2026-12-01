@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PGlite } from '@electric-sql/pglite'
+import {HANDOFF_PACKET_METADATA_BODY} from '../../../db/auth/handoff-packet-read-authority'
 
 const state = vi.hoisted(() => ({
   db: null as unknown,
@@ -150,6 +151,17 @@ beforeAll(async () => {
       ('${ORG_A}', '${D_WORKING}', 'grievance', '${G}'), ('${ORG_A}', '${D_MEDICAL}', 'grievance', '${G}'),
       ('${ORG_A}', '${D_PRIVILEGED}', 'grievance', '${G}'), ('${ORG_A}', '${D_DISCIPLINARY}', 'grievance', '${G}'),
       ('${ORG_A}', '${D_OTHER_GRIEVANCE}', 'grievance', '${G_OTHER}');`)
+  // Match the current typed parent columns introduced after this historical0097 fixture.
+  await pg.exec("ALTER TABLE public.grievance_handoff_packets ADD COLUMN case_kind text NOT NULL DEFAULT 'grievance',ADD COLUMN claim_id uuid")
+  // This suite already declares its case/session authority as component ports above.
+  // Exercise the exact production metadata SELECT against real stored packets here;
+  // the full canonical predicate and role/session boundary run separately in
+  // handoff-packet-read-authority.pglite.test.ts on PGlite and native PG16.
+  const metadataStart=HANDOFF_PACKET_METADATA_BODY.indexOf('  SELECT coalesce(jsonb_agg(')
+  const metadataEnd=HANDOFF_PACKET_METADATA_BODY.indexOf(';',metadataStart)
+  if(metadataStart<0||metadataEnd<0)throw Error('Exact metadata projection source seam changed')
+  const metadataSelect=HANDOFF_PACKET_METADATA_BODY.slice(metadataStart,metadataEnd).replace(' INTO result','')
+  await pg.exec(`CREATE FUNCTION public.ue_handoff_packet_metadata_v1(row_org uuid,target_case_id uuid) RETURNS jsonb LANGUAGE sql AS $metadata_component$${metadataSelect}$metadata_component$`)
   // Declared accepted-intake/version fixtures, not scanner or Azure qualification. Flat metadata intentionally differs.
   await pg.exec(`INSERT INTO document_versions SELECT gen_random_uuid(),organization_id,id,1,'documents/'||organization_id||'/intake/'||id||'/owned',sha256 FROM documents;
     INSERT INTO document_intakes SELECT gen_random_uuid(),organization_id,document_id,id,'accepted','attached',content_hash,storage_key,NULL,'create_document',NULL,11,'application/pdf' FROM document_versions;`)

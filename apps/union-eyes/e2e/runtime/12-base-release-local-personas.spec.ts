@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { test, expect } from '@playwright/test'
 import { BASE_RELEASE_LOCAL_PERSONAS, BASE_RELEASE_CUSTOMER_TITLE_DENIALS } from '../../tests/fixtures/base-release-personas'
 import { UE_TEST_USERS } from '../../tests/fixtures/test-users'
+import { canAccessDashboardPath, getDashboardExperience } from '../../lib/dashboard/role-experience'
 import { caseSurfaceForRoles } from '../../lib/cases/case-role-access'
 import { ownedRuntimeOperatorUrl } from '../../scripts/runtime/fixture-auth'
 import { inspectCanonicalFiling } from '../../scripts/runtime/db-inspect'
@@ -41,9 +42,10 @@ test.describe('base-release local roles: real self-filing and boundaries', () =>
         expect(receipt.claimId).toMatch(/^[0-9a-f-]{36}$/i)
         expect(receipt.claimNumber).toBeTruthy()
         const memberView = caseSurfaceForRoles([person.role]) === 'member'
+        const mayUseIntakeQueue = canAccessDashboardPath('/dashboard/inbox', getDashboardExperience(person.role), false, person.role)
         await expect(page).toHaveURL(memberView
           ? new RegExp(`/dashboard/claims/${receipt.claimId}(?:$|[?#])`)
-          : /\/dashboard\/inbox\?type=intake/)
+          : mayUseIntakeQueue ? /\/dashboard\/inbox\?type=intake/ : /\/dashboard\/claims(?:$|[?#])/)
 
         const persisted = await inspectCanonicalFiling(receipt.claimId, person.orgId)
         expect(persisted.claim).toMatchObject({ member_id: person.userId, organization_id: person.orgId, status: 'submitted' })

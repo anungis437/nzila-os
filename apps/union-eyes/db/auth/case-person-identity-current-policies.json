@@ -1,7 +1,7 @@
 {
   "version": "UE_117_COMPLETE_CURRENT_POLICY_SOURCE/2",
   "classification": "INDEPENDENT_COMPLETE_CURRENT_SOURCE_PG16_SCOPED_POLICY_PROJECTION",
-  "fullSourceProgrammeSha256": "1ce768a70e721685068956cfbbeb2994fb4a22c730e15200f81d0e7433ef9e9f",
+  "fullSourceProgrammeSha256": "9aaed7a71251a5bfeaedf46dac49b6cf3716db38e51eeab2be5d35be9cba11a4",
   "scope": [
     "public.audit_logs",
     "public.case_authority_scopes",
@@ -33,7 +33,7 @@
   "with112": {
     "version": "UE_COMPLETE_SOURCE_POLICIES_PG16/1",
     "postgresMajor": 16,
-    "sourceSha256": "02ad415f8ff0474a1fd0c0b0245bead0ae3c418bf59cca7d55a9e34593004c58",
+    "sourceSha256": "852b51e83cebd490e0a2270d4e014d9a467ed8d6615a30c39852b776fd2896b7",
     "schemaTypesSha256": "f16db87e331f121343a65f4527ca06612282b02d704528239ee28b16c63c469d",
     "policies": [
       {
@@ -886,6 +886,42 @@
           "ue_external_read_reader"
         ],
         "using": "((organization_id)::text = NULLIF(current_setting('ue.external_read_org'::text, true), ''::text))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "grievance_handoff_packets",
+        "name": "ue_handoff_packet_private_source",
+        "command": "r",
+        "permissive": true,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": "(((organization_id)::text = NULLIF(current_setting('ue.handoff_packet_source_org'::text, true), ''::text)) AND (((id)::text = NULLIF(current_setting('ue.handoff_packet_source_id'::text, true), ''::text)) OR ((COALESCE(grievance_id, claim_id))::text = NULLIF(current_setting('ue.handoff_packet_source_case'::text, true), ''::text))))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "grievance_handoff_packets",
+        "name": "ue_handoff_packet_runtime_insert",
+        "command": "a",
+        "permissive": false,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": null,
+        "check": "((NOT (assembled_by IS DISTINCT FROM NULLIF(current_setting('app.current_user_id'::text, true), ''::text))) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND ue_handoff_packet_runtime_insert_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND))"
+      },
+      {
+        "schema": "public",
+        "table": "grievance_handoff_packets",
+        "name": "ue_handoff_packet_runtime_read",
+        "command": "r",
+        "permissive": false,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "ue_handoff_packet_runtime_read_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND, recipient_user_id, assembled_by, ((manifest -> 'contentPolicy'::text) ->> 'mode'::text))",
         "check": null
       },
       {

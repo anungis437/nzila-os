@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useLocale } from 'next-intl'
 import { readBoundedCaseExport, verifyCaseExport, verifyCasePdf } from '@/lib/cases/case-evidence-export-client'
 
@@ -21,6 +21,7 @@ const copy = {
 
 /** The returned kernel capability controls presentation; every export is independently authorized by the server. */
 export function CaseEvidenceExport({ caseId, organizationId, actorId, allowed }: { caseId: string; organizationId: string; actorId: string; allowed: boolean }) {
+  const formatId = useId()
   const locale = useLocale().startsWith('fr') ? 'fr-CA' : 'en-CA'
   const text = copy[locale === 'fr-CA' ? 'fr' : 'en']
   const [format, setFormat] = useState<'pdf' | 'json'>('pdf')
@@ -87,10 +88,10 @@ export function CaseEvidenceExport({ caseId, organizationId, actorId, allowed }:
   return <section aria-label={text.title} className="mb-6 min-w-0 space-y-3 rounded border p-4" data-testid="case-evidence-export">
     <h4 className="font-semibold">{text.title}</h4>
     <p className="break-words text-sm">{text.detail}</p>
-    <label className="block text-sm">{text.format}<select className="mt-1 block min-h-11 w-full min-w-0 rounded border p-2" value={format} disabled={busy || error !== null}
+    <div className="block text-sm"><label htmlFor={formatId}>{text.format}</label><select id={formatId} className="mt-1 block min-h-11 w-full min-w-0 rounded border p-2" value={format} disabled={busy || error !== null}
       onChange={event => { setFormat(event.target.value === 'json' ? 'json' : 'pdf'); setNotice(false) }}>
       <option value="pdf">{text.pdf}</option><option value="json">{text.json}</option>
-    </select></label>
+    </select></div>
     {error ? <><p role="alert" className="break-words text-sm">{text[error]}</p><button type="button" className={button} onClick={() => window.location.reload()}>{text.reload}</button></> :
       <><button type="button" className={`${button} whitespace-normal`} disabled={busy} onClick={() => void prepare()}>{busy ? text.busy : `${text.prepare} (${format.toUpperCase()})`}</button>
         {notice && <p role="status" className="break-words text-sm">{text.verified}</p>}</>}

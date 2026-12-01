@@ -13,7 +13,7 @@ if(start<0||finish<0||!CASE_DOMAIN_AUTHORIZED_BODY.includes(gate))throw Error('F
 const emergency=PACKET_RECEIPT_AUTHORITY_BODY.slice(start,finish+ending.length)
 if(!emergency.includes("AND 'read_internal'=ANY(m.powers)"))throw Error('Exact current emergency read power source required')
 const emergencyReads=emergency.replace("AND 'read_internal'=ANY(m.powers)",()=>"AND power=ANY(m.powers)")
-function readBlock(action:'case:read'|'case:read_internal',result:string){
+export function readBlock(action:'case:read'|'case:read_internal'|'case:export_sealed_evidence',result:string){
  const own=action==='case:read'
  // Each source transform is an exact reviewed seam. Source evolution must trigger
  // reconciliation rather than silently omitting a read restriction.

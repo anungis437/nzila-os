@@ -1,3 +1,4 @@
+import {HANDOFF_PACKET_PRIVATE_SOURCE_POLICY} from './handoff-packet-private-source-policy'
 /** One packet-receipt purpose, not a new generic case action or alternate-principal reader. */
 import { CASE_DOMAIN_AUTHORIZED_BODY } from './case-primary-domain-guards'
 import { CASE_AUTHORITY_READER_ROLE, CASE_AUTHORITY_READER_SCHEMA_QUERY_FIELDS, compileCaseAuthorityReaderSchemaSql, hasBoundedCaseAuthorityReaderSchema } from './case-authority-reader-schema'
@@ -113,13 +114,14 @@ export const PACKET_RECEIPT_AUTHORITY_BODY = CASE_DOMAIN_AUTHORIZED_BODY
   END decision;`)
 
 export const PACKET_RECEIPT_READER_COLUMNS = {
-  grievance_handoff_packets: ['id', 'organization_id', 'case_kind', 'claim_id', 'grievance_id', 'handoff_record_id', 'recipient_user_id', 'packet_sha256'],
+  grievance_handoff_packets: ['id', 'organization_id', 'case_kind', 'claim_id', 'grievance_id', 'handoff_record_id', 'recipient_user_id', 'packet_sha256', 'assembled_by', 'assembled_at', 'included_documents', 'withheld_documents', 'manifest', 'content'],
   grievance_representation_records: ['id', 'organization_id', 'case_kind', 'claim_id', 'grievance_id', 'parent_record_id', 'record_kind', 'recorded_by', 'recorded_at', 'payload', 'actor_office'],
   audit_logs: ['id', 'organization_id', 'user_id', 'resource_id', 'resource_type', 'action', 'details', 'created_at'],
   claims: ['metadata'],
   ue_authority_mandates: ['justification', 'approved_by'],
 } as const
 export const PACKET_RECEIPT_POLICIES = [
+  HANDOFF_PACKET_PRIVATE_SOURCE_POLICY,
   { table: 'grievance_handoff_packets', name: 'ue_packet_receipt_reader', predicate: `organization_id::text=NULLIF(current_setting('app.current_org_id',true),'') AND recipient_user_id=NULLIF(current_setting('app.current_user_id',true),'') AND case_kind='grievance' AND claim_id IS NULL AND user_management.auth_business_org_authorized(organization_id,NULL::text[])` },
   { table: 'grievance_representation_records', name: 'ue_packet_attestation_reader', predicate: `organization_id::text=NULLIF(current_setting('app.current_org_id',true),'') AND record_kind='packet_executive_attestation' AND payload->>'recipientUserId'=NULLIF(current_setting('app.current_user_id',true),'') AND case_kind='grievance' AND claim_id IS NULL AND user_management.auth_business_org_authorized(organization_id,NULL::text[])` },
   { table: 'audit_logs', name: 'ue_packet_download_reader', predicate: `organization_id::text=NULLIF(current_setting('app.current_org_id',true),'') AND user_id=NULLIF(current_setting('app.current_user_id',true),'') AND action='grievance_handoff_packet.download' AND resource_type='grievance_handoff_packets' AND user_management.auth_business_org_authorized(organization_id,NULL::text[])` },
@@ -151,6 +153,9 @@ export function compilePacketReceiptAuthoritySql() {
 
 /** Source-owned deparse observed in controlled PGlite; actual PG catalogue parity remains a native gate. */
 export const PACKET_RECEIPT_EXPECTED_POLICIES = [
+  {schemaname:'public',tablename:'grievance_handoff_packets',policyname:HANDOFF_PACKET_PRIVATE_SOURCE_POLICY.name,
+   permissive:'PERMISSIVE',roles:[owner],cmd:'SELECT',
+   qual:"(((organization_id)::text = NULLIF(current_setting('ue.handoff_packet_source_org'::text, true), ''::text)) AND (((id)::text = NULLIF(current_setting('ue.handoff_packet_source_id'::text, true), ''::text)) OR ((COALESCE(grievance_id, claim_id))::text = NULLIF(current_setting('ue.handoff_packet_source_case'::text, true), ''::text))))",with_check:null},
   {
     "schemaname": "public",
     "tablename": "grievance_representation_records",

@@ -23,6 +23,26 @@ export const UE_TEST_USERS = {
     role: 'steward',
     status: 'active',
   },
+  procedureIssuer: {
+    userId: 'ue-qa-procedure-issuer', email: 'ue.qa.procedure.issuer@nzila.test',
+    firstName: 'SyntheticQA', lastName: 'ProcedureIssuer',
+    orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'president', status: 'active',
+  },
+  procedureAdopter: {
+    userId: 'ue-qa-procedure-adopter', email: 'ue.qa.procedure.adopter@nzila.test',
+    firstName: 'SyntheticQA', lastName: 'ProcedureAdopter',
+    orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'admin', status: 'active',
+  },
+  procedureHandler: {
+    userId: 'ue-qa-procedure-handler', email: 'ue.qa.procedure.handler@nzila.test',
+    firstName: 'SyntheticQA', lastName: 'ProcedureHandler',
+    orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'officer', status: 'active',
+  },
+  procedureMember: {
+    userId: 'ue-qa-procedure-member', email: 'ue.qa.procedure.member@nzila.test',
+    firstName: 'SyntheticQA', lastName: 'ProcedureMember',
+    orgId: UE_TEST_ORGS.proceduralRefusal.id, role: 'member', status: 'active',
+  },
   officerPrimary: {
     userId: 'ue-qa-officer-primary',
     email: 'ue.qa.officer.primary@nzila.test',

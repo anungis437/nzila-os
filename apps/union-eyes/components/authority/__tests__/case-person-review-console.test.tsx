@@ -39,7 +39,10 @@ async function proposal(){
 it.each(['en','fr'])('uses named human forms and preserves review/access disclosures in %s',async locale=>{
  m.locale=locale;render(<CasePersonReviewConsole organizationId={ORG} caseId={CASE}/>)
  await screen.findByRole('heading',{name:locale==='fr'?'Examen de l’identité de la personne représentée':'Represented person identity review'})
- expect(screen.getByLabelText(locale==='fr'?'Profil existant vérifié':'Existing verified profile')).toBeInTheDocument()
+ const label=locale==='fr'?'Profil existant vérifié':'Existing verified profile'
+ const select=screen.getByLabelText(label,{exact:true});expect(select).toBeInTheDocument()
+ if(!(select instanceof HTMLSelectElement))throw Error('Native verified-profile selector required')
+ expect(select.labels).toHaveLength(1);expect(select.labels?.[0]?.textContent?.trim()).toBe(label)
  expect(screen.getByRole('button',{name:locale==='fr'?'Enregistrer la proposition':'Record proposal'})).toBeDisabled()
  expect(screen.getByText(locale==='fr'?/n’active aucun compte/:/activate an account/)).toBeInTheDocument()
  expect(m.read).toHaveBeenCalledWith(ORG,CASE,expect.any(AbortSignal))

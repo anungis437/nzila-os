@@ -11,16 +11,19 @@ import { loginRuntimePage, runtimeRequestAs, runtimeRequestAfterSignIn } from '.
  */
 import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
   ageQaCase,
   countGrievances,
   inspectCase,
+  inspectCaseFormalizationHistory,
   inspectFiling,
   resetQaCase,
 } from '../../scripts/runtime/db-inspect'
 import { UE_TEST_USERS } from '../../tests/fixtures/test-users'
 import { UE_TEST_ORGS } from '../../tests/fixtures/test-orgs'
+import { UE_TEST_CASES } from '../../tests/fixtures/test-cases'
 import { gotoDashboardAsRole, registerOptionalCookieRejection } from '../helpers/auth'
 import {stakeholderNavigationCase} from '../helpers/selected-runtime-contract'
 import { REQUIRED_VISIBLE_LABELS, STAKEHOLDER_ORDER } from '../helpers/role-fixtures'
@@ -33,6 +36,62 @@ const SECONDARY = UE_TEST_ORGS.secondary.id
 
 async function as(userId: string, orgId: string): Promise<APIRequestContext> {
   return runtimeRequestAs(userId, orgId)
+}
+
+/** An invented, explicitly adopted policy for this owned case only; not a certified CBA or institutional rule. */
+async function prepareOwnedIsolatedEscalationProcedure() {
+  const organizationId = UE_TEST_ORGS.proceduralRefusal.id
+  const caseId = UE_TEST_CASES.proceduralRefusal.claimId
+  const steward = await as(UE_TEST_USERS.procedureHandler.userId, organizationId)
+  const drafter = steward
+  const adopter = await as(UE_TEST_USERS.procedureAdopter.userId, organizationId)
+  const regime = `qa_formal_referral_${randomUUID()}`
+  // The original runtime and restart phases replay this journey without erasing prior facts.
+  const triggerEvent = `qa_filing_trigger_${regime.slice('qa_formal_referral_'.length).replaceAll('-', '')}`
+  const day = new Date().toISOString().slice(0,10)
+  const payload = async (response: Awaited<ReturnType<APIRequestContext['post']>>) => {
+    expect(response.status(), await response.text()).toBeLessThan(300)
+    const body = await response.json()
+    return body.data?.data ?? body.data ?? body
+  }
+  const source = await payload(await drafter.post('/api/procedural-rules/sources', { data: {
+    kind: 'policy', title: 'Invented QA formal referral policy', edition: 'owned-runtime-v1', language: 'en',
+    reference: 'SYNTHETIC QA only: a recorded trigger is required before formal filing',
+    effectiveFrom: day, effectiveTo: null, supersedesSourceId: null,
+  } }))
+  expect(typeof source.id).toBe('string')
+  const rule = await payload(await drafter.post('/api/procedural-rules/rule-sets', { data: {
+    ruleKey: regime, origin: 'human_authored', sourceId: source.id, effectiveFrom: day, effectiveTo: null,
+    applicability: { regime, procedureRoute: 'individual', employerIds: '*', bargainingGroups: '*', classifications: '*' },
+    definition: {
+      stages: [{ key: 'qa_final', level: 1, label: 'Invented QA final stage', waivable: false, isFinal: true }],
+      transitions: [], requiredDeterminations: [], distinctDecisionMakerPerLevel: false,
+      clocks: [{ key: 'qa_filing', kind: 'referral_limit', stageKey: 'qa_final', triggerEvent, receiptMode: 'occurrence', days: 30,
+        calendar: { mode: 'calendar_days', weekendDays: [0,6], holidays: 'not_applicable', rollForward: 'none' },
+        holidayCalendarKey: null, pausable: false,
+        extension: { permitted: false, mutualAgreementRequired: true, parentParticipationRequired: false, maxTotalCalendarDays: null },
+        sourceClause: 'Invented QA recorded filing trigger; not an institutional deadline' }],
+      workflow: { statusStages: { submitted: 'qa_final', under_review: 'qa_final', investigation: 'qa_final', draft: 'qa_final', filed: 'qa_final' },
+        statusClocks: { submitted: [], under_review: [], investigation: [], draft: [], filed: ['qa_filing'] } },
+    },
+  } }))
+  expect(typeof rule.id).toBe('string')
+    for (const target of ['reviewed','adopted']) {
+      const observed = await payload(await adopter.post(`/api/procedural-rules/rule-sets/${rule.id}/lifecycle`, {
+        data: { target, reason: 'Explicit synthetic policy lifecycle for this owned runtime journey' },
+      }))
+      expect(observed.to).toBe(target)
+    }
+    await payload(await steward.put(`/api/cases/${caseId}/procedure`, { data: {
+      agreementId: null, regime, procedureRoute: 'individual', employerRef: null, bargainingGroup: null,
+      classification: null, matterCategory: 'qa_referral', referenceDay: day, determinations: {},
+    } }))
+    return { handler: steward, caseId, recordTrigger: async () => {
+      const fact = await payload(await steward.post(`/api/cases/${caseId}/procedure/facts`, { data: {
+        kind: 'trigger', payload: { event: triggerEvent, occurredAt: new Date().toISOString(), evidenceRef: 'SYNTHETIC QA recorded filing trigger' },
+      } }))
+      expect(typeof fact.factId).toBe('string')
+    } }
 }
 
 const ids = (body: unknown): string[] => {
@@ -393,12 +452,28 @@ test.describe('journey A: member files, authority decides who can see it', () =>
     const nextActions = await (await steward.get(`/api/cases/${seeded}/next-actions`)).json()
     expect(nextActions.allowedTransitions.length, JSON.stringify(nextActions)).toBeGreaterThan(0)
 
-    // A business rule (minimum time in a status) refuses the escalation and the refusal leaves no grievance behind.
-    const early = await steward.post(`/api/cases/${seeded}/escalate`, {
-      data: { priority: 'high', notes: 'too early' },
+    const beforeFormalHistory = await inspectCaseFormalizationHistory(seeded, UE_TEST_USERS.stewardPrimary.userId)
+    // The real adopted policy lives in a separate owned organization, so it cannot change the
+    // original primary case's later lifecycle or require applicability on unrelated fixture cases.
+    const originalBeforeRefusal = await inspectCase(seeded)
+    const isolated = await prepareOwnedIsolatedEscalationProcedure()
+    const isolatedBeforeRefusal = await inspectCase(isolated.caseId)
+    const isolatedHistory = await inspectCaseFormalizationHistory(isolated.caseId, UE_TEST_USERS.procedureHandler.userId)
+    const isolatedGrievances = await countGrievances(UE_TEST_ORGS.proceduralRefusal.id)
+    const early = await isolated.handler.post(`/api/cases/${isolated.caseId}/escalate`, {
+      data: { priority: 'high', notes: 'too early: the adopted filing trigger has not been recorded' },
     })
     expect(early.status(), await early.text()).toBe(422)
+    expect(await countGrievances(UE_TEST_ORGS.proceduralRefusal.id)).toBe(isolatedGrievances)
+    expect(await inspectCase(isolated.caseId)).toEqual(isolatedBeforeRefusal)
+    expect(await inspectCaseFormalizationHistory(isolated.caseId, UE_TEST_USERS.procedureHandler.userId)).toEqual(isolatedHistory)
+    expect(await inspectCase(seeded)).toEqual(originalBeforeRefusal)
     expect(await countGrievances(PRIMARY)).toBe(before)
+    expect(await inspectCaseFormalizationHistory(seeded, UE_TEST_USERS.stewardPrimary.userId)).toEqual(beforeFormalHistory)
+    // Preserve a valid adopted binding and real trigger history for later operations; no retirement or erasure.
+    await isolated.recordTrigger()
+    const continued = await isolated.handler.get(`/api/cases/${isolated.caseId}/procedure`)
+    expect(continued.status(), await continued.text()).toBe(200)
 
     // Walk the lifecycle with time-in-status simulated by backdating the status instant (a disclosed test technique).
     for (const status of ['under_review', 'investigation']) {
@@ -418,7 +493,13 @@ test.describe('journey A: member files, authority decides who can see it', () =>
       status: 'resolved',
       resolutionOutcome: 'escalated_to_grievance',
       grievances: 1,
-      grievanceEvents: 1,
+      grievanceEvents: 2,
+    })
+    expect(beforeFormalHistory).toEqual({ totalEvents: 0, createdEvents: 0, filedEvents: 0,
+      expectedEventActors: true, escalationAudits: 0, filingAudits: 0, expectedAuditActors: true })
+    expect(await inspectCaseFormalizationHistory(seeded, UE_TEST_USERS.stewardPrimary.userId)).toEqual({
+      totalEvents: 2, createdEvents: 1, filedEvents: 1, expectedEventActors: true,
+      escalationAudits: 1, filingAudits: 1, expectedAuditActors: true,
     })
 
     const timeline = await (await steward.get(`/api/cases/${seeded}/timeline`)).text()

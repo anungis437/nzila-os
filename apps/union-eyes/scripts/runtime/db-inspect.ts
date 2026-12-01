@@ -253,6 +253,32 @@ export async function inspectCase(claimId: string): Promise<{
   })
 }
 
+/** Exact source events and coupled audit actions for one owned synthetic primary/formal identity. */
+export async function inspectCaseFormalizationHistory(claimId: string, expectedActorUserId: string) {
+  return withApp(async (db) => {
+    const [claim] = (await db.query('SELECT organization_id,metadata FROM public.claims WHERE claim_id=$1', [claimId])).rows
+    if (!claim) throw new Error('Exact fixture primary case required')
+    const grievanceId = claim.metadata?.escalatedGrievanceId ?? claimId
+    const [events] = (await db.query(`SELECT count(*)::int AS total,
+      count(*) FILTER(WHERE event_type='created')::int AS created,
+      count(*) FILTER(WHERE event_type='status_changed' AND notes='Status changed: draft → filed')::int AS filed,
+      coalesce(bool_and(actor_user_id=$2),true) AS expected_actors
+      FROM public.grievance_events WHERE grievance_id=$1`, [grievanceId, expectedActorUserId])).rows
+    const [audits] = (await db.query(`SELECT
+      count(*) FILTER(WHERE resource_type='claims' AND resource_id=$1 AND action='case.escalate_to_grievance')::int AS escalation,
+      count(*) FILTER(WHERE resource_type='grievances' AND resource_id=$2 AND action='grievance.status_change'
+        AND details->'previousState'->>'status'='draft' AND details->'newState'->>'status'='filed')::int AS filing,
+      coalesce(bool_and(user_id=$4),true) AS expected_actors
+      FROM public.audit_logs WHERE organization_id=$3
+        AND ((resource_type='claims' AND resource_id=$1 AND action='case.escalate_to_grievance')
+          OR (resource_type='grievances' AND resource_id=$2 AND action='grievance.status_change'))`,
+      [claimId, grievanceId, claim.organization_id, expectedActorUserId])).rows
+    return { totalEvents: events.total, createdEvents: events.created, filedEvents: events.filed,
+      expectedEventActors: events.expected_actors, escalationAudits: audits.escalation,
+      filingAudits: audits.filing, expectedAuditActors: audits.expected_actors }
+  })
+}
+
 /** Counts every grievance in the QA organization, to prove a refused escalation left nothing behind. */
 export async function countGrievances(organizationId: string): Promise<number> {
   return withApp(async (db) =>

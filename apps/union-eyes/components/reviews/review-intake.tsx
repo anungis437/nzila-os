@@ -105,8 +105,8 @@ export function ReviewIntake({ audience }: { audience: 'member' | 'oversight' })
       </div>
 
       <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-3 rounded-lg border p-4" data-testid="review-form">
-        <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="review-type">
-          {t('typeLabel')}
+        <div className="flex flex-col gap-1 text-sm font-medium">
+          <label htmlFor="review-type">{t('typeLabel')}</label>
           <select
             id="review-type"
             className="h-10 w-full rounded-md border bg-background px-3 text-sm"
@@ -117,16 +117,16 @@ export function ReviewIntake({ audience }: { audience: 'member' | 'oversight' })
               <option key={type} value={type}>{t(`types.${type}`)}</option>
             ))}
           </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium" htmlFor="review-adverse">
-          {t('adverseLabel')}
+        </div>
+        <div className="flex flex-col gap-1 text-sm font-medium">
+          <label htmlFor="review-adverse">{t('adverseLabel')}</label>
           <textarea
             id="review-adverse"
             className="min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm"
             value={adverseText}
             onChange={(event) => setAdverseText(event.target.value)}
           />
-        </label>
+        </div>
         <p className="text-sm text-muted-foreground">{t('adverseHint')}</p>
         <Button type="submit" className="w-full sm:w-auto" disabled={submitting}>
           {submitting ? t('submitting') : t('submit')}

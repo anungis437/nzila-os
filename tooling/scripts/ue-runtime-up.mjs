@@ -407,11 +407,26 @@ function stopApp() {
   else try { process.kill(-Number(pid)) } catch { /* already gone */ }
 }
 
-function test() {
+function testGeneral() {
   // Separate machine-readable reports ensure later Playwright invocations never overwrite earlier proof.
   // They stay under the ignored disposable state directory and must be selectively uploaded (no secrets.json).
-  run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--grep-invert', 'persistence after a restart'], {
+  run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--grep-invert', 'persistence after a restart|authority-http|authority-review-browser|authority-session'], {
     cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-main.json') },
+  })
+}
+
+// These existing authority cohorts declare narrower project and sequencing contracts.
+// Keep the original desktop HTTP ceremony, all eight desktop/mobile browser contexts,
+// and the independent current-session HTTP journey on the same fresh owned runtime.
+function authorityCheck() {
+  run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--project=desktop', 'e2e/runtime/14', '--grep', 'authority-http'], {
+    cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-authority-http.json') },
+  })
+  run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--project=desktop', '--project=mobile', 'e2e/runtime/14', '--grep', 'authority-review-browser'], {
+    cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-authority-review-browser.json') },
+  })
+  run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--project=desktop', 'e2e/runtime/15'], {
+    cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-authority-session.json') },
   })
 }
 
@@ -421,6 +436,9 @@ function seed() {
 }
 
 /** Files a case, stops the application, starts it again, and proves the case, its audit proof and its boundaries survived. */
+// The manual test command keeps every supported cohort; all() inserts its original restart proof between these phases.
+function test() { testGeneral(); authorityCheck() }
+
 async function restartCheck() {
   // Prepare a fresh filing and independent triage journey without rewriting
   // the protected escalation history from an earlier complete run.
@@ -467,8 +485,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else if (command === 'down') down()
   else if (command === 'all') {
     await up()
-    test()
+    testGeneral()
     await restartCheck()
+    authorityCheck()
   } else {
     console.error(`unknown command ${command}`)
     process.exit(2)

@@ -141,12 +141,12 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "1ce768a70e721685068956cfbbeb2994fb4a22c730e15200f81d0e7433ef9e9f",
-    "sourceSha256": "05e1b3c4540a84032a8e1f61b07b9edbb8ac1da4e18ad0e757c5e721a94b395e",
+    "programmesSha256": "9aaed7a71251a5bfeaedf46dac49b6cf3716db38e51eeab2be5d35be9cba11a4",
+    "sourceSha256": "2741f6f273b126d26be9615eb9cd42d427db4165ae3933b57997b25fe6e0ac84",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "db1d64a2300fb784723058060e7a014e7e10c2ed0b643629a5b1506c1f47e0d1"
+    "physicalSourceSha256": "355ecf8c4b3f8bfe2fc6be55f8adce9f01c67e2e768d0adbe3299793fe90dfd7"
   },
-  "freshGeometryArtifactSha256": "767727440b89017ced6229eb8dc737a991f858da4aaf9864bae58ed4d8ce0799",
+  "freshGeometryArtifactSha256": "23661270625ceaa11b3fceebb43daf61227a1ea74b3c41f11b2c6ca395cdc8f2",
   "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
   "geometryInputs": {
     "baseline": {
@@ -101045,6 +101045,76 @@
       },
       {
         "phase": "function",
+        "object": "ue_handoff_packet_compact_json_v1(jsonb)",
+        "sqlSha256": "17a4f20c41c6c22c2ea7903309f1f58f2d1bfb14608254e448d36e9865e99ec3"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_compact_json_v1(jsonb)",
+        "sqlSha256": "14a328ba01c8432cd2f61bd0753720f601712b26e029e7be848f5d4720b30ccd"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_json_key_v1(text)",
+        "sqlSha256": "d203f2596ab3d1a30dd33d413875be929894a1d05f01b05fa0f4b533b0dec4a2"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_json_key_v1(text)",
+        "sqlSha256": "19bcf3f1583b69948dc165e2ca67acc606b3db42ca5950aebeea5fdbfb80b433"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_lifecycle_integrity_v1(uuid,uuid,uuid)",
+        "sqlSha256": "d425d8868766b1fd920a10bc336cc15a6c78f7a62fa03acf4c0e155489b60193"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_lifecycle_integrity_v1(uuid,uuid,uuid)",
+        "sqlSha256": "7b913141a0f70e3cb4141e6f728bb71a1be862215b6e875a03232fffb50e6aa1"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_metadata_v1(uuid,uuid)",
+        "sqlSha256": "b9b6b97acf0357b226a6d8383049c434ee9ec65c1b6ed56de254dd46faf93711"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_metadata_v1(uuid,uuid)",
+        "sqlSha256": "cf6997a50ee82df31515b258fbdfc5de6c75f4b49d806cc80adaa060ce4f79b6"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_number_v1(jsonb)",
+        "sqlSha256": "34551cb95efba4ebe3562aeba3ac267094b9aa365ee26bb7bc34f0a9ec764675"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_number_v1(jsonb)",
+        "sqlSha256": "d65b9d25192590d428d2fa54b63ebad91561e662605ca7565698f0488c8d14db"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_runtime_insert_v1(uuid,uuid)",
+        "sqlSha256": "263954d23552a07bd87e55fa5e82c059f0bf9f7323ed8623430250e01423c951"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_runtime_insert_v1(uuid,uuid)",
+        "sqlSha256": "29f545250c7dfa7678780f71198fcbe20456bee06f86355f98305ddecd8773b8"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_runtime_read_v1(uuid,uuid,text,text,text)",
+        "sqlSha256": "a44d155accc52cf42ccb8a8a010b55cc661076550e11c1e053e178e83c1cdb93"
+      },
+      {
+        "phase": "function",
+        "object": "ue_handoff_packet_runtime_read_v1(uuid,uuid,text,text,text)",
+        "sqlSha256": "37ce7fb956ce9d0af0e6b8f237d9cddedea42706d3033872cf16ffda4944ee97"
+      },
+      {
+        "phase": "function",
         "object": "ue_hs_case_authorized(uuid,uuid,text,text)",
         "sqlSha256": "8054568d1f4db3ad333a9caaee0a25b5f392de470ffb2bdec221a0ef7bbcb74a"
       },
@@ -115634,6 +115704,21 @@
         "sqlSha256": "face7bb275e891adda96d12bb894014c1a6b4bbb4f175a115862566119e6ea90"
       },
       {
+        "phase": "policy",
+        "object": "public.grievance_handoff_packets.ue_handoff_packet_private_source",
+        "sqlSha256": "69abbcfe94e952a20e04717d06c439edbdb0e8cf4e38c1a933688cdb9cfe1a60"
+      },
+      {
+        "phase": "policy",
+        "object": "public.grievance_handoff_packets.ue_handoff_packet_runtime_insert",
+        "sqlSha256": "bf327e6a9df81d590e3e00ecde332d9de96c11465cd4516509daffb36805701c"
+      },
+      {
+        "phase": "policy",
+        "object": "public.grievance_handoff_packets.ue_handoff_packet_runtime_read",
+        "sqlSha256": "28e15681820d00b666c85bfc205d220ef8c03cfe525d43583ecc145cad4363a8"
+      },
+      {
         "phase": "row security",
         "object": "public.ue_health_safety_incident_bindings",
         "sqlSha256": "760027e54283ad274beea2b9a5fdad644eef124763ae1ddebc15032caa6c7a5e"
@@ -127190,6 +127275,48 @@
       },
       {
         "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_compact_json_v1(jsonb)",
+        "sqlSha256": "923f8d39d2e30c2ad4134d4314de2760698d3e1f8944baaf43de21b43bef3895",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_json_key_v1(text)",
+        "sqlSha256": "46ef7b2f6678a90719d3f0487a84438b2d48c8b1b8e5f14728cb096ecbdc0f8a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_lifecycle_integrity_v1(uuid,uuid,uuid)",
+        "sqlSha256": "5f7a778b160a9e749d35fae811c8a07cb1f6f50d2ce2d976df39ff0e5b4189a1",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_metadata_v1(uuid,uuid)",
+        "sqlSha256": "762175ba401543355a6943de08dbc0da0782c37d322f08c08675c05d82a173ef",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_number_v1(jsonb)",
+        "sqlSha256": "c33557bcf2341b18eedea0f5c0309c5c6f60870c9b1dffd3a0e1c2cbc3d45d9b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_runtime_insert_v1(uuid,uuid)",
+        "sqlSha256": "8194c4a12640b0ee97b6ca32fb9a9b3aa4147bc8c528b8117fa3614b67900db0",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_handoff_packet_runtime_read_v1(uuid,uuid,text,text,text)",
+        "sqlSha256": "5b98bf198df39f896d1ecef1cee5133f50ef82306cda690c2c3d0e5b50b06c04",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
         "object": "ue_hs_case_authorized(uuid,uuid,text,text)",
         "sqlSha256": "3d506f079a12944f38a7cc9eedc891098b7116c4049cd8616466127adae13602",
         "role": "nzila_auth_org_authority_reader"
@@ -129513,6 +129640,114 @@
         "object": "public.FUNCTION ue_guard_queued_mail_capability()",
         "sqlSha256": "6c70a97d7b37bf67c3ba3f9377b05b10c2059391fdf537e7ca9e9dcdf6fee99e",
         "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_compact_json_v1(value jsonb)",
+        "sqlSha256": "e17549bbf48365f1f9cd89347751797883cca51780d47f09313a6a34c28a4a54",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_compact_json_v1(value jsonb)",
+        "sqlSha256": "46f69dae154d3d7a110d53fdf95b1e57251f06a50a5ddcd7c98f2d3e5ce7ee64",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_json_key_v1(value text)",
+        "sqlSha256": "de966748b0d16fb07f134e35c729b81e0d5ff0ae5c1735baa9235118c5945d37",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_json_key_v1(value text)",
+        "sqlSha256": "295683f2858f03f6d104fa83205872a2306ca59de57a0624967c9cf3fa07b0c3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_lifecycle_integrity_v1(row_org uuid, target_case_id uuid, target_packet_id uuid)",
+        "sqlSha256": "8b86bf8e65e96c5602429c0d090c545bf56d47033c1973a3b47b8bc9f21e8d41",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_lifecycle_integrity_v1(row_org uuid, target_case_id uuid, target_packet_id uuid)",
+        "sqlSha256": "a2b82aed4b6ab8406fd300ed1b3e1d08aa4266f14af6f629d5b4f1078e9014b8",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_lifecycle_integrity_v1(row_org uuid, target_case_id uuid, target_packet_id uuid)",
+        "sqlSha256": "d0bc99f73d4adc4b35e71ca8cb94c1e5d7d16dce3ad02918091763dcee93394c",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_metadata_v1(row_org uuid, target_case_id uuid)",
+        "sqlSha256": "395d581a12501ecce35efe20a7fe70741b68acad7f7e92d1f87f1e4ebcdb9995",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_metadata_v1(row_org uuid, target_case_id uuid)",
+        "sqlSha256": "57c178d49ab59d9ad01aa4d6e8a15f0b3b80684ce86d2250c750bf192b1e7d20",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_metadata_v1(row_org uuid, target_case_id uuid)",
+        "sqlSha256": "65f6bd52fb83ece3309c50cbea56f7a292eab7c0cbbec223a2ba4ce2a6f3d30a",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_number_v1(value jsonb)",
+        "sqlSha256": "eb34b7b462c4ace60993fcde7d0d878de148fb57cfeafb928adf8b739dbc03cf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_number_v1(value jsonb)",
+        "sqlSha256": "afc0a8e6f6ff4a21bed24fe8f41796cb9db89b99741368558d468e687ebf64d4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_runtime_insert_v1(row_org uuid, target_case_id uuid)",
+        "sqlSha256": "4e5407b132f6b217bed1f2787fec476bd94f62ed5b862c5a2de98473bcf0fe29",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_runtime_insert_v1(row_org uuid, target_case_id uuid)",
+        "sqlSha256": "6c823971620007f656cb72100d1ce3cee432983ff4794ccd69d751b515d983e7",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_runtime_insert_v1(row_org uuid, target_case_id uuid)",
+        "sqlSha256": "29ae241ca88ac82dd558bb0a999b061a4c2a8bb822f947885b138f1bfb7b1135",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_runtime_read_v1(row_org uuid, target_case_id uuid, packet_recipient text, packet_assembler text, packet_content_mode text)",
+        "sqlSha256": "656cac99ae52158908b13fd2436034ddf54ca05862a0ab9d4b176e18f13c39c4",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_runtime_read_v1(row_org uuid, target_case_id uuid, packet_recipient text, packet_assembler text, packet_content_mode text)",
+        "sqlSha256": "4fbadcfcdda4a30414171e1aae70c00bd912ba44ccdaf731c099f1ff626f1c77",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_handoff_packet_runtime_read_v1(row_org uuid, target_case_id uuid, packet_recipient text, packet_assembler text, packet_content_mode text)",
+        "sqlSha256": "54f87bfb250e4899615d9dccfe122814e5ed1afd94ed9db4c10f8cfb09417ccc",
+        "role": "nzila_auth_org_authority_reader"
       },
       {
         "phase": "target-acl",
@@ -135139,25 +135374,49 @@
       {
         "phase": "target-acl",
         "object": "public.COLUMN grievance_handoff_packets.assembled_by",
-        "sqlSha256": "58797b4e9152e7908096f19d8b1b9085edc092771d4da24bd013c76af2f33f51",
+        "sqlSha256": "fa3499c4aa7a9cbcf690257b451f26f1b25551e5136fa178f73b82b197e41abf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN grievance_handoff_packets.assembled_by",
+        "sqlSha256": "f363efb6d56cdf4a9b7720d70861f44fac7e70fb620bc01ea29388f36c8e679b",
         "role": "ue_v2_owner"
       },
       {
         "phase": "target-acl",
         "object": "public.COLUMN grievance_handoff_packets.assembled_at",
-        "sqlSha256": "670ac45cd352e3d85a13ceb949a8029e72007c6cd1a376eec6fd9ed319d18180",
+        "sqlSha256": "3184f2fb375c932c291f917a4194b5dd05afef108dcd2b207a63c7bf3bab1346",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN grievance_handoff_packets.assembled_at",
+        "sqlSha256": "5cbe099880b0065d063a56754ff212c1b976adafb40c45dca2aef96e52a5a887",
         "role": "ue_v2_owner"
       },
       {
         "phase": "target-acl",
         "object": "public.COLUMN grievance_handoff_packets.manifest",
-        "sqlSha256": "889540a53f563e5907b2b6052e53ca07f6137292566e772bb02f928e96d10d32",
+        "sqlSha256": "15a8b3f6bf93700e3afeb73546b3d04fd9e5df430e5523c14142ae88cccfb9f6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN grievance_handoff_packets.manifest",
+        "sqlSha256": "511590222543ec8cf67719bc684234846e0367854e928dbaa4ddb33cb3962502",
         "role": "ue_v2_owner"
       },
       {
         "phase": "target-acl",
         "object": "public.COLUMN grievance_handoff_packets.content",
-        "sqlSha256": "80025e484c60ff847b4372853e559ca488fed4a13202630cbb93c40ad130561f",
+        "sqlSha256": "bc45c6b283aec70b4fc3f30bc6ccc3414eee1d65d54f40bc9247d0b0ad0b98be",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN grievance_handoff_packets.content",
+        "sqlSha256": "cd8c1ff6b4a8e332a7d3b7306d4b0bf3baa5dbfbcb2dfe93639240c72e9eb5ed",
         "role": "ue_v2_owner"
       },
       {
@@ -135175,13 +135434,25 @@
       {
         "phase": "target-acl",
         "object": "public.COLUMN grievance_handoff_packets.included_documents",
-        "sqlSha256": "3739a12bc792737cb506edd0161cbfe3def96c3739e4df70268c27d980e7825a",
+        "sqlSha256": "9f1c5e04535b3d6e1b7dadce37230ce0c76a7fa03e7b558d9d5873c9fbdee4b0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN grievance_handoff_packets.included_documents",
+        "sqlSha256": "d54913fd9f671c06122edeafb210aca0db47d57c7e7b4359727740769bcac245",
         "role": "ue_v2_owner"
       },
       {
         "phase": "target-acl",
         "object": "public.COLUMN grievance_handoff_packets.withheld_documents",
-        "sqlSha256": "47f49dca345cbea749985758fce7d3f66be29b8de029bb4dc603c39f33161d3e",
+        "sqlSha256": "445207e11f88db74cc4c9456942f46aa0696ac59251b60715565e88fcbe5a56a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN grievance_handoff_packets.withheld_documents",
+        "sqlSha256": "5d78baed1c1e938be4e56416224cd54e2f1b20090c0c1a670a2fad348772661e",
         "role": "ue_v2_owner"
       },
       {
@@ -145032,7 +145303,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "9c08b950f0169912277734935097b3c7a9947fae7b8e864db7c74513fbec853e",
+  "managedGeometryArtifactSha256": "baeef360d8b264024fb73716d555663359016ff73a95a5447e3b1052ca6d0596",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

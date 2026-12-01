@@ -9,6 +9,8 @@ import json
 import ipaddress
 import os
 import re
+import subprocess
+import stat
 import time
 from pathlib import Path
 from urllib.parse import urlencode
@@ -128,6 +130,64 @@ def configure_archive_resolution() -> list[dict]:
     return resolutions
 
 
+# Bounded downloads on the disposable runner, without changing transport trust.
+# apt-config reports both global and apt-get-specific settings; no proxy or full
+# configuration dump is logged. The workflow's existing 15-minute process bound remains.
+APT_NETWORK_POLICY = {
+    'Acquire::Retries': 3,
+    'Acquire::http::Timeout': 30,
+    'Acquire::https::Timeout': 30,
+    'Binary::apt-get::Acquire::Retries': 3,
+    'Binary::apt-get::Acquire::http::Timeout': 30,
+    'Binary::apt-get::Acquire::https::Timeout': 30,
+}
+APT_NETWORK_CONFIG = '/etc/apt/apt.conf.d/99-nzila-ci-ubuntu-network'
+
+
+def configure_apt_network() -> dict[str, int]:
+    expected = '// Nzila disposable CI download bounds; TLS and signature policy unchanged.\n'
+    expected += ''.join(f'{name} "{value}";\n' for name, value in APT_NETWORK_POLICY.items())
+    target = Path(APT_NETWORK_CONFIG)
+    if target.is_symlink():
+        raise SystemExit('APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED')
+    try:
+        descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    except FileExistsError:
+        try:
+            descriptor = os.open(target, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(descriptor, 'r') as existing:
+                if not stat.S_ISREG(os.fstat(existing.fileno()).st_mode) or existing.read(len(expected) + 1) != expected:
+                    raise SystemExit('APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED')
+        except OSError:
+            raise SystemExit('APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED') from None
+    except OSError:
+        raise SystemExit('APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED') from None
+    else:
+        with os.fdopen(descriptor, 'w') as created:
+            created.write(expected)
+    arguments = ['apt-config', 'shell']
+    names = {}
+    for index, key in enumerate(APT_NETWORK_POLICY):
+        name = f'NZILA_APT_{index}'
+        names[name] = key
+        arguments += [name, key]
+    try:
+        observed = subprocess.run(arguments, capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise SystemExit('APT_NETWORK_EFFECTIVE_CONFIG_UNAVAILABLE') from None
+    if observed.returncode != 0:
+        raise SystemExit('APT_NETWORK_EFFECTIVE_CONFIG_UNAVAILABLE')
+    values = {}
+    for line in observed.stdout.splitlines():
+        match = re.fullmatch(r"(NZILA_APT_[0-9]+)='([0-9]+)'", line)
+        if not match or match[1] not in names or names[match[1]] in values:
+            raise SystemExit('APT_NETWORK_EFFECTIVE_CONFIG_MALFORMED')
+        values[names[match[1]]] = int(match[2])
+    if values != APT_NETWORK_POLICY:
+        raise SystemExit('APT_NETWORK_EFFECTIVE_CONFIG_MISMATCH')
+    return values
+
+
 def configure() -> None:
     if (os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_OS') != 'Linux'
             or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
@@ -174,8 +234,9 @@ def configure() -> None:
     if not official_found:
         raise SystemExit('No official Ubuntu archive source was configured')
     resolutions = configure_archive_resolution()
+    network = configure_apt_network()
     print(json.dumps({'configured': 'official-ubuntu-https-archives', 'filesChanged': changed,
-                      'archiveResolution': resolutions, 'signaturePolicyChanged': False,
+                      'archiveResolution': resolutions, 'aptNetworkEffective': network, 'signaturePolicyChanged': False,
                       'tlsVerificationChanged': False, 'testSelectionChanged': False}))
 
 

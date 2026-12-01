@@ -205,7 +205,7 @@
     },
     {
       "identity": "companion:packet-receipt",
-      "sha256": "dd5d55eb08031582dcaee77f01ad5efbe1d59facd00ba1a6b6f30f978a676a50"
+      "sha256": "8eb6d08250e26f39fd860bb5f4dfabb7585ac4ab4151af886bd03697df1790c9"
     },
     {
       "identity": "companion:health-safety-workflows",
@@ -732,33 +732,15 @@
       "sha256": "fbdbc96ada9593437a25c03e416a841e4b78f8380241e0e9d9b87094d534da2b"
     }
   ],
-  "previousContractSha256": "0f5c9621cf267c855a43d4a109ddf778b2a609acc3fffeb90a307b9b5b8337ea",
+  "previousContractSha256": "956cd3d6d725c9c31a940e643f04e2e01ad3a5b349e945c2b59d84223fe5bdfa",
   "reviewedDelta": {
-    "priorReads": 160,
+    "priorReads": 173,
     "currentReads": 173,
-    "addedReadIdentities": [
-      "core:externalPacketRole",
-      "core:externalPacketSchemas",
-      "core:externalPacketObjectPrivileges",
-      "core:externalPacketOwnedFunctions",
-      "installed-profile:proof",
-      "installed-profile:target",
-      "companion:case-decision-json",
-      "companion:external-packet",
-      "companion:catalog-installed-profile",
-      "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:tables",
-      "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:functions",
-      "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:constraints",
-      "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:triggers"
-    ],
+    "addedReadIdentities": [],
     "replacedReadIdentities": [
-      "core:dedicatedRoles",
-      "companion:formal-person-identity",
-      "physical:apps/union-eyes/db/auth/case-scope-physical-guards.ts:claims,grievances,bargaining_units,case_territories,case_authority_scopes,case_scope_proposals,case_respondents,ue_authority_issuance_rules,ue_authority_approval_requests:functions",
-      "complete-companion-source-geometry"
+      "companion:packet-receipt"
     ],
     "removedReadIdentities": [],
-    "newGeometryScopeTables": 136,
     "orderedMultiplicitiesPreserved": true,
     "sourceOnly": true,
     "targetObservations": 0

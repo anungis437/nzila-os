@@ -50,11 +50,14 @@ test.describe('UnionEyes stakeholder demo journeys', () => {
       await expect(page.locator('body')).toBeVisible();
     }
 
+    // The authenticated directory projection completes after page load. Keep the
+    // original content requirement and wait for that render before sampling it.
+    await expect.poll(() => getVisiblePageText(page)).toMatch(/continuity|operational|leadership|outcomes/);
     const body = await getVisiblePageText(page);
     // The last step is the Member Outcomes Ledger (/dashboard/outcomes) which
     // shows member metrics. "outcomes" is valid executive content alongside
     // the continuity/leadership pages visited earlier in the path.
-    expect(body).toMatch(/continuity|operational|leadership|outcomes/);
+
     expect(body).not.toMatch(/finite state machine|workflow builder|orchestration engine|ai hype/);
   });
 
@@ -96,8 +99,11 @@ test.describe('UnionEyes stakeholder demo journeys', () => {
       await expect(page.locator('body')).toBeVisible();
     }
 
+    // The authenticated directory projection completes after page load. Keep the
+    // original content requirement and wait for that render before sampling it.
+    await expect.poll(() => getVisiblePageText(page)).toMatch(/trust|governance|audit|continuity|explainability/);
     const body = await getVisiblePageText(page);
-    expect(body).toMatch(/trust|governance|audit|continuity|explainability/);
+
     expect(body).not.toMatch(/surveillance|worker monitoring|employee tracking/);
   });
 

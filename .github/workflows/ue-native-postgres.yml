@@ -157,18 +157,34 @@ jobs:
         shell: bash
         run: docker exec ue-runtime-pg psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ue_rls_scratch'
 
-      # pgvector is an optional extension: the stock image does not carry it, so the database above was built without it and platform 0063 left
-      # knowledge_base.embedding out. semantic-search.postgres.test.ts proves that state first, then enables the extension in its own clone and proves
-      # semantic search where it exists. Installing the package makes the extension available to the server; nothing is created in the converged database.
-      - name: Offer the pgvector extension on the disposable server
+      # The canonical fixture already uses the immutable PostgreSQL 16.12 / pgvector 0.8.1 image.
+      # Never install or upgrade packages in a running server: new libraries could diverge from its daemon.
+      # Check availability without creating the optional extension in the converged database.
+      - name: Verify the immutable PostgreSQL and pgvector fixture
         if: matrix.pg == '16'
         shell: bash
         run: |
           set -euo pipefail
-          docker exec ue-runtime-pg bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "postgresql-${PG_MAJOR}-pgvector"'
-          version="$(docker exec ue-runtime-pg psql -U uev2admin -d postgres -Atc "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")"
-          test -n "$version"
-          echo "pgvector $version is available to the disposable server"
+          expected_image='pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337'
+          actual_image="$(docker inspect --format '{{.Config.Image}}' ue-runtime-pg)"
+          test "$actual_image" = "$expected_image"
+          docker exec -i ue-runtime-pg bash -euo pipefail <<'BASH'
+            running_version="$(psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -Atc "SHOW server_version_num")"
+            test "$running_version" = 160012
+            disk_version="$(postgres --version)"
+            config_version="$(pg_config --version)"
+            client_version="$(psql --version)"
+            disk_pattern='^postgres \(PostgreSQL\) 16\.12([[:space:]]|$)'
+            config_pattern='^PostgreSQL 16\.12([[:space:]]|$)'
+            client_pattern='^psql \(PostgreSQL\) 16\.12([[:space:]]|$)'
+            [[ "$disk_version" =~ $disk_pattern ]] || exit 1
+            [[ "$config_version" =~ $config_pattern ]] || exit 1
+            [[ "$client_version" =~ $client_pattern ]] || exit 1
+            vector_version="$(psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")"
+            test "$vector_version" = 0.8.1
+            psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -c 'DO $$ BEGIN PERFORM 1; END $$;'
+            printf "Immutable fixture verified: running=%s disk=%s config=%s client=%s vector=%s\n" "$running_version" "$disk_version" "$config_version" "$client_version" "$vector_version"
+          BASH
 
       # queued-case-mail.native.test.ts proves capability binding and writer/admission lock ordering on its own disposable
       # PostgreSQL 16 container, started with --pull never from this pinned image; pulling it here lets that proof run in this job.

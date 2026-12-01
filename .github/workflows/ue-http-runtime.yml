@@ -17,6 +17,7 @@ on:
       - 'tooling/scripts/ue-runtime-up.mjs'
       - 'tooling/scripts/lib/ue-disposable-container-ownership*.mjs'
       - 'tooling/scripts/lib/ue-runtime-restart-handoff*.mjs'
+      - 'tooling/scripts/lib/ue-runtime-canonical-auth*.mjs'
       - '.github/workflows/ue-http-runtime.yml'
   workflow_dispatch:
 
@@ -191,6 +192,9 @@ jobs:
             'restart-pre-case',
             'restart-pre-mandates',
             'restart-persistence',
+            'authority-http',
+            'authority-review-browser',
+            'authority-session',
           ]
           const observations = []
           for (const name of phases) {
@@ -203,6 +207,10 @@ jobs:
             const skipped = Number(r.stats?.skipped ?? 0)
             if (expected < 1 || unexpected !== 0 || flaky !== 0) {
               throw new Error(JSON.stringify({ name, expected, unexpected, flaky, skipped }))
+            }
+            const authorityExpected = { 'authority-http': 7, 'authority-review-browser': 8, 'authority-session': 1 }[name]
+            if (authorityExpected !== undefined && (expected !== authorityExpected || skipped !== 0)) {
+              throw new Error(JSON.stringify({ name, expected, authorityExpected, skipped }))
             }
             observations.push({ phase: name, expected, unexpected, flaky, skipped })
           }
@@ -229,6 +237,9 @@ jobs:
             .ue-runtime/playwright-restart-pre-case.json
             .ue-runtime/playwright-restart-pre-mandates.json
             .ue-runtime/playwright-restart-persistence.json
+            .ue-runtime/playwright-authority-http.json
+            .ue-runtime/playwright-authority-review-browser.json
+            .ue-runtime/playwright-authority-session.json
             artifacts/ue-http-runtime/receipt.json
             apps/union-eyes/test-results/runtime/**/error-context.md
             apps/union-eyes/test-results/runtime/**/test-failed-*.png

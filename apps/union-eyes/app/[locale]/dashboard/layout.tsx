@@ -44,9 +44,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     try {
       context = await getCanonicalOrganizationContext({ expectedActorUserId: userId });
     } catch (error) {
-      // The existing access-request flow handles a real missing/revoked membership.
+      // The existing access-request flow handles a missing/revoked membership or an ineligible stored role.
       // Infrastructure, session and actor failures keep their original error semantics.
-      if (error instanceof AuthOrgBindingError && error.code === 'MEMBERSHIP_REQUIRED')
+      if (error instanceof AuthOrgBindingError && (error.code === 'MEMBERSHIP_REQUIRED' || error.code === 'ROLE_REQUIRED'))
         return redirect('/pilot-request');
       throw error;
     }

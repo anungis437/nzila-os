@@ -1,5 +1,5 @@
 'use client'
-import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react'
+import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react'
 import {useLocale} from 'next-intl'
 import {useAuth} from '@nzila/platform-auth/entra/client'
 import {Button} from '@/components/ui/button'
@@ -13,6 +13,7 @@ export function CasePersonReviewConsole(props:{organizationId:string;caseId:stri
  return <CaseWorkspace key={props.organizationId+':'+props.caseId+':'+providerSubject} {...props}/>
 }
 function CaseWorkspace({organizationId,caseId}:{organizationId:string;caseId:string}){
+ const profileSelectId=useId()
  const t=useWords(),[view,setView]=useState<CasePersonView|null>(null),[denied,setDenied]=useState(false),[error,setError]=useState<''|'load'|'refused'|'proposal'|'action'|'profiles'|'unconfirmed'>(''),[busy,setBusy]=useState(false)
  const [search,setSearch]=useState(''),[profiles,setProfiles]=useState<{directoryId:string;name:string;email:string}[]>([]),[selected,setSelected]=useState(''),[evidence,setEvidence]=useState(''),[note,setNote]=useState('')
  const [pending,setPending]=useState<PendingCasePersonCommand|null>(null),[saved,setSaved]=useState(false),controller=useRef<AbortController|null>(null),inFlight=useRef(false)
@@ -39,7 +40,7 @@ function CaseWorkspace({organizationId,caseId}:{organizationId:string;caseId:str
   <form onSubmit={propose} className="space-y-3">
    <label>{t('Find an existing profile by name or email','Rechercher un profil existant par nom ou courriel')}<input className={field} value={search} onChange={e=>setSearch(e.target.value)} disabled={busy||!!pending}/></label>
    <Button type="button" disabled={busy||!!pending||search.trim().length<2} onClick={()=>{const task=new AbortController();controller.current?.abort();controller.current=task;setBusy(true);setError('');void searchCasePersonProfiles(organizationId,caseId,search,task.signal).then(r=>{if(!task.signal.aborted){setProfiles(r.profiles);setSelected('')}}).catch(()=>{if(!task.signal.aborted)setError('profiles')}).finally(()=>{if(!task.signal.aborted)setBusy(false)})}}>{t('Search profiles','Rechercher des profils')}</Button>
-   <label>{t('Existing verified profile','Profil existant vérifié')}<select className={field} value={selected} onChange={e=>setSelected(e.target.value)} disabled={busy||!!pending}><option value="">{t('Choose a profile','Choisir un profil')}</option>{profiles.map(p=><option key={p.directoryId} value={p.directoryId}>{p.name} — {p.email}</option>)}</select></label>
+   <div><label htmlFor={profileSelectId}>{t('Existing verified profile','Profil existant vérifié')}</label><select id={profileSelectId} className={field} value={selected} onChange={e=>setSelected(e.target.value)} disabled={busy||!!pending}><option value="">{t('Choose a profile','Choisir un profil')}</option>{profiles.map(p=><option key={p.directoryId} value={p.directoryId}>{p.name} — {p.email}</option>)}</select></div>
    <label>{t('Identity evidence reference','Référence des preuves d’identité')}<input className={field} value={evidence} onChange={e=>setEvidence(e.target.value)} maxLength={2000} disabled={busy||!!pending}/></label>
    <label>{t('Reason for this identity action (no case narrative)','Motif de cette action d’identité (sans récit du dossier)')}<textarea className={field} value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} disabled={busy||!!pending}/></label>
    <Button disabled={busy||!!pending||!selected}>{t('Record proposal','Enregistrer la proposition')}</Button>
