@@ -141,10 +141,10 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "05aa7bcc1417638fab8ca8bd361192908a653a3ca9a0fb99b0f702e8d6551e53",
+    "programmesSha256": "7ae23621e233b1d9256e79e0a8f474ad284cd1bb772dfefd5045a796e30ea316",
     "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "24342e0b28d9d556c75ac4b6cdeb54368a90c60129334364fb51865a96f4b7a9"
+    "physicalSourceSha256": "ddbe7d0480bf6f9d2ad5c7ca0389e47d17251a77b5c94d4e3bcecad51c39e769"
   },
   "scope": {
     "tables": [
@@ -352921,18 +352921,6 @@
           ]
         },
         {
-          "table_name": "grievance_representation_records",
-          "polname": "ue_packet_attestation_reader",
-          "polcmd": "r",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
-          ]
-        },
-        {
           "table_name": "external_benefit_enrollments",
           "polname": "ue_v2_select",
           "polcmd": "r",
@@ -353014,18 +353002,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_benefit_plans.organization_id))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "table_name": "audit_logs",
-          "polname": "ue_packet_download_reader",
-          "polcmd": "r",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -353113,12 +353089,12 @@
           ]
         },
         {
-          "table_name": "audit_logs",
-          "polname": "ue_packet_signature_audit_reader",
+          "table_name": "grievance_representation_records",
+          "polname": "ue_packet_attestation_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -353198,11 +353174,11 @@
         },
         {
           "table_name": "audit_logs",
-          "polname": "ue_packet_download_proof_reader",
+          "polname": "ue_packet_download_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -353293,15 +353269,15 @@
           ]
         },
         {
-          "table_name": "workplace_incidents",
-          "polname": "ue_hs_restricted_read",
+          "table_name": "audit_logs",
+          "polname": "ue_packet_signature_audit_reader",
           "polcmd": "r",
-          "polpermissive": false,
+          "polpermissive": true,
           "public_role": false,
-          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
-            "union_eyes_runtime"
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -353582,11 +353558,11 @@
         },
         {
           "table_name": "audit_logs",
-          "polname": "ue_hs_audit_reader",
+          "polname": "ue_packet_download_proof_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -353677,15 +353653,15 @@
           ]
         },
         {
-          "table_name": "audit_logs",
-          "polname": "ue_hs_workflow_audit_reader",
+          "table_name": "workplace_incidents",
+          "polname": "ue_hs_restricted_read",
           "polcmd": "r",
-          "polpermissive": true,
+          "polpermissive": false,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
+          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
           "with_check": null,
           "roles": [
-            "nzila_auth_org_authority_reader"
+            "union_eyes_runtime"
           ]
         },
         {
@@ -353857,15 +353833,15 @@
           ]
         },
         {
-          "table_name": "ue_external_packet_events",
-          "polname": "ue_external_packet_event_private_insert",
-          "polcmd": "a",
+          "table_name": "audit_logs",
+          "polname": "ue_hs_audit_reader",
+          "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": null,
-          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
+          "with_check": null,
           "roles": [
-            "ue_external_packet_reader"
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -353950,19 +353926,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((org_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((org_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_lms_enrollments.org_id))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "table_name": "representation_authorities",
-          "polname": "ue_packet_recipient_pending_runtime_private",
-          "polcmd": "r",
-          "polpermissive": false,
-          "public_role": false,
-          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
-          "with_check": null,
-          "roles": [
-            "union_eyes_runtime",
-            "union_eyes_system"
           ]
         },
         {
@@ -354047,6 +354010,18 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((org_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((org_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_lms_progress.org_id))))))",
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "audit_logs",
+          "polname": "ue_hs_workflow_audit_reader",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -354227,6 +354202,18 @@
           "with_check": null,
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "ue_external_packet_events",
+          "polname": "ue_external_packet_event_private_insert",
+          "polcmd": "a",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": null,
+          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
+          "roles": [
+            "ue_external_packet_reader"
           ]
         },
         {
@@ -355175,6 +355162,19 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.organization_id)))) AND ((grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.grievance_id)))) AND ((organization_id IS NULL) OR (claim_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM claims v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.claim_id = grievance_procedure_bindings.claim_id))))) AND ((organization_id IS NULL) OR (grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.grievance_id))))) AND ((organization_id IS NULL) OR (agreement_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM collective_agreements v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.agreement_id)))))))",
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "representation_authorities",
+          "polname": "ue_packet_recipient_pending_runtime_private",
+          "polcmd": "r",
+          "polpermissive": false,
+          "public_role": false,
+          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
           ]
         },
         {
@@ -578483,18 +578483,6 @@
         },
         {
           "schema_name": "public",
-          "table_name": "grievance_representation_records",
-          "polname": "ue_packet_attestation_reader",
-          "polcmd": "r",
-          "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
-          ]
-        },
-        {
-          "schema_name": "public",
           "table_name": "external_benefit_enrollments",
           "polname": "ue_v2_select",
           "polcmd": "r",
@@ -578575,18 +578563,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_benefit_plans.organization_id))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "audit_logs",
-          "polname": "ue_packet_download_reader",
-          "polcmd": "r",
-          "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -578675,11 +578651,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "audit_logs",
-          "polname": "ue_packet_signature_audit_reader",
+          "table_name": "grievance_representation_records",
+          "polname": "ue_packet_attestation_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -578760,10 +578736,10 @@
         {
           "schema_name": "public",
           "table_name": "audit_logs",
-          "polname": "ue_packet_download_proof_reader",
+          "polname": "ue_packet_download_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -578855,14 +578831,14 @@
         },
         {
           "schema_name": "public",
-          "table_name": "workplace_incidents",
-          "polname": "ue_hs_restricted_read",
+          "table_name": "audit_logs",
+          "polname": "ue_packet_signature_audit_reader",
           "polcmd": "r",
-          "polpermissive": false,
-          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
+          "polpermissive": true,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
-            "union_eyes_runtime"
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -579144,10 +579120,10 @@
         {
           "schema_name": "public",
           "table_name": "audit_logs",
-          "polname": "ue_hs_audit_reader",
+          "polname": "ue_packet_download_proof_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -579239,14 +579215,14 @@
         },
         {
           "schema_name": "public",
-          "table_name": "audit_logs",
-          "polname": "ue_hs_workflow_audit_reader",
+          "table_name": "workplace_incidents",
+          "polname": "ue_hs_restricted_read",
           "polcmd": "r",
-          "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
+          "polpermissive": false,
+          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
           "with_check": null,
           "roles": [
-            "nzila_auth_org_authority_reader"
+            "union_eyes_runtime"
           ]
         },
         {
@@ -579419,14 +579395,14 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_external_packet_events",
-          "polname": "ue_external_packet_event_private_insert",
-          "polcmd": "a",
+          "table_name": "audit_logs",
+          "polname": "ue_hs_audit_reader",
+          "polcmd": "r",
           "polpermissive": true,
-          "qual": null,
-          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
+          "with_check": null,
           "roles": [
-            "ue_external_packet_reader"
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -579511,19 +579487,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((org_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((org_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_lms_enrollments.org_id))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "representation_authorities",
-          "polname": "ue_packet_recipient_pending_runtime_private",
-          "polcmd": "r",
-          "polpermissive": false,
-          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
-          "with_check": null,
-          "roles": [
-            "union_eyes_runtime",
-            "union_eyes_system"
           ]
         },
         {
@@ -579608,6 +579571,18 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((org_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((org_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_lms_progress.org_id))))))",
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "audit_logs",
+          "polname": "ue_hs_workflow_audit_reader",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -579788,6 +579763,18 @@
           "with_check": null,
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "ue_external_packet_events",
+          "polname": "ue_external_packet_event_private_insert",
+          "polcmd": "a",
+          "polpermissive": true,
+          "qual": null,
+          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
+          "roles": [
+            "ue_external_packet_reader"
           ]
         },
         {
@@ -580736,6 +580723,19 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.organization_id)))) AND ((grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.grievance_id)))) AND ((organization_id IS NULL) OR (claim_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM claims v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.claim_id = grievance_procedure_bindings.claim_id))))) AND ((organization_id IS NULL) OR (grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.grievance_id))))) AND ((organization_id IS NULL) OR (agreement_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM collective_agreements v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.agreement_id)))))))",
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "representation_authorities",
+          "polname": "ue_packet_recipient_pending_runtime_private",
+          "polcmd": "r",
+          "polpermissive": false,
+          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
           ]
         },
         {

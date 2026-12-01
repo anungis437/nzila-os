@@ -1,6 +1,7 @@
 /** Deny-only provider identity protection. It returns no foreign organization data
  * and grants no application access; the ordinary INSERT's existing RLS still applies. */
 import { createHash } from 'node:crypto'
+import { preservingSchemaCreateHandoff } from './installer-owner-context'
 import { CASE_AUTHORITY_READER_ROLE } from './case-authority-reader-schema'
 import { NOTIFICATION_PROVIDER_LEGACY_GUARDS } from './notification-provider-legacy-guard'
 export const NOTIFICATION_PROVIDER_GUARD = 'notification_delivery_log_provider_owner_v2'
@@ -35,6 +36,7 @@ const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'"
 export function compileNotificationProviderIdentitySql(): string {
   const original = NOTIFICATION_PROVIDER_LEGACY_GUARDS[0].functions[0]
   const oldDigest = createHash('sha256').update(original.body).digest('hex')
+  const handoff = preservingSchemaCreateHandoff(CASE_AUTHORITY_READER_ROLE,'ue.notification_provider.install_topology')
   return `
 DO $notification_provider_prerequisites$
 DECLARE existing record; old_function record; columns text[];
@@ -86,10 +88,12 @@ END $notification_provider_prerequisites$;
 GRANT SELECT(id,organization_id,external_event_id) ON public.notification_delivery_log TO ${CASE_AUTHORITY_READER_ROLE};
 CREATE POLICY ${NOTIFICATION_PROVIDER_POLICY} ON public.notification_delivery_log FOR SELECT TO ${CASE_AUTHORITY_READER_ROLE}
   USING (external_event_id=(NULLIF(current_setting('${NOTIFICATION_PROVIDER_CONTEXT}',true),'')::jsonb->>'messageId'));
+${handoff.prepare}
 CREATE FUNCTION public.${NOTIFICATION_PROVIDER_GUARD}() RETURNS trigger
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,public AS $notification_provider_body$${NOTIFICATION_PROVIDER_OWNER_BODY}$notification_provider_body$;
 ALTER FUNCTION public.${NOTIFICATION_PROVIDER_GUARD}() OWNER TO ${CASE_AUTHORITY_READER_ROLE};
 REVOKE ALL ON FUNCTION public.${NOTIFICATION_PROVIDER_GUARD}() FROM PUBLIC,union_eyes_runtime,union_eyes_system;
+${handoff.restore}
 DROP TRIGGER IF EXISTS notification_delivery_log_provider_owner ON public.notification_delivery_log;
 CREATE TRIGGER notification_delivery_log_provider_owner BEFORE INSERT OR UPDATE OF external_event_id,organization_id
   ON public.notification_delivery_log FOR EACH ROW EXECUTE FUNCTION public.${NOTIFICATION_PROVIDER_GUARD}();

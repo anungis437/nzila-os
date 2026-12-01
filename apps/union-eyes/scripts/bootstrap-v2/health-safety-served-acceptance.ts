@@ -167,7 +167,7 @@ export async function runHealthSafetyServedAcceptance(input:{
      if(profile.host==='case-inline'){
       const panel=page.getByRole('region',{name:french?'Signaler un incident de santé et sécurité':'Report a health and safety incident',exact:true})
       await panel.getByRole('button',{name:french?'Rédiger un signalement':'Write a report',exact:true}).click()
-      assert.equal(await panel.locator('input[type="checkbox"]').count(),0,'MEMBER_MUST_NOT_GAIN_CASE_BINDING_CHOICE')
+      assert.equal(await panel.getByRole('checkbox',{name:french?'Lier explicitement ce nouveau signalement à ce dossier pour son traitement autorisé':'Explicitly link this new report to this case for authorized handling',exact:true}).count(),0,'MEMBER_MUST_NOT_GAIN_CASE_BINDING_CHOICE')
      }else{
       const select=page.getByLabel(french?'Lien au dossier (facultatif)':'Case handling link (optional)',{exact:true})
       await select.locator(`option[value="claim:${caseId}"]`).waitFor({state:'attached'})

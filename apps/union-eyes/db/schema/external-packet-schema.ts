@@ -35,7 +35,7 @@ export const externalPacketEvents=pgTable('ue_external_packet_events',{
   foreignKey({name:'ue_external_packet_events_organization_id_fkey',columns:[t.organizationId],foreignColumns:[organizations.id]}),
   foreignKey({name:'ue_external_packet_event_request_fk',columns:[t.organizationId,t.requestId],foreignColumns:[externalPacketRequests.organizationId,externalPacketRequests.id]}),
   uniqueIndex('ue_external_packet_event_operation').on(t.organizationId,t.recordedBy,t.operationId),
-  uniqueIndex('ue_external_packet_event_once').on(t.organizationId,t.requestId,t.eventKind).where(sql`event_kind IN('member_consented','grant_issued','member_withdrew','grant_revoked','recipient_acknowledged')`),
+  uniqueIndex('ue_external_packet_event_once').on(t.organizationId,t.requestId,t.eventKind).where(sql`event_kind=ANY(ARRAY['member_consented'::text,'grant_issued'::text,'member_withdrew'::text,'grant_revoked'::text,'recipient_acknowledged'::text])`),
   index('ue_external_packet_event_request').on(t.organizationId,t.requestId,t.recordedAt),
   check('ue_external_packet_event_kind',sql`event_kind IN('member_consented','grant_issued','member_withdrew','grant_revoked','approval_cast','archive_released','recipient_acknowledged')`),
   check('ue_external_packet_event_actor',sql`length(btrim(recorded_by))>=1 AND length(btrim(recorded_by))<=255 AND isfinite(recorded_at)`),

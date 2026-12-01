@@ -616,6 +616,8 @@ export async function verifyDeclaredSource(client: pg.Client, plan: V2Plan) {
 
 export function normalizeDeclaredType(type: string) {
   return canonicalType(type)
+    // SQL permits whitespace before a timestamp precision token; typmods remain exact.
+    .replace(/^(timestamp|timestamptz)\s+\((\d+)\)/, '$1($2)')
     .replace(/^timestamp(\(\d+\))?(\[\])?$/, 'timestamp$1 without time zone$2')
     .replace(/^timestamptz(\(\d+\))?(\[\])?$/, 'timestamp$1 with time zone$2')
     .replace(/^time(\(\d+\))?(\[\])?$/, 'time$1 without time zone$2')

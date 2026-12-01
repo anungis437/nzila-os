@@ -62,7 +62,7 @@ class ExternalPacketEvents(models.Model):
             models.CheckConstraint(name='ue_external_packet_event_kind',condition=RawSQL("event_kind IN('member_consented','grant_issued','member_withdrew','grant_revoked','approval_cast','archive_released','recipient_acknowledged')",(),output_field=models.BooleanField())),
             models.CheckConstraint(name='ue_external_packet_event_actor',condition=RawSQL('length(btrim(recorded_by))>=1 AND length(btrim(recorded_by))<=255 AND isfinite(recorded_at)',(),output_field=models.BooleanField())),
             models.CheckConstraint(name='ue_external_packet_event_payload',condition=RawSQL("jsonb_typeof(payload)='object' AND octet_length(payload::text)<=16384",(),output_field=models.BooleanField())),
-            models.UniqueConstraint(fields=['organization_id','request_id','event_kind'],name='ue_external_packet_event_once',condition=Q(event_kind__in=['member_consented','grant_issued','member_withdrew','grant_revoked','recipient_acknowledged'])),
+            models.UniqueConstraint(fields=['organization_id','request_id','event_kind'],name='ue_external_packet_event_once',condition=Q(RawSQL("event_kind=ANY(ARRAY['member_consented'::text,'grant_issued'::text,'member_withdrew'::text,'grant_revoked'::text,'recipient_acknowledged'::text])",(),output_field=models.BooleanField()))),
         ]
         indexes = [
             CanonicalLifecycleUniqueIndex(fields=['organization_id','recorded_by','operation_id'],name='ue_external_packet_event_operation'),

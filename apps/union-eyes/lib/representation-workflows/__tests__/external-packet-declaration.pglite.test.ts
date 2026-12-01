@@ -1,3 +1,4 @@
+import {declaredConditionalIndexMatches} from '../../../scripts/bootstrap-v2/manifest'
 /** Declaration geometry only. No reader, canonical session or product authority is installed. */
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
@@ -39,6 +40,7 @@ it('refuses malformed binding and cross-tenant parent references; approval recei
    CREATE TABLE organizations(id uuid PRIMARY KEY);CREATE TABLE grievances(id uuid PRIMARY KEY,organization_id uuid NOT NULL,UNIQUE(organization_id,id));
    CREATE TABLE grievance_handoff_packets(id uuid PRIMARY KEY,organization_id uuid NOT NULL);CREATE TABLE grievance_representation_records(id uuid PRIMARY KEY,organization_id uuid NOT NULL);`)
   await db.exec(declaration)
+  await db.exec('DROP INDEX public.ue_external_packet_event_once;'+currentEventIndexSql())
   const [org,foreign,caseId,packet,attestation,id]=Array.from({length:6},()=>randomUUID())
   await db.query('INSERT INTO organizations VALUES($1::uuid),($2::uuid)',[org,foreign]);await db.query('INSERT INTO grievances VALUES($1::uuid,$2::uuid)',[caseId,org])
   await db.query('INSERT INTO grievance_handoff_packets VALUES($1::uuid,$2::uuid)',[packet,org]);await db.query('INSERT INTO grievance_representation_records VALUES($1::uuid,$2::uuid)',[attestation,org])
@@ -53,6 +55,15 @@ it('refuses malformed binding and cross-tenant parent references; approval recei
   const vote=`INSERT INTO ue_external_packet_events VALUES($1::uuid,$2::uuid,$3::uuid,'approval_cast',$4::uuid,'approver:text',clock_timestamp(),'{}'::jsonb)`
   const operation=randomUUID();await db.query(vote,[randomUUID(),org,id,operation]);await db.query(vote,[randomUUID(),org,id,randomUUID()])
   await expect(db.query(vote,[randomUUID(),org,id,operation])).rejects.toMatchObject({code:'23505'})
+  const event=`INSERT INTO ue_external_packet_events VALUES($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid,'approver:text',clock_timestamp(),'{}'::jsonb)`
+  for(const kind of['member_consented','grant_issued','member_withdrew','grant_revoked','recipient_acknowledged']){
+   await db.query(event,[randomUUID(),org,id,kind,randomUUID()])
+   await expect(db.query(event,[randomUUID(),org,id,kind,randomUUID()])).rejects.toMatchObject({code:'23505'})
+  }
+  for(let n=0;n<2;n++)await db.query(event,[randomUUID(),org,id,'archive_released',randomUUID()])
+  await expect(db.query(event,[randomUUID(),org,id,'unknown_event',randomUUID()])).rejects.toMatchObject({code:'23514'})
+  await expect(db.query(event,[randomUUID(),org,id,null,randomUUID()])).rejects.toMatchObject({code:'23502'})
+
  }finally{await db.close()}
 })
 
@@ -115,6 +126,50 @@ it('keeps current source CHECK deparse bytes exact through three reparses withou
     if(initial===undefined)initial=expression
     else expect(expression).toBe(initial)
    }
+  }
+  await db.exec('ROLLBACK')
+ }finally{await db.close()}
+})
+
+function currentEventIndexPredicate(){
+ const index=getTableConfig(externalPacketEvents).indexes.find(index=>index.config.name==='ue_external_packet_event_once')
+ if(!index?.config.where)throw Error('Exact declared once-event index predicate required')
+ expect(index.config.unique).toBe(true)
+ expect(index.config.columns.map(column=>'name' in column?column.name:null)).toEqual(['organization_id','request_id','event_kind'])
+ return boundsDialect.sqlToQuery(index.config.where).sql
+}
+function currentEventIndexSql(){
+ return `CREATE UNIQUE INDEX ue_external_packet_event_once ON public.ue_external_packet_events(organization_id,request_id,event_kind) WHERE ${currentEventIndexPredicate()};`
+}
+it('preserves every once-event IN truth value including unknown empty and NULL kinds with explicit typed ANY',async()=>{
+ const line=declaration.split('\n').filter(line=>line.startsWith('CREATE UNIQUE INDEX ue_external_packet_event_once '))
+ expect(line).toHaveLength(1)
+ const old=line[0].slice(line[0].indexOf(' WHERE ')+7).replace(/;$/,'')
+ const current=currentEventIndexPredicate();expect(current).toContain('ANY(ARRAY[');expect(current).not.toMatch(/\bIN\(/)
+ const db=new PGlite()
+ try{
+  for(const kind of['member_consented','grant_issued','member_withdrew','grant_revoked','recipient_acknowledged','approval_cast','archive_released','unknown_event','','member_consented ',null]){
+   const expected=kind===null?null:['member_consented','grant_issued','member_withdrew','grant_revoked','recipient_acknowledged'].includes(kind)
+   expect((await db.query<{old:boolean|null;current:boolean|null}>(`SELECT (${old}) AS old,(${current}) AS current FROM(SELECT $1::text AS event_kind) input`,[kind])).rows).toEqual([{old:expected,current:expected}])
+  }
+ }finally{await db.close()}
+})
+it('keeps exact typed once-event index source equal to PostgreSQL deparse across three reparses and rejects semantic drift',async()=>{
+ const db=new PGlite(),source=currentEventIndexSql()
+ const identity={table:'ue_external_packet_events',name:'ue_external_packet_event_once',columns:['organization_id','request_id','event_kind']}
+ try{
+  await db.exec('BEGIN;CREATE TABLE public.ue_external_packet_events(organization_id uuid,request_id uuid,event_kind text);')
+  let statement=source,first:string|undefined
+  for(let cycle=0;cycle<=3;cycle++){
+   await db.exec(statement)
+   const rows=(await db.query<{definition:string}>("SELECT pg_get_indexdef('public.ue_external_packet_event_once'::regclass) AS definition")).rows
+   expect(rows).toHaveLength(1);const definition=rows[0].definition
+   expect(await declaredConditionalIndexMatches(source,definition,identity)).toBe(true)
+   if(first===undefined)first=definition
+   else expect(definition).toBe(first)
+   for(const changed of[definition.replace("'member_consented'::text","'approval_cast'::text"),definition.replace('organization_id, request_id','request_id, organization_id'),definition.replace('CREATE UNIQUE INDEX','CREATE INDEX'),definition.replace(' WHERE ',' INCLUDE (event_kind) WHERE ')])
+    expect(await declaredConditionalIndexMatches(source,changed,identity)).toBe(false)
+   await db.exec('DROP INDEX public.ue_external_packet_event_once;');statement=definition
   }
   await db.exec('ROLLBACK')
  }finally{await db.close()}
