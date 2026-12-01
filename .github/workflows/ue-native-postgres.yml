@@ -89,6 +89,9 @@ jobs:
       - name: Prove disposable Docker ownership contracts
         run: node --test tooling/scripts/lib/ue-disposable-container-ownership.test.mjs
 
+      - name: Prove managed admission transaction and refusal cleanup
+        run: node --test tooling/scripts/lib/ue-managed-read-admission.test.mjs
+
       - name: Prove the native results contract
         run: node --test tooling/scripts/lib/ue-native-results-contract.test.mjs
 
@@ -152,7 +155,7 @@ jobs:
       - name: Create the scratch database for the legacy RLS-enforcement suites
         if: matrix.pg == '16'
         shell: bash
-        run: docker exec ue-runtime-pg psql -U uev2admin -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ue_rls_scratch'
+        run: docker exec ue-runtime-pg psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ue_rls_scratch'
 
       # pgvector is an optional extension: the stock image does not carry it, so the database above was built without it and platform 0063 left
       # knowledge_base.embedding out. semantic-search.postgres.test.ts proves that state first, then enables the extension in its own clone and proves

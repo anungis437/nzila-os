@@ -100,38 +100,38 @@ export const EXTERNAL_PACKET_SOURCE_FINGERPRINT_BODY=`
 DECLARE body jsonb; linked_ids uuid[];
 BEGIN
  SELECT coalesce(array_agg(DISTINCT document_id),'{}'::uuid[]) INTO linked_ids FROM public.document_links
-  WHERE organization_id=row_org AND linked_entity_id=case_id AND linked_entity_type::text IN('case','grievance');
+  WHERE organization_id=row_org AND linked_entity_id=ue_external_packet_source_fingerprint_v1.case_id AND linked_entity_type::text IN('case','grievance');
  SELECT jsonb_build_object(
-  'case',(SELECT to_jsonb(g) FROM public.grievances g WHERE g.organization_id=row_org AND g.id=case_id),
-  'scope',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM public.case_authority_scopes s WHERE s.organization_id=row_org AND s.case_id=case_id),
-  'primaryMirror',(SELECT jsonb_build_object('claimId',c.claim_id,'memberId',c.member_id,'metadata',c.metadata) FROM public.claims c WHERE c.organization_id=row_org AND c.claim_id=case_id),
-  'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.grievance_events e WHERE e.grievance_id=case_id),
-  'deadlines',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb) FROM public.grievance_deadlines d WHERE d.grievance_id=case_id),
+  'case',(SELECT to_jsonb(g) FROM public.grievances g WHERE g.organization_id=row_org AND g.id=ue_external_packet_source_fingerprint_v1.case_id),
+  'scope',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM public.case_authority_scopes s WHERE s.organization_id=row_org AND s.case_id=ue_external_packet_source_fingerprint_v1.case_id),
+  'primaryMirror',(SELECT jsonb_build_object('claimId',c.claim_id,'memberId',c.member_id,'metadata',c.metadata) FROM public.claims c WHERE c.organization_id=row_org AND c.claim_id=ue_external_packet_source_fingerprint_v1.case_id),
+  'events',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.grievance_events e WHERE e.grievance_id=ue_external_packet_source_fingerprint_v1.case_id),
+  'deadlines',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb) FROM public.grievance_deadlines d WHERE d.grievance_id=ue_external_packet_source_fingerprint_v1.case_id),
   'procedureBindings',(SELECT coalesce(jsonb_agg(to_jsonb(b) ORDER BY b.id),'[]'::jsonb) FROM public.grievance_procedure_bindings b
-    WHERE b.organization_id=row_org AND b.case_kind='grievance' AND b.grievance_id=case_id),
+    WHERE b.organization_id=row_org AND b.case_kind='grievance' AND b.grievance_id=ue_external_packet_source_fingerprint_v1.case_id),
   'procedureFacts',(SELECT coalesce(jsonb_agg(to_jsonb(f) ORDER BY f.id),'[]'::jsonb) FROM public.grievance_procedural_facts f
-    WHERE f.organization_id=row_org AND f.case_kind='grievance' AND f.grievance_id=case_id),
+    WHERE f.organization_id=row_org AND f.case_kind='grievance' AND f.grievance_id=ue_external_packet_source_fingerprint_v1.case_id),
   'procedureExceptions',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.id),'[]'::jsonb) FROM public.grievance_procedural_exceptions e
-    WHERE e.organization_id=row_org AND e.case_kind='grievance' AND e.grievance_id=case_id),
+    WHERE e.organization_id=row_org AND e.case_kind='grievance' AND e.grievance_id=ue_external_packet_source_fingerprint_v1.case_id),
   'procedureRules',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id),'[]'::jsonb) FROM public.procedural_rule_sets r
     WHERE r.organization_id=row_org AND EXISTS(SELECT FROM public.grievance_procedure_bindings b
-      WHERE b.organization_id=row_org AND b.case_kind='grievance' AND b.grievance_id=case_id AND b.superseded_at IS NULL
+      WHERE b.organization_id=row_org AND b.case_kind='grievance' AND b.grievance_id=ue_external_packet_source_fingerprint_v1.case_id AND b.superseded_at IS NULL
         AND b.regime=r.regime AND b.procedure_route=r.procedure_route)),
   'procedureSources',(SELECT coalesce(jsonb_agg(to_jsonb(s) ORDER BY s.id),'[]'::jsonb) FROM public.procedural_rule_sources s
     WHERE s.organization_id=row_org AND EXISTS(SELECT FROM public.procedural_rule_sets r JOIN public.grievance_procedure_bindings b
       ON b.organization_id=r.organization_id AND b.regime=r.regime AND b.procedure_route=r.procedure_route
-      WHERE r.source_id=s.id AND b.case_kind='grievance' AND b.grievance_id=case_id AND b.superseded_at IS NULL)),
+      WHERE r.source_id=s.id AND b.case_kind='grievance' AND b.grievance_id=ue_external_packet_source_fingerprint_v1.case_id AND b.superseded_at IS NULL)),
   'procedureCalendars',(SELECT coalesce(jsonb_agg(to_jsonb(h) ORDER BY h.id),'[]'::jsonb) FROM public.procedural_holiday_calendars h
     WHERE h.organization_id=row_org AND EXISTS(SELECT FROM public.procedural_rule_sets r JOIN public.grievance_procedure_bindings b
       ON b.organization_id=r.organization_id AND b.regime=r.regime AND b.procedure_route=r.procedure_route
       CROSS JOIN LATERAL jsonb_array_elements(r.definition->'clocks') clock
-      WHERE b.case_kind='grievance' AND b.grievance_id=case_id AND b.superseded_at IS NULL AND (clock->>'holidayCalendarKey')=h.calendar_key)),
+      WHERE b.case_kind='grievance' AND b.grievance_id=ue_external_packet_source_fingerprint_v1.case_id AND b.superseded_at IS NULL AND (clock->>'holidayCalendarKey')=h.calendar_key)),
   'agreement',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb) FROM public.collective_agreements a WHERE a.organization_id=row_org AND
-    (a.id=(SELECT g.cba_id FROM public.grievances g WHERE g.organization_id=row_org AND g.id=case_id)
+    (a.id=(SELECT g.cba_id FROM public.grievances g WHERE g.organization_id=row_org AND g.id=ue_external_packet_source_fingerprint_v1.case_id)
      OR a.id=(SELECT b.agreement_id FROM public.grievance_procedure_bindings b WHERE b.organization_id=row_org
-       AND b.case_kind='grievance' AND b.grievance_id=case_id AND b.superseded_at IS NULL))),
+       AND b.case_kind='grievance' AND b.grievance_id=ue_external_packet_source_fingerprint_v1.case_id AND b.superseded_at IS NULL))),
   'representation',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id),'[]'::jsonb) FROM public.grievance_representation_records r
-    WHERE r.organization_id=row_org AND r.grievance_id=case_id AND r.case_kind='grievance'
+    WHERE r.organization_id=row_org AND r.grievance_id=ue_external_packet_source_fingerprint_v1.case_id AND r.case_kind='grievance'
       AND r.record_kind NOT IN('packet_executive_attestation','packet_recipient_receipt')),
   'documents',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb) FROM public.documents d WHERE d.organization_id=row_org AND d.id=ANY(linked_ids)),
   'links',(SELECT coalesce(jsonb_agg(to_jsonb(l) ORDER BY l.id),'[]'::jsonb) FROM public.document_links l WHERE l.organization_id=row_org AND l.document_id=ANY(linked_ids)),
@@ -139,7 +139,7 @@ BEGIN
   'acceptedIntakes',(SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id),'[]'::jsonb) FROM public.document_intakes i
     WHERE i.organization_id=row_org AND i.accepted_document_id=ANY(linked_ids) AND i.status='accepted' AND i.object_state='attached'),
   'importEvidence',(SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.id),'[]'::jsonb) FROM public.ue_imported_document_evidence i WHERE i.organization_id=row_org AND i.document_id=ANY(linked_ids)),
-  'counselControl',(SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.id),'[]'::jsonb) FROM public.ue_authority_workaid_matters w WHERE w.organization_id=row_org AND w.case_id=case_id)
+  'counselControl',(SELECT coalesce(jsonb_agg(to_jsonb(w) ORDER BY w.id),'[]'::jsonb) FROM public.ue_authority_workaid_matters w WHERE w.organization_id=row_org AND w.case_id=ue_external_packet_source_fingerprint_v1.case_id)
  ) INTO body;
  IF body->'case' IS NULL OR body->'case'='null'::jsonb THEN RETURN NULL;END IF;
  RETURN encode(sha256(convert_to(body::text,'UTF8')),'hex');

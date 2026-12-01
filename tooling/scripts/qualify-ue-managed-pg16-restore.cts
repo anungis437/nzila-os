@@ -20,6 +20,7 @@ const {
   MANAGED_PG16_LOGIN_TARGETS,
 } = require('./lib/ue-managed-pg16-catalog.mjs')
 const { sqlFromGuardedDump } = require('./lib/ue-guarded-postgres-dump.mjs')
+const { qualifyManagedReadAdmission } = require('./lib/ue-managed-read-admission.mjs')
 const hash = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
 const exportIndex = process.argv.indexOf('--export')
 const requestedExportDir = exportIndex >= 0 ? process.argv[exportIndex + 1] : undefined
@@ -333,17 +334,13 @@ async function main() {
       const priorCanonical = process.env.UE_CANONICAL_BOOTSTRAP_V2
       try {
         process.env.UE_CANONICAL_BOOTSTRAP_V2 = '1'
-        const { evaluateCatalogAdmission } = require(
+        const { evaluateCatalogAdmissionSnapshot } = require(
           path.join(root, 'apps/union-eyes/lib/operations/catalog-admission.ts'),
         )
-        const admission = await evaluateCatalogAdmission(
-          async (statement: string) => (await connection.query(statement)).rows,
-        )
-        assert.equal(
-          admission.ok,
-          true,
-          'PACKAGED_CATALOG_ADMISSION:' + JSON.stringify(admission.violations),
-        )
+        // The installed proof includes both backend and transaction identity.
+        // Keep the real credential/initial-role connection and its full snapshot
+        // inside one caller-owned read-only repeatable-read transaction.
+        await qualifyManagedReadAdmission(connection, evaluateCatalogAdmissionSnapshot)
       } finally {
         if (priorCanonical === undefined) delete process.env.UE_CANONICAL_BOOTSTRAP_V2
         else process.env.UE_CANONICAL_BOOTSTRAP_V2 = priorCanonical
@@ -404,6 +401,10 @@ async function main() {
     reusedOrdinaryAuthCredentialRejected: true,
     initialRoleConnectionOptionsPassedBothDrivers: true,
     packagedCatalogAdmissionPassed: true,
+    packagedCatalogAdmissionReadOnlyRepeatableRead: true,
+    admissionTransactionSourceDigest: hash(
+      fs.readFileSync(path.join(__dirname, 'lib/ue-managed-read-admission.mjs')),
+    ),
     qualifierSourceDigest: hash(fs.readFileSync(__filename)),
     profileSourceDigest: hash(
       fs.readFileSync(path.join(__dirname, 'lib/ue-managed-pg16-catalog.mjs')),

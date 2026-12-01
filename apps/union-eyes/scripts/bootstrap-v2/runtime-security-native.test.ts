@@ -1,6 +1,4 @@
-import { nativePostgres16Image } from './native-postgres-image'
-import { execFileSync } from 'node:child_process'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
@@ -10,7 +8,7 @@ import { compileMinimumRoleProvisioningSql } from './minimum-installer'
 import { iterateRuntimeSecurityReports } from './runtime-security'
 import { createRuntimeReportPump } from './runtime-session-proof'
 import { orderRuntimeReports } from './runtime-report-order'
-import { SOURCE_FAMILY_RUNTIME_TABLES } from './runtime-source-family-fixtures'
+import { SOURCE_FAMILY_RUNTIME_TABLES, isSourceFamilyRuntimeTable, sourceFamilyRuntimeReportComplete } from './runtime-source-family-fixtures'
 import {
   GUARDED_CASE_RUNTIME_TABLES,
   guardedCaseReportComplete,
@@ -61,17 +59,100 @@ vi.mock('@/lib/rate-limiter', () => ({
   RATE_LIMITS: { DEFAULT_API_ORG: {} },
 }))
 
+// Allocate only the existing explicitly selected owned native fixture before production
+// modules capture their connection URLs. No placeholder, auth profile or module reset.
+const ownedNativeDatabase = await vi.hoisted(async () => {
+  if (process.env.UE_V2_NATIVE_MANIFEST !== '1') return null
+  const { execFileSync } = await import('node:child_process')
+  const { randomBytes, randomUUID } = await import('node:crypto')
+  const { nativePostgres16Image } = await import('./native-postgres-image')
+  const password = randomBytes(24).toString('hex')
+  let container: string | undefined
+  const dispose = () => {
+    if (!container) return
+    const mission = execFileSync('docker', ['inspect', '--format', '{{index .Config.Labels "nzila.mission"}}', container], { encoding: 'utf8' }).trim()
+    if (mission !== 'UE_BOOTSTRAP_V2_RUNTIME') throw new Error('OWNED_NATIVE_CONTAINER_LABEL_REQUIRED')
+    execFileSync('docker', ['rm', '-f', '-v', container], { stdio: 'pipe' })
+    container = undefined
+    process.off('exit', emergencyCleanup)
+  }
+  // afterAll cannot be registered if a later source import fails. The same exact
+  // owned ID/mission guard remains as a synchronous worker-exit cleanup fallback.
+  const emergencyCleanup = () => {
+    try { dispose() } catch { process.stderr.write('UE_NATIVE_IMPORT_EXIT_CLEANUP_FAILED\n'); process.exitCode = 1 }
+  }
+  process.once('exit', emergencyCleanup)
+  try {
+    container = execFileSync(
+      'docker',
+      [
+        'run',
+        '-d',
+        '--pull',
+        'never',
+        '--name',
+        `ue-v2-runtime-${randomUUID()}`,
+        '--label',
+        'nzila.mission=UE_BOOTSTRAP_V2_RUNTIME',
+        '--memory',
+        '1g',
+        '--cpus',
+        '2',
+        '--tmpfs',
+        '/var/lib/postgresql/data:rw,size=768m',
+        '-p',
+        '127.0.0.1::5432',
+        '-e',
+        `POSTGRES_PASSWORD=${password}`,
+        nativePostgres16Image(),
+      ],
+      { encoding: 'utf8' },
+    ).trim()
+    const port = Number(
+      execFileSync('docker', ['port', container, '5432/tcp'], { encoding: 'utf8' })
+        .trim()
+        .split(':')
+        .at(-1),
+    )
+    for (let attempt = 0; ; attempt++) {
+      try {
+        execFileSync(
+          'docker',
+          ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
+          {
+            stdio: 'pipe',
+          },
+        )
+        break
+      } catch (error: unknown) {
+        if (attempt >= 60) throw error
+        await new Promise((resolve) => setTimeout(resolve, 250))
+      }
+    }
+    const database = 'ue_v2_clean_positive_writes'
+    const runtimeUrl = `postgresql://ue_v2_positive_runtime:${password}@127.0.0.1:${port}/${database}`
+    const authUrl = `postgresql://ue_v2_positive_auth:${password}@127.0.0.1:${port}/${database}`
+    const systemUrl = `postgresql://ue_v2_positive_system:${password}@127.0.0.1:${port}/${database}`
+    vi.stubEnv('DATABASE_URL', runtimeUrl)
+    vi.stubEnv('AUTH_DATABASE_URL', authUrl)
+    vi.stubEnv('SYSTEM_DATABASE_URL', systemUrl)
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
+    vi.stubEnv('DATABASE_TYPE', 'postgresql')
+    return { password, port, runtimeUrl, authUrl, systemUrl, dispose }
+  } catch (error) {
+    try { dispose() } catch (cleanupError) { throw new AggregateError([error, cleanupError], 'UE_NATIVE_EARLY_SETUP_AND_CLEANUP_FAILED', { cause: error }) }
+    finally { vi.unstubAllEnvs() }
+    throw error
+  }
+})
+
 const native = process.env.UE_V2_NATIVE_MANIFEST === '1' ? describe : describe.skip
 native('current tenant positive writes with genuine restricted execution', () => {
-  const password = randomBytes(24).toString('hex')
   const opened: pg.Client[] = []
-  let container: string | undefined
   let seed: pg.Client
   let runtime: pg.Client
   let system: pg.Client
-  let frontendRuntimeUrl: string
   let frontendAuthUrl: string
-  let frontendSystemUrl: string
   const plan: V2Plan = JSON.parse(
     readFileSync(path.join(folder, 'UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8'),
   )
@@ -121,52 +202,8 @@ native('current tenant positive writes with genuine restricted execution', () =>
   }
 
   beforeAll(async () => {
-    container = execFileSync(
-      'docker',
-      [
-        'run',
-        '-d',
-        '--pull',
-        'never',
-        '--name',
-        `ue-v2-runtime-${randomUUID()}`,
-        '--label',
-        'nzila.mission=UE_BOOTSTRAP_V2_RUNTIME',
-        '--memory',
-        '1g',
-        '--cpus',
-        '2',
-        '--tmpfs',
-        '/var/lib/postgresql/data:rw,size=768m',
-        '-p',
-        '127.0.0.1::5432',
-        '-e',
-        `POSTGRES_PASSWORD=${password}`,
-        nativePostgres16Image(),
-      ],
-      { encoding: 'utf8' },
-    ).trim()
-    const port = Number(
-      execFileSync('docker', ['port', container, '5432/tcp'], { encoding: 'utf8' })
-        .trim()
-        .split(':')
-        .at(-1),
-    )
-    for (let attempt = 0; ; attempt++) {
-      try {
-        execFileSync(
-          'docker',
-          ['exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
-          {
-            stdio: 'pipe',
-          },
-        )
-        break
-      } catch (error: unknown) {
-        if (attempt >= 60) throw error
-        await new Promise((resolve) => setTimeout(resolve, 250))
-      }
-    }
+    if (!ownedNativeDatabase) throw new Error('EXPLICIT_OWNED_NATIVE_FIXTURE_REQUIRED')
+    const { port, password } = ownedNativeDatabase
     const config = { host: '127.0.0.1', port, password }
     const admin = new pg.Client({ ...config, user: 'postgres', database: 'postgres' })
     opened.push(admin)
@@ -257,9 +294,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
       database: 'ue_v2_clean_positive_writes',
     })
     opened.push(runtime, system)
-    frontendRuntimeUrl = `postgresql://ue_v2_positive_runtime:${password}@127.0.0.1:${port}/ue_v2_clean_positive_writes`
-    frontendAuthUrl = `postgresql://ue_v2_positive_auth:${password}@127.0.0.1:${port}/ue_v2_clean_positive_writes`
-    frontendSystemUrl = `postgresql://ue_v2_positive_system:${password}@127.0.0.1:${port}/ue_v2_clean_positive_writes`
+    frontendAuthUrl = ownedNativeDatabase.authUrl
   }, 600000)
 
   afterAll(async () => {
@@ -279,36 +314,22 @@ native('current tenant positive writes with genuine restricted execution', () =>
         cleanupFailures.push(error)
       }
       const applicationEnded = await Promise.allSettled(
-        [...applicationDisposers].map((dispose) => dispose()),
+        [...applicationDisposers].map(async (dispose) => dispose()),
       )
       for (const result of applicationEnded)
         if (result.status === 'rejected') cleanupFailures.push(result.reason)
-      vi.unstubAllEnvs()
       const ended = await Promise.allSettled(opened.map((client) => client.end()))
       for (const result of ended)
         if (result.status === 'rejected') cleanupFailures.push(result.reason)
     } finally {
-      if (container) {
-        expect(
-          execFileSync(
-            'docker',
-            ['inspect', '--format', '{{index .Config.Labels "nzila.mission"}}', container],
-            { encoding: 'utf8' },
-          ).trim(),
-        ).toBe('UE_BOOTSTRAP_V2_RUNTIME')
-        execFileSync('docker', ['rm', '-f', '-v', container], { stdio: 'pipe' })
-      }
+      try { ownedNativeDatabase?.dispose() } finally { vi.unstubAllEnvs() }
     }
     if (cleanupFailures.length)
       throw new AggregateError(cleanupFailures, 'UE_V2_NATIVE_RUNTIME_CLEANUP_FAILED')
   })
 
   it('maps the actual Next application context to the canonical non-owner role and isolated rows', async () => {
-    vi.stubEnv('DATABASE_URL', frontendRuntimeUrl)
-    vi.stubEnv('AUTH_DATABASE_URL', frontendAuthUrl)
-    vi.stubEnv('SYSTEM_DATABASE_URL', frontendSystemUrl)
-    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
-    vi.stubEnv('DATABASE_TYPE', 'postgresql')
+    const priorPlatformAdminUserIds = process.env.PLATFORM_ADMIN_USER_IDS
     frontendIdentity.actor = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
     frontendIdentity.token = 'ue-v2-current-application-synthetic-only'
     const applicationOrg = '33333333-3333-4333-8333-333333333333'
@@ -598,7 +619,8 @@ native('current tenant positive writes with genuine restricted execution', () =>
         })
       }
     } finally {
-      vi.unstubAllEnvs()
+      if (priorPlatformAdminUserIds === undefined) delete process.env.PLATFORM_ADMIN_USER_IDS
+      else process.env.PLATFORM_ADMIN_USER_IDS = priorPlatformAdminUserIds
     }
   }, 120000)
 
@@ -677,11 +699,6 @@ native('current tenant positive writes with genuine restricted execution', () =>
   })
 
   it('executes actual external-reference service inserts and selector updates through the system proxy', async () => {
-    vi.stubEnv('DATABASE_URL', frontendRuntimeUrl)
-    vi.stubEnv('AUTH_DATABASE_URL', frontendAuthUrl)
-    vi.stubEnv('SYSTEM_DATABASE_URL', frontendSystemUrl)
-    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
-    vi.stubEnv('DATABASE_TYPE', 'postgresql')
     const { WageEnrichmentService } =
       await import('../../lib/services/external-data/wage-enrichment-service')
     const service = new WageEnrichmentService()
@@ -806,7 +823,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
           [syncIds],
         )
       } finally {
-        vi.unstubAllEnvs()
+        // Shared pools and their actual fixture configuration remain owned by afterAll.
       }
     }
   }, 120000)
@@ -974,6 +991,13 @@ native('current tenant positive writes with genuine restricted execution', () =>
             ),
           ),
         ).toBe(false)
+        return
+      }
+      if (isSourceFamilyRuntimeTable(rule.table)) {
+        // Source-command components have their own complete per-family authority,
+        // audit/rollback/history and negative observations. Generic raw INSERT or
+        // mutation-marker expectations cannot replace those real command proofs.
+        expect(sourceFamilyRuntimeReportComplete(report), rule.table).toBe(true)
         return
       }
       for (const actorClass of ['MEMBER', 'ORG_ADMIN', 'PLATFORM_ADMIN']) {

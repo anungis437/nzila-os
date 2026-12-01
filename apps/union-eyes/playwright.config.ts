@@ -10,6 +10,8 @@ process.env.PLAYWRIGHT_TEST_AUTH ??= 'true'
  * Debug with: pnpm -C apps/union-eyes e2e --headed
  */
 export default defineConfig({
+  // This source-owned .mjs is already native ESM; preserve its module format.
+  build: { external: ['**/tooling/scripts/lib/ue-runtime-canonical-auth.mjs'] },
   testDir: '.',
   testMatch: ['e2e/**/*.spec.ts', 'tests/e2e/**/*.spec.ts'],
   fullyParallel: false,
