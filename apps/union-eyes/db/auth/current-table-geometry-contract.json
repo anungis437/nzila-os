@@ -139,7 +139,7 @@
     "public.user_signatures",
     "public.workplace_incidents"
   ],
-  "sourceSha256": "d8a33275dd7d837d38220de1dedd1a4bed270e1adaa87cf6ca868a2b46df336c",
+  "sourceSha256": "24342e0b28d9d556c75ac4b6cdeb54368a90c60129334364fb51865a96f4b7a9",
   "tables": [
     {
       "databaseCollation": {
@@ -71578,7 +71578,7 @@
           "noInherit": false,
           "validated": true,
           "deferrable": false,
-          "expression": "(((length(btrim(recorded_by)) >= 1) AND (length(btrim(recorded_by)) <= 255)) AND isfinite(recorded_at))",
+          "expression": "((length(btrim(recorded_by)) >= 1) AND (length(btrim(recorded_by)) <= 255) AND isfinite(recorded_at))",
           "parentColumns": [],
           "inheritanceCount": 0,
           "nullsNotDistinct": false,
@@ -72458,7 +72458,7 @@
           "noInherit": false,
           "validated": true,
           "deferrable": false,
-          "expression": "(((length(btrim(representative_user_id)) >= 1) AND (length(btrim(representative_user_id)) <= 255)) AND ((length(btrim(represented_member_user_id)) >= 1) AND (length(btrim(represented_member_user_id)) <= 255)) AND ((length(btrim(issuer_user_id)) >= 1) AND (length(btrim(issuer_user_id)) <= 255)) AND (representative_user_id <> represented_member_user_id) AND (representative_user_id <> issuer_user_id) AND (issuer_user_id <> represented_member_user_id) AND (representative_user_id = btrim(representative_user_id)) AND (represented_member_user_id = btrim(represented_member_user_id)) AND (issuer_user_id = btrim(issuer_user_id)))",
+          "expression": "((length(btrim(representative_user_id)) >= 1) AND (length(btrim(representative_user_id)) <= 255) AND (length(btrim(represented_member_user_id)) >= 1) AND (length(btrim(represented_member_user_id)) <= 255) AND (length(btrim(issuer_user_id)) >= 1) AND (length(btrim(issuer_user_id)) <= 255) AND (representative_user_id <> represented_member_user_id) AND (representative_user_id <> issuer_user_id) AND (issuer_user_id <> represented_member_user_id) AND (representative_user_id = btrim(representative_user_id)) AND (represented_member_user_id = btrim(represented_member_user_id)) AND (issuer_user_id = btrim(issuer_user_id)))",
           "parentColumns": [],
           "inheritanceCount": 0,
           "nullsNotDistinct": false,

@@ -2,6 +2,7 @@
 import {readFileSync} from 'node:fs'
 import {randomUUID} from 'node:crypto'
 import {PGlite} from '@electric-sql/pglite'
+import {PgDialect} from 'drizzle-orm/pg-core'
 import {getTableConfig} from 'drizzle-orm/pg-core'
 import {it,expect} from 'vitest'
 import {externalPacketRequests,externalPacketEvents} from '@/db/schema/external-packet-schema'
@@ -52,5 +53,69 @@ it('refuses malformed binding and cross-tenant parent references; approval recei
   const vote=`INSERT INTO ue_external_packet_events VALUES($1::uuid,$2::uuid,$3::uuid,'approval_cast',$4::uuid,'approver:text',clock_timestamp(),'{}'::jsonb)`
   const operation=randomUUID();await db.query(vote,[randomUUID(),org,id,operation]);await db.query(vote,[randomUUID(),org,id,randomUUID()])
   await expect(db.query(vote,[randomUUID(),org,id,operation])).rejects.toMatchObject({code:'23505'})
+ }finally{await db.close()}
+})
+
+const boundsDialect=new PgDialect()
+const principalBoundsName='ue_external_packet_request_principals'
+const actorBoundsName='ue_external_packet_event_actor'
+function currentBounds(name:string){
+ const table=name===principalBoundsName?externalPacketRequests:externalPacketEvents
+ const check=getTableConfig(table).checks.find(check=>check.name===name)
+ if(!check)throw Error('Exact current bounds source is required')
+ return boundsDialect.sqlToQuery(check.value).sql
+}
+async function historicalBoundsFixture(){
+ const db=new PGlite()
+ try{
+  await db.exec(`CREATE ROLE ue_v2_owner NOLOGIN;CREATE ROLE union_eyes_runtime NOLOGIN;CREATE ROLE union_eyes_system NOLOGIN;
+   CREATE TABLE public.organizations(id uuid PRIMARY KEY);
+   CREATE TABLE public.grievances(id uuid PRIMARY KEY,organization_id uuid NOT NULL,UNIQUE(organization_id,id));
+   CREATE TABLE public.grievance_handoff_packets(id uuid PRIMARY KEY,organization_id uuid NOT NULL);
+   CREATE TABLE public.grievance_representation_records(id uuid PRIMARY KEY,organization_id uuid NOT NULL);`)
+  await db.exec(declaration)
+  const rows=(await db.query<{name:string;expression:string}>(`SELECT conname AS name,pg_get_expr(conbin,conrelid,false) AS expression FROM pg_constraint WHERE conname IN('${principalBoundsName}','${actorBoundsName}') ORDER BY conname`)).rows
+  expect(rows).toHaveLength(2)
+  return {db,old:new Map(rows.map(row=>[row.name,row.expression]))}
+ }catch(error){await db.close();throw error}
+}
+it('preserves true false and NULL principal/actor truth values for explicit source bounds at every boundary',async()=>{
+ const {db,old}=await historicalBoundsFixture()
+ try{
+  const principal=currentBounds(principalBoundsName),actor=currentBounds(actorBoundsName)
+  expect(principal).not.toMatch(/\bBETWEEN\b/);expect(actor).not.toMatch(/\bBETWEEN\b/)
+  const principals:Array<[string|null,string|null,string|null,boolean|null]>=[
+   ['r','m','i',true],['é','文','i',true],['r'.repeat(255),'m'.repeat(255),'i'.repeat(255),true],
+   ...[0,1,2].flatMap(index=>[0,256].map(length=>{const values=['r','m','i'];values[index]=values[index].repeat(length);return [...values,false] as [string,string,string,boolean]})),
+   [' r ','m','i',false],['r',' m ','i',false],['r','m',' i ',false],['r','r','i',false],['r','m','r',false],['r','m','m',false],
+   [null,'m','i',null],['r',null,'i',null],['r','m',null,null],
+  ]
+  for(const [representative,member,issuer,expected]of principals){
+   const row=(await db.query<{old:boolean|null;current:boolean|null}>(`SELECT (${old.get(principalBoundsName)}) AS old,(${principal}) AS current FROM(SELECT $1::text AS representative_user_id,$2::text AS represented_member_user_id,$3::text AS issuer_user_id) input`,[representative,member,issuer])).rows[0]
+   expect(row).toEqual({old:expected,current:expected})
+  }
+  const actors:Array<[string|null,string|null,boolean|null]>=[['x','2026-11-30T12:00:00Z',true],['x'.repeat(255),'2026-11-30T12:00:00Z',true],['','2026-11-30T12:00:00Z',false],['x'.repeat(256),'2026-11-30T12:00:00Z',false],[' x ','2026-11-30T12:00:00Z',true],['x','infinity',false],['x','-infinity',false],[null,'2026-11-30T12:00:00Z',null],['x',null,null],[null,null,null]]
+  for(const [recordedBy,recordedAt,expected]of actors){
+   const row=(await db.query<{old:boolean|null;current:boolean|null}>(`SELECT (${old.get(actorBoundsName)}) AS old,(${actor}) AS current FROM(SELECT $1::text AS recorded_by,$2::timestamptz AS recorded_at) input`,[recordedBy,recordedAt])).rows[0]
+   expect(row).toEqual({old:expected,current:expected})
+  }
+ }finally{await db.close()}
+})
+it('keeps current source CHECK deparse bytes exact through three reparses without changing any other clauses',async()=>{
+ const db=new PGlite()
+ try{
+  await db.exec('BEGIN')
+  for(const [family,name,columns]of[['principals',principalBoundsName,'representative_user_id text,represented_member_user_id text,issuer_user_id text'],['actor',actorBoundsName,'recorded_by text,recorded_at timestamptz']]as const){
+   let expression=currentBounds(name),initial:string|undefined
+   for(let cycle=0;cycle<=3;cycle++){
+    const table='ue_packet_bounds_'+family+'_'+cycle
+    await db.exec(`CREATE TEMP TABLE ${table}(${columns},CONSTRAINT bounds CHECK(${expression})) ON COMMIT DROP`)
+    const rows=(await db.query<{expression:string}>(`SELECT pg_get_expr(conbin,conrelid,false) AS expression FROM pg_constraint WHERE conrelid=$1::regclass AND conname='bounds'`,['pg_temp.'+table])).rows
+    expect(rows).toHaveLength(1);expression=rows[0].expression
+    if(initial===undefined)initial=expression
+    else expect(expression).toBe(initial)
+   }
+  }
+  await db.exec('ROLLBACK')
  }finally{await db.close()}
 })

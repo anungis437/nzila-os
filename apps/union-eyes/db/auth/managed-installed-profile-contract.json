@@ -144,9 +144,9 @@
     "programmesSha256": "05aa7bcc1417638fab8ca8bd361192908a653a3ca9a0fb99b0f702e8d6551e53",
     "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "d8a33275dd7d837d38220de1dedd1a4bed270e1adaa87cf6ca868a2b46df336c"
+    "physicalSourceSha256": "24342e0b28d9d556c75ac4b6cdeb54368a90c60129334364fb51865a96f4b7a9"
   },
-  "freshGeometryArtifactSha256": "2c0be7b169e0883862f8fbb504b99d4a76604fee019c29371d18e745a9331578",
+  "freshGeometryArtifactSha256": "a54fd39a8e1d01cdbb0ec54dca2ce042d76b3737834f1b1cc39ff35f5412d974",
   "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
   "geometryInputs": {
     "baseline": {
@@ -109016,7 +109016,7 @@
       {
         "phase": "table",
         "object": "public.ue_external_packet_events",
-        "sqlSha256": "a3f38d7257256256f0353e2b643b611e0461c3f2ad783a61bea5fe51d6f9697d"
+        "sqlSha256": "ee847a3eae119d0b4f3b65c11a29fc83ff984bd3584eeb5d2183a45f00144f0f"
       },
       {
         "phase": "table",
@@ -109031,7 +109031,7 @@
       {
         "phase": "table",
         "object": "public.ue_external_packet_requests",
-        "sqlSha256": "181005830cf75e946370a4c2007c9f90a6da752b46f3c27c839f66ff25c2989a"
+        "sqlSha256": "f4396f27f34136f9bb0a991c9932c0d7ccd9445b6d9b429b1ed165cfc7a7387b"
       },
       {
         "phase": "table",
@@ -144957,7 +144957,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "1443a49dcb7a994c8d16cbb08d538f9e3a8a0cd7afc07559fc725d7739a24bdb",
+  "managedGeometryArtifactSha256": "3567b815d06ce0fc3697d8af1ae235c15ac0dbae44cde46ad44287261baec6f3",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",
