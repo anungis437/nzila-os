@@ -7,7 +7,7 @@ import { compileAuthorityMembershipReaderSql } from '../../lib/authority/store/p
 import { compileExternalAuthBridgeSql, EXTERNAL_AUTHORIZER_LIVE_FUNCTION } from '../../lib/external-resource-read/auth-bridge'
 import {
   EXTERNAL_READ_FUNCTIONS, EXTERNAL_READ_OWNER, EXTERNAL_READ_PREREQUISITE_FUNCTIONS,
-  EXTERNAL_READ_STORAGE_TABLES, compileExternalReadRolePreparationSql,
+  EXTERNAL_READ_STORAGE_TABLES, compileExternalReadRolePreparationSql, compileExternalReadPrerequisiteGrantsSql,
   compileExternalReadRoleFinalizationSql, compileExternalReadSql,
 } from '../../lib/external-resource-read/source'
 import { projectCurrentCompilerSecurity, type CurrentFunctionDescriptor } from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
@@ -68,7 +68,11 @@ export async function compileExternalReadInstallerBridge(databaseName: string) {
     'user_management.auth_business_org_authorized(uuid,text[])', 'user_management.ue_authority_membership_rows(uuid,text[])']
   if (JSON.stringify([...EXTERNAL_READ_PREREQUISITE_FUNCTIONS].sort()) !== JSON.stringify(approvedPrerequisites.sort()))
     throw new Error('External installer prerequisite source differs')
-  const foundation = [compileAuthBootstrapSql({ rolesPreprovisioned: true }), compileAuthorityMembershipReaderSql(), compileCaseDomainSupportSql()]
+  // The installer grants these exact prerequisite callers immediately after
+  // each source producer, before this trusted prepare phase is entered.
+  const foundation = [compileAuthBootstrapSql({ rolesPreprovisioned: true }), compileAuthorityMembershipReaderSql(),
+    compileExternalReadPrerequisiteGrantsSql('auth'), compileCaseDomainSupportSql(),
+    compileExternalReadPrerequisiteGrantsSql('case-domain')]
   const before = await projectCurrentCompilerSecurity(foundation)
   const after = await projectCurrentCompilerSecurity([...foundation, preparation, installation, authBridge, finalization])
   const prerequisiteNames = new Set(EXTERNAL_READ_PREREQUISITE_FUNCTIONS.map(value => value.split('(')[0]))

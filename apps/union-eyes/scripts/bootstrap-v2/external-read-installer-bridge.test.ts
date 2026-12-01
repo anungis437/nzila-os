@@ -8,7 +8,7 @@ import { AUTH_BUSINESS_FUNCTION_CATALOG_QUERY as genericPredicateQuery } from '.
 import { buildCurrentExternalReadSource } from './source'
 import { compileCaseDomainSupportSql } from '../../db/auth/case-primary-domain-guards'
 import { compileAuthorityMembershipReaderSql } from '../../lib/authority/store/platform-identity'
-import { compileExternalReadSql, EXTERNAL_READ_OWNER, EXTERNAL_READ_FUNCTIONS } from '../../lib/external-resource-read/source'
+import { compileExternalReadSql, compileExternalReadPrerequisiteGrantsSql, EXTERNAL_READ_OWNER, EXTERNAL_READ_FUNCTIONS, EXTERNAL_READ_PREREQUISITE_FUNCTIONS } from '../../lib/external-resource-read/source'
 import { parseSql } from '../lib/sql-census/parse'
 import { admissionQueries, externalReadRoleViolations } from '../../lib/operations/catalog-admission-core.mjs'
 import { compileExternalAuthBridgeSql } from '../../lib/external-resource-read/auth-bridge'
@@ -27,6 +27,7 @@ async function fixture() {
   await db.exec(compileSyntheticAuthFixtureSql())
   await db.exec(compileAuthBootstrapSql({ rolesPreprovisioned: true, postgresMajor: 16 }))
   await db.exec(compileAuthorityMembershipReaderSql())
+  await db.exec(compileExternalReadPrerequisiteGrantsSql('auth'))
   const functionMetadataOnly = async (sql: string, schemaAtoms = false) => {
     const parsed = await parseSql(sql)
     if (!parsed.ok) throw new Error('Actual function source must parse')
@@ -38,6 +39,7 @@ async function fixture() {
     }
   }
   await functionMetadataOnly(compileCaseDomainSupportSql(), true)
+  await db.exec(compileExternalReadPrerequisiteGrantsSql('case-domain'))
   const source = await buildCurrentExternalReadSource()
   await db.exec('SET ROLE ue_v2_owner')
   for (const statement of source.statements) await db.exec(statement.sql)
@@ -112,6 +114,32 @@ describe('fixed trusted external installer bridge source protocol', () => {
     }
     expect(externalReadRoleViolations(f.bridge.sourceFunctions, await snapshot())).toEqual([])
   }, 30000)
+
+  it.each(EXTERNAL_READ_PREREQUISITE_FUNCTIONS)('requires the exact staged caller ACL before prepare for %s',async signature=>{
+    const f=await fixture()
+    await f.db.exec('CREATE ROLE unreviewed_prerequisite_caller NOLOGIN NOINHERIT')
+    const query=admissionQueries.find(query=>query.name==='currentFunctions')
+    if(!query)throw Error('Exact current function metadata query required')
+    const before=(await f.db.query<Record<string,unknown>>(query.sql)).rows
+    expect((await f.db.query<{allowed:boolean}>("SELECT has_function_privilege($1,$2,'EXECUTE') AS allowed",[EXTERNAL_READ_OWNER,signature])).rows).toEqual([{allowed:true}])
+    for(const mutation of[
+      `REVOKE EXECUTE ON FUNCTION ${signature} FROM ${EXTERNAL_READ_OWNER}`,
+      `GRANT EXECUTE ON FUNCTION ${signature} TO PUBLIC`,
+      `GRANT EXECUTE ON FUNCTION ${signature} TO ${EXTERNAL_READ_OWNER} WITH GRANT OPTION`,
+      `GRANT EXECUTE ON FUNCTION ${signature} TO unreviewed_prerequisite_caller`,
+    ]){
+      await f.db.exec('BEGIN;SET LOCAL ROLE ue_v2_owner')
+      await f.db.exec(mutation)
+      await f.db.exec('RESET ROLE')
+      await f.db.exec('SET SESSION AUTHORIZATION ue_v2_fixture_installer')
+      await expect(f.db.query(f.bridge.prepareSql)).rejects.toMatchObject({code:'42501'})
+      await f.db.exec('ROLLBACK;RESET SESSION AUTHORIZATION')
+      expect((await f.db.query<Record<string,unknown>>(query.sql)).rows).toEqual(before)
+      await assertExternalReadInstallerBridge(f.bridge,f.execute)
+      expect((await f.db.query<{allowed:boolean}>("SELECT has_schema_privilege($1,'public','CREATE') AS allowed",[EXTERNAL_READ_OWNER])).rows).toEqual([{allowed:false}])
+      expect((await f.db.query<{count:number}>(`SELECT count(*)::int AS count FROM pg_auth_members m JOIN pg_roles r ON r.oid IN(m.roleid,m.member) WHERE r.rolname='${EXTERNAL_READ_OWNER}'`)).rows).toEqual([{count:0}])
+    }
+  },30_000)
 
   it('rolls the temporary authority and constructed source functions back without changing the canonical owner flags', async () => {
     const f = await fixture()
