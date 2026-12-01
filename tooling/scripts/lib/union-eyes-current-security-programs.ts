@@ -1,3 +1,4 @@
+import { EXTERNAL_PACKET_OWNER } from '../../../apps/union-eyes/lib/representation-workflows/external-packet-owner'
 import { assertExternalPacketCurrentSourceBinding } from '../../../apps/union-eyes/db/auth/external-packet-companion'
 import { registeredSecurityCompanions } from '../../../apps/union-eyes/db/auth/security-companions'
 import { assertSecurityCompanionRegistration } from './union-eyes-security-companion-contract'
@@ -20,7 +21,7 @@ import { projectCurrentCompilerSecurity } from './union-eyes-current-security-co
 import { projectFunctionExecutionAttributes } from './union-eyes-function-execution-attributes'
 import { compileMessagingPhysicalGuards } from '../../../apps/union-eyes/db/auth/messaging-physical-guards'
 import type { CanonicalPostgresMajor } from '../../../packages/db/src/auth-storage-authority/membership-semantics'
-import { compileExternalReadRolePreparationSql, compileExternalReadSql, compileExternalReadRoleFinalizationSql, compileExternalReadPrerequisiteGrantsSql } from '../../../apps/union-eyes/lib/external-resource-read/source'
+import { EXTERNAL_READ_OWNER, compileExternalReadRolePreparationSql, compileExternalReadSql, compileExternalReadRoleFinalizationSql, compileExternalReadPrerequisiteGrantsSql } from '../../../apps/union-eyes/lib/external-resource-read/source'
 import { compileExternalAuthBridgeSql } from '../../../apps/union-eyes/lib/external-resource-read/auth-bridge'
 import { REWARD_NOMINATION_GUARDS } from '../../../apps/union-eyes/db/auth/reward-nomination-guards'
 import { AUDIT_AUTHOR_GUARDS } from '../../../apps/union-eyes/db/auth/audit-author-guards'
@@ -132,7 +133,7 @@ export function currentSecurityInspectionSource(plan: V2Plan, projection: Awaite
       policyTables: projection.policyTables,
       completeCompanionSource: projection.completeSource,
       approvedColumnGrants: projection.columnGrants,
-      dedicatedRolePrivileges: projection.tableGrants.filter(grant => /^(nzila_auth_|ue_framework_)/.test(grant.role)),
+      dedicatedRolePrivileges: projection.tableGrants.filter(grant => /^(nzila_auth_|ue_framework_)/.test(grant.role) || grant.role === EXTERNAL_READ_OWNER || grant.role === EXTERNAL_PACKET_OWNER),
       requiredSessionPolicy: projection.requiredSessionPolicy,
       requiredContainedParentPolicies: projection.requiredContainedParentPolicies,
       requiredPhysicalTriggers: projection.requiredPhysicalTriggers,

@@ -3,6 +3,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import base from './catalog-authority-contract.json'
 import { assessCatalogAdmission, catalogContractDigest, currentFunctionViolations, type CatalogRow } from './catalog-admission-core.mjs'
+import { projectCurrentCompilerSecurity } from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
+import { compileExternalPacketCurrentInstallationSql } from '../../db/auth/external-packet-companion'
+import { EXTERNAL_PACKET_OWNER } from '../representation-workflows/external-packet-owner'
 import {canonicalCatalogContract} from './canonical-catalog-admission'
 import {assertCurrentCatalogContract,readCurrentCatalogContract} from '../../../../tooling/scripts/lib/union-eyes-catalog-authority.mjs'
 
@@ -103,4 +106,27 @@ describe('source-declared catalog functions and privileges', () => {
       expect(report.violations).toContain('public.unregistered_view is unclassified')
     }
   })
+})
+
+// This isolates the existing effective dedicated-table privilege assessor. It
+// creates no installed witness or complete-catalogue/runtime qualification.
+it('admits only actual producer SELECT/INSERT on the two private stores and denies widened or undeclared dedicated grants', async () => {
+  const projected = await projectCurrentCompilerSecurity([compileExternalPacketCurrentInstallationSql()])
+  const grants = projected.tableGrants.filter(grant => grant.role === EXTERNAL_PACKET_OWNER)
+  expect(grants).toEqual(['ue_external_packet_events', 'ue_external_packet_requests'].map(table => ({schema:'public',table,role:EXTERNAL_PACKET_OWNER,privileges:['INSERT','SELECT']})))
+  const payload = {...contract().payload,entries:canonicalCatalogContract().payload.entries,dedicatedRolePrivileges:grants}
+  const source = {payload,digest:catalogContractDigest(payload)}
+  const relations = grants.map(grant => ({schema_name:grant.schema,table_name:grant.table,relkind:'r',relrowsecurity:true,relforcerowsecurity:true,runtime:[],system:[]}))
+  const dedicated = grants.map(grant => ({schema_name:grant.schema,table_name:grant.table,role_name:grant.role,privileges:grant.privileges}))
+  const baseline = {...snapshot(),relations,dedicatedRoles:dedicated}
+  expect(assessCatalogAdmission(source,baseline).violations).toEqual([])
+  for (const change of [
+    [...dedicated,{schema_name:'public',table_name:'undeclared_store',role_name:EXTERNAL_PACKET_OWNER,privileges:['SELECT']}],
+    dedicated.map((row,index) => index ? row : {...row,privileges:[...row.privileges,'UPDATE']}),
+    dedicated.map((row,index) => index ? row : {...row,privileges:['SELECT']}),
+    dedicated.map((row,index) => index ? row : {...row,role_name:EXTERNAL_PACKET_OWNER+'_lookalike'}),
+    dedicated.map((row,index) => index ? row : {...row,role_name:'untrusted_reader'}),
+  ]) expect(assessCatalogAdmission(source,{...baseline,dedicatedRoles:change}).ok).toBe(false)
+  for (const role of ['union_eyes_runtime','union_eyes_system'])
+    expect(assessCatalogAdmission(source,{...baseline,relations:relations.map((row,index) => index ? row : {...row,[role==='union_eyes_runtime'?'runtime':'system']:['SELECT']})}).ok).toBe(false)
 })
