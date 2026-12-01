@@ -1,3 +1,4 @@
+import { isOwnedRuntimeDatabasePath } from '../../../tooling/scripts/lib/ue-runtime-canonical-auth.mjs'
 /** Owned disposable fixtures: real bearer-bound governance, never role/GUC impersonation. */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
@@ -89,7 +90,7 @@ function admitQaActor(context: QaAuthorityContext, userId: string) {
     !sessionToken ||
     target.hostname !== '127.0.0.1' ||
     target.username !== 'ue_runtime_web' ||
-    target.pathname !== '/ue_runtime'
+    !isOwnedRuntimeDatabasePath(target.pathname)
   )
     throw new Error('Bounded active runtime fixture required')
   return { fixture, sessionToken }
@@ -266,7 +267,7 @@ export async function ensureQaCaseSupervision(
     process.env.QA_TEST_ENV !== 'true' ||
     url.hostname !== '127.0.0.1' ||
     url.username !== 'uev2admin' ||
-    url.pathname !== '/ue_runtime' ||
+    !isOwnedRuntimeDatabasePath(url.pathname) ||
     !caseIds.length
   )
     throw new Error('Owned fixture operator and exact cases required')

@@ -29,6 +29,11 @@ function filesMatching(pattern: string, paths: readonly string[]): string[] {
   }
 }
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8')
+/** The SYSTEM component fixture only clears this setting; it never reads or binds a bearer. */
+function onlyClearsSystemFixtureBearer(source: string): boolean {
+  return source.split('app.current_session_token').length === 2 &&
+    /set_config\('app\.current_session_token','',true\)/.test(source)
+}
 const CODE_GLOBS = (dirs: readonly string[]) => dirs.flatMap((d) => ['ts', 'tsx', 'py', 'sql', 'mjs', 'js'].map((e) => `${d}/*.${e}`))
 
 describe('UE-CONV-A-004 source ratchets', () => {
@@ -46,6 +51,8 @@ describe('UE-CONV-A-004 source ratchets', () => {
         'apps/union-eyes/scripts/bootstrap-v2/framework-sql.ts',
         'apps/union-eyes/scripts/bootstrap-v2/framework_application.py',
         // Native qualification fixtures blank the bearer only to prove a missing session is denied.
+        // SYSTEM qualification clears the setting to a literal empty value; the dedicated ratchet below forbids a read or binding.
+        'apps/union-eyes/scripts/bootstrap-v2/runtime-deadline-fixtures.ts',
         'apps/union-eyes/scripts/bootstrap-v2/runtime-guarded-case-fixtures.ts',
         'apps/union-eyes/scripts/bootstrap-v2/runtime-security.ts',
         'apps/union-eyes/scripts/bootstrap-v2/runtime-session-proof.ts',
@@ -53,6 +60,21 @@ describe('UE-CONV-A-004 source ratchets', () => {
         'packages/platform-auth/src/org-binding.ts',
       ].sort(),
     )
+  })
+
+  it('the deadline SYSTEM fixture only clears the bearer setting to a literal empty value', () => {
+    expect(onlyClearsSystemFixtureBearer(read('apps/union-eyes/scripts/bootstrap-v2/runtime-deadline-fixtures.ts'))).toBe(true)
+  })
+
+  it('refuses a bearer binding, read, or additional setting reference in that SYSTEM fixture classification', () => {
+    const source = read('apps/union-eyes/scripts/bootstrap-v2/runtime-deadline-fixtures.ts')
+    for (const replacement of [
+      "set_config('app.current_session_token',binding.sessionToken,true)",
+      "current_setting('app.current_session_token',true)",
+    ]) {
+      expect(onlyClearsSystemFixtureBearer(source.replace("set_config('app.current_session_token','',true)", replacement))).toBe(false)
+    }
+    expect(onlyClearsSystemFixtureBearer(source + "\nconsole.log(current_setting('app.current_session_token',true))")).toBe(false)
   })
 
   it('the binding statement has one runtime consumer, and it routes failures through the sanitizer', () => {

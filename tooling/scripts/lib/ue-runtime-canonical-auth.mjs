@@ -1,6 +1,12 @@
 /** Credentials and exact role topology for the owned disposable runtime only. */
 import {createHmac} from 'node:crypto'
 
+export const LEGACY_RUNTIME_DATABASE='ue_runtime'
+export const CANONICAL_RUNTIME_DATABASE='ue_v2_clean_runtime'
+/** @param {string} pathname */
+export function isOwnedRuntimeDatabasePath(pathname){
+  return pathname==='/' + LEGACY_RUNTIME_DATABASE || pathname==='/' + CANONICAL_RUNTIME_DATABASE
+}
 export const RUNTIME_OPERATOR='uev2admin'
 export const RUNTIME_LOGIN_BINDINGS=Object.freeze([
   {key:'runtime',role:'ue_runtime_web',target:'union_eyes_runtime'},

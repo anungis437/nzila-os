@@ -1,37 +1,37 @@
 {
   "_meta": {
     "schema_version": "2.0.0",
-    "generated_at": "2026-11-21T05:20:28.405Z",
+    "generated_at": "2026-12-01T12:10:30.595Z",
     "generator": "tooling/scripts/generate-ops-evidence.mjs",
     "freshness_days": 7,
     "window_days": 30,
-    "source_qualification": "GitHub build metrics were queried now. August DORA and cost exports are historical and excluded from current values."
+    "source_qualification": "GitHub Actions API ci.yml runs on main (30d window, completed runs: 12). Historical or invalid DORA export (2026-08-25T20:47:21.481Z); excluded from current 30-day values. Historical or invalid cost export (2026-08-25T20:47:41.069Z); excluded from current 30-day values."
   },
   "metrics": {
     "deploy_frequency_30d": {
       "value": null,
-      "source": "ops/outputs/dora-metrics.json: metrics.deployment_frequency.value (deploys/week)",
-      "source_needed": "Committed input was collected 2026-08-25 and does not measure the current reporting window; collect a current export."
+      "source": "ops/outputs/dora-metrics.json",
+      "source_needed": "Historical or invalid DORA export (2026-08-25T20:47:21.481Z); excluded from current 30-day values."
     },
     "build_success_rate_30d": {
-      "value": 51.28,
-      "source": "GitHub Actions API ci.yml runs on main (30d window, completed runs: 39)",
+      "value": 50,
+      "source": "GitHub Actions API ci.yml runs on main (30d window, completed runs: 12)",
       "source_needed": null
     },
     "median_build_minutes": {
-      "value": 18.28,
-      "source": "GitHub Actions API ci.yml runs on main (30d window, completed runs: 39)",
+      "value": 29.73,
+      "source": "GitHub Actions API ci.yml runs on main (30d window, completed runs: 12)",
       "source_needed": null
     },
     "change_failure_rate_30d": {
       "value": null,
-      "source": "ops/outputs/dora-metrics.json: metrics.change_failure_rate.value",
-      "source_needed": "Committed input was collected 2026-08-25 and does not measure the current reporting window; collect a current export."
+      "source": "ops/outputs/dora-metrics.json",
+      "source_needed": "Historical or invalid DORA export (2026-08-25T20:47:21.481Z); excluded from current 30-day values."
     },
     "mttr_minutes": {
       "value": null,
-      "source": "ops/outputs/dora-metrics.json: metrics.mttr.value (hours -> minutes)",
-      "source_needed": "Committed input was collected 2026-08-25 and does not measure the current reporting window; collect a current export."
+      "source": "ops/outputs/dora-metrics.json",
+      "source_needed": "Historical or invalid DORA export (2026-08-25T20:47:21.481Z); excluded from current 30-day values."
     },
     "uptime_30d": {
       "value": null,
@@ -60,8 +60,8 @@
     },
     "monthly_infra_cost_estimate": {
       "value": null,
-      "source": "ops/outputs/cost-allocation.json: total_monthly_cost_usd",
-      "source_needed": "Committed input was collected 2026-08-25 and does not measure the current reporting window; collect a current export."
+      "source": "ops/outputs/cost-allocation.json",
+      "source_needed": "Historical or invalid cost export (2026-08-25T20:47:41.069Z); excluded from current 30-day values."
     },
     "incidents_last_30d": {
       "value": null,

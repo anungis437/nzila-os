@@ -1,7 +1,7 @@
 {
   "version": "UE_117_COMPLETE_CURRENT_POLICY_SOURCE/2",
   "classification": "INDEPENDENT_COMPLETE_CURRENT_SOURCE_PG16_SCOPED_POLICY_PROJECTION",
-  "fullSourceProgrammeSha256": "bb884d2ead1ce977ab787fe003320fad69241b830bfd528a609e73554dac8c9a",
+  "fullSourceProgrammeSha256": "e1b691516deb7e2af9d1cd3db82dc91667ab7a442c233eef7b31c78ed9dff40f",
   "scope": [
     "public.audit_logs",
     "public.case_authority_scopes",
@@ -33,7 +33,7 @@
   "with112": {
     "version": "UE_COMPLETE_SOURCE_POLICIES_PG16/1",
     "postgresMajor": 16,
-    "sourceSha256": "80245b99caebd7c778b7903f149ad810a8e885a4b23f78a9059fab3c0e311fa4",
+    "sourceSha256": "02ad415f8ff0474a1fd0c0b0245bead0ae3c418bf59cca7d55a9e34593004c58",
     "schemaTypesSha256": "f16db87e331f121343a65f4527ca06612282b02d704528239ee28b16c63c469d",
     "policies": [
       {
@@ -442,6 +442,18 @@
           "nzila_auth_org_authority_reader"
         ],
         "using": "((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "case_respondents",
+        "name": "ue_packet_source_read_case_respondents",
+        "command": "r",
+        "permissive": true,
+        "roles": [
+          "ue_external_packet_reader"
+        ],
+        "using": "((organization_id = (NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT\n   FROM case_authority_scopes packet_scope\n  WHERE ((packet_scope.organization_id = case_respondents.organization_id) AND (packet_scope.id = case_respondents.scope_id) AND (packet_scope.case_id = (NULLIF(current_setting('ue.external_packet_case'::text, true), ''::text))::uuid)))))",
         "check": null
       },
       {

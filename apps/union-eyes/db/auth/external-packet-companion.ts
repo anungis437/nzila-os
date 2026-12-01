@@ -5,7 +5,7 @@ import type {CurrentPolicyDescriptor} from '../../../../tooling/scripts/lib/unio
 import {is} from 'drizzle-orm'
 import {PgTable,getTableConfig} from 'drizzle-orm/pg-core'
 import * as applicationSchema from '../schema'
-import {caseAuthorityScopes} from '../schema/domains/claims/case-authority-scope'
+import {caseAuthorityScopes,caseRespondents} from '../schema/domains/claims/case-authority-scope'
 import {ueImportedDocumentEvidence} from '../schema/ingestion-schema'
 import {EXTERNAL_PACKET_OWNER} from '../../lib/representation-workflows/external-packet-owner'
 import {EXTERNAL_PACKET_CURRENT_FUNCTIONS,EXTERNAL_PACKET_CURRENT_POLICY_TABLES,compileExternalPacketCurrentProgramFromColumns,compileExternalPacketCurrentProgramSql} from '../../lib/representation-workflows/external-packet-current-program'
@@ -23,7 +23,7 @@ export const COMPLETE_EXTERNAL_PACKET_SCOPE=EXTERNAL_PACKET_CURRENT_POLICY_TABLE
 /** Actual application exports plus the existing direct canonical scope/import declarations; no guessed columns. The async assertion also binds the whole physical source DDL. */
 export function externalPacketDeclaredColumns():ExternalPacketSourceColumnDescriptor[]{
  const schemaExports:Record<string,unknown>=applicationSchema
- const declarations:unknown[]=[...Object.values(schemaExports),caseAuthorityScopes,ueImportedDocumentEvidence]
+ const declarations:unknown[]=[...Object.values(schemaExports),caseAuthorityScopes,caseRespondents,ueImportedDocumentEvidence]
  const tables=[...new Set(declarations.filter((value):value is PgTable=>is(value,PgTable)))]
  return EXTERNAL_PACKET_SOURCE_TABLES.map(table=>{
   const matches=tables.filter(value=>getTableConfig(value).name===table)

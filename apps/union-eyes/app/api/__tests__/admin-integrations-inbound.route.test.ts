@@ -53,12 +53,14 @@ describe('admin inbound integration routes', () => {
   })
 
   it('requires an administrator and the organization context on every route', async () => {
-    const routes = await Promise.all([
-      import('../admin/integrations/inbound/sources/route'),
-      import('../admin/integrations/inbound/sources/[sourceKey]/revoke/route'),
-      import('../admin/integrations/inbound/sources/[sourceKey]/mappings/route'),
-      import('../admin/integrations/inbound/sources/[sourceKey]/deliveries/route'),
-    ])
+    // Each route shares the same mocked framework barrel. Complete its module
+    // initialization before importing the next route in this delegation fixture.
+    const routes = [
+      await import('../admin/integrations/inbound/sources/route'),
+      await import('../admin/integrations/inbound/sources/[sourceKey]/revoke/route'),
+      await import('../admin/integrations/inbound/sources/[sourceKey]/mappings/route'),
+      await import('../admin/integrations/inbound/sources/[sourceKey]/deliveries/route'),
+    ]
     for (const route of routes) {
       expect((route.POST as unknown as { config: { auth: { minRole: string } } }).config.auth.minRole).toBe('admin')
       await expect(route.POST({ body: {}, params: { sourceKey: 'legacy' }, userId: 'u1' } as never)).rejects.toThrow('Organization context required')

@@ -285,6 +285,12 @@
     "app/api/pilot/events/route.ts": {
       "category": "requires-rls-context",
       "reason": "Authenticated pilot event route derives actor and organization from the session; case ownership and all tracking reads/writes use the transaction handle passed by withRLSContext, with explicit organization predicates."
+    },
+    "app/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/preview/route.ts": {
+      "category": "requires-rls-context",
+      "reason": "Actual withApi import from UE framework has required admin auth and rlsOrgContext:true; every direct DB call is inside that callback. The framework establishes verified org RLS and db proxy dispatches to the active tenant transaction; sourceGuard is enforced, never a path-only exception.",
+      "migration": false,
+      "sourceGuard": "with-api-tenant-rls"
     }
   }
 }

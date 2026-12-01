@@ -2,17 +2,20 @@
 /**
  * Reproducible local runtime for Union Eyes acceptance: the real Next.js app, native PostgreSQL, deterministic QA fixtures.
  *
- *   node tooling/scripts/ue-runtime-up.mjs up      # database, migrations, seed, platform sandbox DB, app, wait healthy
- *   node tooling/scripts/ue-runtime-up.mjs db      # only the native combined DB fixture; no Next server
+ *   node --import tsx tooling/scripts/ue-runtime-up.mjs up --canonical-current --fresh # database, migrations, seed, platform sandbox DB, app, wait healthy
+ *   node --import tsx tooling/scripts/ue-runtime-up.mjs db --canonical-current --fresh # only the native combined DB fixture; no Next server
  *   node tooling/scripts/ue-runtime-up.mjs test    # run the Playwright runtime acceptance (desktop, tablet, mobile)
  *   node tooling/scripts/ue-runtime-up.mjs restart-check  # file a case, restart the app, prove it persisted
- *   node tooling/scripts/ue-runtime-up.mjs all     # up, then test, then restart-check
+ *   node --import tsx tooling/scripts/ue-runtime-up.mjs all --canonical-current --fresh # up, then test, then restart-check
  *   node tooling/scripts/ue-runtime-up.mjs down    # stop the app and the database container
  *   node tooling/scripts/ue-runtime-up.mjs env     # print the environment the app and the tests use
  *
  * Needs Docker, Python (Django backend migrations), Node and pnpm. Options: --port-db 55430 --port-app 3002 --runtime-id worktree --fresh --prod --rebuild --redis
  * (--prod builds and serves the production bundle, the reliable mode for repeated acceptance runs).
  *
+ * Set TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json for canonical commands.
+ * Current canonical QA is fresh-only and PG16-only. Existing targets are refused;
+ * --legacy-bootstrap selects the historical migration caller explicitly.
  * LOCAL ONLY. It uses an owned disposable container, separate bounded login credentials, and real password/MFA sessions.
  * The NAR audit store is a local sandbox (never immutable) and the
  * sandbox platform database refuses the relaxation unless its name ends in _sandbox.
@@ -25,7 +28,8 @@ import { hasOwnedContainerLabels, UE_DISPOSABLE_MISSION } from './lib/ue-disposa
 import { resetRestartCaseHandoff, requireRestartCaseHandoff } from './lib/ue-runtime-restart-handoff.mjs'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
-import {deriveRuntimeCredentials,runtimeDatabaseUrl,planRuntimeLoginProvisioning,RUNTIME_OPERATOR,RUNTIME_LOGIN_BINDINGS,RUNTIME_NAR_LOGIN} from './lib/ue-runtime-canonical-auth.mjs'
+import { createRequire } from 'node:module'
+import {deriveRuntimeCredentials,runtimeDatabaseUrl,planRuntimeLoginProvisioning,RUNTIME_OPERATOR,RUNTIME_LOGIN_BINDINGS,RUNTIME_NAR_LOGIN,LEGACY_RUNTIME_DATABASE,CANONICAL_RUNTIME_DATABASE} from './lib/ue-runtime-canonical-auth.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const APP = join(ROOT, 'apps', 'union-eyes')
@@ -53,8 +57,14 @@ const STATE = RUNTIME_ID ? join(STATE_ROOT,'runs',RUNTIME_ID) : STATE_ROOT
 const runtimeName = (base) => RUNTIME_ID ? `${base}-${RUNTIME_ID}` : base
 const REDIS_CONTAINER = runtimeName('ue-runtime-redis')
 const CONTAINER = runtimeName('ue-runtime-pg')
-const APP_DB = 'ue_runtime'
 const POSTGRES_VERSION = opt('postgres-version', '16')
+const CANONICAL_CURRENT = args.includes('--canonical-current')
+const LEGACY_BOOTSTRAP = args.includes('--legacy-bootstrap')
+const APP_DB = CANONICAL_CURRENT ? CANONICAL_RUNTIME_DATABASE : LEGACY_RUNTIME_DATABASE
+if (CANONICAL_CURRENT && LEGACY_BOOTSTRAP) throw new Error('UE_CANONICAL_QA_MODE_AMBIGUOUS')
+if (CANONICAL_CURRENT && POSTGRES_VERSION !== '16') throw new Error('UE_CANONICAL_QA_POSTGRES16_REQUIRED')
+if (CANONICAL_CURRENT && !FRESH) throw new Error('UE_CANONICAL_QA_FRESH_FLAG_REQUIRED')
+if (CANONICAL_CURRENT && resolve(process.env.TSX_TSCONFIG_PATH ?? '') !== join(APP, 'tsconfig.json')) throw new Error('UE_CANONICAL_QA_APP_TSCONFIG_REQUIRED')
 if (!['15', '16'].includes(POSTGRES_VERSION)) throw new Error('Only PostgreSQL 15 and 16 are supported for disposable QA fixtures')
 const PLATFORM_DB = 'ue_platform_sandbox'
 const isWin = process.platform === 'win32'
@@ -116,16 +126,19 @@ function checkLoopbackPort(name, port, containerPort) {
 const credentials=()=>deriveRuntimeCredentials(secrets().db)
 const dbUrl=(database,purpose='operator')=>runtimeDatabaseUrl({database,port:PORT_DB,credential:credentials()[purpose]})
 export const operatorDatabaseUrl=()=>dbUrl(APP_DB)
+export const canonicalOperatorDatabaseUrl=()=>dbUrl(CANONICAL_RUNTIME_DATABASE)
 export function operatorEnv(){return {...runtimeEnv(),DATABASE_URL:operatorDatabaseUrl(),SYSTEM_DATABASE_URL:operatorDatabaseUrl(),UE_CANONICAL_BOOTSTRAP_V2:'0',AUTH_DATABASE_URL:'',AUTH_SYSTEM_DATABASE_URL:'',NODE_ENV:'development'}}
 function seedEnv(){return {...runtimeEnv(),DATABASE_URL:operatorDatabaseUrl(),UE_RUNTIME_OPERATOR_DATABASE_URL:operatorDatabaseUrl(),UE_RUNTIME_DATABASE_URL:dbUrl(APP_DB,'runtime'),NODE_ENV:'development'}}
 function testEnv(){return {...runtimeEnv(),UE_RUNTIME_OPERATOR_DATABASE_URL:operatorDatabaseUrl(),UE_RUNTIME_PLATFORM_OPERATOR_DATABASE_URL:dbUrl(PLATFORM_DB)}}
 
-export function runtimeEnv() {
+export function runtimeEnv(){return runtimeEnvironment(APP_DB)}
+export function canonicalRuntimeEnv(){return runtimeEnvironment(CANONICAL_RUNTIME_DATABASE)}
+function runtimeEnvironment(database) {
   return {
-    DATABASE_URL: dbUrl(APP_DB,'runtime'),
-    SYSTEM_DATABASE_URL: dbUrl(APP_DB,'system'),
-    AUTH_DATABASE_URL: dbUrl(APP_DB,'auth'),
-    AUTH_SYSTEM_DATABASE_URL: dbUrl(APP_DB,'authSystem'),
+    DATABASE_URL: dbUrl(database,'runtime'),
+    SYSTEM_DATABASE_URL: dbUrl(database,'system'),
+    AUTH_DATABASE_URL: dbUrl(database,'auth'),
+    AUTH_SYSTEM_DATABASE_URL: dbUrl(database,'authSystem'),
     PLATFORM_DATABASE_URL: dbUrl(PLATFORM_DB,'nar'),
     AUTH_MFA_ENCRYPTION_KEY:credentials().mfaKey,
     AUTH_SECRET: secrets().auth,
@@ -225,12 +238,79 @@ async function healthy(timeoutMs) {
   throw new Error('the application did not report healthy in time')
 }
 
+// Global TSX startup shares one module graph with the unchanged source SDK.
+// The plan and installer are fixed repository inputs, never caller overrides.
+function loadCanonicalCurrentSource() {
+  const require = createRequire(join(ROOT, 'package.json'))
+  const source = require(join(APP, 'scripts/bootstrap-v2/source.ts'))
+  const installer = require(join(APP, 'scripts/bootstrap-v2/installer.ts'))
+  const { installCanonicalCurrentSource } = require(join(ROOT, 'tooling/scripts/lib/union-eyes-current-admission-source.ts'))
+  const { compileMinimumRoleProvisioningSql } = require(join(APP, 'scripts/bootstrap-v2/minimum-installer.ts'))
+  const { nativePostgres16Image } = require(join(APP, 'scripts/bootstrap-v2/native-postgres-image.ts'))
+  const plan = JSON.parse(readFileSync(join(ROOT, 'docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8'))
+  source.assertCurrentSourceCommitments(plan)
+  return { plan, image: nativePostgres16Image(), assertCurrentSourceCommitments: source.assertCurrentSourceCommitments,
+    installCanonicalCurrentSource, compileMinimumRoleProvisioningSql, connectLocalV2: installer.connectLocalV2, inspectCatalog: installer.inspectCatalog, catalogDigest: installer.catalogDigest }
+}
+
+/** Only the brand-new owned QA server uses the exact native postgres creator.
+ * Existing staging/current admission and preserving upgrade entrypoints remain unchanged. */
+async function installOwnedCanonicalCurrent(source) {
+  if (!isOwnedContainer(CONTAINER)) throw new Error('UE_CANONICAL_QA_OWNED_CONTAINER_REQUIRED')
+  checkLoopbackPort(CONTAINER, PORT_DB, 5432)
+  source.assertCurrentSourceCommitments(source.plan)
+  const creatorUrl = database => runtimeDatabaseUrl({ database, port: PORT_DB, credential: { role: 'postgres', password: secrets().db } })
+  const creator = new pg.Client({ connectionString: creatorUrl('postgres') })
+  await creator.connect()
+  let failure
+  try {
+    const target = (await creator.query(`SELECT current_database() AS database, current_user AS actor,
+      session_user AS session, current_setting('server_version_num')::integer AS version`)).rows
+    if (target.length !== 1 || target[0].database !== 'postgres' || target[0].actor !== 'postgres' || target[0].session !== 'postgres' || target[0].version < 160000 || target[0].version >= 170000) throw new Error('UE_CANONICAL_QA_SOURCE_CREATOR_IDENTITY_REQUIRED')
+    const occupied = (await creator.query("SELECT count(*)::integer AS count FROM pg_database WHERE NOT datistemplate AND datname<>'postgres'")).rows
+    if (occupied.length !== 1 || occupied[0].count !== 0) throw new Error('UE_CANONICAL_QA_NEW_EMPTY_SERVER_REQUIRED')
+    await creator.query(source.compileMinimumRoleProvisioningSql())
+    await creator.query(`CREATE DATABASE ${APP_DB} OWNER ue_v2_owner`)
+    const seed = await source.connectLocalV2({ host: '127.0.0.1', port: PORT_DB, user: 'postgres', password: secrets().db, database: APP_DB })
+    let installFailure
+    try {
+      const nonempty = (await seed.query(`SELECT EXISTS(SELECT FROM pg_namespace n
+        WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND
+          (n.nspname<>'public' OR EXISTS(SELECT FROM pg_class c WHERE c.relnamespace=n.oid)
+            OR EXISTS(SELECT FROM pg_proc p WHERE p.pronamespace=n.oid)
+            OR EXISTS(SELECT FROM pg_type t WHERE t.typnamespace=n.oid))) AS present`)).rows
+      if (nonempty.length !== 1 || nonempty[0].present !== false) throw new Error('UE_CANONICAL_QA_EMPTY_UNRECORDED_TARGET_REQUIRED')
+      // This unchanged installer authors/verifies the real receipt, complete
+      // source catalogue and genuine fresh witness before any QA extension.
+      await source.installCanonicalCurrentSource(source.plan, seed)
+      const admitted = await source.inspectCatalog(seed)
+      const password = credentials().operator.password
+      if (!/^[a-f0-9]{48}$/.test(password)) throw new Error('UE_CANONICAL_QA_OPERATOR_CREDENTIAL_REQUIRED')
+      // Match the original disposable initdb operator profile. This private
+      // fixture operator is never an application credential or a new role edge.
+      await creator.query(`CREATE ROLE ${RUNTIME_OPERATOR} LOGIN SUPERUSER INHERIT CREATEDB CREATEROLE REPLICATION BYPASSRLS PASSWORD '${password}'`)
+      const edges = (await creator.query(`SELECT count(*)::integer AS count FROM pg_auth_members m
+        JOIN pg_roles member ON member.oid=m.member JOIN pg_roles parent ON parent.oid=m.roleid
+        WHERE member.rolname=$1 OR parent.rolname=$1`, [RUNTIME_OPERATOR])).rows
+      if (edges.length !== 1 || edges[0].count !== 0 || source.catalogDigest(await source.inspectCatalog(seed)) !== source.catalogDigest(admitted)) throw new Error('UE_CANONICAL_QA_OPERATOR_CHANGED_SOURCE_CENSUS')
+      source.assertCurrentSourceCommitments(source.plan)
+    } catch (error) { installFailure=error;throw error }
+    finally { try { await seed.end() } catch (cleanup) { if(installFailure)throw new AggregateError([installFailure,cleanup],'UE_CANONICAL_QA_INSTALL_AND_CLEANUP_FAILED');throw cleanup } }
+  } catch (error) { failure=error;throw error }
+  finally { try { await creator.end() } catch (cleanup) { if(failure)throw new AggregateError([failure,cleanup],'UE_CANONICAL_QA_CREATOR_AND_CLEANUP_FAILED');throw cleanup } }
+}
+
 async function up() {
+  if (!CANONICAL_CURRENT && !LEGACY_BOOTSTRAP) throw new Error('Select --canonical-current --fresh for current PG16 QA, or explicit --legacy-bootstrap for a historical caller')
+  const canonicalSource = CANONICAL_CURRENT ? loadCanonicalCurrentSource() : null
+  const containerOperator = canonicalSource ? 'postgres' : RUNTIME_OPERATOR
+  const postgresImage = canonicalSource ? canonicalSource.image : `postgres:${POSTGRES_VERSION}`
   mkdirSync(STATE, { recursive: true, mode: 0o700 })
   const owner = runtimeOwnerToken()
   const labels = ['--label', `nzila.mission=${UE_DISPOSABLE_MISSION}`, '--label', `nzila.qualification-owner=${owner}`]
   const redisExists = isOwnedContainer(REDIS_CONTAINER)
   const pgExists = isOwnedContainer(CONTAINER)
+  if (canonicalSource && (pgExists || redisExists)) throw new Error('UE_CANONICAL_QA_EXISTING_TARGET_REFUSED_FRESH_ONLY')
   if (REDIS) {
     const redisRunning = out('docker', ['ps', '--filter', `name=^/${REDIS_CONTAINER}$`, '--format', '{{.Names}}'])
     if(FRESH&&redisExists)run('docker',['rm','-f',REDIS_CONTAINER])
@@ -248,20 +328,24 @@ async function up() {
   if (FRESH&&pgExists)run('docker',['rm','-f',CONTAINER])
   if (!running||FRESH) {
     if(pgExists&&!FRESH)run('docker',['start',CONTAINER])
-    else run('docker', ['run', '-d', '--name', CONTAINER, ...labels, '-e', `POSTGRES_USER=${RUNTIME_OPERATOR}`, '-e', `POSTGRES_PASSWORD=${secrets().db}`, '-p', `127.0.0.1:${PORT_DB}:5432`, `postgres:${POSTGRES_VERSION}`])
+    else run('docker', ['run', '-d', '--name', CONTAINER, ...labels, ...(canonicalSource?['--memory','1g','--cpus','2','--tmpfs','/var/lib/postgresql/data:rw,size=768m']:[]), '-e', `POSTGRES_USER=${containerOperator}`, '-e', `POSTGRES_PASSWORD=${secrets().db}`, '-p', `127.0.0.1:${PORT_DB}:5432`, postgresImage])
     for (let i = 0; i < 60; i++) {
-      if (/accepting connections/.test(out('docker', ['exec', CONTAINER, 'pg_isready', '-U', RUNTIME_OPERATOR]))) break
+      if (/accepting connections/.test(out('docker', ['exec', CONTAINER, 'pg_isready', '-U', containerOperator]))) break
       await new Promise((r) => setTimeout(r, 2_000))
     }
     await new Promise((r) => setTimeout(r, 4_000))
   }
   checkLoopbackPort(CONTAINER, PORT_DB, 5432)
   const actualImage = out('docker', ['inspect', '--format', '{{.Config.Image}}', CONTAINER])
-  if (actualImage !== `postgres:${POSTGRES_VERSION}`) {
+  if (actualImage !== postgresImage) {
     throw new Error('Refusing PostgreSQL QA container with wrong major version')
   }
   const exists = (db) => out('docker', ['exec', CONTAINER, 'psql', '-U', RUNTIME_OPERATOR, '-d','postgres','-tAc', `SELECT 1 FROM pg_database WHERE datname='${db}'`]) === '1'
-  if (!exists(APP_DB)) {
+  if (canonicalSource) {
+    await installOwnedCanonicalCurrent(canonicalSource)
+    await provisionRuntimeLogins()
+    run('pnpm', ['--filter', '@nzila/union-eyes', 'seed:test-env'], { env: seedEnv() })
+  } else if (!exists(APP_DB)) {
     psql('postgres', `CREATE DATABASE ${APP_DB}`)
     // Django migrates first, as in production; then the approved Drizzle bootstrap; then the deterministic QA fixtures.
     run('python', ['manage.py', 'migrate', '--noinput'], {

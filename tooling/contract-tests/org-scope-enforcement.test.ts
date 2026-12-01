@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { APP_REGISTRY } from '@nzila/platform-contracts/registry'
 
 import { isRetiredNoOpRoute } from './retired-routes'
+import { hasInstitutionExitBoundary } from './ue-route-source-flow'
 import { isReexportAliasOfAcceptedRoute } from './route-aliases'
 const ROOT = join(__dirname, '..', '..')
 const APPS_DIR = join(ROOT, 'apps')
@@ -190,8 +191,8 @@ describe('Org-scope enforcement patterns', () => {
         const content = readFileSync(route, 'utf-8')
         // A route that only re-exports another route is as guarded as that route: one this contract accepts, or one it already exempts.
         const hasOrgGuard =
-          hasOrgGuardIn(content) ||
-          isReexportAliasOfAcceptedRoute(route, content, (file, text) => isExemptRoute(file) || hasOrgGuardIn(text))
+          hasOrgGuardIn(content) || hasInstitutionExitBoundary(ROOT,route,content) ||
+          isReexportAliasOfAcceptedRoute(route, content, (file, text) => isExemptRoute(file) || hasOrgGuardIn(text) || hasInstitutionExitBoundary(ROOT,file,text))
         if (!hasOrgGuard) {
           const rel = route.replace(APPS_DIR, '').replace(/\\/g, '/')
           violations.push(`${app.id}: ${rel} — no org-scope guard`)

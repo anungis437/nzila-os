@@ -1,3 +1,4 @@
+import { isOwnedRuntimeDatabasePath } from '../../../tooling/scripts/lib/ue-runtime-canonical-auth.mjs'
 import { createHash, randomUUID } from 'crypto'
 import { inArray, sql } from 'drizzle-orm'
 import { assertNotProduction } from '@/lib/runtime/production-guard'
@@ -113,7 +114,7 @@ async function seed(): Promise<void> {
   if (
     operatorTarget.hostname !== '127.0.0.1' ||
     operatorTarget.username !== 'uev2admin' ||
-    operatorTarget.pathname !== '/ue_runtime'
+    !isOwnedRuntimeDatabasePath(operatorTarget.pathname)
   )
     throw new Error('Owned local fixture operator required')
   const priorAuth = readRuntimeFixtureAuth(operatorUrl)

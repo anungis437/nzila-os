@@ -15,6 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { hasWithApiTenantRls } from './ue-route-source-flow';
 
 const ROOT = join(__dirname, '..', '..');
 const UE_ROOT = join(ROOT, 'apps', 'union-eyes');
@@ -79,7 +80,7 @@ function scanDirectory(dir: string): Array<{ file: string; line: number; content
     const content = readFileSync(fullPath, 'utf-8');
 
     // If the file imports withRLSContext, check that db.execute is inside it
-    const hasRLSGuard = RLS_GUARD_PATTERN.test(content);
+    const hasRLSGuard = RLS_GUARD_PATTERN.test(content) || hasWithApiTenantRls(ROOT,fullPath,content);
 
     const lines = content.split('\n');
     for (let i = 0; i < lines.length; i++) {
@@ -185,6 +186,7 @@ interface ClassificationEntry {
   category: string;
   reason: string;
   migration?: boolean;
+  sourceGuard?: string;
 }
 interface ClassificationRegistry {
   version: number;
@@ -259,6 +261,11 @@ function classifyDirectDbFile(relPath: string): ClassificationVerdict {
   if (!entry) {
     return { relPath, category: 'unclassified-sensitive', failing: true };
   }
+  if (Object.hasOwn(entry,'sourceGuard')) {
+    const path=join(UE_ROOT,relPath);
+    if(entry.sourceGuard!=='with-api-tenant-rls'||!existsSync(path)||!hasWithApiTenantRls(ROOT,path,readFileSync(path,'utf8')))
+      return {relPath,category:'forbidden-direct-db',failing:true};
+  }
   const category = REGISTRY.categories[entry.category];
   // Unknown category name → fail closed.
   const failing = category ? category.failing : true;
@@ -280,6 +287,12 @@ describe('INV-31b — UE Sensitive-Domain Raw DB Classification', () => {
       `Classification entries reference categories not defined in the registry:\n` +
         unknown.map((u) => `  ${u}`).join('\n'),
     ).toEqual([]);
+  });
+
+  it('the guarded inbound preview classification requires its actual verified tenant-RLS source flow',()=>{
+    const path='app/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/preview/route.ts';
+    expect(REGISTRY.classifications[path]).toMatchObject({category:'requires-rls-context',migration:false,sourceGuard:'with-api-tenant-rls'});
+    expect(classifyDirectDbFile(path)).toEqual({relPath:path,category:'requires-rls-context',failing:false});
   });
 
   it('sensitive domains contain direct DB usage to classify (guard is live)', () => {

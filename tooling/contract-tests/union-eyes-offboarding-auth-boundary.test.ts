@@ -43,7 +43,13 @@ describe('UnionEyes offboarding auth boundary contract', () => {
     expect(route).not.toMatch(/generateSasUrl|fileUrl/);
 
     const source = read(DOWNLOAD_CORE_PATH);
-    expect(source).toContain('getEffectiveCaseAccess');
+    expect(source).toContain('await lockDocumentDownloadIn(tx, { organizationId, userId }, documentId)');
+    expect(source).toContain('await caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId)');
+    const canonicalRead = read(resolve(process.cwd(), 'apps/union-eyes/lib/documents/case-document-read.ts'));
+    expect(canonicalRead).toContain('await lockAuthorityReadSet(exec, { principalUserId: actor.userId, organizationId: actor.organizationId,');
+    expect(canonicalRead).toContain('await enforceDocumentRead(exec, { memberships: activeMembershipSource },');
+    expect(canonicalRead).toContain('principalUserId: actor.userId, organizationId: actor.organizationId, documentId, authenticated: true');
+    expect(canonicalRead).toContain(".get(documentId)?.effect === 'allow'");
     expect(source).toContain('isDocumentVisibleByPolicy');
     expect(source).toContain("eq(documentAccessGrants.status, 'active')");
     expect(source).toContain('revokedAt} IS NULL');

@@ -19,6 +19,7 @@ import {
 } from './next-acceptance'
 import { BROWSER_PROFILES, REQUIRED_BROWSER_CHECKS } from './browser-acceptance'
 import { AUTHENTICATED_CASEWORK_PROFILE, assessStage } from './authenticated-casework-load'
+import { correspondenceEmailKey } from '../../lib/correspondence/email-intent'
 
 const ownedDatabaseUrls = (url: string) => ({
   runtimeUrl: url,
@@ -307,6 +308,29 @@ describe('isolated actual Next acceptance boundary', () => {
           (entry) => entry.classification === 'OWNED_LOOPBACK_FIXTURE',
         ),
       ).toHaveLength(4)
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('provides an owned deadline signing key and redacts it from captured output', () => {
+    vi.stubEnv('EVIDENCE_SEAL_KEY', 'parent-signing-key-must-not-propagate')
+    try {
+      const urls = ownedDatabaseUrls('postgresql://synthetic:synthetic@127.0.0.1:54321/local_fixture')
+      const env = syntheticNextEnvironment(urls, 43210, 'boundary.cjs')
+      const second = syntheticNextEnvironment(urls, 43210, 'boundary.cjs')
+      expect(env.EVIDENCE_SEAL_KEY).toMatch(/^[a-f0-9]{96}$/)
+      expect(env.EVIDENCE_SEAL_KEY).not.toBe('parent-signing-key-must-not-propagate')
+      expect(env.EVIDENCE_SEAL_KEY).not.toBe(second.EVIDENCE_SEAL_KEY)
+      expect(env.EVIDENCE_SEAL_KEY).not.toBe(env.AUTH_SECRET)
+      expect(env.EVIDENCE_SEAL_KEY).not.toBe(env.NAR_SIGNING_SECRET)
+      vi.stubEnv('EVIDENCE_SEAL_KEY', env.EVIDENCE_SEAL_KEY!)
+      expect(correspondenceEmailKey()).toBe(env.EVIDENCE_SEAL_KEY)
+      const sanitizer = nextOutputSanitizer(urls, [env.EVIDENCE_SEAL_KEY!])
+      expect(sanitizer.countPersistedSecrets(env.EVIDENCE_SEAL_KEY!)).toBe(1)
+      expect(sanitizer.redact(env.EVIDENCE_SEAL_KEY!)).toBe('[REDACTED]')
+      vi.stubEnv('EVIDENCE_SEAL_KEY', '')
+      expect(() => correspondenceEmailKey()).toThrow('signing is not configured')
     } finally {
       vi.unstubAllEnvs()
     }

@@ -56,6 +56,7 @@ import { execSync } from 'node:child_process'
 
 import type { GateResult, GateCheck, GaCheckReport, GateCategory } from './types'
 import { formatHumanReport, formatMarkdownReport, formatJsonReport } from './report'
+import { moduleMapStoreFindings, isClosedNativeCatalogDbPort } from './source-boundaries'
 
 // ── Configuration ───────────────────────────────────────────────────────────
 
@@ -175,7 +176,8 @@ const checkOrgIsolation = runGate('ORG-ISOLATION', 'Org boundary: No raw DB impo
         violations.push(`${rel} (rawDb from barrel)`)
       }
 
-      if (/import\s*\{[^}]*\bdb\b[^}]*\}\s*from\s*['"]@nzila\/db['"]/.test(content)) {
+      if (/import\s*\{[^}]*\bdb\b[^}]*\}\s*from\s*['"]@nzila\/db['"]/.test(content) &&
+          !isClosedNativeCatalogDbPort(rel, content, source => readFileSync(join(ROOT, source), 'utf-8'))) {
         violations.push(`${rel} (unscoped db from barrel)`)
       }
     }
@@ -790,30 +792,9 @@ const checkNoInMemoryPersistence = runGate('STUDIO-NO-INMEM', 'Studio maturity: 
 
       const content = readFileSync(file, 'utf-8')
 
-      // Detect module-level Map/Set used as persistence stores
-      // Pattern: const/let/var <name> = new Map( or new Map<
-      // Only flag module-level declarations (not inside functions/classes)
-      const lines = content.split('\n')
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]
-        // Skip lines inside functions/blocks (heuristic: indented ≥ 2 spaces or tabs).
-        // Repo uses 2-space indent, so any indentation means we're inside a scope.
-        if (/^\s{2,}/.test(line) || /^\t+/.test(line)) continue
-        // Skip comments
-        if (line.trimStart().startsWith('//') || line.trimStart().startsWith('*')) continue
-
-        // Match module-level Map/Set stores
-        if (/(?:const|let|var)\s+\w+\s*(?::\s*Map[<(]|=\s*new\s+Map\s*[<(])/.test(line)) {
-          // Allow known safe patterns: type maps, route maps, config maps
-          const isSafe = /(?:Route|Config|Schema|Type|Mime|Status|Header)/.test(line) ||
-            line.includes('as const') || line.includes('readonly')
-          // Allow explicit exemptions via ga-check:exempt comment on same or preceding line
-          const prevLine = i > 0 ? lines[i - 1] : ''
-          const isExempt = /ga-check:exempt/i.test(line + prevLine)
-          if (!isSafe && !isExempt) {
-            violations.push(`${relFile}:${i + 1}: module-level Map store — ${line.trim().slice(0, 80)}`)
-          }
-        }
+      // Scope comes from syntax, not formatting. Fixed schema-name metadata must also prove all references read-only.
+      for (const finding of moduleMapStoreFindings(relFile, content)) {
+        violations.push(`${relFile}:${finding.line}: module-level Map store — ${finding.snippet}`)
       }
     }
   }

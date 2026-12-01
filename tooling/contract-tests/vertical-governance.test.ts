@@ -14,6 +14,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 import { isRetiredNoOpRoute } from './retired-routes'
+import { hasInstitutionExitBoundary } from './ue-route-source-flow'
 import { isReexportAliasOfAcceptedRoute } from './route-aliases'
 const ROOT = join(__dirname, '..', '..')
 const APPS_DIR = join(ROOT, 'apps')
@@ -219,8 +220,8 @@ describe('INV-11 — Every API route has authorization', () => {
           return PUBLIC_ROUTE_PATTERNS.some((p) => target.includes(p))
         }
         const hasAuth =
-          hasOwnAuth(content) ||
-          isReexportAliasOfAcceptedRoute(route, content, (file, text) => isPublicTarget(file) || hasOwnAuth(text))
+          hasOwnAuth(content) || hasInstitutionExitBoundary(ROOT,route,content) ||
+          isReexportAliasOfAcceptedRoute(route, content, (file, text) => isPublicTarget(file) || hasOwnAuth(text) || hasInstitutionExitBoundary(ROOT,file,text))
 
         expect(
           hasAuth,

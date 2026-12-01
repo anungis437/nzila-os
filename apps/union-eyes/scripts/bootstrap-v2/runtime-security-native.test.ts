@@ -185,11 +185,17 @@ native('current tenant positive writes with genuine restricted execution', () =>
         ALTER FUNCTION public.ue_reward_guard_nomination(integer) OWNER TO ue_v2_owner;
         REVOKE ALL ON FUNCTION public.ue_reward_guard_nomination(integer) FROM PUBLIC;
         GRANT EXECUTE ON FUNCTION public.ue_reward_guard_nomination(integer) TO union_eyes_runtime;`)
-      // A mode without canonical auth must not admit a same-name overload on
-      // the assumption that its physical contract was already checked.
-      const separate = await qualifyNativePrivileges(seed, { ...plan, authExecution: undefined })
+      // This current source requires canonical auth even before any catalogue
+      // read. Keep that refusal separate from the actual overload inspection.
+      await expect(
+        qualifyNativePrivileges(seed, { ...plan, authExecution: undefined }),
+      ).rejects.toThrow(/^UE_INSTITUTION_EXIT_CANONICAL_SOURCE_REQUIRED$/)
+      const overload = await qualifyNativePrivileges(seed, plan)
+      expect(overload.mismatches).toContain(
+        'Current guard function differs; replacement refused: ue_reward_guard_nomination',
+      )
       expect(
-        separate.mismatches.some(
+        overload.mismatches.some(
           (message) =>
             message.startsWith('FUNCTION_SEARCH_PATH_NOT_PINNED:') &&
             message.endsWith('ue_reward_guard_nomination(integer)'),

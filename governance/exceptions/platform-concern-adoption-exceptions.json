@@ -19,15 +19,6 @@
       "owner": "platform-team",
       "justification": "Org context is currently inferred from orchestrator request metadata; migration to shared org context contract is tracked.",
       "expiresOn": "2026-12-31"
-    },
-    {
-      "app": "union-eyes",
-      "path": "apps/union-eyes",
-      "concern": "contracts",
-      "status": "legacy-migration-path",
-      "owner": "union-team",
-      "justification": "Django-authoritative hybrid uses existing domain contract surfaces while route-level adapters are consolidated incrementally.",
-      "expiresOn": "2026-11-30"
     }
   ]
 }

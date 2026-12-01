@@ -141,12 +141,12 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "bb884d2ead1ce977ab787fe003320fad69241b830bfd528a609e73554dac8c9a",
-    "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
+    "programmesSha256": "e1b691516deb7e2af9d1cd3db82dc91667ab7a442c233eef7b31c78ed9dff40f",
+    "sourceSha256": "05e1b3c4540a84032a8e1f61b07b9edbb8ac1da4e18ad0e757c5e721a94b395e",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "87a8505f456e201aa36d8255f9f415c53a6b71fe9582a5485355b5846fb40738"
+    "physicalSourceSha256": "82f9864f3846168a526f982109ff46e63223a9c167ded7898a6dde1614bfc1f5"
   },
-  "freshGeometryArtifactSha256": "0073bb92e99d77beb1279035af13b2317a8e87383f1e2e469aa2ca756e162992",
+  "freshGeometryArtifactSha256": "df9d4def9a98cc452439c29d3c10579e5f16582a122a30a825d64e8434958db9",
   "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
   "geometryInputs": {
     "baseline": {
@@ -116095,6 +116095,11 @@
       },
       {
         "phase": "policy",
+        "object": "public.case_respondents.ue_packet_source_read_case_respondents",
+        "sqlSha256": "2b17bd0be8751335d74b883125fbd3c416ff42c9803aeab7a7383bd1814ef707"
+      },
+      {
+        "phase": "policy",
         "object": "public.claims.ue_packet_source_read_claims",
         "sqlSha256": "f266b31997aeace5ffef30d35e4c7cd06b3989ab19695a0c14001d62c2ad50a3"
       },
@@ -131132,6 +131137,12 @@
       {
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.organization_id",
+        "sqlSha256": "b0e0ad75a0fdc54decaf1afc1bea10d946a092de4f49fbcd7efc325ee4071c0a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.organization_id",
         "sqlSha256": "f1fa80a77592dc7f1aaeaa8f0f557a437f970dd84321dd1084dbc96fd8dad71c",
         "role": "ue_v2_owner"
       },
@@ -131144,6 +131155,12 @@
       {
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.scope_id",
+        "sqlSha256": "e323e0d1c244031f7f7aa54b87d7c1d1988ed2da8be71cc47e5141e8b4ae9d28",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.scope_id",
         "sqlSha256": "e438c57f1d78346f848f77bfd6561cbcead4c35ec3f87ec76bb784bfa2a8a3c3",
         "role": "ue_v2_owner"
       },
@@ -131151,6 +131168,12 @@
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.respondent_user_id",
         "sqlSha256": "4bc9d134916e4f74c03e43d5e2bc27ddde99c28008444fab51b916b6d9a4db75",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.respondent_user_id",
+        "sqlSha256": "f7dd31dcfcd5aa40abb029dd94ebd129cc502329b87ce935905cff8917571bef",
         "role": "ue_v2_owner"
       },
       {
@@ -131174,6 +131197,12 @@
       {
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.recorded_at",
+        "sqlSha256": "936b63b7976cf68f8b5dbd57d65dcc00f40196aaa9f5f732ca2b77ead6b92a38",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.recorded_at",
         "sqlSha256": "3318e3a6787c844e6a7b6b31ba232dc97f9d2f1b051e57c6d7c3bbb7ba78951c",
         "role": "ue_v2_owner"
       },
@@ -131181,6 +131210,12 @@
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.revoked_at",
         "sqlSha256": "681abdc490eb74b66b95d183fa1aab3f79f5cce504fb48b4278cef6763899075",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.revoked_at",
+        "sqlSha256": "6d21d2ac45031c8864cc0a599cfc884f2d00b7c36878f2a70095c338aee851e5",
         "role": "ue_v2_owner"
       },
       {
@@ -131198,6 +131233,12 @@
       {
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.revoked_by",
+        "sqlSha256": "e13811e2eec3dbc25dae457dd1f31f25c6ec0bdbd7d5e282faa80348001eeff5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.revoked_by",
         "sqlSha256": "f62c667cf26a0530887a1adbbcbb466c96283b8643b2a62ed9a53142d1be2604",
         "role": "ue_v2_owner"
       },
@@ -131205,6 +131246,12 @@
         "phase": "target-acl",
         "object": "public.COLUMN case_respondents.revoked_proposal_id",
         "sqlSha256": "e2beac33674a42104c33d03d01d7fd14e64da93690548d2bb0fe79a815de79db",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN case_respondents.revoked_proposal_id",
+        "sqlSha256": "bcabb41541716b445339dc7eb7b5807c009f5b86e14b0c2569effdda56e57fb6",
         "role": "ue_v2_owner"
       },
       {
@@ -144985,7 +145032,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "99a3ee0eff2a907e3bddd1229d98dcbe62c7bb86fe5952d40be17a53117265fe",
+  "managedGeometryArtifactSha256": "6943a91285b1f28757149cbb98505da166911848e4f5c57fda83302c43a6a46e",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

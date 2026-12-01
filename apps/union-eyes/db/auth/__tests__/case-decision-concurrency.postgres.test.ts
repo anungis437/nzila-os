@@ -50,7 +50,11 @@ beforeAll(async()=>{
  const tables=(await owner.query("SELECT tablename FROM pg_tables WHERE schemaname='public'")).rows.map(row=>String(row.tablename))
  for(const table of tables){
   if(!/^[a-z_]+$/.test(table))throw Error('Unexpected fixture relation name')
-  const scope=table==='organizations'?"id::text=nullif(current_setting('app.current_org_id',true),'')":"organization_id::text=nullif(current_setting('app.current_org_id',true),'')"
+  const scope=table==='organizations'
+   ?"id::text=nullif(current_setting('app.current_org_id',true),'')"
+   :table==='grievance_deadlines'
+    ?"EXISTS(SELECT 1 FROM public.grievances parent WHERE parent.id=grievance_deadlines.grievance_id AND parent.organization_id::text=nullif(current_setting('app.current_org_id',true),''))"
+    :"organization_id::text=nullif(current_setting('app.current_org_id',true),'')"
   await owner.query(`ALTER TABLE public."${table}" ENABLE ROW LEVEL SECURITY;ALTER TABLE public."${table}" FORCE ROW LEVEL SECURITY;CREATE POLICY component_tenant_scope ON public."${table}" TO union_eyes_runtime USING(${scope}) WITH CHECK(${scope});GRANT SELECT ON public."${table}" TO union_eyes_runtime`)
  }
  await owner.query('GRANT INSERT ON grievance_representation_records,audit_logs,arbitrations TO union_eyes_runtime;GRANT UPDATE(status) ON grievances TO union_eyes_runtime')
@@ -64,6 +68,18 @@ beforeEach(async()=>{
  // Explicit synthetic procedure adopts no parent/representation requirement for this isolated ordering control.
  await owner.query("UPDATE procedural_rule_sets SET definition=jsonb_set(jsonb_set(definition,'{workflow,adjudication,parentApproval}','null'),'{workflow,adjudication,representationAuthority}','null')")
  await owner.query("INSERT INTO grievance_deadlines(id,grievance_id,status,due_date,calculation_provenance,deadline_type) VALUES($1,$2,'pending','2099-01-01',$3,'procedural:referral')",[X,C,{caseSource:{bindingId:B},ruleSet:{id:R,version:1}}])
+ // A current organization with an unrelated parent still cannot see this deadline.
+ // These are the fixture's explicit controlled session/authority ports, not canonical-session proof.
+ const foreignOrganization=randomUUID(),foreignCase=randomUUID()
+ await owner.query("INSERT INTO organizations(id,settings,province_territory,address) VALUES($1,'{}','ON','{}')",[foreignOrganization])
+ await owner.query("INSERT INTO grievances(id,organization_id,status) VALUES($1,$2,'filed')",[foreignCase,foreignOrganization])
+ const reader=await connection();await begin(reader)
+ try{
+  for(const [organization,expected]of [[O,[X]],[foreignOrganization,[]],['',[]]]as const){
+   await reader.query("SELECT set_config('app.current_org_id',$1,true)",[organization])
+   expect((await reader.query<{id:string}>("SELECT id::text FROM public.grievance_deadlines WHERE id=$1",[X])).rows.map(row=>row.id)).toEqual(expected)
+  }
+ }finally{await reader.query('ROLLBACK')}
 })
 afterAll(async()=>{await Promise.all(connections.map(client=>client.end()))})
 describe('PG16 restricted-role decision order and audit rollback',()=>{

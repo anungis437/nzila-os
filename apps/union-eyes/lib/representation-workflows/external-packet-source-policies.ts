@@ -5,7 +5,7 @@
 import {sourceTableShapes} from '../../scripts/bootstrap-v2/source-schema-shape'
 import {EXTERNAL_PACKET_OWNER} from './external-packet-owner'
 export const EXTERNAL_PACKET_SOURCE_TABLES=[
- 'grievances','case_authority_scopes','claims','grievance_events','grievance_deadlines',
+ 'grievances','case_authority_scopes','case_respondents','claims','grievance_events','grievance_deadlines',
  'grievance_procedure_bindings','grievance_procedural_facts','grievance_procedural_exceptions','procedural_rule_sets',
  'procedural_rule_sources','procedural_holiday_calendars','collective_agreements','grievance_representation_records',
  'grievance_handoff_packets','documents','document_links','document_versions','document_intakes','ue_imported_document_evidence',
@@ -15,7 +15,13 @@ export const EXTERNAL_PACKET_SOURCE_TABLES=[
 ] as const
 /** The sole directory lookup reads these fields; it never fingerprints the directory row. */
 export const EXTERNAL_PACKET_DIRECTORY_COLUMNS=['deleted_at','name','organization_id','user_id'] as const
+/** Only the copied office adverse-party predicate reads these seven fields. */
+export const EXTERNAL_PACKET_RESPONDENT_COLUMNS=['organization_id','recorded_at','respondent_user_id','revoked_at','revoked_by','revoked_proposal_id','scope_id'] as const
 export function externalPacketPurposeColumns(table:typeof EXTERNAL_PACKET_SOURCE_TABLES[number],columns:readonly string[]){
+ if(table==='case_respondents'){
+  if(EXTERNAL_PACKET_RESPONDENT_COLUMNS.some(column=>!columns.includes(column)))throw Error('External packet respondent source column is absent')
+  return [...EXTERNAL_PACKET_RESPONDENT_COLUMNS]
+ }
  if(table!=='organization_members')return [...columns].sort()
  if(EXTERNAL_PACKET_DIRECTORY_COLUMNS.some(column=>!columns.includes(column)))throw Error('External packet directory source column is absent')
  return [...EXTERNAL_PACKET_DIRECTORY_COLUMNS]
@@ -37,6 +43,9 @@ const org="NULLIF(current_setting('ue.external_packet_org',true),'')::uuid"
 const caseId="NULLIF(current_setting('ue.external_packet_case',true),'')::uuid"
 export const EXTERNAL_PACKET_SOURCE_POLICY_TABLES=[...EXTERNAL_PACKET_SOURCE_TABLES,'audit_logs'] as const
 export function externalPacketSourcePredicate(table:typeof EXTERNAL_PACKET_SOURCE_TABLES[number]){
+ if(table==='case_respondents')return`organization_id=${org} AND EXISTS(SELECT FROM public.case_authority_scopes packet_scope
+  WHERE packet_scope.organization_id=case_respondents.organization_id AND packet_scope.id=case_respondents.scope_id
+    AND packet_scope.case_id=${caseId})`
  if(table==='grievance_events'||table==='grievance_deadlines')return`grievance_id=${caseId} AND EXISTS(SELECT FROM public.grievances parent
   WHERE parent.organization_id=${org} AND parent.id=grievance_id)`
  return`organization_id=${org}`
@@ -45,6 +54,7 @@ export type ExternalPacketSourceColumnDescriptor={table:typeof EXTERNAL_PACKET_S
 export function compileExternalPacketSourcePoliciesFromColumns(columns:readonly ExternalPacketSourceColumnDescriptor[]){
  if(columns.length!==EXTERNAL_PACKET_SOURCE_TABLES.length||columns.some((entry,index)=>entry.table!==EXTERNAL_PACKET_SOURCE_TABLES[index]||!entry.select.length||new Set(entry.select).size!==entry.select.length||entry.select.some(name=>!/^[_a-z][_a-z0-9]*$/.test(name))))throw Error('Exact ordered packet source declarations required')
  if(columns.some(entry=>entry.table==='organization_members'&&JSON.stringify(entry.select)!==JSON.stringify(EXTERNAL_PACKET_DIRECTORY_COLUMNS)))throw Error('Exact purpose-bound directory columns required')
+ if(columns.some(entry=>entry.table==='case_respondents'&&JSON.stringify(entry.select)!==JSON.stringify(EXTERNAL_PACKET_RESPONDENT_COLUMNS)))throw Error('Exact purpose-bound respondent columns required')
  const selects=columns.map(g=>`GRANT SELECT(${g.select.map(c=>'"'+c.replaceAll('"','""')+'"').join(',')}) ON public."${g.table}" TO ${EXTERNAL_PACKET_OWNER};
  CREATE POLICY ue_packet_source_read_${g.table} ON public."${g.table}" FOR SELECT TO ${EXTERNAL_PACKET_OWNER}
  USING(${externalPacketSourcePredicate(g.table)});`).join('\n')

@@ -153,3 +153,31 @@ it('binds the server page identity to the same established canonical profile, ne
   expect(state.contexts).toBe(1)
   expect(state.active).toBe(false)
 })
+
+const validTransfer = {
+  artifactId: id,
+  sha256: 'a'.repeat(64),
+  bytes: 2,
+  confirmation: 'downloaded_and_digest_verified',
+  downloadToken: 'b'.repeat(64),
+}
+it.each([
+  { name: 'empty object', body: {} },
+  { name: 'unknown field', body: { ...validTransfer, privateNarrative: 'must not be consumed' } },
+  { name: 'invalid artifact identity', body: { ...validTransfer, artifactId: 'not-a-uuid' } },
+  { name: 'invalid artifact digest', body: { ...validTransfer, sha256: 'not-a-sha256' } },
+  { name: 'zero bytes', body: { ...validTransfer, bytes: 0 } },
+  { name: 'fractional bytes', body: { ...validTransfer, bytes: 1.5 } },
+  { name: 'out-of-bound bytes', body: { ...validTransfer, bytes: 2 * 1024 * 1024 + 1 } },
+  { name: 'unverified confirmation', body: { ...validTransfer, confirmation: 'downloaded' } },
+  { name: 'invalid download token', body: { ...validTransfer, downloadToken: 'not-a-token' } },
+])('refuses the consumed receipt body at the route boundary: $name', async ({ body }) => {
+  const response = await receipt(post(body), params)
+  expect(response.status).toBe(400)
+  expect(await response.json()).toEqual({ error: 'Invalid tenant exit request' })
+  expect(response.headers.get('cache-control')).toBe('private, no-store')
+  expect(state.contexts).toBe(1)
+  expect(state.active).toBe(false)
+  expect(state.commits).toBe(0)
+  expect(state.calls).toEqual([])
+})

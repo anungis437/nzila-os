@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {deriveRuntimeCredentials,runtimeDatabaseUrl,planRuntimeLoginProvisioning,RUNTIME_LOGIN_BINDINGS} from './ue-runtime-canonical-auth.mjs'
+import {deriveRuntimeCredentials,runtimeDatabaseUrl,planRuntimeLoginProvisioning,RUNTIME_LOGIN_BINDINGS,LEGACY_RUNTIME_DATABASE,CANONICAL_RUNTIME_DATABASE,isOwnedRuntimeDatabasePath} from './ue-runtime-canonical-auth.mjs'
 
 const credentials=deriveRuntimeCredentials('a'.repeat(48))
 const safe={rolcanlogin:true,rolsuper:false,rolbypassrls:false,rolinherit:false,rolcreatedb:false,rolcreaterole:false}
@@ -34,4 +34,13 @@ test('new logins receive only exact source gateway edges on each supported major
     if(postgresMajor===15)assert.ok(sql.some(statement=>statement.includes('REVOKE ADMIN OPTION FOR')))
     else assert.ok(sql.some(statement=>statement.includes('WITH ADMIN FALSE, INHERIT FALSE, SET TRUE')))
   }
+})
+
+test('only the two exact owned runtime database namespaces are admitted',()=>{
+  assert.equal(LEGACY_RUNTIME_DATABASE,'ue_runtime');assert.equal(CANONICAL_RUNTIME_DATABASE,'ue_v2_clean_runtime')
+  for(const database of [LEGACY_RUNTIME_DATABASE,CANONICAL_RUNTIME_DATABASE]){
+    const url=new URL(runtimeDatabaseUrl({database,port:55516,credential:credentials.runtime}))
+    assert.equal(url.pathname,'/'+database);assert.equal(url.username,'ue_runtime_web');assert.ok(isOwnedRuntimeDatabasePath(url.pathname))
+  }
+  for(const path of ['/postgres','/ue_v2_clean_other','/ue_runtime_other','/UE_RUNTIME','/%75e_runtime','/ue_runtime/','/ue_v2_clean_runtime_extra'])assert.equal(isOwnedRuntimeDatabasePath(path),false,path)
 })

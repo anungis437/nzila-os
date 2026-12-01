@@ -176,7 +176,7 @@ jobs:
         timeout-minutes: 65
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: node tooling/scripts/ue-runtime-up.mjs all --prod --fresh --rebuild --redis
+        run: TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json node --import tsx tooling/scripts/ue-runtime-up.mjs all --canonical-current --postgres-version 16 --prod --fresh --rebuild --redis
 
       - name: Validate distinct Playwright phase reports (synthetic QA, NOT real login)
         shell: bash

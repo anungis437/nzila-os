@@ -141,10 +141,10 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "bb884d2ead1ce977ab787fe003320fad69241b830bfd528a609e73554dac8c9a",
-    "sourceSha256": "08c6edf0d4952cdbecaedd98cc6d2949323a1da47c0bfe9bac89434297f86a15",
+    "programmesSha256": "e1b691516deb7e2af9d1cd3db82dc91667ab7a442c233eef7b31c78ed9dff40f",
+    "sourceSha256": "05e1b3c4540a84032a8e1f61b07b9edbb8ac1da4e18ad0e757c5e721a94b395e",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "87a8505f456e201aa36d8255f9f415c53a6b71fe9582a5485355b5846fb40738"
+    "physicalSourceSha256": "82f9864f3846168a526f982109ff46e63223a9c167ded7898a6dde1614bfc1f5"
   },
   "scope": {
     "tables": [
@@ -47893,7 +47893,7 @@
       "kind": "column",
       "id": "public.case_respondents.organization_id",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "uuid",
         "default": null,
         "notnull": true,
@@ -47919,7 +47919,7 @@
       "kind": "column",
       "id": "public.case_respondents.recorded_at",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "timestamp with time zone",
         "default": null,
         "notnull": true,
@@ -47945,7 +47945,7 @@
       "kind": "column",
       "id": "public.case_respondents.respondent_user_id",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "character varying(255)",
         "default": null,
         "notnull": true,
@@ -47958,7 +47958,7 @@
       "kind": "column",
       "id": "public.case_respondents.revoked_at",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "timestamp with time zone",
         "default": null,
         "notnull": false,
@@ -47971,7 +47971,7 @@
       "kind": "column",
       "id": "public.case_respondents.revoked_by",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "character varying(255)",
         "default": null,
         "notnull": false,
@@ -47984,7 +47984,7 @@
       "kind": "column",
       "id": "public.case_respondents.revoked_proposal_id",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "uuid",
         "default": null,
         "notnull": false,
@@ -47997,7 +47997,7 @@
       "kind": "column",
       "id": "public.case_respondents.scope_id",
       "definition": {
-        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
+        "acl": "{nzila_auth_org_authority_reader=r/ue_v2_owner,ue_external_packet_reader=r/ue_v2_owner,ue_external_read_reader=r/ue_v2_owner}",
         "type": "uuid",
         "default": null,
         "notnull": true,
@@ -259158,6 +259158,19 @@
     },
     {
       "kind": "policy",
+      "id": "public.case_respondents.ue_packet_source_read_case_respondents",
+      "definition": {
+        "check": null,
+        "roles": [
+          "ue_external_packet_reader"
+        ],
+        "using": "((organization_id = (NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT\n   FROM case_authority_scopes packet_scope\n  WHERE ((packet_scope.organization_id = case_respondents.organization_id) AND (packet_scope.id = case_respondents.scope_id) AND (packet_scope.case_id = (NULLIF(current_setting('ue.external_packet_case'::text, true), ''::text))::uuid)))))",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    },
+    {
+      "kind": "policy",
       "id": "public.case_respondents.ue_v2_insert",
       "definition": {
         "check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((scope_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM case_authority_scopes v2_fk\n  WHERE (v2_fk.id = case_respondents.scope_id)))) AND ((proposal_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM case_scope_proposals v2_fk\n  WHERE (v2_fk.id = case_respondents.proposal_id)))) AND ((revoked_proposal_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM case_scope_proposals v2_fk\n  WHERE (v2_fk.id = case_respondents.revoked_proposal_id))))))",
@@ -335655,6 +335668,55 @@
         },
         {
           "schema": "public",
+          "table": "case_respondents",
+          "column": "organization_id",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
+          "table": "case_respondents",
+          "column": "scope_id",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
+          "table": "case_respondents",
+          "column": "respondent_user_id",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
+          "table": "case_respondents",
+          "column": "recorded_at",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
+          "table": "case_respondents",
+          "column": "revoked_at",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
+          "table": "case_respondents",
+          "column": "revoked_by",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
+          "table": "case_respondents",
+          "column": "revoked_proposal_id",
+          "privilege": "SELECT",
+          "grantable": false
+        },
+        {
+          "schema": "public",
           "table": "audit_logs",
           "column": "correlation_id",
           "privilege": "SELECT",
@@ -354219,18 +354281,6 @@
           ]
         },
         {
-          "table_name": "ue_external_packet_events",
-          "polname": "ue_external_packet_event_private_insert",
-          "polcmd": "a",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": null,
-          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
-          "roles": [
-            "ue_external_packet_reader"
-          ]
-        },
-        {
           "table_name": "federations",
           "polname": "ue_v2_select",
           "polcmd": "r",
@@ -355176,19 +355226,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.organization_id)))) AND ((grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.grievance_id)))) AND ((organization_id IS NULL) OR (claim_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM claims v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.claim_id = grievance_procedure_bindings.claim_id))))) AND ((organization_id IS NULL) OR (grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.grievance_id))))) AND ((organization_id IS NULL) OR (agreement_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM collective_agreements v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.agreement_id)))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "table_name": "representation_authorities",
-          "polname": "ue_packet_recipient_pending_runtime_private",
-          "polcmd": "r",
-          "polpermissive": false,
-          "public_role": false,
-          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
-          "with_check": null,
-          "roles": [
-            "union_eyes_runtime",
-            "union_eyes_system"
           ]
         },
         {
@@ -368560,6 +368597,18 @@
           ]
         },
         {
+          "table_name": "case_respondents",
+          "polname": "ue_packet_source_read_case_respondents",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "((organization_id = (NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT\n   FROM case_authority_scopes packet_scope\n  WHERE ((packet_scope.organization_id = case_respondents.organization_id) AND (packet_scope.id = case_respondents.scope_id) AND (packet_scope.case_id = (NULLIF(current_setting('ue.external_packet_case'::text, true), ''::text))::uuid)))))",
+          "with_check": null,
+          "roles": [
+            "ue_external_packet_reader"
+          ]
+        },
+        {
           "table_name": "claims",
           "polname": "ue_packet_source_read_claims",
           "polcmd": "r",
@@ -369004,6 +369053,18 @@
           ]
         },
         {
+          "table_name": "ue_external_packet_events",
+          "polname": "ue_external_packet_event_private_insert",
+          "polcmd": "a",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": null,
+          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
+          "roles": [
+            "ue_external_packet_reader"
+          ]
+        },
+        {
           "table_name": "audit_logs",
           "polname": "ue_packet_recipient_code_audit_read",
           "polcmd": "r",
@@ -369109,6 +369170,19 @@
           "with_check": "(((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)) AND ((matter_type)::text = 'grievance'::text) AND ((matter_id)::text = NULLIF(current_setting('ue.external_packet_case'::text, true), ''::text)))",
           "roles": [
             "ue_external_packet_reader"
+          ]
+        },
+        {
+          "table_name": "representation_authorities",
+          "polname": "ue_packet_recipient_pending_runtime_private",
+          "polcmd": "r",
+          "polpermissive": false,
+          "public_role": false,
+          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
           ]
         },
         {
@@ -500392,6 +500466,62 @@
         {
           "schema_name": "public",
           "table_name": "case_respondents",
+          "column_name": "organization_id",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
+          "column_name": "recorded_at",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
+          "column_name": "respondent_user_id",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
+          "column_name": "revoked_at",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
+          "column_name": "revoked_by",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
+          "column_name": "revoked_proposal_id",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
+          "column_name": "scope_id",
+          "role_name": "ue_external_packet_reader",
+          "privilege_type": "SELECT",
+          "is_grantable": false
+        },
+        {
+          "schema_name": "public",
+          "table_name": "case_respondents",
           "column_name": "id",
           "role_name": "ue_external_read_reader",
           "privilege_type": "SELECT",
@@ -579825,18 +579955,6 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_external_packet_events",
-          "polname": "ue_external_packet_event_private_insert",
-          "polcmd": "a",
-          "polpermissive": true,
-          "qual": null,
-          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
-          "roles": [
-            "ue_external_packet_reader"
-          ]
-        },
-        {
-          "schema_name": "public",
           "table_name": "federations",
           "polname": "ue_v2_select",
           "polcmd": "r",
@@ -580781,19 +580899,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.organization_id)))) AND ((grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE (v2_fk.id = grievance_procedure_bindings.grievance_id)))) AND ((organization_id IS NULL) OR (claim_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM claims v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.claim_id = grievance_procedure_bindings.claim_id))))) AND ((organization_id IS NULL) OR (grievance_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM grievances v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.grievance_id))))) AND ((organization_id IS NULL) OR (agreement_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM collective_agreements v2_fk\n  WHERE ((v2_fk.organization_id = grievance_procedure_bindings.organization_id) AND (v2_fk.id = grievance_procedure_bindings.agreement_id)))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "representation_authorities",
-          "polname": "ue_packet_recipient_pending_runtime_private",
-          "polcmd": "r",
-          "polpermissive": false,
-          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
-          "with_check": null,
-          "roles": [
-            "union_eyes_runtime",
-            "union_eyes_system"
           ]
         },
         {
@@ -594166,6 +594271,18 @@
         },
         {
           "schema_name": "public",
+          "table_name": "case_respondents",
+          "polname": "ue_packet_source_read_case_respondents",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "((organization_id = (NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT\n   FROM case_authority_scopes packet_scope\n  WHERE ((packet_scope.organization_id = case_respondents.organization_id) AND (packet_scope.id = case_respondents.scope_id) AND (packet_scope.case_id = (NULLIF(current_setting('ue.external_packet_case'::text, true), ''::text))::uuid)))))",
+          "with_check": null,
+          "roles": [
+            "ue_external_packet_reader"
+          ]
+        },
+        {
+          "schema_name": "public",
           "table_name": "claims",
           "polname": "ue_packet_source_read_claims",
           "polcmd": "r",
@@ -594610,6 +594727,18 @@
         },
         {
           "schema_name": "public",
+          "table_name": "ue_external_packet_events",
+          "polname": "ue_external_packet_event_private_insert",
+          "polcmd": "a",
+          "polpermissive": true,
+          "qual": null,
+          "with_check": "(((request_id)::text = NULLIF(current_setting('ue.external_packet_request'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)))",
+          "roles": [
+            "ue_external_packet_reader"
+          ]
+        },
+        {
+          "schema_name": "public",
           "table_name": "audit_logs",
           "polname": "ue_packet_recipient_code_audit_read",
           "polcmd": "r",
@@ -594714,6 +594843,19 @@
           "with_check": "(((organization_id)::text = NULLIF(current_setting('ue.external_packet_org'::text, true), ''::text)) AND ((matter_type)::text = 'grievance'::text) AND ((matter_id)::text = NULLIF(current_setting('ue.external_packet_case'::text, true), ''::text)))",
           "roles": [
             "ue_external_packet_reader"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "representation_authorities",
+          "polname": "ue_packet_recipient_pending_runtime_private",
+          "polcmd": "r",
+          "polpermissive": false,
+          "qual": "(NOT COALESCE((metadata ? 'externalPacketRecipientClaim'::text), false))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
           ]
         },
         {

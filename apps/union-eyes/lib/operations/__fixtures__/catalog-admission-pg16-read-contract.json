@@ -213,7 +213,7 @@
     },
     {
       "identity": "companion:external-packet",
-      "sha256": "0525898e7940beff70101508630f5ffc522176d41ca414388f7e3e78eada6239"
+      "sha256": "6e5719e693c184f8a9f0acf20aabbb1365410110a9aed1ea618c3a883c0ac1c2"
     },
     {
       "identity": "companion:catalog-installed-profile",
@@ -732,7 +732,7 @@
       "sha256": "fbdbc96ada9593437a25c03e416a841e4b78f8380241e0e9d9b87094d534da2b"
     }
   ],
-  "previousContractSha256": "8a3d1388ffae365f8c3bb8ca3e67978f5429738a427962d648886a52d527f8f8",
+  "previousContractSha256": "0f5c9621cf267c855a43d4a109ddf778b2a609acc3fffeb90a307b9b5b8337ea",
   "reviewedDelta": {
     "priorReads": 160,
     "currentReads": 173,

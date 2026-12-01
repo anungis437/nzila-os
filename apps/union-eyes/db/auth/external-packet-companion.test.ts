@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import path from 'node:path'
 import {describe,expect,it} from 'vitest'
 import {compileExternalPacketCurrentInstallationSql,assertExternalPacketCurrentSourceBinding,externalPacketDeclaredColumns,externalPacketCompanionViolations,COMPLETE_EXTERNAL_PACKET_SCOPE} from './external-packet-companion'
-import {compileExternalPacketSourcePoliciesFromColumns,externalPacketPurposeColumns} from '../../lib/representation-workflows/external-packet-source-policies'
+import {compileExternalPacketSourcePoliciesFromColumns,externalPacketPurposeColumns,EXTERNAL_PACKET_RESPONDENT_COLUMNS} from '../../lib/representation-workflows/external-packet-source-policies'
 import {projectCurrentCompilerSecurity} from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
 import {externalPacketRoleViolations} from '../../lib/operations/catalog-admission-core.mjs'
 const physical=()=>{
@@ -14,10 +14,14 @@ const physical=()=>{
 describe('source-owned current114 packet producer and strict role facet',()=>{
  it('binds the synchronous actual-export programme byte-for-byte to actual physical source declarations',async()=>{
   await expect(assertExternalPacketCurrentSourceBinding({physicalProgrammes:physical(),programme:compileExternalPacketCurrentInstallationSql()})).resolves.toBeUndefined()
-  expect(COMPLETE_EXTERNAL_PACKET_SCOPE).toHaveLength(37)
+  expect(COMPLETE_EXTERNAL_PACKET_SCOPE).toHaveLength(38)
   for(const entry of externalPacketDeclarationEntries){expect(entry.classification).toBe('TENANT_RLS_REQUIRED');expect(entry.requiredRuntimePrivileges).toEqual([]);expect(entry.requiredSystemPrivileges).toEqual([]);expect(entry.invocationAuthority).toBe('NONE');expect(entry.dbExecutionPrincipal).toBe('NONE')}
   expect(COMPLETE_EXTERNAL_PACKET_SCOPE).toContain('public.ue_external_packet_requests')
   expect(COMPLETE_EXTERNAL_PACKET_SCOPE).toContain('public.audit_logs')
+  expect(COMPLETE_EXTERNAL_PACKET_SCOPE).toContain('public.case_respondents')
+  expect(externalPacketDeclaredColumns().find(entry=>entry.table==='case_respondents')?.select).toEqual(EXTERNAL_PACKET_RESPONDENT_COLUMNS)
+  for(const column of EXTERNAL_PACKET_RESPONDENT_COLUMNS)expect(()=>externalPacketPurposeColumns('case_respondents',EXTERNAL_PACKET_RESPONDENT_COLUMNS.filter(value=>value!==column))).toThrow('respondent source column is absent')
+  for(const select of [[...EXTERNAL_PACKET_RESPONDENT_COLUMNS,'id'],EXTERNAL_PACKET_RESPONDENT_COLUMNS.slice(1),[...EXTERNAL_PACKET_RESPONDENT_COLUMNS].reverse()])expect(()=>compileExternalPacketSourcePoliciesFromColumns(externalPacketDeclaredColumns().map(entry=>entry.table==='case_respondents'?{...entry,select}:entry))).toThrow('purpose-bound respondent')
   expect(externalPacketDeclaredColumns().find(entry=>entry.table==='organization_members')?.select).toEqual(['deleted_at','name','organization_id','user_id'])
   expect(()=>externalPacketPurposeColumns('organization_members',['name','organization_id','user_id'])).toThrow('column is absent')
   expect(()=>compileExternalPacketSourcePoliciesFromColumns(externalPacketDeclaredColumns().map(entry=>entry.table==='organization_members'?{...entry,select:[...entry.select,'tenant_id']}:entry))).toThrow('purpose-bound')

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getCaseActor } from '@/lib/cases/case-authorization'
 import { withRLSContext } from '@/lib/db/with-rls-context'
 import { acknowledgeTenantExitTransferIn } from '@/lib/tenant-exit/service'
+import { tenantExitTransferSchema } from '@/lib/tenant-exit/contract'
 import { requireEntitlement } from '@/services/platform-economics/entitlement-guard'
 import {
   EXIT_PRIVATE_HEADERS,
@@ -13,7 +14,7 @@ async function handlePOST(request: Request, { params }: { params: Promise<{ id: 
   try {
     const actor = await getCaseActor(),
       { id } = await params,
-      input = await readTenantExitJson(request)
+      input = tenantExitTransferSchema.parse(await readTenantExitJson(request))
     await requireEntitlement(actor.organizationId, 'grievance_case_suite')
     return NextResponse.json(
       await withRLSContext((tx) => acknowledgeTenantExitTransferIn(tx, actor, id, input)),

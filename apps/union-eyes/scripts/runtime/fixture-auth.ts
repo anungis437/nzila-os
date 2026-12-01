@@ -1,3 +1,4 @@
+import { isOwnedRuntimeDatabasePath } from '../../../../tooling/scripts/lib/ue-runtime-canonical-auth.mjs'
 /** Private credentials for an owned disposable fixture; never an application auth adapter. */
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
@@ -26,7 +27,7 @@ export function ownedRuntimeOperatorUrl() {
     url.protocol !== 'postgresql:' ||
     url.hostname !== '127.0.0.1' ||
     url.username !== 'uev2admin' ||
-    url.pathname !== '/ue_runtime' ||
+    !isOwnedRuntimeDatabasePath(url.pathname) ||
     !url.port
   )
     throw new Error('Owned loopback fixture operator required')
@@ -58,7 +59,7 @@ function fingerprint(databaseUrl: string) {
   if (
     url.protocol !== 'postgresql:' ||
     url.hostname !== '127.0.0.1' ||
-    url.pathname !== '/ue_runtime'
+    !isOwnedRuntimeDatabasePath(url.pathname)
   )
     throw new Error('Owned fixture database required')
   return createHash('sha256').update(`${url.hostname}:${url.port}${url.pathname}`).digest('hex')

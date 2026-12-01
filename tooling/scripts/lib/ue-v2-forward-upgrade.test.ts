@@ -41,6 +41,16 @@ test('the existing managed administrator supports both recorded BYPASSRLS profil
 })
 
 test('wrong operator identity, database, version and superuser fail before any DDL or privilege bridge', async () => {
+  const bundle: ForwardUpgradeBundle = {
+    version: 1,
+    applicationSourceSha: '0'.repeat(40),
+    catalogSourceSha: '0'.repeat(40),
+    sourcePlanDigest: '0'.repeat(64),
+    catalogQueries: [],
+    before: [],
+    target: [],
+    statements: [],
+  }
   for (const delta of [
     { actor: 'union_eyes_runtime' },
     { session: 'ue_staging_runtime' },
@@ -58,7 +68,7 @@ test('wrong operator identity, database, version and superuser fail before any D
       },
     } as unknown as pg.Client
     await assert.rejects(
-      executeForwardUpgrade(client, { version: 1 } as ForwardUpgradeBundle),
+      executeForwardUpgrade(client, bundle),
       /UE_UPGRADE_OPERATOR_/,
     )
     assert.equal(queries.length, 1)
