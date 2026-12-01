@@ -17,7 +17,7 @@ import {
   catalogInstalledProfileViolations, compileCatalogInstalledProfileSql,
 } from '../auth/catalog-installed-profile-source'
 import {
-  bindCanonicalManagedForwardSource, assertCanonicalManagedForwardExecution,
+  bindCanonicalManagedForwardSource, assertCanonicalManagedForwardExecution, rebindCanonicalManagedForwardTransaction, assertCanonicalManagedForwardCleanup,
   type ManagedForwardSourceContext, type ManagedForwardExecutionContext,
 } from '../../../../tooling/scripts/lib/union-eyes-current-admission-source'
 import { managedCatalogMetadataReadStatement, isolatedForwardPurposeRoleSource, planCanonicalForwardUpgrade } from '../../../../tooling/scripts/lib/ue-v2-forward-upgrade'
@@ -269,4 +269,12 @@ CREATE TRIGGER fixture_guard_trigger AFTER INSERT ON public.fixture_table FOR EA
     expect(attach).toBeGreaterThan(-1)
     expect(handoff).toBeGreaterThan(attach)
   }
+})
+
+it('rejects serialized rebind and cleanup identities before any proof read or privilege change',async()=>{
+ const query=vi.fn(async()=>({rows:[]})),client={query} as unknown as pg.Client
+ const context={version:'UE_BOUND_MANAGED_FORWARD_EXECUTION/1'} as ManagedForwardExecutionContext
+ await expect(rebindCanonicalManagedForwardTransaction(context,client,{} as ForwardUpgradeBundle)).rejects.toThrow('OPAQUE_MANAGED_INITIAL_EXECUTION_REQUIRED')
+ await expect(assertCanonicalManagedForwardCleanup(context,client,{} as ForwardUpgradeBundle)).rejects.toThrow('VERIFIED_WRITE_TRANSACTION_REQUIRED')
+ expect(query).not.toHaveBeenCalled()
 })

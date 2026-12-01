@@ -246,7 +246,7 @@ type PreparedManagedSource={
  currentSecurity:NonNullable<import('../../../apps/union-eyes/lib/operations/canonical-catalog-admission').CurrentOverlay['currentSecurity']>
 }
 const managedSources=new WeakMap<object,PreparedManagedSource>()
-const managedExecutions=new WeakMap<object,{source:ManagedForwardSourceContext;sourceBundle:ManagedBundle;clients:ManagedClients}>()
+const managedExecutions=new WeakMap<object,{source:ManagedForwardSourceContext;sourceBundle:ManagedBundle;clients:ManagedClients;operatorTransaction?:true;metadataVerified?:true}>()
 
 /** Source authorization only: reviewed old source + independently constructed current source + exact current planner.
  * No target is queried here and this object is neither an installed witness nor an applied migration prefix. */
@@ -348,9 +348,33 @@ async function assertManagedForwardSource(context:ManagedForwardSourceContext,bu
  if(complete.geometryArtifactSha256!==context.geometryProfileDigest)throw Error('UE_MANAGED_WHOLE_GEOMETRY_PROFILE_CHANGED')
  return saved
 }
-async function assertOriginalManagedMetadata(saved:PreparedManagedSource,clients:ManagedClients){
- const receipt=(await clients.receipt.query(receiptQuery)).rows
- const ledger=(await clients.ledger.query('SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows
+/** The receipt and original ledger have different owners. One savepoint scopes
+ * fixed source roles and restores the caller's owner/search_path even on SQL
+ * refusal. Every read stays on the actual write transaction, including locks. */
+async function readManagedOperatorMetadata(client:pg.Client){
+ const identity=(await client.query<{actor:string;login:string}>("SELECT current_user::text AS actor,session_user::text AS login")).rows
+ if(identity.length!==1||identity[0].actor!=='ue_v2_owner'||identity[0].login!=='uev2admin')throw Error('UE_MANAGED_METADATA_OPERATOR_OWNER_CONTEXT_REQUIRED')
+ await client.query('SAVEPOINT ue_managed_metadata_observation')
+ let failed=false,failure:unknown
+ try{
+  await client.query('SET LOCAL search_path=pg_catalog,public')
+  const receipt=(await client.query(receiptQuery)).rows
+  await client.query('SET LOCAL ROLE uev2admin')
+  const ledger=(await client.query('SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows
+  return {receipt,ledger}
+ }catch(error){failed=true;failure=error;throw error}
+ finally{
+  try{await client.query('ROLLBACK TO SAVEPOINT ue_managed_metadata_observation');await client.query('RELEASE SAVEPOINT ue_managed_metadata_observation')}
+  catch(restoreError){
+   if(failed)throw new AggregateError([failure,restoreError],'UE_MANAGED_METADATA_OBSERVATION_RESTORE_FAILED',{cause:failure})
+   throw restoreError
+  }
+ }
+}
+async function assertOriginalManagedMetadata(saved:PreparedManagedSource,clients:ManagedClients,operatorTransaction?:true){
+ const {receipt,ledger}=operatorTransaction
+  ?await readManagedOperatorMetadata(clients.catalog)
+  :{receipt:(await clients.receipt.query(receiptQuery)).rows,ledger:(await clients.ledger.query('SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows}
  if(saved.baseline.ledger.length!==40||!isDeepStrictEqual(receipt,[saved.baseline.bootstrap])||!isDeepStrictEqual(ledger,saved.baseline.ledger))
   throw Error('UE_MANAGED_ORIGINAL_BOOTSTRAP_OR_LEDGER_CHANGED')
 }
@@ -358,17 +382,46 @@ async function assertOriginalManagedMetadata(saved:PreparedManagedSource,clients
 /** Actual original metadata and one live target/transaction bind source authorization before any DDL.
  * A serialized object, mode/environment flag, new receipt, or catalogue observation cannot select a profile. */
 export async function bindCanonicalManagedForwardSource(context:ManagedForwardSourceContext,clients:ManagedClients,bundle:ManagedBundle):Promise<ManagedForwardExecutionContext>{
+ return bindManagedForwardSource(context,clients,bundle)
+}
+async function bindManagedForwardSource(context:ManagedForwardSourceContext,clients:ManagedClients,bundle:ManagedBundle,operatorTransaction?:true):Promise<ManagedForwardExecutionContext>{
  const saved=await assertManagedForwardSource(context,bundle)
  if(!saved.publishedRecipeValidated)throw Error('UE_MANAGED_PUBLISHED_INSTALLED_RECIPE_REQUIRED_BEFORE_EXECUTION')
  await clients.catalog.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('UE_BOOTSTRAP_V2'));SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ue-v2-staging-forward-upgrade',0))")
  const target=await targetIdentity(clients.catalog)
  if(!sameDatabase(target,await targetIdentity(clients.receipt))||!sameDatabase(target,await targetIdentity(clients.ledger)))throw Error('UE_MANAGED_CURRENT_CLIENT_TARGET_MISMATCH')
- await assertOriginalManagedMetadata(saved,clients)
+ await assertOriginalManagedMetadata(saved,clients,operatorTransaction)
  if(!isDeepStrictEqual(await targetIdentity(clients.catalog),target))throw Error('UE_MANAGED_FORWARD_TRANSACTION_CHANGED_DURING_BINDING')
  const bound:ManagedForwardExecutionContext=Object.freeze({version:'UE_BOUND_MANAGED_FORWARD_EXECUTION/1',sourcePlanDigest:context.sourcePlanDigest,
   sourceBundleDigest:context.sourceBundleDigest,geometryProfileDigest:context.geometryProfileDigest,target:Object.freeze(target)})
- managedExecutions.set(bound,{source:context,sourceBundle:saved.bundle,clients})
+ managedExecutions.set(bound,{source:context,sourceBundle:saved.bundle,clients,operatorTransaction})
  return bound
+}
+
+/** The initial pre-GRANT binding already proved actual original metadata and
+ * bound this operator transaction. Once its existing owner SET bridge is open,
+ * replace every metadata port with this same connection and read it all again.
+ * The provider-bound context is invalidated rather than reused after DDL. */
+export async function rebindCanonicalManagedForwardTransaction(context:ManagedForwardExecutionContext,client:pg.Client,bundle:ManagedBundle):Promise<ManagedForwardExecutionContext>{
+ const bound=managedExecutions.get(context)
+ if(!bound||bound.clients.catalog!==client||bound.operatorTransaction)throw Error('UE_OPAQUE_MANAGED_INITIAL_EXECUTION_REQUIRED')
+ if(!isDeepStrictEqual(await targetIdentity(client),context.target))throw Error('UE_MANAGED_FORWARD_TARGET_TRANSACTION_OR_PROFILE_CHANGED')
+ managedExecutions.delete(context)
+ const rebound=await bindManagedForwardSource(bound.source,{catalog:client,receipt:client,ledger:client},bundle,true)
+ return rebound
+}
+
+/** After fixed role-bridge cleanup, metadata has already been verified in the
+ * owner window. Recheck every source/input commitment and exact TX identity;
+ * this narrower assertion cannot issue an installed witness or admission. */
+export async function assertCanonicalManagedForwardCleanup(context:ManagedForwardExecutionContext,client:pg.Client,bundle:ManagedBundle){
+ const bound=managedExecutions.get(context)
+ if(!bound||bound.clients.catalog!==client||!bound.operatorTransaction||!bound.metadataVerified)throw Error('UE_MANAGED_VERIFIED_WRITE_TRANSACTION_REQUIRED')
+ const saved=await assertManagedForwardSource(bound.source,bundle)
+ if(!saved.publishedRecipeValidated)throw Error('UE_MANAGED_PUBLISHED_INSTALLED_RECIPE_REQUIRED_BEFORE_EXECUTION')
+ const identity=(await client.query<{actor:string;login:string}>("SELECT current_user::text AS actor,session_user::text AS login")).rows
+ if(identity.length!==1||identity[0].actor!=='uev2admin'||identity[0].login!=='uev2admin')throw Error('UE_MANAGED_CLEANUP_OPERATOR_CONTEXT_REQUIRED')
+ if(context.sourcePlanDigest!==bound.source.sourcePlanDigest||context.sourceBundleDigest!==bound.source.sourceBundleDigest||context.geometryProfileDigest!==bound.source.geometryProfileDigest||!isDeepStrictEqual(await targetIdentity(client),context.target))throw Error('UE_MANAGED_FORWARD_TARGET_TRANSACTION_OR_PROFILE_CHANGED')
 }
 
 /** Used at both executor phases and by installed witness/envelope issuance; source and original metadata are rechecked. */
@@ -383,8 +436,9 @@ export async function assertCanonicalManagedForwardExecution(context:ManagedForw
   throw Error('UE_MANAGED_FORWARD_TARGET_TRANSACTION_OR_PROFILE_CHANGED')
  if(!sameDatabase(context.target,await targetIdentity(bound.clients.receipt))||!sameDatabase(context.target,await targetIdentity(bound.clients.ledger)))
   throw Error('UE_MANAGED_CURRENT_CLIENT_TARGET_MISMATCH')
- await assertOriginalManagedMetadata(saved,bound.clients)
+ await assertOriginalManagedMetadata(saved,bound.clients,bound.operatorTransaction)
  if(!isDeepStrictEqual(await targetIdentity(client),context.target))throw Error('UE_MANAGED_FORWARD_TARGET_TRANSACTION_CHANGED_AFTER_METADATA')
+ if(bound.operatorTransaction&&phase==='RESTORE_OPEN')bound.metadataVerified=true
  return saved.currentSecurity
 }
 

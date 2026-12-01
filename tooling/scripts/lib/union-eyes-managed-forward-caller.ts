@@ -158,9 +158,15 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  const inputs:ManagedCurrentInputs={baselineManifest:args.baselineManifest,currentDump:args.currentDump,forwardBundle:{path:bundleFile,sha256:sha(fs.readFileSync(bundleFile))}}
  const source=await prepareCanonicalManagedForwardSource(plan,inputs)
  const clients={catalog:operator,receipt:provider,ledger:provider}
+ const progressStarted=Date.now()
+ const progress=(stage:'initial-preflight'|'preservation-seed'|'injected-no-bypass'|'full-no-bypass'|'injected-existing-bypass'|'final-commit'|'runtime-current-admission'|'packaged-snapshot'|'default-pool'|'complete')=>{
+  process.stderr.write(JSON.stringify({event:'UE_MANAGED_FORWARD_PHASE',stage,elapsedMs:Date.now()-progressStarted})+'\n')
+ }
  const preservationSource=preservationSourceDeclarations(baseline)
  // Bind the actual approved original metadata and source preimage before fixture DML as well as every upgrade execution.
+ progress('initial-preflight')
  await assertInitialManagedCallerPreimage(source,runtime,provider,bundle)
+ progress('preservation-seed')
  const preservation=await seedPreservationRows(provider)
  const preimage=async()=>{await runtime.query('BEGIN READ ONLY');try{await runtime.query('SET LOCAL search_path=pg_catalog,public');await assertForwardPreimage(runtime,bundle)}finally{await runtime.query('ROLLBACK')}await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved()}
  await preimage()
@@ -172,19 +178,24 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
   finally{await operator.query('ROLLBACK')}
   await preimage()
  }
+ progress('injected-no-bypass')
  await injected('PROOF_INJECTED_MANAGED_FINAL_SOURCE_NOBYPASS')
+ progress('full-no-bypass')
  await operator.query('BEGIN')
  let rehearsal
  try{rehearsal=await executeForwardUpgrade(operator,bundle,{managedSource:source,managedClients:clients});assert.equal(rehearsal.operatorProfile.rolbypassrls,false)}finally{await operator.query('ROLLBACK')}
  await preimage()
  await provider.query('ALTER ROLE uev2admin BYPASSRLS INHERIT')
+ progress('injected-existing-bypass')
  await injected('PROOF_INJECTED_MANAGED_FINAL_SOURCE_EXISTING_BYPASS')
+ progress('final-commit')
  await operator.query('BEGIN')
  let execution
  try{execution=await executeForwardUpgrade(operator,bundle,{managedSource:source,managedClients:clients});assert.equal(execution.operatorProfile.rolbypassrls,true);await operator.query('COMMIT')}catch(error){await operator.query('ROLLBACK');throw error}
  assert.equal(execution.originalDataDigest,rehearsal.originalDataDigest,'UE_MANAGED_CALLER_DATA_DIGEST_CHANGED')
  assert.equal(execution.sequenceDigest,rehearsal.sequenceDigest,'UE_MANAGED_CALLER_SEQUENCE_DIGEST_CHANGED')
  await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved()
+ progress('runtime-current-admission')
  await runtime.query('BEGIN')
  let finalQualification,witness
  try{
@@ -195,6 +206,7 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
   const envelope=await projectCanonicalCurrentAdmission(plan,witness,'replay-current')
   assertSourceAdmissionEnvelope(envelope,witness,plan,'replay-current');await runtime.query(envelope.sql)
  }finally{await runtime.query('ROLLBACK')}
+ progress('packaged-snapshot')
  const priorCanonical=process.env.UE_CANONICAL_BOOTSTRAP_V2,priorEnvironment=process.env.UE_ENVIRONMENT
  let admission
  try{
@@ -203,6 +215,7 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
   try{admission=await evaluateCatalogAdmissionSnapshot(async sql=>(await runtime.query(sql)).rows)}finally{await runtime.query('ROLLBACK')}
  }finally{if(priorCanonical===undefined)delete process.env.UE_CANONICAL_BOOTSTRAP_V2;else process.env.UE_CANONICAL_BOOTSTRAP_V2=priorCanonical;if(priorEnvironment===undefined)delete process.env.UE_ENVIRONMENT;else process.env.UE_ENVIRONMENT=priorEnvironment}
  assert.equal(admission.ok,true,'UE_MANAGED_CALLER_PACKAGED_SNAPSHOT_FAILED:'+admission.violations.join('|'))
+ progress('default-pool')
  const beforePool=await assertOwnedManagedForwardFixture({operator,provider,runtime},args.fixture)
  assert.deepEqual(beforePool,fixtureAttestation,'UE_MANAGED_DEFAULT_POOL_FIXTURE_CHANGED')
  const actualTarget=(await runtime.query<CurrentAdmissionTargetIdentity>(CURRENT_ADMISSION_TARGET_QUERY)).rows
@@ -215,5 +228,6 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  const defaultPoolAdmission=runManagedDefaultPoolProof({runtimeUrl:runtimeUrl.toString(),port:args.fixture.port,target,candidateRoot:candidateSourceRoot})
  assert.deepEqual(await assertOwnedManagedForwardFixture({operator,provider,runtime},args.fixture),fixtureAttestation,'UE_MANAGED_DEFAULT_POOL_FIXTURE_CHANGED_AFTER_CHILD')
  await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved();assertCurrentSourceCommitments(plan)
+ progress('complete')
  return {status:'PASS_DISPOSABLE_SOURCE_AUTHORIZED_MANAGED_FORWARD_UPGRADE',fixtureAttestation,sourcePlanFileSha256:args.currentPlan.sha256,sourcePlanDigest:bundle.sourcePlanDigest,sourceBundleSha256:inputs.forwardBundle.sha256,sourceGeometryProfileDigest:source.geometryProfileDigest,sourceProvenanceDigest:source.provenanceDigest,syntheticPreservation:{source:preservationSource,rows:preservation.rows,tenants:preservation.tenants,digest:preservation.digest,sequenceDigest:preservation.sequenceDigest},injectedAfterFinalSourceStatementRollback:true,injectedDdlPhase:bundle.statements[failureIndex].phase,fullNoBypassRehearsalRollback:true,originalMetadataPreserved:true,historicalPrefixExecuted:false,execution,finalQualification,witness:{mode:witness.mode,sourcePlanDigest:witness.sourcePlanDigest,phaseDigest:witness.phaseDigest,geometryProfileDigest:witness.geometryProfileDigest,historicalPrefix:witness.historicalPrefix},defaultPoolAdmission,packagedAdmission:{pipeline:'SAME_DEFAULT_SOURCE_SNAPSHOT_ON_REAL_RUNTIME_READ_ONLY_TRANSACTION',ok:admission.ok,violations:admission.violations},stagingAcceptance:false,businessJourneyAcceptance:false}
 }

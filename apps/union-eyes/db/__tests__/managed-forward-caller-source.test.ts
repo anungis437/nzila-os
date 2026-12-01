@@ -101,3 +101,57 @@ test('preserves both original source-binding refusal and rollback failure rather
  await assert.rejects(flow.run(),error=>error instanceof AggregateError&&error.cause===flow.primary&&error.errors[0]===flow.primary&&error.errors[1]===flow.rollback)
  assert.ok(!flow.events.includes('INSPECT_UNCHANGED_SOURCE_PREIMAGE'))
 })
+
+function operatorMetadataFlow(fault?:'identity'|'receipt'|'ledger'|'ledger-and-restore'){
+ const text=fs.readFileSync(new URL('../../../../tooling/scripts/lib/union-eyes-current-admission-source.ts',import.meta.url),'utf8')
+ const file=ts.createSourceFile('source.ts',text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS)
+ const declaration=file.statements.find((node):node is ts.FunctionDeclaration=>ts.isFunctionDeclaration(node)&&node.name?.text==='readManagedOperatorMetadata')
+ assert.ok(declaration)
+ const code=ts.transpileModule('return ('+declaration.getText(file)+')',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}}).outputText
+ const events:string[]=[],primary=new Error('controlled metadata read refusal'),restore=new Error('controlled role restoration refusal')
+ const receiptQuery='EXACT_RECEIPT_QUERY_PORT',receipt=Object.freeze([{unitFlow:'receipt-no-authority'}]),ledger=Object.freeze([{unitFlow:'ledger-no-authority'}])
+ const client={query:async(sql:string)=>{
+  events.push(sql)
+  if(sql.startsWith('SELECT current_user'))return{rows:[{actor:fault==='identity'?'private_unknown_owner':'ue_v2_owner',login:'uev2admin'}]}
+  if(sql===receiptQuery){if(fault==='receipt')throw primary;return{rows:receipt}}
+  if(sql.startsWith('SELECT id,hash,created_at')){if(fault==='ledger'||fault==='ledger-and-restore')throw primary;return{rows:ledger}}
+  if(sql.startsWith('ROLLBACK TO')&&fault==='ledger-and-restore')throw restore
+  return{rows:[]}
+ }}
+ return {run:()=>new Function('receiptQuery',code)(receiptQuery)(client),events,primary,restore,receipt,ledger}
+}
+test('keeps fixed metadata read and role-restoration commands on one transaction port without grants',async()=>{
+ const flow=operatorMetadataFlow();assert.deepEqual(await flow.run(),{receipt:flow.receipt,ledger:flow.ledger})
+ assert.deepEqual(flow.events.slice(1),['SAVEPOINT ue_managed_metadata_observation','SET LOCAL search_path=pg_catalog,public','EXACT_RECEIPT_QUERY_PORT','SET LOCAL ROLE uev2admin','SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id','ROLLBACK TO SAVEPOINT ue_managed_metadata_observation','RELEASE SAVEPOINT ue_managed_metadata_observation'])
+ assert.ok(flow.events.every(sql=>!/^GRANT|^REVOKE|^ALTER/.test(sql)))
+})
+test('refuses wrong metadata observation role before opening a scope or reading private proof data',async()=>{
+ const flow=operatorMetadataFlow('identity');await assert.rejects(flow.run(),/OPERATOR_OWNER_CONTEXT_REQUIRED/);assert.equal(flow.events.length,1)
+})
+test.each(['receipt','ledger'] as const)('restores metadata scope after %s refusal without issuing external reads',async fault=>{
+ const flow=operatorMetadataFlow(fault);await assert.rejects(flow.run(),error=>error===flow.primary)
+ assert.deepEqual(flow.events.slice(-2),['ROLLBACK TO SAVEPOINT ue_managed_metadata_observation','RELEASE SAVEPOINT ue_managed_metadata_observation'])
+ if(fault==='receipt')assert.ok(!flow.events.some(sql=>sql.startsWith('SELECT id,hash,created_at')))
+})
+test('retains both metadata refusal and failed scope restoration for the enclosing transaction rollback',async()=>{
+ const flow=operatorMetadataFlow('ledger-and-restore');await assert.rejects(flow.run(),error=>error instanceof AggregateError&&error.cause===flow.primary&&error.errors[1]===flow.restore)
+})
+
+test('keeps same-transaction rebinding and full metadata proof inside the executor owner bridge with final source checks after cleanup',()=>{
+ const text=fs.readFileSync(new URL('../../../../tooling/scripts/lib/ue-v2-forward-upgrade-runtime.ts',import.meta.url),'utf8')
+ const file=ts.createSourceFile('runtime.ts',text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS)
+ const execute=file.statements.find((node):node is ts.FunctionDeclaration=>ts.isFunctionDeclaration(node)&&node.name?.text==='executeForwardUpgrade')
+ assert.ok(execute)
+ const calls:ts.CallExpression[]=[]
+ const walk=(node:ts.Node)=>{if(ts.isCallExpression(node))calls.push(node);ts.forEachChild(node,walk)};walk(execute)
+ const named=(name:string)=>calls.filter(call=>ts.isPropertyAccessExpression(call.expression)&&call.expression.name.text===name||ts.isIdentifier(call.expression)&&call.expression.text===name)
+ const command=(sql:string)=>calls.filter(call=>ts.isPropertyAccessExpression(call.expression)&&call.expression.name.text==='query'&&call.arguments[0]&&ts.isStringLiteral(call.arguments[0])&&call.arguments[0].text===sql)
+ const initial=named('bindCanonicalManagedForwardSource'),rebind=named('rebindCanonicalManagedForwardTransaction'),full=named('assertCanonicalManagedForwardExecution'),verify=named('verifyForwardTarget'),cleanup=named('assertCanonicalManagedForwardCleanup'),grant=command('GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE'),owner=command('SET LOCAL ROLE ue_v2_owner'),revoke=command('REVOKE ue_v2_owner FROM uev2admin GRANTED BY uev2admin')
+ for(const group of[initial,rebind,full,verify,cleanup,grant,revoke])assert.equal(group.length,1)
+ assert.ok(initial[0].pos<grant[0].pos&&grant[0].pos<owner[0].pos&&owner[0].pos<rebind[0].pos)
+ assert.ok(rebind[0].pos<verify[0].pos&&verify[0].pos<full[0].pos&&full[0].pos<revoke[0].pos&&revoke[0].pos<cleanup[0].pos)
+ const assignment=rebind[0].parent.parent
+ assert.ok(ts.isBinaryExpression(assignment)&&ts.isIdentifier(assignment.left)&&assignment.left.text==='managedContext')
+ // This source control adds no target rows or authority; real PG lock/read
+ // regression is recorded separately and the complete shipped CLI must pass.
+})

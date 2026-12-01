@@ -374,7 +374,7 @@ export async function executeForwardUpgrade(
   if (options.managedClients && options.managedClients.catalog !== client) throw Error('UE_MANAGED_FORWARD_CATALOG_CLIENT_REQUIRED')
   // Before the first GRANT/DDL, source-authorized selection must bind the actual original receipt, all40 ledger rows, DB and transaction.
   const managedAdmission = options.managedSource ? await import('./union-eyes-current-admission-source') : undefined
-  const managedContext = options.managedSource ? await managedAdmission!.bindCanonicalManagedForwardSource(
+  let managedContext = options.managedSource ? await managedAdmission!.bindCanonicalManagedForwardSource(
     options.managedSource, options.managedClients ?? { catalog: client, receipt: client, ledger: client }, bundle,
   ) : undefined
   const actor = assertForwardOperator(
@@ -395,6 +395,7 @@ export async function executeForwardUpgrade(
   // ignored catalog difference. It is removed before commit.
   await client.query('GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE')
   await client.query('SET LOCAL ROLE ue_v2_owner')
+  if (managedContext) managedContext = await managedAdmission!.rebindCanonicalManagedForwardTransaction(managedContext, client, bundle)
   const beforeWithBridge = await readForwardCatalog(client, bundle.catalogQueries)
   const bridge: UpgradeObject = {
     kind: 'role_membership',
@@ -579,6 +580,7 @@ export async function executeForwardUpgrade(
   for (const source of purposeSources) await client.query(`REVOKE ${q(source.name)} FROM ue_v2_owner GRANTED BY uev2admin`)
   await client.query('SET LOCAL ROLE ue_v2_owner')
   const qualification = await verifyForwardTarget(client, bundle, 'RESTORE_OPEN', managedContext)
+  if (managedContext) await managedAdmission!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, 'RESTORE_OPEN')
   await client.query('RESET ROLE')
   await client.query('REVOKE ue_v2_owner FROM uev2admin GRANTED BY uev2admin')
   const leftover = (
@@ -592,7 +594,7 @@ export async function executeForwardUpgrade(
     (await client.query<ForwardOperatorProfile>(operatorQuery)).rows[0],
   )
   assert.deepEqual(finalActor, actor, 'UE_UPGRADE_OPERATOR_ATTRIBUTES_CHANGED')
-  if (managedContext) await managedAdmission!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, 'RESTORE_OPEN')
+  if (managedContext) await managedAdmission!.assertCanonicalManagedForwardCleanup(managedContext, client, bundle)
   return {
     operatorProfile: actor,
     operatorAttributesPreserved: true,
