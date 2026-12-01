@@ -6,7 +6,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 
-type BoundFile = { path: string; sha256: string }
+export type BoundFile = { path: string; sha256: string }
 type LedgerRow = { id: number; hash: string; created_at: string }
 type BootstrapRow = { contract_version: string; source_digest: string; catalog_digest: string }
 export interface ObservedForwardBaselineManifest {
@@ -33,21 +33,47 @@ function boundBytes(value: unknown) {
   assert.equal(hash(bytes), file.sha256, 'OBSERVED_BASELINE_FILE_CHANGED')
   return bytes
 }
-export function loadObservedForwardBaseline(manifestPath: string, expectedSha256: string) {
+/** A layout changes only file locations. The immutable manifest and every source digest stay exact. */
+function layoutReader(manifest: ObservedForwardBaselineManifest, expectedSha256: string, layoutFile?: BoundFile) {
+  if (!layoutFile) return boundBytes
+  const layout = plain(JSON.parse(boundBytes(layoutFile).toString()))
+  assert(JSON.stringify(Object.keys(layout).sort()) === JSON.stringify(['files', 'manifestSha256', 'version']), 'OBSERVED_BASELINE_LAYOUT_FIELDS_REQUIRED')
+  assert(layout.version === 'UE_REVIEWED_BASELINE_FILE_LAYOUT/1' && layout.manifestSha256 === expectedSha256, 'OBSERVED_BASELINE_LAYOUT_IDENTITY_REQUIRED')
+  const locations = plain(layout.files)
+  const references = [manifest.artifactManifest, manifest.sourcePlan, ...Object.values(manifest.files), manifest.observedMetadata]
+  const names = references.map(reference => reference.path)
+  assert(new Set(names).size === names.length, 'OBSERVED_BASELINE_LAYOUT_DISTINCT_REFERENCES_REQUIRED')
+  assert(JSON.stringify(Object.keys(locations).sort()) === JSON.stringify([...names].sort()), 'OBSERVED_BASELINE_LAYOUT_COMPLETE_REFERENCES_REQUIRED')
+  const filenames = Object.values(locations)
+  assert(filenames.every(name => typeof name === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(name) && name !== '.' && name !== '..'), 'OBSERVED_BASELINE_LAYOUT_LOCAL_FILENAME_REQUIRED')
+  assert(new Set(filenames).size === filenames.length, 'OBSERVED_BASELINE_LAYOUT_DISTINCT_FILES_REQUIRED')
+  const root = path.dirname(layoutFile.path)
+  assert(fs.lstatSync(root).isDirectory(), 'OBSERVED_BASELINE_LAYOUT_PRIVATE_DIRECTORY_REQUIRED')
+  return (value: unknown) => {
+    const file = plain(value)
+    assert(typeof file.path === 'string' && Object.hasOwn(locations, file.path), 'OBSERVED_BASELINE_LAYOUT_UNKNOWN_REFERENCE')
+    // No cwd resolution, root escape, nested path or symlink target is permitted.
+    const local = path.join(root, String(locations[file.path]))
+    assert(path.dirname(local) === root && fs.lstatSync(local).isFile(), 'OBSERVED_BASELINE_LAYOUT_REGULAR_LOCAL_FILE_REQUIRED')
+    return boundBytes({ ...file, path: local })
+  }
+}
+export function loadObservedForwardBaseline(manifestPath: string, expectedSha256: string, layoutFile?: BoundFile) {
   assert(path.isAbsolute(manifestPath), 'OBSERVED_BASELINE_ABSOLUTE_MANIFEST_REQUIRED')
   assert(digestPattern.test(expectedSha256), 'OBSERVED_BASELINE_REVIEWED_MANIFEST_DIGEST_REQUIRED')
   const bytes = boundBytes({ path: manifestPath, sha256: expectedSha256 })
   const manifest = plain(JSON.parse(bytes.toString())) as unknown as ObservedForwardBaselineManifest
+  const read = layoutReader(manifest, expectedSha256, layoutFile)
   assert.equal(manifest.version, 'UE_OBSERVED_CANONICAL_FORWARD_BASELINE/1')
   assert(/^[a-f0-9]{40}$/.test(manifest.applicationSourceSha), 'OBSERVED_BASELINE_RELEASE_SOURCE_REQUIRED')
-  const artifact = plain(JSON.parse(boundBytes(manifest.artifactManifest).toString()))
+  const artifact = plain(JSON.parse(read(manifest.artifactManifest).toString()))
   assert.equal(artifact.version, 1)
   assert.equal(artifact.applicationSourceSha, manifest.applicationSourceSha)
   assert.equal(artifact.sourceBindingsVerifiedAgainstApplication, true)
   assert.equal(artifact.queryProgramGenerationOnly, true)
   const files = plain(manifest.files)
   assert.deepEqual(Object.keys(files).sort(), ['catalog-queries.json', 'expected-catalog.json', 'export-qualification.json', 'roles.sql', 'schema-restore.sql', 'schema.sql'])
-  const contents = Object.fromEntries(Object.entries(files).map(([name, value]) => [name, boundBytes(value)]))
+  const contents = Object.fromEntries(Object.entries(files).map(([name, value]) => [name, read(value)]))
   const artifactFiles = plain(artifact.files)
   for (const name of ['schema.sql', 'expected-catalog.json', 'export-qualification.json', 'catalog-queries.json'])
     assert.equal(hash(contents[name]), artifactFiles[name], 'OBSERVED_BASELINE_ARCHIVE_FILE_MISMATCH')
@@ -61,7 +87,7 @@ export function loadObservedForwardBaseline(manifestPath: string, expectedSha256
   const reportFiles = plain(report.files)
   for (const name of ['schema.sql', 'roles.sql', 'schema-restore.sql'])
     assert.equal(hash(contents[name]), plain(reportFiles[name]).sha256, 'OBSERVED_BASELINE_RESTORE_BYTES_MISMATCH')
-  const plan = plain(JSON.parse(boundBytes(manifest.sourcePlan).toString()))
+  const plan = plain(JSON.parse(read(manifest.sourcePlan).toString()))
   const sourcePlanDigest = hash(JSON.stringify(plan))
   assert.equal(sourcePlanDigest, artifact.sourcePlanDigest)
   assert.equal(sourcePlanDigest, report.sourcePlanDigest)
@@ -69,7 +95,7 @@ export function loadObservedForwardBaseline(manifestPath: string, expectedSha256
   assert(Array.isArray(catalog) && catalog.length > 0, 'OBSERVED_BASELINE_SOURCE_CATALOG_REQUIRED')
   const queries = JSON.parse(contents['catalog-queries.json'].toString()) as unknown
   assert(Array.isArray(queries) && queries.length > 0 && queries.every(sql => typeof sql === 'string' && /^SELECT\s/i.test(sql) && !sql.includes('\0')), 'OBSERVED_BASELINE_ARCHIVED_READ_PROGRAM_REQUIRED')
-  const metadata = plain(JSON.parse(boundBytes(manifest.observedMetadata).toString()))
+  const metadata = plain(JSON.parse(read(manifest.observedMetadata).toString()))
   assert.equal(metadata.businessRecordsReadOrSaved, false)
   assert.equal(metadata.liveConnection, false)
   assert.equal(metadata.privateKeyCopied, false)
@@ -98,7 +124,7 @@ export function loadObservedForwardBaseline(manifestPath: string, expectedSha256
   for (const key of ['source_digest', 'catalog_digest'])
     assert(typeof bootstrap[key] === 'string' && digestPattern.test(bootstrap[key] as string))
   return {
-    manifest, manifestSha256: expectedSha256, report, sourcePlanDigest,
+    manifest, manifestSha256: expectedSha256, ...(layoutFile ? { fileLayout: { ...layoutFile } } : {}), report, sourcePlanDigest,
     schema: contents['schema.sql'].toString(), roles: contents['roles.sql'].toString(),
     schemaRestore: contents['schema-restore.sql'].toString(), catalog, queries: queries as string[],
     ledger: ledger.rows as LedgerRow[], bootstrap: bootstrap as BootstrapRow,

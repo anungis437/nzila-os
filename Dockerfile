@@ -13,7 +13,8 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-RUN npm install -g pnpm@10.33.0 --ignore-scripts
+RUN npm install -g npm@11.13.0 --ignore-scripts && \
+    npm install -g pnpm@10.33.0 --ignore-scripts
 
 # Runtime image identity. Every final app stage inherits from base, so these
 # values remain available to dynamic /api/version handlers after the builder

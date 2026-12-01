@@ -35,3 +35,21 @@ test('source retains committed exporter and qualified managed-restore obligation
  for(const token of ['EXPORTER_SOURCE_BINDING_MISMATCH','EXPORT_FILE_SET_MISMATCH','EXPORT_PLAN_BINDING_MISMATCH','EXPORT_CATALOG_BINDING_MISMATCH','EXPORT_DATABASE_IMAGE_MISMATCH','MANAGED_CANONICAL_PROJECTION_MISMATCH','MANAGED_ROLE_MEMBERSHIP_DRIFT','MANAGED_CATALOG_DEFINITION_DRIFT',"assert.equal(referenceReport.repeat, 'NOOP')","assert.equal(referenceReport.restoredRepeat, 'NOOP')","POSTGRES_USER=azuresu","packagedCatalogAdmissionPassed: true","stagingAcceptance: false"])assert.ok(managed.text.includes(token),token)
  assert.equal(calls(managed,'qualifyManagedPg16Catalog').length,1);assert.equal(calls(managed,'qualifyNativePrivileges').length,1);assert.equal(calls(managed,'assertManagedPg16PrivilegeProbe').length,1)
 })
+
+function sourcePlanChildHasAppConfig(text){
+ const ast=ts.createSourceFile('export.cts',text,ts.ScriptTarget.Latest,true),nodes=[];function visit(n){nodes.push(n);ts.forEachChild(n,visit)}visit(ast)
+ if(ast.parseDiagnostics.length)return false
+ const checks=nodes.filter(n=>ts.isCallExpression(n)&&ts.isIdentifier(n.expression)&&n.expression.text==='execFileSync'&&n.arguments[0]?.text==='pnpm'&&ts.isArrayLiteralExpression(n.arguments[1])&&n.arguments[1].elements.some(e=>ts.isCallExpression(e)&&e.expression.getText(ast)==='path.join'&&e.arguments[0]?.getText(ast)==='base'&&e.arguments[1]?.text==='plan.ts'))
+ if(checks.length!==1||!ts.isObjectLiteralExpression(checks[0].arguments[2]))return false
+ const env=checks[0].arguments[2].properties.find(p=>ts.isPropertyAssignment(p)&&p.name.getText(ast)==='env')?.initializer
+ if(!env||!ts.isObjectLiteralExpression(env))return false
+ const inherited=env.properties[0],config=env.properties[1]
+ return env.properties.length===2&&ts.isSpreadAssignment(inherited)&&inherited.expression.getText(ast)==='process.env'&&ts.isPropertyAssignment(config)&&config.name.getText(ast)==='TSX_TSCONFIG_PATH'&&ts.isCallExpression(config.initializer)&&config.initializer.expression.getText(ast)==='path.join'&&config.initializer.arguments[0]?.getText(ast)==='root'&&config.initializer.arguments[1]?.text==='apps/union-eyes/tsconfig.json'
+}
+test('root-cwd source-plan child explicitly uses the real application alias configuration',()=>{
+ assert.ok(sourcePlanChildHasAppConfig(exporter.text))
+ const exact="env: { ...process.env, TSX_TSCONFIG_PATH: path.join(root, 'apps/union-eyes/tsconfig.json') }"
+ assert.ok(exporter.text.includes(exact))
+ assert.equal(sourcePlanChildHasAppConfig(exporter.text.replace(exact,'env: process.env')),false)
+ assert.equal(sourcePlanChildHasAppConfig(exporter.text.replace('apps/union-eyes/tsconfig.json','tsconfig.json')),false)
+})

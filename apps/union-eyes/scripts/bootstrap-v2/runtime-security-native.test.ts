@@ -10,6 +10,7 @@ import { compileMinimumRoleProvisioningSql } from './minimum-installer'
 import { iterateRuntimeSecurityReports } from './runtime-security'
 import { createRuntimeReportPump } from './runtime-session-proof'
 import { orderRuntimeReports } from './runtime-report-order'
+import { SOURCE_FAMILY_RUNTIME_TABLES } from './runtime-source-family-fixtures'
 import {
   GUARDED_CASE_RUNTIME_TABLES,
   guardedCaseReportComplete,
@@ -76,7 +77,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
   )
   const rules = orderRuntimeReports(
     compileSecurity(plan).rules.filter((rule) => /RLS_REQUIRED$/.test(rule.classification)),
-    GUARDED_CASE_RUNTIME_TABLES,
+    [...GUARDED_CASE_RUNTIME_TABLES, ...SOURCE_FAMILY_RUNTIME_TABLES],
     Object.keys(RUNTIME_COLUMN_PRIVILEGE_CONTRACTS),
   )
   // Independent oracle: the exact guard refusal of a direct write that bypasses each workflow.
@@ -103,6 +104,10 @@ native('current tenant positive writes with genuine restricted execution', () =>
     ue_authority_workaid_matters: '23514:AUDIT_LINK_MISSING',
     ue_authority_workaid_shares: '23514:AUDIT_LINK_MISSING',
   }
+  // Keep one module graph and its transaction stores alive across every native journey.
+  // Disposing a pool between tests and resetting modules split the canonical scope
+  // from statically imported production commands. Close every application pool in afterAll.
+  const applicationDisposers = new Set<() => Promise<unknown>>()
   let runtimeSessions: ReturnType<typeof openRuntimeSessionFactory> | undefined
   let iterator: ReturnType<typeof iterateRuntimeSecurityReports> | undefined
   const reportControl: { signal?: AbortSignal } = {}
@@ -273,6 +278,12 @@ native('current tenant positive writes with genuine restricted execution', () =>
       } catch (error) {
         cleanupFailures.push(error)
       }
+      const applicationEnded = await Promise.allSettled(
+        [...applicationDisposers].map((dispose) => dispose()),
+      )
+      for (const result of applicationEnded)
+        if (result.status === 'rejected') cleanupFailures.push(result.reason)
+      vi.unstubAllEnvs()
       const ended = await Promise.allSettled(opened.map((client) => client.end()))
       for (const result of ended)
         if (result.status === 'rejected') cleanupFailures.push(result.reason)
@@ -331,6 +342,9 @@ native('current tenant positive writes with genuine restricted execution', () =>
     const { db, client } = await import('../../db/db')
     const { closeSystemClient } = await import('../../db/system-db')
     const { closeAuthClients } = await import('../../../../packages/db/src/auth-client')
+    applicationDisposers.add(closeAuthClients)
+    applicationDisposers.add(() => client.end({ timeout: 5 }))
+    applicationDisposers.add(closeSystemClient)
     try {
       await withRLSContext(async () => {
         const actor = await db.execute<{ role: string; user_id: string; organization_id: string }>(
@@ -584,11 +598,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
         })
       }
     } finally {
-      try {
-        await Promise.all([closeAuthClients(), client.end({ timeout: 5 }), closeSystemClient()])
-      } finally {
-        vi.unstubAllEnvs()
-      }
+      vi.unstubAllEnvs()
     }
   }, 120000)
 
@@ -667,7 +677,6 @@ native('current tenant positive writes with genuine restricted execution', () =>
   })
 
   it('executes actual external-reference service inserts and selector updates through the system proxy', async () => {
-    vi.resetModules()
     vi.stubEnv('DATABASE_URL', frontendRuntimeUrl)
     vi.stubEnv('AUTH_DATABASE_URL', frontendAuthUrl)
     vi.stubEnv('SYSTEM_DATABASE_URL', frontendSystemUrl)
@@ -675,8 +684,6 @@ native('current tenant positive writes with genuine restricted execution', () =>
     vi.stubEnv('DATABASE_TYPE', 'postgresql')
     const { WageEnrichmentService } =
       await import('../../lib/services/external-data/wage-enrichment-service')
-    const { client } = await import('../../db/db')
-    const { closeSystemClient } = await import('../../db/system-db')
     const service = new WageEnrichmentService()
     const wage: WageData = {
       GEO: '01',
@@ -799,7 +806,6 @@ native('current tenant positive writes with genuine restricted execution', () =>
           [syncIds],
         )
       } finally {
-        await Promise.all([client.end({ timeout: 5 }), closeSystemClient()])
         vi.unstubAllEnvs()
       }
     }

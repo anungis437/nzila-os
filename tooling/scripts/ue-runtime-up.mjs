@@ -65,6 +65,8 @@ if (CANONICAL_CURRENT && LEGACY_BOOTSTRAP) throw new Error('UE_CANONICAL_QA_MODE
 if (CANONICAL_CURRENT && POSTGRES_VERSION !== '16') throw new Error('UE_CANONICAL_QA_POSTGRES16_REQUIRED')
 if (CANONICAL_CURRENT && !FRESH) throw new Error('UE_CANONICAL_QA_FRESH_FLAG_REQUIRED')
 if (CANONICAL_CURRENT && resolve(process.env.TSX_TSCONFIG_PATH ?? '') !== join(APP, 'tsconfig.json')) throw new Error('UE_CANONICAL_QA_APP_TSCONFIG_REQUIRED')
+// Child commands may change cwd (including pnpm --filter); retain the validated app config.
+if (CANONICAL_CURRENT) process.env.TSX_TSCONFIG_PATH = join(APP, 'tsconfig.json')
 if (!['15', '16'].includes(POSTGRES_VERSION)) throw new Error('Only PostgreSQL 15 and 16 are supported for disposable QA fixtures')
 const PLATFORM_DB = 'ue_platform_sandbox'
 const isWin = process.platform === 'win32'

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Select official HTTPS Ubuntu archives on disposable GitHub-hosted runners.
+"""Select the HTTPS Ubuntu cloud mirror on disposable GitHub-hosted runners.
 
-APT's mirror+file transport can retain the failing Azure mirror even after
-reporting fallback URLs. Preserve suites, components and Signed-By directives;
+The public archive HTTPS route has repeatedly failed on the hosted runner,
+while the Ubuntu Azure cloud mirror serves the same signed suite metadata over HTTPS. Preserve suites, components and Signed-By directives;
 only replace Ubuntu archive transport URIs. Never change package trust policy.
 """
 import json
@@ -18,12 +18,14 @@ from urllib.error import URLError
 
 def rewrite_source_text(text: str) -> str:
     transports = {
-        'mirror+file:/etc/apt/apt-mirrors.txt': 'https://archive.ubuntu.com/ubuntu',
-        'mirror+file:/etc/apt/apt-security-mirrors.txt': 'https://security.ubuntu.com/ubuntu',
-        'http://azure.archive.ubuntu.com/ubuntu': 'https://archive.ubuntu.com/ubuntu',
-        'https://azure.archive.ubuntu.com/ubuntu': 'https://archive.ubuntu.com/ubuntu',
-        'http://archive.ubuntu.com/ubuntu': 'https://archive.ubuntu.com/ubuntu',
-        'http://security.ubuntu.com/ubuntu': 'https://security.ubuntu.com/ubuntu',
+        'mirror+file:/etc/apt/apt-mirrors.txt': 'https://azure.archive.ubuntu.com/ubuntu',
+        'mirror+file:/etc/apt/apt-security-mirrors.txt': 'https://azure.archive.ubuntu.com/ubuntu',
+        'http://azure.archive.ubuntu.com/ubuntu': 'https://azure.archive.ubuntu.com/ubuntu',
+        'https://azure.archive.ubuntu.com/ubuntu': 'https://azure.archive.ubuntu.com/ubuntu',
+        'http://archive.ubuntu.com/ubuntu': 'https://azure.archive.ubuntu.com/ubuntu',
+        'http://security.ubuntu.com/ubuntu': 'https://azure.archive.ubuntu.com/ubuntu',
+        'https://archive.ubuntu.com/ubuntu': 'https://azure.archive.ubuntu.com/ubuntu',
+        'https://security.ubuntu.com/ubuntu': 'https://azure.archive.ubuntu.com/ubuntu',
     }
     transports.update({before + '/': after + '/' for before, after in list(transports.items())})
     # Only a whole whitespace-delimited APT URI can match. A hostname inside
@@ -81,7 +83,7 @@ def validated_resolution(hostname: str, data: dict):
 def configure_archive_resolution() -> list[dict]:
     """Keep normal TLS/GPG trust while avoiding the runner's failing resolver."""
     resolutions = []
-    for hostname in ('archive.ubuntu.com', 'security.ubuntu.com'):
+    for hostname in ('azure.archive.ubuntu.com',):
         query = urlencode({'name': hostname, 'type': 'A', 'cd': 'false',
                            'edns_client_subnet': '0.0.0.0/0'})
         # Default HTTPS validation remains enabled for both public resolvers.
@@ -155,13 +157,15 @@ def configure() -> None:
             'mirror+file:/etc/apt/apt-mirrors.txt',
             'mirror+file:/etc/apt/apt-security-mirrors.txt',
             'http://azure.archive.ubuntu.com/ubuntu',
-            'https://azure.archive.ubuntu.com/ubuntu',
+            'http://archive.ubuntu.com/ubuntu',
+            'https://archive.ubuntu.com/ubuntu',
+            'http://security.ubuntu.com/ubuntu',
+            'https://security.ubuntu.com/ubuntu',
         }
         obsolete_transports |= {uri + '/' for uri in list(obsolete_transports)}
         if active_tokens.intersection(obsolete_transports):
             raise SystemExit('An unconverted Ubuntu mirror remains; refusing partial configuration')
-        official_transports = {'https://archive.ubuntu.com/ubuntu',
-                               'https://security.ubuntu.com/ubuntu'}
+        official_transports = {'https://azure.archive.ubuntu.com/ubuntu'}
         official_transports |= {uri + '/' for uri in list(official_transports)}
         official_found |= bool(active_tokens.intersection(official_transports))
         if updated != original:

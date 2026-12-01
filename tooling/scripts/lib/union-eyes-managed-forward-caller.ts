@@ -146,7 +146,7 @@ async function assertInitialManagedCallerPreimage(source:ManagedForwardSourceCon
   }
  }
 }
-export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Client;provider:pg.Client;runtime:pg.Client;baseline:ObservedForwardBaseline;baselineManifest:ReviewedFile;currentPlan:ReviewedFile;currentDump:ReviewedFile;currentExport:{catalogue:UpgradeObject[];applicationSourceSha:string;sourcePlanDigest:string};qualificationSourceSha:string;out:string;fixture:OwnedManagedForwardFixture}){
+export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Client;provider:pg.Client;runtime:pg.Client;baseline:ObservedForwardBaseline;baselineManifest:ReviewedFile;baselineLayout?:ReviewedFile;currentPlan:ReviewedFile;currentDump:ReviewedFile;currentExport:{catalogue:UpgradeObject[];applicationSourceSha:string;sourcePlanDigest:string};qualificationSourceSha:string;out:string;fixture:OwnedManagedForwardFixture}){
  const {operator,provider,runtime,baseline}=args
  const fixtureAttestation=await assertOwnedManagedForwardFixture({operator,provider,runtime},args.fixture)
  assert.equal(args.currentExport.applicationSourceSha,args.qualificationSourceSha,'UE_MANAGED_CALLER_CURRENT_EXPORT_SOURCE_MISMATCH')
@@ -155,7 +155,7 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  const dump=fs.readFileSync(args.currentDump.path,'utf8');assert.equal(sha(dump),args.currentDump.sha256,'UE_MANAGED_CALLER_DUMP_BYTES_CHANGED')
  const bundle=await createManagedForwardCallerBundle(baseline,{...args.currentExport,dump})
  const bundleFile=path.join(args.out,'source-forward-bundle.json');fs.writeFileSync(bundleFile,JSON.stringify(bundle,null,2)+'\n',{mode:0o600,flag:'wx'})
- const inputs:ManagedCurrentInputs={baselineManifest:args.baselineManifest,currentDump:args.currentDump,forwardBundle:{path:bundleFile,sha256:sha(fs.readFileSync(bundleFile))}}
+ const inputs:ManagedCurrentInputs={baselineManifest:args.baselineManifest,...(args.baselineLayout?{baselineLayout:args.baselineLayout}:{}),currentDump:args.currentDump,forwardBundle:{path:bundleFile,sha256:sha(fs.readFileSync(bundleFile))}}
  const source=await prepareCanonicalManagedForwardSource(plan,inputs)
  const clients={catalog:operator,receipt:provider,ledger:provider}
  const progressStarted=Date.now()

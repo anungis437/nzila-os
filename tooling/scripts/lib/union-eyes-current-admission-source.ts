@@ -214,6 +214,7 @@ export function assertSourceAdmissionEnvelope(value:unknown,witness:unknown,plan
 interface ReviewedFile {path:string;sha256:string}
 export interface ManagedCurrentInputs {
  baselineManifest:ReviewedFile
+ baselineLayout?:ReviewedFile
  currentDump:ReviewedFile
  forwardBundle:ReviewedFile
 }
@@ -258,7 +259,7 @@ async function prepareManagedForwardSourceData(plan:V2Plan,inputs:ManagedCurrent
  if(approved.version!=='UE_REVIEWED_MANAGED_CURRENT_PROVENANCE/1'||approved.ledgerRows!==40)throw Error('UE_MANAGED_SOURCE_PROVENANCE_VERSION')
  reviewedBytes(inputs.baselineManifest)
  const {loadObservedForwardBaseline,observedLedgerNamespaceCatalog}=await import('./ue-observed-forward-baseline')
- const baseline=loadObservedForwardBaseline(inputs.baselineManifest.path,inputs.baselineManifest.sha256)
+ const baseline=loadObservedForwardBaseline(inputs.baselineManifest.path,inputs.baselineManifest.sha256,inputs.baselineLayout)
  if(baseline.manifest.applicationSourceSha!==approved.applicationSourceSha||baseline.manifest.artifactManifest.sha256!==approved.artifactManifestSha256||baseline.manifest.sourcePlan.sha256!==approved.sourcePlanFileSha256||baseline.sourcePlanDigest!==approved.sourcePlanDigest||baseline.metadataFileSha256!==approved.metadataFileSha256||!isDeepStrictEqual(Object.fromEntries(Object.entries(baseline.manifest.files).map(([name,file])=>[name,file.sha256])),approved.files)||!isDeepStrictEqual(baseline.bootstrap,approved.bootstrap)||baseline.ledger.length!==approved.ledgerRows)
   throw Error('UE_MANAGED_SOURCE_BASELINE_NOT_REVIEWED')
  const {retainedForwardProfile,planCanonicalForwardUpgrade,managedCatalogMetadataReadStatement}=await import('./ue-v2-forward-upgrade')

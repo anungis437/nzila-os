@@ -46,8 +46,17 @@ jobs:
   qualify:
     name: Native managed upgrade and preservation proof
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
+      - name: Refuse private baseline input outside the same repository
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ] && [ "$PR_HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then
+            echo '::error::UE_REVIEWED_BASELINE_SAME_REPOSITORY_REQUIRED'
+            exit 1
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -60,7 +69,7 @@ jobs:
         run: |
           node tooling/scripts/generate-ue-v2-staging-candidate.mjs --check
           node --test tooling/scripts/lib/union-eyes-v2-staging-release.test.mjs
-          pnpm exec tsx --test tooling/scripts/lib/ue-v2-forward-upgrade.test.ts tooling/scripts/lib/ue-v2-retained-audit-acl.test.ts tooling/scripts/lib/ue-v2-navigation-source.test.ts
+          pnpm exec tsx --test tooling/scripts/lib/ue-v2-forward-upgrade.test.ts tooling/scripts/lib/ue-v2-retained-audit-acl.test.ts tooling/scripts/lib/ue-v2-navigation-source.test.ts tooling/scripts/lib/ue-observed-forward-baseline.test.ts tooling/scripts/lib/ue-reviewed-baseline-ci-input.test.ts
           python3 -m unittest discover -s tooling/scripts -p test_run_ue_v2_forward_upgrade_job.py -v
           pnpm exec tsc --project tooling/scripts/ue-v2-forward-upgrade.tsconfig.json
       - name: Hash-locked interpreter wheelhouse
@@ -99,13 +108,77 @@ jobs:
                <(sha256sum "$UE_V2_WHEELHOUSE/"*.whl | awk '{print $1}' | sort)
           pnpm --dir .ue-previous-source install --frozen-lockfile --ignore-scripts
           pnpm --dir .ue-previous-source exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-old-export"
-      - name: Qualify the current schema export and retained managed upgrade
+      # Retain the original cccfc8-to-6a historical owner/ACL/rollback cohort
+      # under its exact original engine. Its result is historical regression
+      # evidence only; it never qualifies the current candidate.
+      - name: Reproduce the frozen historical owner and ACL regression controls
+        env:
+          TSX_TSCONFIG_PATH: ${{ runner.temp }}/ue-historical-engine/apps/union-eyes/tsconfig.json
+          UE_V2_WHEELHOUSE: ${{ runner.temp }}/ue-historical-wheels
+        run: |
+          set -euo pipefail
+          git clone --shared --no-checkout "$GITHUB_WORKSPACE" "$RUNNER_TEMP/ue-historical-engine"
+          git -C "$RUNNER_TEMP/ue-historical-engine" checkout --detach 8b2583405b5265f78d5b627fafa79fe508f33b02
+          test "$(git -C "$RUNNER_TEMP/ue-historical-engine" rev-parse HEAD)" = 8b2583405b5265f78d5b627fafa79fe508f33b02
+          mkdir -p "$UE_V2_WHEELHOUSE"
+          docker run --rm --platform linux/amd64 \
+            -v "$RUNNER_TEMP/ue-historical-engine/apps/union-eyes/backend/requirements.lock:/req/requirements.lock:ro" \
+            -v "$UE_V2_WHEELHOUSE:/wheels" \
+            python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce \
+            python -m pip download --quiet --disable-pip-version-check --no-cache-dir \
+            --require-hashes --no-deps --only-binary=:all: -r /req/requirements.lock -d /wheels
+          diff <(grep -o 'sha256:[0-9a-f]*' "$RUNNER_TEMP/ue-historical-engine/apps/union-eyes/backend/requirements.lock" | cut -d: -f2 | sort) \
+               <(sha256sum "$UE_V2_WHEELHOUSE/"*.whl | awk '{print $1}' | sort)
+          pnpm --dir "$RUNNER_TEMP/ue-historical-engine" install --frozen-lockfile --ignore-scripts
+          pnpm --dir "$RUNNER_TEMP/ue-historical-engine" exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-historical-export"
+          pnpm --dir "$RUNNER_TEMP/ue-historical-engine" exec tsx tooling/scripts/prove-ue-v2-forward-upgrade.cts \
+            --before "$RUNNER_TEMP/ue-old-export" --after "$RUNNER_TEMP/ue-historical-export" --out "$RUNNER_TEMP/ue-historical-upgrade-proof"
+
+      - name: Qualify the current schema export
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: pnpm exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-current-export"
+
+      - name: Verify the checked-in immutable source fixture
+        run: |
+          echo "66a3e5838541e3eb71a0fff796d6e34ff20c2faaf5c4fc026467463b53b6a422  tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip" | sha256sum --check --status
+
+      - name: Materialize the private reviewed baseline without copying a founder key
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+          UE_V2_REVIEWED_BASELINE_CI_INPUT: ${{ secrets.UE_V2_REVIEWED_BASELINE_CI_INPUT }}
+        run: |
+          node --import tsx tooling/scripts/prepare-ue-v2-reviewed-forward-baseline.cts \
+            --archive "$GITHUB_WORKSPACE/tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip" --out "$RUNNER_TEMP/ue-reviewed-baseline"
+
+      - name: Qualify the current source-authorized managed upgrade and preservation
         env:
           TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
         run: |
-          pnpm exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-current-export"
+          set -euo pipefail
+          umask 077
+          BASELINE_SHA="$(sha256sum "$RUNNER_TEMP/ue-reviewed-baseline/manifest.json" | cut -d' ' -f1)"
+          LAYOUT_SHA="$(sha256sum "$RUNNER_TEMP/ue-reviewed-baseline/layout.json" | cut -d' ' -f1)"
+          PLAN_SHA="$(sha256sum docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json | cut -d' ' -f1)"
+          set +e
           pnpm exec tsx tooling/scripts/prove-ue-v2-forward-upgrade.cts \
-            --before "$RUNNER_TEMP/ue-old-export" --after "$RUNNER_TEMP/ue-current-export" --out "$RUNNER_TEMP/ue-upgrade-proof"
+            --observed-baseline "$RUNNER_TEMP/ue-reviewed-baseline/manifest.json" --observed-baseline-sha256 "$BASELINE_SHA" \
+            --observed-baseline-layout "$RUNNER_TEMP/ue-reviewed-baseline/layout.json" --observed-baseline-layout-sha256 "$LAYOUT_SHA" \
+            --after "$RUNNER_TEMP/ue-current-export" \
+            --source-plan "$GITHUB_WORKSPACE/docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json" --source-plan-sha256 "$PLAN_SHA" \
+            --out "$RUNNER_TEMP/ue-upgrade-proof" > "$RUNNER_TEMP/ue-reviewed-baseline/qualification.private.log" 2>&1
+          result=$?
+          set -e
+          if [ "$result" != 0 ]; then
+            echo '::error::UE_REVIEWED_MANAGED_SOURCE_PROOF_FAILED'
+            exit "$result"
+          fi
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path')
+          const result = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'ue-upgrade-proof/receipt.json')))
+          if (result.status !== 'PASS_DISPOSABLE_SOURCE_AUTHORIZED_MANAGED_FORWARD_UPGRADE' || !result.defaultPoolAdmission?.passed || !result.originalMetadataPreserved || result.historicalPrefixExecuted !== false) throw Error('UE_REVIEWED_MANAGED_SOURCE_RECEIPT_REQUIRED')
+          console.log(JSON.stringify({status:result.status,historicalPrefixExecuted:false,stagingAcceptance:false}))
+          NODE
 
       # A PR proves its proposed schema in the disposable database. Live assets
       # additionally require the admitted application binding, which is checked
@@ -134,6 +207,24 @@ jobs:
           path: ${{ runner.temp }}/ue-upgrade-proof/receipt.json
           if-no-files-found: warn
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ue-historical-forward-upgrade-proof-${{ github.run_id }}
+          path: ${{ runner.temp }}/ue-historical-upgrade-proof/receipt.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove only the owned temporary private baseline
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path')
+          const owned = path.join(process.env.RUNNER_TEMP, 'ue-reviewed-baseline')
+          if (fs.existsSync(owned)) {
+            if (!fs.lstatSync(owned).isDirectory() || fs.readFileSync(path.join(owned, '.ue-reviewed-baseline-owner'), 'utf8') !== 'UE_REVIEWED_BASELINE_INPUT/1\n') throw Error('UE_BASELINE_CLEANUP_OWNER_REQUIRED')
+            fs.rmSync(owned, {recursive:true})
+          }
+          NODE
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:

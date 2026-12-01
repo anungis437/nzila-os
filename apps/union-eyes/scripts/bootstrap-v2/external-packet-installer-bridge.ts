@@ -9,10 +9,11 @@ import {compileAuthBootstrapSql} from './auth-sql'
 import {compileAuthorityMembershipReaderSql} from '../../lib/authority/store/platform-identity'
 import {compileExternalReadPrerequisiteGrantsSql} from '../../lib/external-resource-read/source'
 import {registeredSecurityCompanions} from '../../db/auth/security-companions'
-import {compileExternalPacketCurrentInstallationSql,externalPacketDeclaredColumns} from '../../db/auth/external-packet-companion'
+import {compileExternalPacketCurrentInstallationSql,externalPacketPhysicalColumnRequirements} from '../../db/auth/external-packet-companion'
 import {EXTERNAL_PACKET_OWNER} from '../../lib/representation-workflows/external-packet-owner'
 import {EXTERNAL_PACKET_CURRENT_FUNCTIONS} from '../../lib/representation-workflows/external-packet-current-program'
 import {CASE_AUTHORITY_READER_ROLE} from '../../db/auth/case-authority-reader-schema'
+import {EXTERNAL_PACKET_DIRECTORY_COLUMNS} from '../../lib/representation-workflows/external-packet-source-policies'
 import {INSTALLER_OWNER_CONTEXT_QUERY,preservingSchemaCreateHandoff} from '../../db/auth/installer-owner-context'
 import {projectCurrentCompilerSecurity,type CurrentFunctionDescriptor} from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
 import {projectFunctionExecutionAttributes,type FunctionExecutionAttributes} from '../../../../tooling/scripts/lib/union-eyes-function-execution-attributes'
@@ -92,7 +93,12 @@ export async function compileExternalPacketInstallerBridge(databaseName:string){
  const expectedBefore=before.filter(owned),expectedAfter=after.filter(owned)
  const check=(functions:readonly CurrentFunctionDescriptor[])=>functions.map(fn=>{const header=headers.find(item=>item.signature===fn.signature);if(!header||header.variadic!==null||header.support!==null)throw Error('Exact packet installer execution header required');return matches(fn,header)}).join(' AND ')
  const names=[...new Set(EXTERNAL_PACKET_CURRENT_FUNCTIONS.map(fn=>fn.name))]
- const columns=[...externalPacketDeclaredColumns(),...[externalPacketRequests,externalPacketEvents].map(table=>{const config=getTableConfig(table);return{table:config.name,select:config.columns.map(column=>column.name).sort()}})]
+ // Source geometry is independent of purpose-limited read grants. The existing
+ // directory lookup remains its explicit four-column subset; every other table
+ // (including case_respondents) must match its full declared physical columns.
+ const columns=[...externalPacketPhysicalColumnRequirements().map(entry=>({table:entry.table,
+  select:entry.table==='organization_members'?[...EXTERNAL_PACKET_DIRECTORY_COLUMNS]:entry.columns})),
+  ...[externalPacketRequests,externalPacketEvents].map(table=>{const config=getTableConfig(table);return{table:config.name,select:config.columns.map(column=>column.name).sort()}})]
  const columnChecks=columns.map(entry=>`EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=${literal(entry.table)} AND c.relkind='r' AND pg_get_userbyid(c.relowner)='ue_v2_owner' AND c.relrowsecurity AND c.relforcerowsecurity
   AND ${entry.table==='organization_members'?array(entry.select)+' <@':'ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attname::text)='}${entry.table==='organization_members'?'ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped)':array(entry.select)})`).join(' AND ')
  const context=`IF session_user<>'${EXTERNAL_PACKET_INSTALLER_LOGIN}' OR current_user<>'${owner}' OR current_database()<>${literal(databaseName)}

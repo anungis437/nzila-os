@@ -82,10 +82,17 @@ async function main() {
   const observedIndex = process.argv.indexOf('--observed-baseline')
   const observedDigestIndex = process.argv.indexOf('--observed-baseline-sha256')
   const baselineOnly = process.argv.includes('--restore-observed-baseline-only')
+  const layoutIndex = process.argv.indexOf('--observed-baseline-layout')
+  const layoutDigestIndex = process.argv.indexOf('--observed-baseline-layout-sha256')
+  assert((layoutIndex > 0) === (layoutDigestIndex > 0), 'OBSERVED_BASELINE_LAYOUT_REFERENCE_PAIR_REQUIRED')
+  assert(layoutIndex < 0 || observedIndex > 0, 'OBSERVED_BASELINE_LAYOUT_REQUIRES_OBSERVED_SOURCE')
+  const baselineLayout = layoutIndex > 0
+    ? { path: arg('--observed-baseline-layout'), sha256: process.argv[layoutDigestIndex + 1] ?? '' }
+    : undefined
   assert(!baselineOnly || observedIndex > 0, 'OBSERVED_BASELINE_ONLY_REQUIRES_REVIEWED_INPUT')
   if (observedIndex > 0) assert(observedDigestIndex > 0 && !process.argv.includes('--before'), 'OBSERVED_BASELINE_DIGEST_AND_UNAMBIGUOUS_INPUT_REQUIRED')
   const observed = observedIndex > 0
-    ? loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1] ?? '')
+    ? loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1] ?? '', baselineLayout)
     : undefined
   const before = observed
     ? { report: observed.report, catalog: observed.catalog, dir: path.dirname(observed.manifest.files['schema.sql'].path) }
@@ -230,7 +237,7 @@ async function main() {
       await restoreObservedLedger(provider, c, observed)
       await assertObservedMetadataPreserved(provider, observed)
       if (baselineOnly) {
-        loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1])
+        loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1], baselineLayout)
         assert.deepEqual(sourceHashes(), toolSources, 'PROOF_TOOL_SOURCE_CHANGED_DURING_EXECUTION')
         const result = { status: 'PASS_OWNED_OBSERVED_CANONICAL_BASELINE_RESTORE', qualificationSourceSha, toolSources, image,
           applicationSource: observed.manifest.applicationSourceSha, exporterSource: observed.report.applicationSourceSha,
@@ -252,13 +259,13 @@ async function main() {
       const planFile={path:arg('--source-plan'),sha256:process.argv[planDigestIndex+1]??''}
       const runtime=await open('ue_staging_runtime',loginPasswords.ue_staging_runtime,'ue_v2_staging','union_eyes_runtime')
       const result=await proveManagedForwardOnRestoredSource({operator:c,provider,runtime,baseline:observed,
-        baselineManifest:{path:arg('--observed-baseline'),sha256:observed.manifestSha256},currentPlan:planFile,
+        baselineManifest:{path:arg('--observed-baseline'),sha256:observed.manifestSha256},...(baselineLayout?{baselineLayout}:{}),currentPlan:planFile,
         currentDump:{path:path.join(after.dir,'schema.sql'),sha256:after.report.files['schema.sql'].sha256},
         currentExport:{catalogue:after.catalog,applicationSourceSha:after.report.applicationSourceSha,sourcePlanDigest:after.report.sourcePlanDigest},
         qualificationSourceSha,out,fixture:{id:containerId,name:container,owner:fixtureOwner,port,image}})
-      loadObservedForwardBaseline(arg('--observed-baseline'),observed.manifestSha256)
+      loadObservedForwardBaseline(arg('--observed-baseline'),observed.manifestSha256,baselineLayout)
       assert.deepEqual(sourceHashes(),toolSources,'PROOF_TOOL_SOURCE_CHANGED_DURING_EXECUTION')
-      fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify({...result,qualificationSourceSha,toolSources,image,originalSource:observed.manifest.applicationSourceSha,baselineManifestSha256:observed.manifestSha256,observedSourceCatalogProof},null,2)+'\n',{mode:0o600,flag:'wx'})
+      fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify({...result,qualificationSourceSha,toolSources,image,originalSource:observed.manifest.applicationSourceSha,baselineManifestSha256:observed.manifestSha256,...(baselineLayout?{baselineLayoutSha256:baselineLayout.sha256}:{}),observedSourceCatalogProof},null,2)+'\n',{mode:0o600,flag:'wx'})
       console.log(JSON.stringify({status:result.status,statements:result.execution.statements,syntheticRows:result.syntheticPreservation.rows,stagingAcceptance:false}))
       passed=true
       return
@@ -610,7 +617,7 @@ async function main() {
     }
     if (observed) {
       await assertObservedMetadataPreserved(provider, observed)
-      loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1])
+      loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1], baselineLayout)
     }
     assert.deepEqual(sourceHashes(), toolSources, 'PROOF_TOOL_SOURCE_CHANGED_DURING_EXECUTION')
     fs.writeFileSync(path.join(out, 'receipt.json'), JSON.stringify(result, null, 2))

@@ -30,6 +30,11 @@ RUN pnpm deploy --filter @nzila/orchestrator-api --prod=false --legacy --ignore-
 # ---- Runtime stage ----
 FROM node:22-alpine AS runtime
 
+# Runtime launches Node directly; package managers are build-only.
+RUN rm -rf /usr/local/lib/node_modules/npm \
+           /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
 RUN apk update && apk upgrade --no-cache zlib && rm -rf /var/cache/apk/*
 
 WORKDIR /app

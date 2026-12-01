@@ -98,7 +98,7 @@ async function main() {
   phase = 'SOURCE_PLAN_CHECK'
   execFileSync('pnpm', ['exec', 'tsx', path.join(base, 'plan.ts'), '--self-test', '--check'], {
     cwd: root,
-    env: process.env,
+    env: { ...process.env, TSX_TSCONFIG_PATH: path.join(root, 'apps/union-eyes/tsconfig.json') },
     stdio: 'pipe',
     timeout: 240000,
     maxBuffer: 4 * 1024 * 1024,

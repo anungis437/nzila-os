@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {parseSql} from '../lib/sql-census/parse'
 import {compileMinimumRoleProvisioningSql} from './minimum-installer'
 import {compileSyntheticAuthFixtureSql} from './auth-fixture'
-import {EXTERNAL_PACKET_SOURCE_TABLES} from '../../lib/representation-workflows/external-packet-source-policies'
+import {EXTERNAL_PACKET_SOURCE_TABLES,EXTERNAL_PACKET_RESPONDENT_COLUMNS} from '../../lib/representation-workflows/external-packet-source-policies'
 import {PGlite} from '@electric-sql/pglite'
 import {describe,expect,it} from 'vitest'
 import {compileExternalPacketRolePreparationSql,compileExternalPacketRoleFinalizationSql,compileExternalPacketInstallerBridge,externalPacketAtomicStatement,assertExternalPacketInstallerBridge} from './external-packet-installer-bridge'
@@ -109,6 +109,12 @@ describe('fixed114 private-role construction handoff',()=>{
    expect((await db.query<{n:number}>("SELECT count(*)::integer AS n FROM pg_auth_members m JOIN pg_roles r ON r.oid IN(m.roleid,m.member) WHERE r.rolname='ue_external_packet_reader'")).rows[0].n).toBe(0)
    expect((await db.query<{allowed:boolean}>("SELECT has_schema_privilege('ue_external_packet_reader','public','CREATE') AS allowed")).rows[0].allowed).toBe(false)
    expect((await db.query<{n:number}>("SELECT count(*)::integer AS n FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE r.rolname='ue_external_packet_reader'")).rows[0].n).toBe(bridge.sourceFunctions.filter(fn=>fn.owner==='ue_external_packet_reader').length)
+   const respondentColumns=(await db.query<{attname:string}>("SELECT attname FROM pg_attribute WHERE attrelid='public.case_respondents'::regclass AND attnum>0 AND NOT attisdropped ORDER BY attname")).rows.map(row=>row.attname)
+   expect(respondentColumns).toContain('recorded_by');expect(EXTERNAL_PACKET_RESPONDENT_COLUMNS).not.toContain('recorded_by')
+   for(const column of respondentColumns){
+    const allowed=(await db.query<{allowed:boolean}>("SELECT has_column_privilege('ue_external_packet_reader','public.case_respondents',$1,'SELECT') AS allowed",[column])).rows[0].allowed
+    expect(allowed,column).toBe(EXTERNAL_PACKET_RESPONDENT_COLUMNS.some(required=>required===column))
+   }
    for(const role of ['union_eyes_runtime','union_eyes_system'])for(const table of ['ue_external_packet_requests','ue_external_packet_events']){
     expect((await db.query<{allowed:boolean}>("SELECT has_table_privilege($1,$2,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_any_column_privilege($1,$2,'SELECT,INSERT,UPDATE,REFERENCES') AS allowed",[role,'public.'+table])).rows[0].allowed).toBe(false)
     await db.exec('SET SESSION AUTHORIZATION '+role)
@@ -131,6 +137,19 @@ describe('fixed114 private-role construction handoff',()=>{
    await db.exec('RESET ROLE;SET SESSION AUTHORIZATION postgres')
    expect((await db.query(INSTALLER_OWNER_CONTEXT_QUERY)).rows).toEqual(before)
    expect((await db.query<{n:number}>("SELECT count(*)::integer AS n FROM pg_auth_members m JOIN pg_roles r ON r.oid IN(m.roleid,m.member) WHERE r.rolname='ue_external_packet_reader'")).rows[0].n).toBe(0)
+   expect((await db.query<{n:number}>("SELECT count(*)::integer AS n FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE r.rolname='ue_external_packet_reader'")).rows[0].n).toBe(0)
+   await assertExternalPacketInstallerBridge(bridge,execute)
+  }finally{await db.close()}
+ },30000)
+ it.each(['ALTER TABLE public.case_respondents ADD COLUMN unapproved_probe text','ALTER TABLE public.case_respondents DROP COLUMN recorded_by'])('refuses changed full respondent geometry outside the narrow read grant (%s)',async mutation=>{
+  const {db,bridge,execute}=await atomicFixture()
+  try{
+   await db.exec(mutation)
+   const before=(await db.query(INSTALLER_OWNER_CONTEXT_QUERY)).rows
+   await db.exec('SET SESSION AUTHORIZATION ue_v2_fixture_installer')
+   await expect(db.query(bridge.constructSql)).rejects.toThrow('EXACT_SOURCE_PREIMAGE')
+   await db.exec('RESET ROLE;SET SESSION AUTHORIZATION postgres')
+   expect((await db.query(INSTALLER_OWNER_CONTEXT_QUERY)).rows).toEqual(before)
    expect((await db.query<{n:number}>("SELECT count(*)::integer AS n FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner WHERE r.rolname='ue_external_packet_reader'")).rows[0].n).toBe(0)
    await assertExternalPacketInstallerBridge(bridge,execute)
   }finally{await db.close()}

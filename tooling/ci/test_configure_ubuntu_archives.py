@@ -21,8 +21,23 @@ class ArchiveConfigurationTests(unittest.TestCase):
                     'Suites: noble noble-updates\nComponents: main universe\n'
                     'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n')
         expected = original.splitlines()
-        expected[1] = 'URIs: https://archive.ubuntu.com/ubuntu'
+        expected[1] = 'URIs: https://azure.archive.ubuntu.com/ubuntu'
         self.assertEqual(archives.rewrite_source_text(original), '\n'.join(expected) + '\n')
+
+    def test_all_original_suite_and_trust_fields_survive_cloud_transport_selection(self):
+        for transport in ('mirror+file:/etc/apt/apt-mirrors.txt',
+                          'mirror+file:/etc/apt/apt-security-mirrors.txt',
+                          'http://archive.ubuntu.com/ubuntu', 'https://archive.ubuntu.com/ubuntu',
+                          'http://security.ubuntu.com/ubuntu', 'https://security.ubuntu.com/ubuntu',
+                          'http://azure.archive.ubuntu.com/ubuntu', 'https://azure.archive.ubuntu.com/ubuntu'):
+            for suffix in ('', '/'):
+                original = ('Types: deb\nURIs: ' + transport + suffix + '\n'
+                            'Suites: noble noble-updates noble-backports noble-security\n'
+                            'Components: main restricted universe multiverse\n'
+                            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n')
+                expected = original.splitlines()
+                expected[1] = 'URIs: https://azure.archive.ubuntu.com/ubuntu' + suffix
+                self.assertEqual(archives.rewrite_source_text(original), '\n'.join(expected) + '\n')
 
     def test_hostname_mentions_in_other_urls_and_comments_are_unchanged(self):
         for value in (
@@ -76,7 +91,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
                 self.assertEqual((root / 'etc/hosts').read_text(), first)
                 self.assertTrue(first.startswith('127.0.0.1 localhost\n::1 localhost6\n'))
                 self.assertEqual(first.count('# BEGIN NZILA_CI_UBUNTU'), 1)
-                self.assertIn('185.125.190.81 archive.ubuntu.com', first)
+                self.assertIn('185.125.190.81 azure.archive.ubuntu.com', first)
                 self.assertIn('Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg',
                               (root / 'etc/apt/sources.list.d/ubuntu.sources').read_text())
 
@@ -120,7 +135,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
             root = self.make_fixture(directory)
             before = (root / 'etc/hosts').read_bytes()
             response = {'Status': 0, 'CD': False, 'Answer': [
-                {'name': 'archive.ubuntu.com.', 'type': 1, 'TTL': 60, 'data': '10.1.2.3'}]}
+                {'name': 'azure.archive.ubuntu.com.', 'type': 1, 'TTL': 60, 'data': '10.1.2.3'}]}
             with self.fixture_patches(root), patch.object(
                     archives, 'urlopen', return_value=io.BytesIO(json.dumps(response).encode())):
                 with self.assertRaises(SystemExit):
@@ -138,9 +153,9 @@ class ArchiveConfigurationTests(unittest.TestCase):
                 return self.dns_response(request, timeout)
             with self.fixture_patches(root), patch.object(archives, 'urlopen', side_effect=transient):
                 archives.configure()
-            self.assertEqual(len(calls), 4)
+            self.assertEqual(len(calls), 2)
             self.assertIn('cloudflare-dns.com', calls[1])
-            self.assertIn('185.125.190.81 security.ubuntu.com', (root / 'etc/hosts').read_text())
+            self.assertIn('185.125.190.81 azure.archive.ubuntu.com', (root / 'etc/hosts').read_text())
 
     def test_exhausted_resolvers_fail_without_changing_hosts(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -160,7 +175,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_fixture(directory)
             hosts = root / 'etc/hosts'
-            hosts.write_text('127.0.0.1 localhost\n185.125.190.82 archive.ubuntu.com\n')
+            hosts.write_text('127.0.0.1 localhost\n185.125.190.82 azure.archive.ubuntu.com\n')
             before = hosts.read_bytes()
             with self.fixture_patches(root), self.assertRaises(SystemExit):
                 archives.configure()

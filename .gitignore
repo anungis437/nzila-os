@@ -7,6 +7,8 @@ legacy/
 legacy-codebases/
 notion_export/
 *.zip
+# Immutable public-source fixture only; private qualification archives stay ignored.
+!tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip
 
 # ----- External advisory / reference material (commercial-licensed; not redistributable) ------
 infotech/

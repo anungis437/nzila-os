@@ -21,15 +21,19 @@ import {INSTALLER_OWNER_CONTEXT_QUERY} from './installer-owner-context'
 const literal=(value:string)=>`'${value.replaceAll("'","''")}'`
 export const COMPLETE_EXTERNAL_PACKET_SCOPE=EXTERNAL_PACKET_CURRENT_POLICY_TABLES.map(table=>'public.'+table).sort()
 /** Actual application exports plus the existing direct canonical scope/import declarations; no guessed columns. The async assertion also binds the whole physical source DDL. */
-export function externalPacketDeclaredColumns():ExternalPacketSourceColumnDescriptor[]{
+export function externalPacketPhysicalColumnRequirements(){
  const schemaExports:Record<string,unknown>=applicationSchema
  const declarations:unknown[]=[...Object.values(schemaExports),caseAuthorityScopes,caseRespondents,ueImportedDocumentEvidence]
  const tables=[...new Set(declarations.filter((value):value is PgTable=>is(value,PgTable)))]
  return EXTERNAL_PACKET_SOURCE_TABLES.map(table=>{
   const matches=tables.filter(value=>getTableConfig(value).name===table)
   if(matches.length!==1)throw Error('Exact exported external packet source table required: '+table)
-  return {table,select:externalPacketPurposeColumns(table,getTableConfig(matches[0]).columns.map(column=>column.name))}
+  return {table,columns:getTableConfig(matches[0]).columns.map(column=>column.name).sort()}
  })
+}
+/** Read grants remain purpose-limited; physical geometry is independently derived above. */
+export function externalPacketDeclaredColumns():ExternalPacketSourceColumnDescriptor[]{
+ return externalPacketPhysicalColumnRequirements().map(({table,columns})=>({table,select:externalPacketPurposeColumns(table,columns)}))
 }
 export function compileExternalPacketCurrentInstallationSql(){return compileExternalPacketCurrentProgramFromColumns(externalPacketDeclaredColumns())}
 /** This is mandatory before publication/installation: source declarations alone are not a substitute for actual physical-source binding. */
