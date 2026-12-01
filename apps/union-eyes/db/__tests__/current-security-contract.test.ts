@@ -75,7 +75,7 @@ describe('current security source projection', () => {
     // never writes a plan or bypasses the installer's source commitment check.
     for (const table of plan.tables) {
       const model = plan.currentModels.models.find(model => model.table === table.name)
-      if (model) table.authority = reconcileCurrentAuthority(model, table.authority ?? null) ?? undefined
+      if (model) table.authority = reconcileCurrentAuthority(model, table.authority ?? null) ?? null
     }
     const projected = await currentSecurityProjection(plan)
     expect(projected.tableGrants.find(grant => grant.table === 'auth_user' && grant.role === 'ue_framework_admin')?.privileges).toEqual(['DELETE','INSERT','SELECT','UPDATE'])
