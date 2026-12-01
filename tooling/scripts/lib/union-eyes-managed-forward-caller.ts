@@ -16,7 +16,7 @@ import {executeForwardUpgrade,verifyForwardTarget,assertForwardPreimage,forwardD
 import {runManagedDefaultPoolProof} from './ue-v2-managed-default-pool-proof.mjs'
 import {CURRENT_ADMISSION_TARGET_QUERY,type CurrentAdmissionTargetIdentity} from './union-eyes-current-metadata-observation'
 import {RETAINED_AUDIT_CATALOG_QUERY} from './ue-v2-retained-audit-acl'
-import {prepareCanonicalManagedForwardSource,bindCanonicalManagedForwardSource,issueCanonicalManagedCurrentWitness,projectCanonicalCurrentAdmission,assertSourceAdmissionEnvelope,type ManagedCurrentInputs} from './union-eyes-current-admission-source'
+import {prepareCanonicalManagedForwardSource,bindCanonicalManagedForwardSource,issueCanonicalManagedCurrentWitness,projectCanonicalCurrentAdmission,assertSourceAdmissionEnvelope,type ManagedCurrentInputs,type ManagedForwardSourceContext} from './union-eyes-current-admission-source'
 
 interface ReviewedFile {path:string;sha256:string}
 const sha=(bytes:string|Buffer)=>createHash('sha256').update(bytes).digest('hex')
@@ -127,6 +127,25 @@ async function seedPreservationRows(provider:pg.Client){
  const originalSequences=await sequenceValues()
  return {rows:18,tenants:2,digest:forwardDigest(before),sequenceDigest:forwardDigest(originalSequences),assertPreserved:async()=>{assert.deepEqual(await records(),before,'UE_MANAGED_CALLER_SYNTHETIC_ROWS_CHANGED');assert.deepEqual(await sequenceValues(),originalSequences,'UE_MANAGED_CALLER_ORIGINAL_SEQUENCE_CHANGED')}}
 }
+/** The attested runtime already has its source-authorized role and namespace
+ * visibility. Bind original metadata and inspect the SOURCE preimage in that
+ * one read-only transaction; the operator's write bridge remains separate. */
+async function assertInitialManagedCallerPreimage(source:ManagedForwardSourceContext,runtime:pg.Client,provider:pg.Client,bundle:ForwardUpgradeBundle){
+ await runtime.query('BEGIN READ ONLY')
+ let failed=false,failure:unknown
+ try{
+  await runtime.query('SET LOCAL search_path=pg_catalog,public')
+  await bindCanonicalManagedForwardSource(source,{catalog:runtime,receipt:provider,ledger:provider},bundle)
+  await assertForwardPreimage(runtime,bundle)
+ }catch(error){failed=true;failure=error;throw error}
+ finally{
+  try{await runtime.query('ROLLBACK')}
+  catch(rollbackError){
+   if(failed)throw new AggregateError([failure,rollbackError],'UE_MANAGED_CALLER_INITIAL_PREFLIGHT_ROLLBACK_FAILED',{cause:failure})
+   throw rollbackError
+  }
+ }
+}
 export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Client;provider:pg.Client;runtime:pg.Client;baseline:ObservedForwardBaseline;baselineManifest:ReviewedFile;currentPlan:ReviewedFile;currentDump:ReviewedFile;currentExport:{catalogue:UpgradeObject[];applicationSourceSha:string;sourcePlanDigest:string};qualificationSourceSha:string;out:string;fixture:OwnedManagedForwardFixture}){
  const {operator,provider,runtime,baseline}=args
  const fixtureAttestation=await assertOwnedManagedForwardFixture({operator,provider,runtime},args.fixture)
@@ -141,10 +160,9 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  const clients={catalog:operator,receipt:provider,ledger:provider}
  const preservationSource=preservationSourceDeclarations(baseline)
  // Bind the actual approved original metadata and source preimage before fixture DML as well as every upgrade execution.
- await operator.query('BEGIN')
- try{await bindCanonicalManagedForwardSource(source,clients,bundle);await assertForwardPreimage(operator,bundle)}finally{await operator.query('ROLLBACK')}
+ await assertInitialManagedCallerPreimage(source,runtime,provider,bundle)
  const preservation=await seedPreservationRows(provider)
- const preimage=async()=>{await runtime.query('BEGIN READ ONLY');try{await assertForwardPreimage(runtime,bundle)}finally{await runtime.query('ROLLBACK')}await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved()}
+ const preimage=async()=>{await runtime.query('BEGIN READ ONLY');try{await runtime.query('SET LOCAL search_path=pg_catalog,public');await assertForwardPreimage(runtime,bundle)}finally{await runtime.query('ROLLBACK')}await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved()}
  await preimage()
  assert(bundle.statements.some(statement=>['table','function','constraint','index','canonical-function-owner'].includes(statement.phase)),'UE_MANAGED_CALLER_REAL_SOURCE_DDL_REQUIRED')
  const failureIndex=bundle.statements.length-1
