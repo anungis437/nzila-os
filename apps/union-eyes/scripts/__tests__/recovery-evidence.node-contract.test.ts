@@ -5,6 +5,7 @@ import path from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
+import { runRestoreCommand, restoreCommandAvailable } from '../../../../scripts/db/restore-command'
 import { classifyDrillEvidence } from '../../../../scripts/dr/restore-drill-evidence'
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 it('keeps legacy execute and supplied migration timestamps separate from actual recovery measurements', () => {
@@ -153,4 +154,40 @@ it('records evidence-only source checks without database execution or measured r
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('passes recovery probe arguments and environment values literally without shell execution', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ue-recovery-argv-'))
+  const sentinel = path.join(dir, 'must-not-be-created')
+  const literal = 'path with spaces; touch "' + sentinel + '"; $(touch "' + sentinel + '")'
+  try {
+    const result = runRestoreCommand([
+      process.execPath, '-e',
+      'console.log(JSON.stringify({argument:process.argv[1],environment:process.env.DR_PROBE_VALUE}))',
+      literal,
+    ], 10000, { ...process.env, DR_PROBE_VALUE: literal })
+    expect(result.ok).toBe(true)
+    expect(JSON.parse(result.stdout)).toEqual({ argument: literal, environment: literal })
+    expect(existsSync(sentinel)).toBe(false)
+    expect(restoreCommandAvailable(process.execPath)).toBe(true)
+    expect(restoreCommandAvailable(literal)).toBe(false)
+    expect(existsSync(sentinel)).toBe(false)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('retains a failed recovery probe outcome without returning its credential-bearing output', () => {
+  const result = spawnSync(process.execPath, [
+    '--import', 'tsx', '-e',
+    'const {runRestoreCommand}=require(' + JSON.stringify(path.join(root, 'scripts/db/restore-command.ts')) + ');' +
+    'console.log(JSON.stringify(runRestoreCommand([process.execPath,"-e",' +
+    JSON.stringify("console.log('synthetic-private-probe-output');console.error('synthetic-private-probe-error');process.exit(7)") + '])))',
+  ], { cwd: root, env: process.env, encoding: 'utf8', timeout: 10000 })
+  expect(result.error).toBeUndefined()
+  expect(result.status).toBe(0)
+  expect(result.stderr).toBe('')
+  const outcome = JSON.parse(result.stdout)
+  expect(outcome).toMatchObject({ ok: false, stdout: '' })
+  expect(outcome.durationMs).toBeGreaterThanOrEqual(0)
 })

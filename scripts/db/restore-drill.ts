@@ -5,7 +5,8 @@
  * No mode here measures service RTO/RPO or closes recovery maturity.
  */
 
-import * as child_process from 'node:child_process'
+import { createRequire } from 'node:module'
+import { runRestoreCommand as exec, restoreCommandAvailable as commandAvailable } from './restore-command'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as crypto from 'node:crypto'
@@ -87,39 +88,11 @@ function hasFlag(name: string): boolean {
   return process.argv.includes(name)
 }
 
-function commandAvailable(cmd: string): boolean {
-  const resolver = process.platform === 'win32' ? 'where' : 'which'
-  try {
-    child_process.execSync(`${resolver} ${cmd}`, { stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-
 function quoteIdentifier(value: string): string {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value)) {
     throw new Error(`Invalid identifier: ${value}`)
   }
   return `"${value}"`
-}
-
-function exec(
-  cmd: string | string[],
-  timeout = 30_000,
-  env: NodeJS.ProcessEnv = process.env,
-): { stdout: string; ok: boolean; durationMs: number } {
-  const start = Date.now()
-  try {
-    const stdout = (
-      Array.isArray(cmd)
-        ? child_process.execFileSync(cmd[0], cmd.slice(1), { encoding: 'utf8', timeout, env })
-        : child_process.execSync(cmd, { encoding: 'utf8', timeout, env })
-    ).trim()
-    return { stdout, ok: true, durationMs: Date.now() - start }
-  } catch {
-    return { stdout: '', ok: false, durationMs: Date.now() - start }
-  }
 }
 
 function hashFile(filePath: string): string {
@@ -164,7 +137,7 @@ const dbConfig: DbConfig = {
 const readyUrl = parseArg('--ready-url') ?? process.env.DR_READY_URL
 const dbEnv = dbConfig.password ? { ...process.env, PGPASSWORD: dbConfig.password } : process.env
 
-function psql(database: string, args: string[]): string[] {
+function psql(database: string, args: string[]): [string, ...string[]] {
   return [
     'psql',
     '-v',
@@ -450,16 +423,17 @@ function checkDrDocs(): void {
 
 // Check 6: Doctor and migration safety pass
 function checkDoctorAndSafety(): void {
-  const doctorBaselineArg = fs.existsSync(DOCTOR_BASELINE_PATH)
-    ? ` --baseline "${DOCTOR_BASELINE_PATH}"`
-    : ''
-  const migrationSafetyBaselineArg = fs.existsSync(MIGRATION_SAFETY_BASELINE_PATH)
-    ? ` --baseline "${MIGRATION_SAFETY_BASELINE_PATH}"`
-    : ''
+  const doctorBaselineArgs = fs.existsSync(DOCTOR_BASELINE_PATH)
+    ? ['--baseline', DOCTOR_BASELINE_PATH]
+    : []
+  const migrationSafetyBaselineArgs = fs.existsSync(MIGRATION_SAFETY_BASELINE_PATH)
+    ? ['--baseline', MIGRATION_SAFETY_BASELINE_PATH]
+    : []
+  const tsxCli = createRequire(path.join(ROOT, 'package.json')).resolve('tsx/cli')
 
   console.log('  Running db:doctor...')
   const { ok: doctorOk, durationMs: doctorMs } = exec(
-    `npx tsx scripts/db/doctor.ts${doctorBaselineArg}`,
+    [process.execPath, tsxCli, path.join(ROOT, 'scripts/db/doctor.ts'), ...doctorBaselineArgs],
     60_000,
     dbEnv,
   )
@@ -467,14 +441,14 @@ function checkDoctorAndSafety(): void {
     check: 'db-doctor',
     status: doctorOk ? 'pass' : 'fail',
     message: doctorOk
-      ? `db:doctor passed${doctorBaselineArg ? ' (baseline-aware)' : ''}`
+      ? `db:doctor passed${doctorBaselineArgs.length ? ' (baseline-aware)' : ''}`
       : 'db:doctor failed',
     durationMs: doctorMs,
   })
 
   console.log('  Running migration-safety...')
   const { ok: safetyOk, durationMs: safetyMs } = exec(
-    `npx tsx scripts/db/migration-safety.ts --review-ok${migrationSafetyBaselineArg}`,
+    [process.execPath, tsxCli, path.join(ROOT, 'scripts/db/migration-safety.ts'), '--review-ok', ...migrationSafetyBaselineArgs],
     60_000,
     dbEnv,
   )
@@ -482,7 +456,7 @@ function checkDoctorAndSafety(): void {
     check: 'migration-safety',
     status: safetyOk ? 'pass' : 'fail',
     message: safetyOk
-      ? `migration-safety passed${migrationSafetyBaselineArg ? ' (baseline-aware)' : ''}`
+      ? `migration-safety passed${migrationSafetyBaselineArgs.length ? ' (baseline-aware)' : ''}`
       : 'migration-safety failed',
     durationMs: safetyMs,
   })
