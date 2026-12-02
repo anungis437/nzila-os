@@ -220,6 +220,10 @@
       "sha256": "b8b1cbab484e2ae9e11da29085794f706aa8d7af2ff2b161a4bd1b128ddaf55e"
     },
     {
+      "identity": "companion:canonical-audit-hash-head",
+      "sha256": "fba24d0a8446329c9b379246da9354bff5a5ccf4686ac0e5b3c8efb295f146ef"
+    },
+    {
       "identity": "messaging:tables",
       "sha256": "cf64c91a1fbd5f0318985fbe00d7842692e8ee6825e58057e7352804b6e89888"
     },
@@ -732,14 +736,14 @@
       "sha256": "fbdbc96ada9593437a25c03e416a841e4b78f8380241e0e9d9b87094d534da2b"
     }
   ],
-  "previousContractSha256": "956cd3d6d725c9c31a940e643f04e2e01ad3a5b349e945c2b59d84223fe5bdfa",
+  "previousContractSha256": "ab9af3d764d0eb9664ef278ee568b29411072930208e680c909afe9769330719",
   "reviewedDelta": {
     "priorReads": 173,
-    "currentReads": 173,
-    "addedReadIdentities": [],
-    "replacedReadIdentities": [
-      "companion:packet-receipt"
+    "currentReads": 174,
+    "addedReadIdentities": [
+      "companion:canonical-audit-hash-head"
     ],
+    "replacedReadIdentities": [],
     "removedReadIdentities": [],
     "orderedMultiplicitiesPreserved": true,
     "sourceOnly": true,

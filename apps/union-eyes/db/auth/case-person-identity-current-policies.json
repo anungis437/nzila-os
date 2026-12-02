@@ -1,7 +1,7 @@
 {
   "version": "UE_117_COMPLETE_CURRENT_POLICY_SOURCE/2",
   "classification": "INDEPENDENT_COMPLETE_CURRENT_SOURCE_PG16_SCOPED_POLICY_PROJECTION",
-  "fullSourceProgrammeSha256": "b50070b785eb330444a9e7fc3812902d5345de0236a2819d4c43b7c7c7ab1a33",
+  "fullSourceProgrammeSha256": "524c2e793e1bb28ffdd6b4b3fe2182962f718ca05bd15bb51c7782ce5fe09330",
   "scope": [
     "public.audit_logs",
     "public.case_authority_scopes",
@@ -33,9 +33,33 @@
   "with112": {
     "version": "UE_COMPLETE_SOURCE_POLICIES_PG16/1",
     "postgresMajor": 16,
-    "sourceSha256": "852b51e83cebd490e0a2270d4e014d9a467ed8d6615a30c39852b776fd2896b7",
+    "sourceSha256": "583520f3939d1919db73ecfc85cc4a7f3ca45721e6304044e49b9651c6a76807",
     "schemaTypesSha256": "f16db87e331f121343a65f4527ca06612282b02d704528239ee28b16c63c469d",
     "policies": [
+      {
+        "schema": "public",
+        "table": "audit_logs",
+        "name": "ue_authority_review_audit_visibility",
+        "command": "r",
+        "permissive": false,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(((resource_type)::text IS DISTINCT FROM 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.organization_id = audit_logs.organization_id) AND ((review.id)::text = (audit_logs.resource_id)::text)))))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "audit_logs",
+        "name": "ue_canonical_audit_chain_head_reader",
+        "command": "r",
+        "permissive": true,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": "(COALESCE((organization_id)::text, 'platform'::text) = NULLIF(current_setting('ue.audit_chain_head_partition'::text, true), ''::text))",
+        "check": null
+      },
       {
         "schema": "public",
         "table": "audit_logs",
@@ -1620,6 +1644,18 @@
         ],
         "using": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)",
         "check": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)"
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_events",
+        "name": "ue_authority_events_review_visibility",
+        "command": "r",
+        "permissive": false,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND ((source_table <> 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.id = ue_authority_events.source_id) AND (review.organization_id = ue_authority_events.organization_id))))))",
+        "check": null
       },
       {
         "schema": "public",

@@ -122,8 +122,8 @@ keywords = ["whsec_"]
 
 [[rules]]
 id = "nzila-database-url-with-password"
-description = "Database connection string with embedded password (not localhost)"
-regex = '''postgres(ql)?://[^:]+:[^@]+@[^/]+/'''
+description = "Database connection URI with an embedded password"
+regex = '''postgres(ql)?://[^:\r\n]+:[^@\r\n]+@[^/\r\n]+/'''
 tags = ["database"]
 keywords = ["postgresql://", "postgres://"]
 

@@ -1,7 +1,7 @@
 {
   "version": "UE_COMPLETE_SOURCE_POLICIES_PG16/1",
   "postgresMajor": 16,
-  "sourceSha256": "2741f6f273b126d26be9615eb9cd42d427db4165ae3933b57997b25fe6e0ac84",
+  "sourceSha256": "1aa4806ecf99920eac1c48bc90cec8b15c9af700bbc55e1c1d7d5a510cdfc993",
   "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
   "policies": [
     {
@@ -219,6 +219,30 @@
       ],
       "using": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)",
       "check": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)"
+    },
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "name": "ue_authority_review_audit_visibility",
+      "command": "r",
+      "permissive": false,
+      "roles": [
+        "union_eyes_runtime"
+      ],
+      "using": "(((resource_type)::text IS DISTINCT FROM 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.organization_id = audit_logs.organization_id) AND ((review.id)::text = (audit_logs.resource_id)::text)))))",
+      "check": null
+    },
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "name": "ue_canonical_audit_chain_head_reader",
+      "command": "r",
+      "permissive": true,
+      "roles": [
+        "nzila_auth_org_authority_reader"
+      ],
+      "using": "(COALESCE((organization_id)::text, 'platform'::text) = NULLIF(current_setting('ue.audit_chain_head_partition'::text, true), ''::text))",
+      "check": null
     },
     {
       "schema": "public",
@@ -4880,6 +4904,18 @@
     {
       "schema": "public",
       "table": "ue_authority_events",
+      "name": "ue_authority_events_review_visibility",
+      "command": "r",
+      "permissive": false,
+      "roles": [
+        "union_eyes_runtime"
+      ],
+      "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND ((source_table <> 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.id = ue_authority_events.source_id) AND (review.organization_id = ue_authority_events.organization_id))))))",
+      "check": null
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
       "name": "ue_deadline_mint_events",
       "command": "a",
       "permissive": true,
@@ -5548,6 +5584,18 @@
       ],
       "using": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)",
       "check": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)"
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_reviews",
+      "name": "ue_authority_reviews_visibility",
+      "command": "r",
+      "permissive": false,
+      "roles": [
+        "union_eyes_runtime"
+      ],
+      "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND (NOT (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) = ANY ((adverse_user_ids)::text[]))) AND (((opened_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR ((complainant_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR (EXISTS ( SELECT 1\n   FROM ue_authority_mandates m\n  WHERE ((m.organization_id = ue_authority_reviews.organization_id) AND ((m.principal_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (m.kind = 'governance_review'::text) AND (m.status = 'active'::text) AND (m.revoked_at IS NULL) AND isfinite(m.effective_at) AND isfinite(m.expires_at) AND (m.effective_at <= clock_timestamp()) AND (m.expires_at > clock_timestamp()) AND (m.expires_at > m.effective_at) AND (m.granted_by IS NOT NULL) AND ((m.granted_by)::text <> (m.principal_user_id)::text) AND (m.source_instrument IS NOT NULL) AND (length(btrim(m.source_instrument)) > 0) AND (cardinality(m.powers) > 0) AND (NOT (EXISTS ( SELECT\n           FROM unnest(m.powers) power(power)\n          WHERE ((power.power IS NULL) OR (power.power = ''::text) OR (power.power <> btrim(power.power)))))) AND (( SELECT scope_check.valid\n           FROM (( SELECT m.scope) current_scope\n             CROSS JOIN LATERAL ( SELECT\n                        CASE\n                            WHEN ((current_scope.scope IS NULL) OR (jsonb_typeof(current_scope.scope) <> 'object'::text)) THEN false\n                            ELSE (((current_scope.scope - ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text, 'classificationCeiling'::text]) = '{}'::jsonb) AND ((NOT (current_scope.scope ? 'classificationCeiling'::text)) OR ((current_scope.scope -> 'classificationCeiling'::text) = ANY (ARRAY['\"standard\"'::jsonb, '\"confidential\"'::jsonb]))) AND (NOT (EXISTS ( SELECT\n                               FROM jsonb_each(current_scope.scope) field(key, value)\n                              WHERE ((field.key = ANY (ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text])) AND ((jsonb_typeof(field.value) <> 'array'::text) OR (EXISTS ( SELECT\n                                       FROM jsonb_array_elements(\n CASE\n  WHEN (jsonb_typeof(field.value) = 'array'::text) THEN field.value\n  ELSE '[]'::jsonb\n END) item(value)\n                                      WHERE ((jsonb_typeof(item.value) <> 'string'::text) OR ((item.value #>> '{}'::text[]) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text))))))))))\n                        END AS \"case\") scope_check(valid))) IS TRUE) AND (jsonb_typeof((m.scope -> 'resourceIds'::text)) = 'array'::text) AND ((m.scope -> 'resourceIds'::text) @> jsonb_build_array((ue_authority_reviews.id)::text)) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND (((a.accepted_by)::text IS DISTINCT FROM (m.principal_user_id)::text) OR (NOT isfinite(a.accepted_at)) OR (a.accepted_at > clock_timestamp())))))) AND ((NOT m.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND ((a.accepted_by)::text = (m.principal_user_id)::text) AND isfinite(a.accepted_at) AND (a.accepted_at <= clock_timestamp()))))) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_recusals rc\n          WHERE ((rc.organization_id = ue_authority_reviews.organization_id) AND ((rc.principal_user_id)::text = (m.principal_user_id)::text) AND (rc.resource_type = 'governance_review'::text) AND (rc.resource_id = ue_authority_reviews.id) AND (((rc.lifted_at IS NOT NULL) AND isfinite(rc.declared_at) AND isfinite(rc.lifted_at) AND (rc.lifted_at >= rc.declared_at) AND (rc.lifted_at <= clock_timestamp()) AND (rc.lifted_by IS NOT NULL) AND ((rc.lifted_by)::text <> (rc.principal_user_id)::text) AND ((length((rc.lifted_by)::text) >= 1) AND (length((rc.lifted_by)::text) <= 255)) AND ((rc.lifted_by)::text = btrim((rc.lifted_by)::text)) AND ((rc.lifted_by)::text !~ '[[:cntrl:]]'::text)) IS NOT TRUE))))))))))",
+      "check": null
     },
     {
       "schema": "public",

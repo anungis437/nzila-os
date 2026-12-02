@@ -141,12 +141,12 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "b50070b785eb330444a9e7fc3812902d5345de0236a2819d4c43b7c7c7ab1a33",
-    "sourceSha256": "2741f6f273b126d26be9615eb9cd42d427db4165ae3933b57997b25fe6e0ac84",
+    "programmesSha256": "524c2e793e1bb28ffdd6b4b3fe2182962f718ca05bd15bb51c7782ce5fe09330",
+    "sourceSha256": "1aa4806ecf99920eac1c48bc90cec8b15c9af700bbc55e1c1d7d5a510cdfc993",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "c46b10dacfbfb55ca349122831d63f5dd4d275cb180ed01345c4c9221e8d7dc5"
+    "physicalSourceSha256": "e77fdbc25514aabbfc207e892ed2dab917b54d9fa58fce9dcd537fff51115c59"
   },
-  "freshGeometryArtifactSha256": "2e11732efb63269945d123c940c76990f896745a81366c95b2c029c75206c56e",
+  "freshGeometryArtifactSha256": "49a6ba39a47e188936a544ee1ff87434f6f56dc9325410e6f14be08d5084773a",
   "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
   "geometryInputs": {
     "baseline": {
@@ -100200,6 +100200,16 @@
       },
       {
         "phase": "function",
+        "object": "ue_audit_guard_chain_predecessor()",
+        "sqlSha256": "061a39d4a1b84cb62936aa65772b1e9d1ea1cbabf1503ddc560388bc5726bf8c"
+      },
+      {
+        "phase": "function",
+        "object": "ue_audit_guard_chain_predecessor()",
+        "sqlSha256": "f3a91103896d87a6ed96de242f8a6ec8501dfc3edb1afea51d7316d88972eb97"
+      },
+      {
+        "phase": "function",
         "object": "ue_authority_guard_issuer()",
         "sqlSha256": "fdcabdd2369c09b4fee6772f4f586ad7f237bb96eedb5ce3bdf5ecc3548f9467"
       },
@@ -100207,6 +100217,16 @@
         "phase": "function",
         "object": "ue_authority_guard_issuer()",
         "sqlSha256": "ed2360aeafee598d4bc7b0481bad01ff3167c45c868d406754fa81af3391dfc2"
+      },
+      {
+        "phase": "function",
+        "object": "ue_canonical_audit_chain_head(uuid)",
+        "sqlSha256": "e0c779a739681f6aa15d98a6d09f2e13f75701c7a72d9f333000e36d4ce32f43"
+      },
+      {
+        "phase": "function",
+        "object": "ue_canonical_audit_chain_head(uuid)",
+        "sqlSha256": "efbd0de47bfe3f4e9dea22153f416a808da5c797cc77d03f3b4603ffbbef811d"
       },
       {
         "phase": "function",
@@ -111085,6 +111105,11 @@
       },
       {
         "phase": "trigger",
+        "object": "audit_logs.ue_audit_chain_predecessor_guard",
+        "sqlSha256": "8e12b0aa8305ffd753cac5c53e6b7d6673d37dee18272096dc90522e7e8cbeb8"
+      },
+      {
+        "phase": "trigger",
         "object": "arbitrations.ue_case_decision_arbitration_command_v1",
         "sqlSha256": "a26588a2b80f3debaab8b7a6c1db404cdf56de3e702705d7010c58fad09d9fa5"
       },
@@ -115464,6 +115489,11 @@
         "sqlSha256": "51a77c97b3f86f47819ca79b3c2584fbb2bb72c2d3e4a3ab879ffcd75f440e5a"
       },
       {
+        "phase": "policy",
+        "object": "public.ue_authority_events.ue_authority_events_review_visibility",
+        "sqlSha256": "587bc78b02463aa0f38a02200ba8c1ac2513b936750e2198df22ef9d1f8b5572"
+      },
+      {
         "phase": "row security",
         "object": "public.ue_authority_financial_steps",
         "sqlSha256": "9f950c5798d0b193f4d5f97c410bb943728247c5fbcdde8e9d399d9c51f193e1"
@@ -115494,9 +115524,19 @@
         "sqlSha256": "1da44fcd08edd93a5eba6b2b959001d715170aa5483349dc38c6923698e8693f"
       },
       {
+        "phase": "policy",
+        "object": "public.audit_logs.ue_authority_review_audit_visibility",
+        "sqlSha256": "ad842fabfdd0661c817debaf32899db456ca8d19fac293a1c63f2c8644582b12"
+      },
+      {
         "phase": "row security",
         "object": "public.ue_authority_reviews",
         "sqlSha256": "65d501a60fb4b51b2e18d1e2d5374f5ba9a2ddef85dff50b93f8ed4ac6ab3bd4"
+      },
+      {
+        "phase": "policy",
+        "object": "public.ue_authority_reviews.ue_authority_reviews_visibility",
+        "sqlSha256": "852dff6ec672be75751de21b33b332396324a3b8d67827d65eeebec6a237efac"
       },
       {
         "phase": "row security",
@@ -115532,6 +115572,11 @@
         "phase": "row security",
         "object": "public.ue_authority_workaid_shares",
         "sqlSha256": "993d3fc16f5332064c7ee578410b5abd351835397f98c0a4b9e72e1fd1134bd4"
+      },
+      {
+        "phase": "policy",
+        "object": "public.audit_logs.ue_canonical_audit_chain_head_reader",
+        "sqlSha256": "90da2d4c21a75b0a2a072eedb352be9c8cb7df988c7eb1de8ca795afad151664"
       },
       {
         "phase": "policy",
@@ -126422,6 +126467,12 @@
       },
       {
         "phase": "reset-function-acl",
+        "object": "ue_audit_guard_chain_predecessor()",
+        "sqlSha256": "ce926276db5ee119423a7570ab81247da147363c3126aca373afafd5d37c76f2",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
         "object": "ue_authority_block_mutation()",
         "sqlSha256": "72469690d6fc92b9ae0e1f8a089eb578d4555f5db3633eb4902bd13ac0decdad",
         "role": "ue_v2_owner"
@@ -126569,6 +126620,12 @@
         "object": "ue_authority_workaid_require_referral_scope()",
         "sqlSha256": "f3c57283fe7016280642a085daf2a64864c7572aa84c84f8ad09590935f43be4",
         "role": "ue_v2_owner"
+      },
+      {
+        "phase": "reset-function-acl",
+        "object": "ue_canonical_audit_chain_head(uuid)",
+        "sqlSha256": "b06de86217c8d5a420e83b2845ef8618830b3a9f6016fd0b9fc86348c6bc4d90",
+        "role": "nzila_auth_org_authority_reader"
       },
       {
         "phase": "reset-function-acl",
@@ -128268,6 +128325,18 @@
       },
       {
         "phase": "target-acl",
+        "object": "public.FUNCTION ue_audit_guard_chain_predecessor()",
+        "sqlSha256": "339ce947288a23c4376389f445a4b6aead6055e144e31b033b33ad105de95e71",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_audit_guard_chain_predecessor()",
+        "sqlSha256": "3f82166b1a4685c45281d9a7cead24348e7361829c79af334d3fcd4c84dfd9c7",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
         "object": "public.FUNCTION ue_authority_block_mutation()",
         "sqlSha256": "d92baed3d57aea3b912cfeadb1c54535755427c129ceebaa5b4da6d54f0a2f54",
         "role": "ue_v2_owner"
@@ -128451,6 +128520,30 @@
         "object": "public.FUNCTION ue_authority_workaid_require_referral_scope()",
         "sqlSha256": "5de44b0d31098d2642bfeff62cd61a62c63101e9f9d532d147dbd4e8451c289f",
         "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_canonical_audit_chain_head(row_org uuid)",
+        "sqlSha256": "7b87434bd5951b6eb69a72f8ddd15d6f191c310d039e1c6c5374c04c12cc49e1",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_canonical_audit_chain_head(row_org uuid)",
+        "sqlSha256": "49e1d777c205c83cf0208202ee1ca96776f33d8b6e376e0ee5cc46a956d0a171",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_canonical_audit_chain_head(row_org uuid)",
+        "sqlSha256": "9602eb7a036856442fd88f9aafa276d097ee97bcbe14e73cd7642850ed78abcc",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_canonical_audit_chain_head(row_org uuid)",
+        "sqlSha256": "5cd336172ac4dabac7bf29139813d5311789e084fbc88b1669c1d837e6a5dcfd",
+        "role": "nzila_auth_org_authority_reader"
       },
       {
         "phase": "target-acl",
@@ -145398,7 +145491,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "b55e3b559e7cd06e940d9fd39c817bdbe10dddbc706a22e187a7c9a1ef7140b1",
+  "managedGeometryArtifactSha256": "c62aa4eafeb0e61d07d1d3c2ea7fc6c2a8affa5fa693a47db4ffced7d24acd83",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

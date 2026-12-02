@@ -3,7 +3,7 @@ import type { PhysicalGuardContract } from './physical-guard-catalog'
 import { ACTIVE_RECUSAL_SQL } from '../../lib/authority/common'
 
 // Data-only immutable validation: no authority lookup or institutional entitlement is conferred.
-const MANDATE_SCOPE_VALID_BODY = `
+export const MANDATE_SCOPE_VALID_BODY = `
   SELECT CASE WHEN scope IS NULL OR jsonb_typeof(scope)<>'object' THEN false ELSE
     (scope-ARRAY['unitIds','territoryIds','resourceIds','accountIds','classificationCeiling'])='{}'::jsonb
     AND (NOT(scope ? 'classificationCeiling') OR scope->'classificationCeiling' IN ('"standard"'::jsonb,'"confidential"'::jsonb))

@@ -11,6 +11,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
 
 const ROOT = resolve(__dirname, '../..')
 
@@ -63,6 +64,57 @@ describe('Pre-commit guardrails', () => {
       expect(content).toContain('nzila-clerk-secret-key')
       expect(content).toContain('nzila-stripe-secret-key')
       expect(content).toContain('nzila-database-url-with-password')
+    })
+
+    function databaseUrlRule(): RegExp {
+      const block = readContent(gitleaksPath).split('[[rules]]')
+        .find(value => value.includes('id = "nzila-database-url-with-password"'))
+      const expression = block?.match(/regex = '''([\s\S]*?)'''/)?.[1]
+      expect(expression).toBeDefined()
+      return new RegExp(expression!)
+    }
+
+    function credentialUrl(): URL {
+      const url = new URL('postgres://127.0.0.1:5432/qualification')
+      url.username = 'qualification'
+      url.password = randomUUID()
+      return url
+    }
+
+    it('detects runtime-generated embedded credentials for both schemes and local, remote and IPv6 hosts', () => {
+      for (const protocol of ['postgres:', 'postgresql:']) {
+        for (const hostname of ['127.0.0.1', 'database.example.invalid', '[::1]']) {
+          const url = credentialUrl()
+          url.protocol = protocol
+          url.hostname = hostname
+          expect(databaseUrlRule().test(url.href)).toBe(true)
+        }
+      }
+    })
+
+    it('still detects percent-encoded control characters and reserved password characters', () => {
+      const url = credentialUrl()
+      url.password += '\r\n:@/ white space'
+      expect(url.href).toContain('%0A')
+      expect(databaseUrlRule().test(url.href)).toBe(true)
+    })
+
+    it('does not join a passwordless URL to an unrelated image digest on later lines', () => {
+      const url = credentialUrl()
+      url.username = ''
+      url.password = ''
+      for (const separator of ['\n', '\r\n']) {
+        const input = [url.href, 'fixtureUrl.password = randomUUID()', 'image = pgvector/pgvector:fixture@sha256:fixture/end'].join(separator)
+        expect(databaseUrlRule().test(input)).toBe(false)
+      }
+    })
+
+    it('refuses raw line breaks while retaining ordinary single-line URI matches', () => {
+      const url = credentialUrl()
+      expect(databaseUrlRule().test(url.href)).toBe(true)
+      for (const separator of ['\n', '\r', '\r\n']) {
+        expect(databaseUrlRule().test(url.href.replace('@', separator + '@'))).toBe(false)
+      }
     })
 
     it('allowlists CI placeholder values', () => {

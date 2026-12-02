@@ -1,3 +1,4 @@
+import { compileCanonicalAuditFamilySql, CANONICAL_AUDIT_FAMILY_CATALOG_QUERY, canonicalAuditFamilyViolations } from './canonical-audit-head-authority'
 import {compileHandoffPacketJsonSql,HANDOFF_PACKET_JSON_CATALOG_QUERY,handoffPacketJsonViolations} from './handoff-packet-json-source'
 import {compileHandoffPacketReadSql,HANDOFF_PACKET_READ_CATALOG_QUERY,handoffPacketReadViolations,HANDOFF_PACKET_READ_SCOPE} from './handoff-packet-read-authority'
 import {compileCaseDecisionJsonSql,CASE_DECISION_JSON_CATALOG_QUERY,caseDecisionJsonViolations} from './case-decision-json-source'
@@ -70,6 +71,7 @@ export const SECURITY_COMPANIONS: readonly SecurityCompanion[] = [
   { id:'health-safety-workflows',source:source('health-safety-workflow-programme'),kind:'FUNCTIONS',compile:compileHealthSafetyWorkflowCurrentInstallationSql,catalogQuery:healthSafetyWorkflowCatalogueQuery(),inspect:async(rows,context)=>healthSafetyWorkflowAuthorityViolations(rows,await scopeCompleteCompanionSourceContext(context?.completeSource,HS_WORKFLOW_POLICY_TABLES)),requiredTables:['ue_health_safety_incident_bindings','ue_hs_committee_case_contexts','ue_hs_intake_followups'],policyTables:HS_WORKFLOW_POLICY_TABLES },
   {id:'external-packet',source:source('external-packet-companion'),kind:'FUNCTIONS',compile:compileExternalPacketCurrentInstallationSql,catalogQuery:externalPacketCatalogueQuery(),inspect:async(rows,context)=>externalPacketCompanionViolations(rows,await scopeCompleteCompanionSourceContext(context?.completeSource,COMPLETE_EXTERNAL_PACKET_SCOPE)),requiredTables:['ue_external_packet_requests','ue_external_packet_events'],policyTables:COMPLETE_EXTERNAL_PACKET_SCOPE},
   {id:'catalog-installed-profile',source:CATALOG_INSTALLED_PROFILE_SOURCE_PATH,kind:'FUNCTIONS',compile:compileCatalogInstalledProfileSql,catalogQuery:CATALOG_INSTALLED_PROFILE_CATALOG_QUERY,inspect:catalogInstalledProfileViolations},
+  {id:'canonical-audit-hash-head',source:source('canonical-audit-head-authority'),kind:'FUNCTIONS',compile:compileCanonicalAuditFamilySql,catalogQuery:CANONICAL_AUDIT_FAMILY_CATALOG_QUERY,inspect:canonicalAuditFamilyViolations,requiredTables:['audit_logs'],policyTables:['public.audit_logs']},
 ]
 export function registeredSecurityCompanions(tables?: readonly { name: string }[]): readonly SecurityCompanion[] {
   return SECURITY_COMPANIONS.filter(companion => !tables || companion.requiredTables?.every(name => tables.some(table => table.name===name)) !== false)

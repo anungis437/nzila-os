@@ -3,10 +3,30 @@
  * Snapshots isolate asynchronous input changes and returned caller mutations.
  */
 import { createHash } from 'node:crypto'
+import { types } from 'node:util'
 
 export function sourceProjectionMemo<Inputs extends readonly unknown[], Result>(
   compile: (...inputs: Inputs) => Promise<Result>,
 ): (...inputs: Inputs) => Promise<Result> {
+  // A frozen dense array of string values has immutable JSON bytes. Reject
+  // accessors, proxies, custom prototypes and serialization hooks before reuse.
+  // Weak keys retain no source arrays; only their fingerprints are reused.
+  const sourceFingerprints = new WeakMap<readonly string[], string>()
+  const fingerprint = (source: unknown): string | undefined => {
+    if (!Array.isArray(source) || !Object.isFrozen(source) || types.isProxy(source) ||
+        Object.getPrototypeOf(source) !== Array.prototype || 'toJSON' in source) return
+    const retained = sourceFingerprints.get(source)
+    if (retained) return retained
+    const descriptors = Object.getOwnPropertyDescriptors(source)
+    if (Reflect.ownKeys(source).length !== source.length + 1) return
+    for (let index = 0; index < source.length; index++) {
+      const property = descriptors[String(index)]
+      if (!property || !('value' in property) || typeof property.value !== 'string') return
+    }
+    const digest = createHash('sha256').update(JSON.stringify([source])).digest('hex')
+    sourceFingerprints.set(source, digest)
+    return digest
+  }
   const entries = new Map<string, Promise<Result>>()
   const sizes = new Map<string, number>()
   let retainedBytes = 0
@@ -22,7 +42,13 @@ export function sourceProjectionMemo<Inputs extends readonly unknown[], Result>(
       discard(entries.keys().next().value!)
   }
   return async (...inputs) => {
-    const key = createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
+    const first = fingerprint(inputs[0])
+    // Keep remaining argument indices intact for JSON serialization hooks.
+    // Mutable or unsupported inputs retain the original full-byte key path.
+    const key = first === undefined
+      ? createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
+      : 'frozen-source/1:' + first + ':' + createHash('sha256')
+        .update(JSON.stringify([null, ...inputs.slice(1)])).digest('hex')
     let pending = entries.get(key)
     if (pending) {
       entries.delete(key)

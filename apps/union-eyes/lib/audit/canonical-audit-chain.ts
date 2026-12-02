@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { sql } from 'drizzle-orm'
+import { currentStateContextEnabled } from '@/lib/auth/canonical-bootstrap'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 
 export interface CanonicalAuditEntry {
@@ -132,8 +133,12 @@ async function appendPartitionAuditLog(
   const partition = entry.organizationId === null
     ? sql`organization_id IS NULL`
     : sql`organization_id = ${entry.organizationId}::uuid`
-  const latest = (await tx.execute(
-    sql`SELECT content_hash FROM public.audit_logs
+  // Confidential audit rows remain hidden from the caller. The source-owned
+  // bounded reader exposes only the partition hash; the advisory lock above
+  // and the audit INSERT below stay in this same transaction.
+  const latest = (await tx.execute(currentStateContextEnabled()
+    ? sql`SELECT public.ue_canonical_audit_chain_head(${entry.organizationId}::uuid) AS content_hash`
+    : sql`SELECT content_hash FROM public.audit_logs
         WHERE ${partition}
         ORDER BY created_at DESC, id DESC LIMIT 1`,
   )) as unknown as { content_hash: string | null }[]

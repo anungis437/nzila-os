@@ -141,10 +141,10 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "b50070b785eb330444a9e7fc3812902d5345de0236a2819d4c43b7c7c7ab1a33",
-    "sourceSha256": "2741f6f273b126d26be9615eb9cd42d427db4165ae3933b57997b25fe6e0ac84",
+    "programmesSha256": "524c2e793e1bb28ffdd6b4b3fe2182962f718ca05bd15bb51c7782ce5fe09330",
+    "sourceSha256": "1aa4806ecf99920eac1c48bc90cec8b15c9af700bbc55e1c1d7d5a510cdfc993",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "c46b10dacfbfb55ca349122831d63f5dd4d275cb180ed01345c4c9221e8d7dc5"
+    "physicalSourceSha256": "e77fdbc25514aabbfc207e892ed2dab917b54d9fa58fce9dcd537fff51115c59"
   },
   "scope": {
     "tables": [
@@ -315,6 +315,7 @@
       "public.representation_participant_withdraw_only()",
       "public.triage_guard()",
       "public.ue_audit_guard_author()",
+      "public.ue_audit_guard_chain_predecessor()",
       "public.ue_authority_block_mutation()",
       "public.ue_authority_distinct_text(text[])",
       "public.ue_authority_guard_acceptance()",
@@ -340,6 +341,7 @@
       "public.ue_authority_require_canonical_audit()",
       "public.ue_authority_scope_valid(jsonb)",
       "public.ue_authority_workaid_require_referral_scope()",
+      "public.ue_canonical_audit_chain_head(uuid)",
       "public.ue_case_assignee_authorized(text,uuid)",
       "public.ue_case_decision_audit_guard_v1()",
       "public.ue_case_decision_command_audit_guard_v1()",
@@ -565,6 +567,7 @@
     "triggers": [
       "public.arbitrations:ue_case_decision_arbitration_command_v1",
       "public.audit_logs:ue_audit_author_guard",
+      "public.audit_logs:ue_audit_chain_predecessor_guard",
       "public.audit_logs:ue_hs_incident_audit_immutable",
       "public.audit_logs:ue_hs_workflow_audit_immutable",
       "public.audit_logs:ue_institution_exit_audit_retained",
@@ -222606,6 +222609,19 @@
     },
     {
       "kind": "function",
+      "id": "ue_audit_guard_chain_predecessor()",
+      "definition": {
+        "acl": "{nzila_auth_org_authority_reader=X/nzila_auth_org_authority_reader,ue_v2_owner=X/nzila_auth_org_authority_reader}",
+        "owner": "nzila_auth_org_authority_reader",
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "definer": true,
+        "definition": "CREATE OR REPLACE FUNCTION public.ue_audit_guard_chain_predecessor()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE caller text:=coalesce(nullif(nullif(current_setting('role',true),'none'),''),session_user);\n prior_partition text:=current_setting('ue.audit_chain_head_partition',true); complete_head text;\nBEGIN\n IF TG_WHEN<>'BEFORE' OR TG_LEVEL<>'ROW' OR TG_OP<>'INSERT' OR TG_NARGS<>0\n  OR TG_TABLE_SCHEMA<>'public' OR TG_TABLE_NAME<>'audit_logs'\n  OR TG_RELID IS DISTINCT FROM to_regclass('public.audit_logs')\n  OR TG_NAME<>'ue_audit_chain_predecessor_guard' THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_REAL_INSERT_CONTEXT_REQUIRED' USING ERRCODE='42501';\n END IF;\n IF caller='ue_v2_owner' OR (caller=session_user AND EXISTS(SELECT FROM pg_roles WHERE rolname=caller AND rolsuper)) THEN RETURN NEW; END IF;\n -- A repeatable-read snapshot cannot see a predecessor committed while it\n -- waits on the partition lock. SERIALIZABLE retains PostgreSQL SSI/retries.\n IF current_setting('transaction_isolation') NOT IN('read committed','read uncommitted','serializable') THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_REPEATABLE_READ_REFUSED' USING ERRCODE='23514';\n END IF;\n PERFORM pg_advisory_xact_lock(hashtextextended('audit_logs:'||coalesce(NEW.organization_id::text,'platform'),0));\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(NEW.organization_id::text,'platform'),true);\n SELECT a.content_hash INTO complete_head FROM public.audit_logs a\n  WHERE a.organization_id IS NOT DISTINCT FROM NEW.organization_id ORDER BY a.created_at DESC,a.id DESC LIMIT 1;\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n IF NEW.previous_hash IS DISTINCT FROM complete_head THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_PREDECESSOR_REQUIRED' USING ERRCODE='23514';\n END IF;\n RETURN NEW;\nEXCEPTION WHEN OTHERS THEN\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n RAISE;\nEND;$function$\n"
+      }
+    },
+    {
+      "kind": "function",
       "id": "ue_authority_block_mutation()",
       "definition": {
         "acl": "{ue_v2_owner=X/ue_v2_owner}",
@@ -222927,6 +222943,19 @@
         ],
         "definer": false,
         "definition": "CREATE OR REPLACE FUNCTION public.ue_authority_workaid_require_referral_scope()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public', 'pg_temp'\nAS $function$\nBEGIN\n  IF NEW.referred_categories IS NULL\n     OR cardinality(NEW.referred_categories) < 1\n     OR cardinality(NEW.referred_categories) > 8\n     OR '*' = ANY (NEW.referred_categories)\n     OR EXISTS (SELECT 1 FROM unnest(NEW.referred_categories) AS u(c) GROUP BY c HAVING count(*) > 1) THEN\n    RAISE EXCEPTION 'REFERRAL_SCOPE_REQUIRED: a referral must record the categories that were referred' USING ERRCODE = '23514';\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n"
+      }
+    },
+    {
+      "kind": "function",
+      "id": "ue_canonical_audit_chain_head(uuid)",
+      "definition": {
+        "acl": "{nzila_auth_org_authority_reader=X/nzila_auth_org_authority_reader,union_eyes_runtime=X/nzila_auth_org_authority_reader,union_eyes_system=X/nzila_auth_org_authority_reader,ue_v2_owner=X/nzila_auth_org_authority_reader}",
+        "owner": "nzila_auth_org_authority_reader",
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "definer": true,
+        "definition": "CREATE OR REPLACE FUNCTION public.ue_canonical_audit_chain_head(row_org uuid)\n RETURNS text\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE caller text:=coalesce(nullif(nullif(current_setting('role',true),'none'),''),session_user);\n prior_partition text:=current_setting('ue.audit_chain_head_partition',true); answer text; trusted_maintenance boolean;\nBEGIN\n trusted_maintenance:=caller='ue_v2_owner' OR (caller=session_user AND EXISTS(SELECT FROM pg_roles WHERE rolname=caller AND rolsuper));\n IF caller<>'union_eyes_system' AND NOT trusted_maintenance\n  AND (row_org IS NULL OR user_management.auth_business_org_authorized(row_org,NULL::text[]) IS NOT TRUE) THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_HEAD_VERIFIED_PARTITION_REQUIRED' USING ERRCODE='42501';\n END IF;\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(row_org::text,'platform'),true);\n SELECT a.content_hash INTO answer FROM public.audit_logs a\n  WHERE a.organization_id IS NOT DISTINCT FROM row_org ORDER BY a.created_at DESC,a.id DESC LIMIT 1;\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n RETURN answer;\nEXCEPTION WHEN OTHERS THEN\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n RAISE;\nEND;$function$\n"
       }
     },
     {
@@ -257817,6 +257846,32 @@
     },
     {
       "kind": "policy",
+      "id": "public.audit_logs.ue_authority_review_audit_visibility",
+      "definition": {
+        "check": null,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(((resource_type)::text IS DISTINCT FROM 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.organization_id = audit_logs.organization_id) AND ((review.id)::text = (audit_logs.resource_id)::text)))))",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
+      }
+    },
+    {
+      "kind": "policy",
+      "id": "public.audit_logs.ue_canonical_audit_chain_head_reader",
+      "definition": {
+        "check": null,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": "(COALESCE((organization_id)::text, 'platform'::text) = NULLIF(current_setting('ue.audit_chain_head_partition'::text, true), ''::text))",
+        "command": "SELECT",
+        "permissive": "PERMISSIVE"
+      }
+    },
+    {
+      "kind": "policy",
       "id": "public.audit_logs.ue_case_domain_reader",
       "definition": {
         "check": null,
@@ -278423,6 +278478,19 @@
     },
     {
       "kind": "policy",
+      "id": "public.ue_authority_events.ue_authority_events_review_visibility",
+      "definition": {
+        "check": null,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND ((source_table <> 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.id = ue_authority_events.source_id) AND (review.organization_id = ue_authority_events.organization_id))))))",
+        "command": "SELECT",
+        "permissive": "RESTRICTIVE"
+      }
+    },
+    {
+      "kind": "policy",
       "id": "public.ue_authority_events.ue_deadline_mint_events",
       "definition": {
         "check": "(((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)) AND (source_table = 'ue_authority_requests'::text) AND ((row_after ->> 'operation'::text) = 'ue.deadline-reminder.intent/1'::text) AND ((row_after ->> 'idempotency_key'::text) = ('deadline-reminder:'::text || NULLIF(current_setting('ue.deadline_reminder'::text, true), ''::text))))",
@@ -279146,6 +279214,19 @@
         ],
         "using": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)",
         "command": "ALL",
+        "permissive": "RESTRICTIVE"
+      }
+    },
+    {
+      "kind": "policy",
+      "id": "public.ue_authority_reviews.ue_authority_reviews_visibility",
+      "definition": {
+        "check": null,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND (NOT (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) = ANY ((adverse_user_ids)::text[]))) AND (((opened_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR ((complainant_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR (EXISTS ( SELECT 1\n   FROM ue_authority_mandates m\n  WHERE ((m.organization_id = ue_authority_reviews.organization_id) AND ((m.principal_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (m.kind = 'governance_review'::text) AND (m.status = 'active'::text) AND (m.revoked_at IS NULL) AND isfinite(m.effective_at) AND isfinite(m.expires_at) AND (m.effective_at <= clock_timestamp()) AND (m.expires_at > clock_timestamp()) AND (m.expires_at > m.effective_at) AND (m.granted_by IS NOT NULL) AND ((m.granted_by)::text <> (m.principal_user_id)::text) AND (m.source_instrument IS NOT NULL) AND (length(btrim(m.source_instrument)) > 0) AND (cardinality(m.powers) > 0) AND (NOT (EXISTS ( SELECT\n           FROM unnest(m.powers) power(power)\n          WHERE ((power.power IS NULL) OR (power.power = ''::text) OR (power.power <> btrim(power.power)))))) AND (( SELECT scope_check.valid\n           FROM (( SELECT m.scope) current_scope\n             CROSS JOIN LATERAL ( SELECT\n                        CASE\n                            WHEN ((current_scope.scope IS NULL) OR (jsonb_typeof(current_scope.scope) <> 'object'::text)) THEN false\n                            ELSE (((current_scope.scope - ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text, 'classificationCeiling'::text]) = '{}'::jsonb) AND ((NOT (current_scope.scope ? 'classificationCeiling'::text)) OR ((current_scope.scope -> 'classificationCeiling'::text) = ANY (ARRAY['\"standard\"'::jsonb, '\"confidential\"'::jsonb]))) AND (NOT (EXISTS ( SELECT\n                               FROM jsonb_each(current_scope.scope) field(key, value)\n                              WHERE ((field.key = ANY (ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text])) AND ((jsonb_typeof(field.value) <> 'array'::text) OR (EXISTS ( SELECT\n                                       FROM jsonb_array_elements(\n CASE\n  WHEN (jsonb_typeof(field.value) = 'array'::text) THEN field.value\n  ELSE '[]'::jsonb\n END) item(value)\n                                      WHERE ((jsonb_typeof(item.value) <> 'string'::text) OR ((item.value #>> '{}'::text[]) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text))))))))))\n                        END AS \"case\") scope_check(valid))) IS TRUE) AND (jsonb_typeof((m.scope -> 'resourceIds'::text)) = 'array'::text) AND ((m.scope -> 'resourceIds'::text) @> jsonb_build_array((ue_authority_reviews.id)::text)) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND (((a.accepted_by)::text IS DISTINCT FROM (m.principal_user_id)::text) OR (NOT isfinite(a.accepted_at)) OR (a.accepted_at > clock_timestamp())))))) AND ((NOT m.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND ((a.accepted_by)::text = (m.principal_user_id)::text) AND isfinite(a.accepted_at) AND (a.accepted_at <= clock_timestamp()))))) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_recusals rc\n          WHERE ((rc.organization_id = ue_authority_reviews.organization_id) AND ((rc.principal_user_id)::text = (m.principal_user_id)::text) AND (rc.resource_type = 'governance_review'::text) AND (rc.resource_id = ue_authority_reviews.id) AND (((rc.lifted_at IS NOT NULL) AND isfinite(rc.declared_at) AND isfinite(rc.lifted_at) AND (rc.lifted_at >= rc.declared_at) AND (rc.lifted_at <= clock_timestamp()) AND (rc.lifted_by IS NOT NULL) AND ((rc.lifted_by)::text <> (rc.principal_user_id)::text) AND ((length((rc.lifted_by)::text) >= 1) AND (length((rc.lifted_by)::text) <= 255)) AND ((rc.lifted_by)::text = btrim((rc.lifted_by)::text)) AND ((rc.lifted_by)::text !~ '[[:cntrl:]]'::text)) IS NOT TRUE))))))))))",
+        "command": "SELECT",
         "permissive": "RESTRICTIVE"
       }
     },
@@ -294763,6 +294844,14 @@
       "definition": {
         "enabled": "O",
         "definition": "CREATE TRIGGER ue_audit_author_guard BEFORE INSERT ON public.audit_logs FOR EACH ROW EXECUTE FUNCTION ue_audit_guard_author()"
+      }
+    },
+    {
+      "kind": "trigger",
+      "id": "audit_logs.ue_audit_chain_predecessor_guard",
+      "definition": {
+        "enabled": "O",
+        "definition": "CREATE TRIGGER ue_audit_chain_predecessor_guard BEFORE INSERT ON public.audit_logs FOR EACH ROW EXECUTE FUNCTION ue_audit_guard_chain_predecessor()"
       }
     },
     {
@@ -347759,6 +347848,18 @@
           ]
         },
         {
+          "table_name": "ue_authority_resource_relationships",
+          "polname": "ue_case_domain_reader",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
+          ]
+        },
+        {
           "table_name": "calendar_events",
           "polname": "ue_v2_update",
           "polcmd": "w",
@@ -347843,12 +347944,12 @@
           ]
         },
         {
-          "table_name": "ue_authority_acceptances",
-          "polname": "ue_mail_reader_scope",
+          "table_name": "ue_authority_mandates",
+          "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text)) AND ((accepted_by)::text = NULLIF(current_setting('ue.mail_actor'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -347939,7 +348040,7 @@
           ]
         },
         {
-          "table_name": "ue_authority_resource_relationships",
+          "table_name": "ue_authority_recusals",
           "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
@@ -348971,12 +349072,12 @@
           ]
         },
         {
-          "table_name": "ue_authority_mandates",
+          "table_name": "ue_authority_delegations",
           "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((delegate_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -349187,12 +349288,12 @@
           ]
         },
         {
-          "table_name": "ue_authority_recusals",
+          "table_name": "ue_authority_acceptances",
           "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((accepted_by)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -349451,13 +349552,13 @@
           ]
         },
         {
-          "table_name": "ue_authority_delegations",
-          "polname": "ue_case_domain_reader",
-          "polcmd": "r",
+          "table_name": "claim_status_transitions",
+          "polname": "ue_case_domain_writer",
+          "polcmd": "a",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((delegate_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)))",
-          "with_check": null,
+          "qual": null,
+          "with_check": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((claim_id)::text = NULLIF(current_setting('ue.case_domain_internal'::text, true), ''::text)) AND ((changed_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (transaction_id = txid_current()))",
           "roles": [
             "nzila_auth_org_authority_reader"
           ]
@@ -349607,12 +349708,12 @@
           ]
         },
         {
-          "table_name": "ue_authority_acceptances",
-          "polname": "ue_case_domain_reader",
+          "table_name": "claim_deadlines",
+          "polname": "ue_deadline_reader_claim_deadline",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((accepted_by)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "qual": "(((id)::text = NULLIF(current_setting('ue.deadline_deadline'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -349703,13 +349804,13 @@
           ]
         },
         {
-          "table_name": "claim_status_transitions",
-          "polname": "ue_case_domain_writer",
-          "polcmd": "a",
+          "table_name": "audit_logs",
+          "polname": "ue_support_grant_audit_reader",
+          "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": null,
-          "with_check": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((claim_id)::text = NULLIF(current_setting('ue.case_domain_internal'::text, true), ''::text)) AND ((changed_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (transaction_id = txid_current()))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.support_target_org'::text, true), ''::text)) AND ((resource_type)::text = 'ue_support_access_grants'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.support_grant'::text, true), ''::text)))",
+          "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
           ]
@@ -349871,18 +349972,6 @@
           ]
         },
         {
-          "table_name": "claim_deadlines",
-          "polname": "ue_deadline_reader_claim_deadline",
-          "polcmd": "r",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": "(((id)::text = NULLIF(current_setting('ue.deadline_deadline'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
-          ]
-        },
-        {
           "table_name": "committees",
           "polname": "ue_v2_select",
           "polcmd": "r",
@@ -349967,12 +350056,12 @@
           ]
         },
         {
-          "table_name": "audit_logs",
-          "polname": "ue_support_grant_audit_reader",
+          "table_name": "grievance_handoff_packets",
+          "polname": "ue_handoff_packet_private_source",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.support_target_org'::text, true), ''::text)) AND ((resource_type)::text = 'ue_support_access_grants'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.support_grant'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.handoff_packet_source_org'::text, true), ''::text)) AND (((id)::text = NULLIF(current_setting('ue.handoff_packet_source_id'::text, true), ''::text)) OR ((COALESCE(grievance_id, claim_id))::text = NULLIF(current_setting('ue.handoff_packet_source_case'::text, true), ''::text))))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -350148,11 +350237,11 @@
         },
         {
           "table_name": "grievance_handoff_packets",
-          "polname": "ue_handoff_packet_private_source",
+          "polname": "ue_packet_receipt_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.handoff_packet_source_org'::text, true), ''::text)) AND (((id)::text = NULLIF(current_setting('ue.handoff_packet_source_id'::text, true), ''::text)) OR ((COALESCE(grievance_id, claim_id))::text = NULLIF(current_setting('ue.handoff_packet_source_case'::text, true), ''::text))))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (recipient_user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -351491,12 +351580,12 @@
           ]
         },
         {
-          "table_name": "grievance_handoff_packets",
-          "polname": "ue_packet_receipt_reader",
+          "table_name": "grievance_representation_records",
+          "polname": "ue_packet_attestation_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (recipient_user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -352259,12 +352348,12 @@
           ]
         },
         {
-          "table_name": "grievance_representation_records",
-          "polname": "ue_packet_attestation_reader",
+          "table_name": "audit_logs",
+          "polname": "ue_packet_download_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -352356,11 +352445,11 @@
         },
         {
           "table_name": "audit_logs",
-          "polname": "ue_packet_download_reader",
+          "polname": "ue_packet_signature_audit_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -352608,11 +352697,11 @@
         },
         {
           "table_name": "audit_logs",
-          "polname": "ue_packet_signature_audit_reader",
+          "polname": "ue_packet_download_proof_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -352703,15 +352792,15 @@
           ]
         },
         {
-          "table_name": "audit_logs",
-          "polname": "ue_packet_download_proof_reader",
+          "table_name": "grievance_handoff_packets",
+          "polname": "ue_handoff_packet_runtime_read",
           "polcmd": "r",
-          "polpermissive": true,
+          "polpermissive": false,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "ue_handoff_packet_runtime_read_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND, recipient_user_id, assembled_by, ((manifest -> 'contentPolicy'::text) ->> 'mode'::text))",
           "with_check": null,
           "roles": [
-            "nzila_auth_org_authority_reader"
+            "union_eyes_runtime"
           ]
         },
         {
@@ -353124,12 +353213,12 @@
         },
         {
           "table_name": "grievance_handoff_packets",
-          "polname": "ue_handoff_packet_runtime_read",
-          "polcmd": "r",
+          "polname": "ue_handoff_packet_runtime_insert",
+          "polcmd": "a",
           "polpermissive": false,
           "public_role": false,
-          "qual": "ue_handoff_packet_runtime_read_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND, recipient_user_id, assembled_by, ((manifest -> 'contentPolicy'::text) ->> 'mode'::text))",
-          "with_check": null,
+          "qual": null,
+          "with_check": "((NOT (assembled_by IS DISTINCT FROM NULLIF(current_setting('app.current_user_id'::text, true), ''::text))) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND ue_handoff_packet_runtime_insert_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND))",
           "roles": [
             "union_eyes_runtime"
           ]
@@ -353219,13 +353308,13 @@
           ]
         },
         {
-          "table_name": "grievance_handoff_packets",
-          "polname": "ue_handoff_packet_runtime_insert",
-          "polcmd": "a",
+          "table_name": "workplace_incidents",
+          "polname": "ue_hs_restricted_read",
+          "polcmd": "r",
           "polpermissive": false,
           "public_role": false,
-          "qual": null,
-          "with_check": "((NOT (assembled_by IS DISTINCT FROM NULLIF(current_setting('app.current_user_id'::text, true), ''::text))) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND ue_handoff_packet_runtime_insert_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND))",
+          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
+          "with_check": null,
           "roles": [
             "union_eyes_runtime"
           ]
@@ -353315,15 +353404,15 @@
           ]
         },
         {
-          "table_name": "workplace_incidents",
-          "polname": "ue_hs_restricted_read",
+          "table_name": "audit_logs",
+          "polname": "ue_hs_audit_reader",
           "polcmd": "r",
-          "polpermissive": false,
+          "polpermissive": true,
           "public_role": false,
-          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
-            "union_eyes_runtime"
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -353412,11 +353501,11 @@
         },
         {
           "table_name": "audit_logs",
-          "polname": "ue_hs_audit_reader",
+          "polname": "ue_hs_workflow_audit_reader",
           "polcmd": "r",
           "polpermissive": true,
           "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -354032,18 +354121,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_insurance_beneficiaries.organization_id))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "table_name": "audit_logs",
-          "polname": "ue_hs_workflow_audit_reader",
-          "polcmd": "r",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -367247,25 +367324,13 @@
           ]
         },
         {
-          "table_name": "ue_institution_exit_requests",
-          "polname": "ue_institution_exit_requests_select",
+          "table_name": "ue_authority_reviews",
+          "polname": "ue_authority_reviews_visibility",
           "polcmd": "r",
-          "polpermissive": true,
+          "polpermissive": false,
           "public_role": false,
-          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND (NOT (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) = ANY ((adverse_user_ids)::text[]))) AND (((opened_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR ((complainant_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR (EXISTS ( SELECT 1\n   FROM ue_authority_mandates m\n  WHERE ((m.organization_id = ue_authority_reviews.organization_id) AND ((m.principal_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (m.kind = 'governance_review'::text) AND (m.status = 'active'::text) AND (m.revoked_at IS NULL) AND isfinite(m.effective_at) AND isfinite(m.expires_at) AND (m.effective_at <= clock_timestamp()) AND (m.expires_at > clock_timestamp()) AND (m.expires_at > m.effective_at) AND (m.granted_by IS NOT NULL) AND ((m.granted_by)::text <> (m.principal_user_id)::text) AND (m.source_instrument IS NOT NULL) AND (length(btrim(m.source_instrument)) > 0) AND (cardinality(m.powers) > 0) AND (NOT (EXISTS ( SELECT\n           FROM unnest(m.powers) power(power)\n          WHERE ((power.power IS NULL) OR (power.power = ''::text) OR (power.power <> btrim(power.power)))))) AND (( SELECT scope_check.valid\n           FROM (( SELECT m.scope) current_scope\n             CROSS JOIN LATERAL ( SELECT\n                        CASE\n                            WHEN ((current_scope.scope IS NULL) OR (jsonb_typeof(current_scope.scope) <> 'object'::text)) THEN false\n                            ELSE (((current_scope.scope - ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text, 'classificationCeiling'::text]) = '{}'::jsonb) AND ((NOT (current_scope.scope ? 'classificationCeiling'::text)) OR ((current_scope.scope -> 'classificationCeiling'::text) = ANY (ARRAY['\"standard\"'::jsonb, '\"confidential\"'::jsonb]))) AND (NOT (EXISTS ( SELECT\n                               FROM jsonb_each(current_scope.scope) field(key, value)\n                              WHERE ((field.key = ANY (ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text])) AND ((jsonb_typeof(field.value) <> 'array'::text) OR (EXISTS ( SELECT\n                                       FROM jsonb_array_elements(\n CASE\n  WHEN (jsonb_typeof(field.value) = 'array'::text) THEN field.value\n  ELSE '[]'::jsonb\n END) item(value)\n                                      WHERE ((jsonb_typeof(item.value) <> 'string'::text) OR ((item.value #>> '{}'::text[]) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text))))))))))\n                        END AS \"case\") scope_check(valid))) IS TRUE) AND (jsonb_typeof((m.scope -> 'resourceIds'::text)) = 'array'::text) AND ((m.scope -> 'resourceIds'::text) @> jsonb_build_array((ue_authority_reviews.id)::text)) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND (((a.accepted_by)::text IS DISTINCT FROM (m.principal_user_id)::text) OR (NOT isfinite(a.accepted_at)) OR (a.accepted_at > clock_timestamp())))))) AND ((NOT m.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND ((a.accepted_by)::text = (m.principal_user_id)::text) AND isfinite(a.accepted_at) AND (a.accepted_at <= clock_timestamp()))))) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_recusals rc\n          WHERE ((rc.organization_id = ue_authority_reviews.organization_id) AND ((rc.principal_user_id)::text = (m.principal_user_id)::text) AND (rc.resource_type = 'governance_review'::text) AND (rc.resource_id = ue_authority_reviews.id) AND (((rc.lifted_at IS NOT NULL) AND isfinite(rc.declared_at) AND isfinite(rc.lifted_at) AND (rc.lifted_at >= rc.declared_at) AND (rc.lifted_at <= clock_timestamp()) AND (rc.lifted_by IS NOT NULL) AND ((rc.lifted_by)::text <> (rc.principal_user_id)::text) AND ((length((rc.lifted_by)::text) >= 1) AND (length((rc.lifted_by)::text) <= 255)) AND ((rc.lifted_by)::text = btrim((rc.lifted_by)::text)) AND ((rc.lifted_by)::text !~ '[[:cntrl:]]'::text)) IS NOT TRUE))))))))))",
           "with_check": null,
-          "roles": [
-            "union_eyes_runtime"
-          ]
-        },
-        {
-          "table_name": "ue_institution_exit_requests",
-          "polname": "ue_institution_exit_requests_insert",
-          "polcmd": "a",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": null,
-          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
           "roles": [
             "union_eyes_runtime"
           ]
@@ -367338,18 +367403,6 @@
           "public_role": false,
           "qual": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (EXISTS ( SELECT 1\n   FROM workbooks v2_parent\n  WHERE (v2_parent.id = workbook_memory_holders.workbook_id))))",
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND ((EXISTS ( SELECT 1\n   FROM workbooks v2_parent\n  WHERE (v2_parent.id = workbook_memory_holders.workbook_id))) AND ((workbook_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM workbooks v2_fk\n  WHERE (v2_fk.id = workbook_memory_holders.workbook_id))))))",
-          "roles": [
-            "union_eyes_runtime"
-          ]
-        },
-        {
-          "table_name": "ue_institution_exit_requests",
-          "polname": "ue_institution_exit_requests_update",
-          "polcmd": "w",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
-          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
           "roles": [
             "union_eyes_runtime"
           ]
@@ -367667,6 +367720,30 @@
           ]
         },
         {
+          "table_name": "ue_authority_events",
+          "polname": "ue_authority_events_review_visibility",
+          "polcmd": "r",
+          "polpermissive": false,
+          "public_role": false,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND ((source_table <> 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.id = ue_authority_events.source_id) AND (review.organization_id = ue_authority_events.organization_id))))))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "audit_logs",
+          "polname": "ue_authority_review_audit_visibility",
+          "polcmd": "r",
+          "polpermissive": false,
+          "public_role": false,
+          "qual": "(((resource_type)::text IS DISTINCT FROM 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.organization_id = audit_logs.organization_id) AND ((review.id)::text = (audit_logs.resource_id)::text)))))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
           "table_name": "ue_tenant_exit_requests",
           "polname": "ue_tenant_exit_requests_requester_boundary",
           "polcmd": "*",
@@ -367700,6 +367777,18 @@
           "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "notification_queue",
+          "polname": "ue_mail_reader_queue",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "((id)::text = NULLIF(current_setting('ue.mail_queue'::text, true), ''::text))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -367755,6 +367844,42 @@
           "polname": "ue_institution_exit_requests_boundary",
           "polcmd": "*",
           "polpermissive": false,
+          "public_role": false,
+          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "ue_institution_exit_requests",
+          "polname": "ue_institution_exit_requests_select",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "ue_institution_exit_requests",
+          "polname": "ue_institution_exit_requests_insert",
+          "polcmd": "a",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": null,
+          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "table_name": "ue_institution_exit_requests",
+          "polname": "ue_institution_exit_requests_update",
+          "polcmd": "w",
+          "polpermissive": true,
           "public_role": false,
           "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
           "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
@@ -367820,18 +367945,6 @@
           "with_check": "((user_id = NULLIF(current_setting('nzila.auth_user_id'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('nzila.auth_org_id'::text, true), ''::text)) AND (NULLIF(current_setting('nzila.auth_phase'::text, true), ''::text) = 'system'::text) AND (NULLIF(current_setting('nzila.auth_operation'::text, true), ''::text) = 'membership-state'::text) AND (NULLIF(current_setting('nzila.auth_actor_id'::text, true), ''::text) IS NOT NULL) AND (NULLIF(current_setting('nzila.auth_reason'::text, true), ''::text) IS NOT NULL) AND (status = 'active'::text))",
           "roles": [
             "nzila_auth_system_mutation"
-          ]
-        },
-        {
-          "table_name": "notification_queue",
-          "polname": "ue_mail_reader_queue",
-          "polcmd": "r",
-          "polpermissive": true,
-          "public_role": false,
-          "qual": "((id)::text = NULLIF(current_setting('ue.mail_queue'::text, true), ''::text))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -367913,6 +368026,18 @@
           "polpermissive": true,
           "public_role": false,
           "qual": "(((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text)) AND ((principal_user_id)::text = NULLIF(current_setting('ue.mail_actor'::text, true), ''::text)))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
+          ]
+        },
+        {
+          "table_name": "ue_authority_acceptances",
+          "polname": "ue_mail_reader_scope",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text)) AND ((accepted_by)::text = NULLIF(current_setting('ue.mail_actor'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -369480,6 +369605,18 @@
           ]
         },
         {
+          "table_name": "audit_logs",
+          "polname": "ue_canonical_audit_chain_head_reader",
+          "polcmd": "r",
+          "polpermissive": true,
+          "public_role": false,
+          "qual": "(COALESCE((organization_id)::text, 'platform'::text) = NULLIF(current_setting('ue.audit_chain_head_partition'::text, true), ''::text))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
+          ]
+        },
+        {
           "table_name": "ue_external_read_consents",
           "polname": "ue_external_reader",
           "polcmd": "r",
@@ -370290,6 +370427,17 @@
           ],
           "runtime_execute": true,
           "system_execute": false,
+          "public_execute": false
+        },
+        {
+          "nspname": "public",
+          "proname": "ue_canonical_audit_chain_head",
+          "owner": "nzila_auth_org_authority_reader",
+          "proconfig": [
+            "search_path=pg_catalog"
+          ],
+          "runtime_execute": true,
+          "system_execute": true,
           "public_execute": false
         },
         {
@@ -371352,6 +371500,44 @@
         },
         {
           "schema": "public",
+          "name": "ue_audit_guard_chain_predecessor",
+          "signature": "public.ue_audit_guard_chain_predecessor()",
+          "owner": "nzila_auth_org_authority_reader",
+          "body": "\nDECLARE caller text:=coalesce(nullif(nullif(current_setting('role',true),'none'),''),session_user);\n prior_partition text:=current_setting('ue.audit_chain_head_partition',true); complete_head text;\nBEGIN\n IF TG_WHEN<>'BEFORE' OR TG_LEVEL<>'ROW' OR TG_OP<>'INSERT' OR TG_NARGS<>0\n  OR TG_TABLE_SCHEMA<>'public' OR TG_TABLE_NAME<>'audit_logs'\n  OR TG_RELID IS DISTINCT FROM to_regclass('public.audit_logs')\n  OR TG_NAME<>'ue_audit_chain_predecessor_guard' THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_REAL_INSERT_CONTEXT_REQUIRED' USING ERRCODE='42501';\n END IF;\n IF caller='ue_v2_owner' OR (caller=session_user AND EXISTS(SELECT FROM pg_roles WHERE rolname=caller AND rolsuper)) THEN RETURN NEW; END IF;\n -- A repeatable-read snapshot cannot see a predecessor committed while it\n -- waits on the partition lock. SERIALIZABLE retains PostgreSQL SSI/retries.\n IF current_setting('transaction_isolation') NOT IN('read committed','read uncommitted','serializable') THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_REPEATABLE_READ_REFUSED' USING ERRCODE='23514';\n END IF;\n PERFORM pg_advisory_xact_lock(hashtextextended('audit_logs:'||coalesce(NEW.organization_id::text,'platform'),0));\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(NEW.organization_id::text,'platform'),true);\n SELECT a.content_hash INTO complete_head FROM public.audit_logs a\n  WHERE a.organization_id IS NOT DISTINCT FROM NEW.organization_id ORDER BY a.created_at DESC,a.id DESC LIMIT 1;\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n IF NEW.previous_hash IS DISTINCT FROM complete_head THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_PREDECESSOR_REQUIRED' USING ERRCODE='23514';\n END IF;\n RETURN NEW;\nEXCEPTION WHEN OTHERS THEN\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n RAISE;\nEND;",
+          "language": "plpgsql",
+          "volatility": "v",
+          "definer": true,
+          "strict": false,
+          "leakproof": false,
+          "functionKind": "f",
+          "parallel": "u",
+          "cost": 100,
+          "rows": 0,
+          "variadic": null,
+          "support": null,
+          "returns": "trigger",
+          "returnsSet": false,
+          "argumentNames": null,
+          "argumentModes": null,
+          "allArgumentTypes": [],
+          "defaultCount": 0,
+          "defaults": null,
+          "config": [
+            "search_path=pg_catalog"
+          ],
+          "executeAcl": [
+            {
+              "role": "ue_v2_owner",
+              "grantable": false
+            },
+            {
+              "role": "nzila_auth_org_authority_reader",
+              "grantable": false
+            }
+          ]
+        },
+        {
+          "schema": "public",
           "name": "ue_authority_block_mutation",
           "signature": "public.ue_authority_block_mutation()",
           "owner": "ue_v2_owner",
@@ -372232,6 +372418,56 @@
           "executeAcl": [
             {
               "role": "ue_v2_owner",
+              "grantable": false
+            }
+          ]
+        },
+        {
+          "schema": "public",
+          "name": "ue_canonical_audit_chain_head",
+          "signature": "public.ue_canonical_audit_chain_head(uuid)",
+          "owner": "nzila_auth_org_authority_reader",
+          "body": "\nDECLARE caller text:=coalesce(nullif(nullif(current_setting('role',true),'none'),''),session_user);\n prior_partition text:=current_setting('ue.audit_chain_head_partition',true); answer text; trusted_maintenance boolean;\nBEGIN\n trusted_maintenance:=caller='ue_v2_owner' OR (caller=session_user AND EXISTS(SELECT FROM pg_roles WHERE rolname=caller AND rolsuper));\n IF caller<>'union_eyes_system' AND NOT trusted_maintenance\n  AND (row_org IS NULL OR user_management.auth_business_org_authorized(row_org,NULL::text[]) IS NOT TRUE) THEN\n  RAISE EXCEPTION 'AUDIT_CHAIN_HEAD_VERIFIED_PARTITION_REQUIRED' USING ERRCODE='42501';\n END IF;\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(row_org::text,'platform'),true);\n SELECT a.content_hash INTO answer FROM public.audit_logs a\n  WHERE a.organization_id IS NOT DISTINCT FROM row_org ORDER BY a.created_at DESC,a.id DESC LIMIT 1;\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n RETURN answer;\nEXCEPTION WHEN OTHERS THEN\n PERFORM set_config('ue.audit_chain_head_partition',coalesce(prior_partition,''),true);\n RAISE;\nEND;",
+          "language": "plpgsql",
+          "volatility": "v",
+          "definer": true,
+          "strict": false,
+          "leakproof": false,
+          "functionKind": "f",
+          "parallel": "u",
+          "cost": 100,
+          "rows": 0,
+          "variadic": null,
+          "support": null,
+          "returns": "text",
+          "returnsSet": false,
+          "argumentNames": [
+            "row_org"
+          ],
+          "argumentModes": null,
+          "allArgumentTypes": [
+            "uuid"
+          ],
+          "defaultCount": 0,
+          "defaults": null,
+          "config": [
+            "search_path=pg_catalog"
+          ],
+          "executeAcl": [
+            {
+              "role": "ue_v2_owner",
+              "grantable": false
+            },
+            {
+              "role": "union_eyes_runtime",
+              "grantable": false
+            },
+            {
+              "role": "union_eyes_system",
+              "grantable": false
+            },
+            {
+              "role": "nzila_auth_org_authority_reader",
               "grantable": false
             }
           ]
@@ -517506,6 +517742,31 @@
           "owner_name": "ue_v2_owner",
           "relrowsecurity": true,
           "relforcerowsecurity": true,
+          "name": "ue_audit_chain_predecessor_guard",
+          "function_name": "ue_audit_guard_chain_predecessor",
+          "function_schema": "public",
+          "function_args": "",
+          "function_owner": "nzila_auth_org_authority_reader",
+          "prosecdef": true,
+          "tgtype": 7,
+          "tgenabled": "O",
+          "tgdeferrable": false,
+          "tginitdeferred": false,
+          "is_constraint": false,
+          "has_condition": false,
+          "columns": "",
+          "column_names": [],
+          "args_hex": "",
+          "old_table": null,
+          "new_table": null,
+          "definition": "CREATE TRIGGER ue_audit_chain_predecessor_guard BEFORE INSERT ON public.audit_logs FOR EACH ROW EXECUTE FUNCTION ue_audit_guard_chain_predecessor()"
+        },
+        {
+          "table_schema": "public",
+          "table_name": "audit_logs",
+          "owner_name": "ue_v2_owner",
+          "relrowsecurity": true,
+          "relforcerowsecurity": true,
           "name": "ue_hs_incident_audit_immutable",
           "function_name": "ue_hs_incident_audit_immutable",
           "function_schema": "public",
@@ -573887,6 +574148,18 @@
         },
         {
           "schema_name": "public",
+          "table_name": "ue_authority_resource_relationships",
+          "polname": "ue_case_domain_reader",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
+          ]
+        },
+        {
+          "schema_name": "public",
           "table_name": "calendar_events",
           "polname": "ue_v2_update",
           "polcmd": "w",
@@ -573971,11 +574244,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_authority_acceptances",
-          "polname": "ue_mail_reader_scope",
+          "table_name": "ue_authority_mandates",
+          "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text)) AND ((accepted_by)::text = NULLIF(current_setting('ue.mail_actor'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -574067,7 +574340,7 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_authority_resource_relationships",
+          "table_name": "ue_authority_recusals",
           "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
@@ -575099,11 +575372,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_authority_mandates",
+          "table_name": "ue_authority_delegations",
           "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((delegate_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -575315,11 +575588,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_authority_recusals",
+          "table_name": "ue_authority_acceptances",
           "polname": "ue_case_domain_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((principal_user_id)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((accepted_by)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -575579,12 +575852,12 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_authority_delegations",
-          "polname": "ue_case_domain_reader",
-          "polcmd": "r",
+          "table_name": "claim_status_transitions",
+          "polname": "ue_case_domain_writer",
+          "polcmd": "a",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((delegate_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)))",
-          "with_check": null,
+          "qual": null,
+          "with_check": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((claim_id)::text = NULLIF(current_setting('ue.case_domain_internal'::text, true), ''::text)) AND ((changed_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (transaction_id = txid_current()))",
           "roles": [
             "nzila_auth_org_authority_reader"
           ]
@@ -575735,11 +576008,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_authority_acceptances",
-          "polname": "ue_case_domain_reader",
+          "table_name": "claim_deadlines",
+          "polname": "ue_deadline_reader_claim_deadline",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((accepted_by)::text = ANY ((COALESCE(NULLIF(current_setting('ue.case_domain_people'::text, true), ''::text), '{}'::text))::text[])))",
+          "qual": "(((id)::text = NULLIF(current_setting('ue.deadline_deadline'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -575831,12 +576104,12 @@
         },
         {
           "schema_name": "public",
-          "table_name": "claim_status_transitions",
-          "polname": "ue_case_domain_writer",
-          "polcmd": "a",
+          "table_name": "audit_logs",
+          "polname": "ue_support_grant_audit_reader",
+          "polcmd": "r",
           "polpermissive": true,
-          "qual": null,
-          "with_check": "(((organization_id)::text = NULLIF(current_setting('ue.case_domain_org'::text, true), ''::text)) AND ((claim_id)::text = NULLIF(current_setting('ue.case_domain_internal'::text, true), ''::text)) AND ((changed_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (transaction_id = txid_current()))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.support_target_org'::text, true), ''::text)) AND ((resource_type)::text = 'ue_support_access_grants'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.support_grant'::text, true), ''::text)))",
+          "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
           ]
@@ -575999,18 +576272,6 @@
         },
         {
           "schema_name": "public",
-          "table_name": "claim_deadlines",
-          "polname": "ue_deadline_reader_claim_deadline",
-          "polcmd": "r",
-          "polpermissive": true,
-          "qual": "(((id)::text = NULLIF(current_setting('ue.deadline_deadline'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
-          ]
-        },
-        {
-          "schema_name": "public",
           "table_name": "committees",
           "polname": "ue_v2_select",
           "polcmd": "r",
@@ -576095,11 +576356,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "audit_logs",
-          "polname": "ue_support_grant_audit_reader",
+          "table_name": "grievance_handoff_packets",
+          "polname": "ue_handoff_packet_private_source",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.support_target_org'::text, true), ''::text)) AND ((resource_type)::text = 'ue_support_access_grants'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.support_grant'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.handoff_packet_source_org'::text, true), ''::text)) AND (((id)::text = NULLIF(current_setting('ue.handoff_packet_source_id'::text, true), ''::text)) OR ((COALESCE(grievance_id, claim_id))::text = NULLIF(current_setting('ue.handoff_packet_source_case'::text, true), ''::text))))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -576276,10 +576537,10 @@
         {
           "schema_name": "public",
           "table_name": "grievance_handoff_packets",
-          "polname": "ue_handoff_packet_private_source",
+          "polname": "ue_packet_receipt_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.handoff_packet_source_org'::text, true), ''::text)) AND (((id)::text = NULLIF(current_setting('ue.handoff_packet_source_id'::text, true), ''::text)) OR ((COALESCE(grievance_id, claim_id))::text = NULLIF(current_setting('ue.handoff_packet_source_case'::text, true), ''::text))))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (recipient_user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -577619,11 +577880,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "grievance_handoff_packets",
-          "polname": "ue_packet_receipt_reader",
+          "table_name": "grievance_representation_records",
+          "polname": "ue_packet_attestation_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (recipient_user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -578387,11 +578648,11 @@
         },
         {
           "schema_name": "public",
-          "table_name": "grievance_representation_records",
-          "polname": "ue_packet_attestation_reader",
+          "table_name": "audit_logs",
+          "polname": "ue_packet_download_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (record_kind = 'packet_executive_attestation'::text) AND ((payload ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (case_kind = 'grievance'::text) AND (claim_id IS NULL) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -578484,10 +578745,10 @@
         {
           "schema_name": "public",
           "table_name": "audit_logs",
-          "polname": "ue_packet_download_reader",
+          "polname": "ue_packet_signature_audit_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -578736,10 +578997,10 @@
         {
           "schema_name": "public",
           "table_name": "audit_logs",
-          "polname": "ue_packet_signature_audit_reader",
+          "polname": "ue_packet_download_proof_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.packet_executive_attestation'::text) AND ((resource_type)::text = 'grievance_representation_records'::text) AND ((details ->> 'recipientUserId'::text) = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -578831,14 +579092,14 @@
         },
         {
           "schema_name": "public",
-          "table_name": "audit_logs",
-          "polname": "ue_packet_download_proof_reader",
+          "table_name": "grievance_handoff_packets",
+          "polname": "ue_handoff_packet_runtime_read",
           "polcmd": "r",
-          "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND ((action)::text = 'grievance_handoff_packet.download_proof'::text) AND ((resource_type)::text = 'grievance_handoff_packets'::text) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
+          "polpermissive": false,
+          "qual": "ue_handoff_packet_runtime_read_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND, recipient_user_id, assembled_by, ((manifest -> 'contentPolicy'::text) ->> 'mode'::text))",
           "with_check": null,
           "roles": [
-            "nzila_auth_org_authority_reader"
+            "union_eyes_runtime"
           ]
         },
         {
@@ -579252,11 +579513,11 @@
         {
           "schema_name": "public",
           "table_name": "grievance_handoff_packets",
-          "polname": "ue_handoff_packet_runtime_read",
-          "polcmd": "r",
+          "polname": "ue_handoff_packet_runtime_insert",
+          "polcmd": "a",
           "polpermissive": false,
-          "qual": "ue_handoff_packet_runtime_read_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND, recipient_user_id, assembled_by, ((manifest -> 'contentPolicy'::text) ->> 'mode'::text))",
-          "with_check": null,
+          "qual": null,
+          "with_check": "((NOT (assembled_by IS DISTINCT FROM NULLIF(current_setting('app.current_user_id'::text, true), ''::text))) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND ue_handoff_packet_runtime_insert_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND))",
           "roles": [
             "union_eyes_runtime"
           ]
@@ -579347,12 +579608,12 @@
         },
         {
           "schema_name": "public",
-          "table_name": "grievance_handoff_packets",
-          "polname": "ue_handoff_packet_runtime_insert",
-          "polcmd": "a",
+          "table_name": "workplace_incidents",
+          "polname": "ue_hs_restricted_read",
+          "polcmd": "r",
           "polpermissive": false,
-          "qual": null,
-          "with_check": "((NOT (assembled_by IS DISTINCT FROM NULLIF(current_setting('app.current_user_id'::text, true), ''::text))) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND ue_handoff_packet_runtime_insert_v1(organization_id,\nCASE\n    WHEN ((case_kind = 'claim'::text) AND (grievance_id IS NULL)) THEN claim_id\n    WHEN ((case_kind = 'grievance'::text) AND (claim_id IS NULL)) THEN grievance_id\n    ELSE NULL::uuid\nEND))",
+          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
+          "with_check": null,
           "roles": [
             "union_eyes_runtime"
           ]
@@ -579443,14 +579704,14 @@
         },
         {
           "schema_name": "public",
-          "table_name": "workplace_incidents",
-          "polname": "ue_hs_restricted_read",
+          "table_name": "audit_logs",
+          "polname": "ue_hs_audit_reader",
           "polcmd": "r",
-          "polpermissive": false,
-          "qual": "ue_hs_incident_authorized(organization_id, id, 'case:read_third_party_restricted'::text)",
+          "polpermissive": true,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
-            "union_eyes_runtime"
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -579540,10 +579801,10 @@
         {
           "schema_name": "public",
           "table_name": "audit_logs",
-          "polname": "ue_hs_audit_reader",
+          "polname": "ue_hs_workflow_audit_reader",
           "polcmd": "r",
           "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hs.org'::text, true), ''::text)) AND ((resource_type)::text = 'workplace_incidents'::text) AND ((resource_id)::text = NULLIF(current_setting('ue.hs.incident'::text, true), ''::text)))",
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -580159,18 +580420,6 @@
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND ((organization_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM organizations v2_fk\n  WHERE (v2_fk.id = external_insurance_beneficiaries.organization_id))))))",
           "roles": [
             "union_eyes_runtime"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "audit_logs",
-          "polname": "ue_hs_workflow_audit_reader",
-          "polcmd": "r",
-          "polpermissive": true,
-          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_org'::text, true), ''::text)) AND ((resource_id)::text = NULLIF(current_setting('ue.hsworkflow.audit_id'::text, true), ''::text)) AND ((resource_type)::text = NULLIF(current_setting('ue.hsworkflow.audit_type'::text, true), ''::text)) AND ((resource_type)::text = ANY ((ARRAY['ue_hs_committee_case_contexts'::character varying, 'ue_hs_intake_followups'::character varying])::text[])))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -593375,24 +593624,12 @@
         },
         {
           "schema_name": "public",
-          "table_name": "ue_institution_exit_requests",
-          "polname": "ue_institution_exit_requests_select",
+          "table_name": "ue_authority_reviews",
+          "polname": "ue_authority_reviews_visibility",
           "polcmd": "r",
-          "polpermissive": true,
-          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "polpermissive": false,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) IS NOT NULL) AND (NOT (NULLIF(current_setting('app.current_user_id'::text, true), ''::text) = ANY ((adverse_user_ids)::text[]))) AND (((opened_by)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR ((complainant_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) OR (EXISTS ( SELECT 1\n   FROM ue_authority_mandates m\n  WHERE ((m.organization_id = ue_authority_reviews.organization_id) AND ((m.principal_user_id)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (m.kind = 'governance_review'::text) AND (m.status = 'active'::text) AND (m.revoked_at IS NULL) AND isfinite(m.effective_at) AND isfinite(m.expires_at) AND (m.effective_at <= clock_timestamp()) AND (m.expires_at > clock_timestamp()) AND (m.expires_at > m.effective_at) AND (m.granted_by IS NOT NULL) AND ((m.granted_by)::text <> (m.principal_user_id)::text) AND (m.source_instrument IS NOT NULL) AND (length(btrim(m.source_instrument)) > 0) AND (cardinality(m.powers) > 0) AND (NOT (EXISTS ( SELECT\n           FROM unnest(m.powers) power(power)\n          WHERE ((power.power IS NULL) OR (power.power = ''::text) OR (power.power <> btrim(power.power)))))) AND (( SELECT scope_check.valid\n           FROM (( SELECT m.scope) current_scope\n             CROSS JOIN LATERAL ( SELECT\n                        CASE\n                            WHEN ((current_scope.scope IS NULL) OR (jsonb_typeof(current_scope.scope) <> 'object'::text)) THEN false\n                            ELSE (((current_scope.scope - ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text, 'classificationCeiling'::text]) = '{}'::jsonb) AND ((NOT (current_scope.scope ? 'classificationCeiling'::text)) OR ((current_scope.scope -> 'classificationCeiling'::text) = ANY (ARRAY['\"standard\"'::jsonb, '\"confidential\"'::jsonb]))) AND (NOT (EXISTS ( SELECT\n                               FROM jsonb_each(current_scope.scope) field(key, value)\n                              WHERE ((field.key = ANY (ARRAY['unitIds'::text, 'territoryIds'::text, 'resourceIds'::text, 'accountIds'::text])) AND ((jsonb_typeof(field.value) <> 'array'::text) OR (EXISTS ( SELECT\n                                       FROM jsonb_array_elements(\n CASE\n  WHEN (jsonb_typeof(field.value) = 'array'::text) THEN field.value\n  ELSE '[]'::jsonb\n END) item(value)\n                                      WHERE ((jsonb_typeof(item.value) <> 'string'::text) OR ((item.value #>> '{}'::text[]) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text))))))))))\n                        END AS \"case\") scope_check(valid))) IS TRUE) AND (jsonb_typeof((m.scope -> 'resourceIds'::text)) = 'array'::text) AND ((m.scope -> 'resourceIds'::text) @> jsonb_build_array((ue_authority_reviews.id)::text)) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND (((a.accepted_by)::text IS DISTINCT FROM (m.principal_user_id)::text) OR (NOT isfinite(a.accepted_at)) OR (a.accepted_at > clock_timestamp())))))) AND ((NOT m.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances a\n          WHERE ((a.organization_id = m.organization_id) AND (a.instrument_type = 'mandate'::text) AND (a.instrument_id = m.id) AND ((a.accepted_by)::text = (m.principal_user_id)::text) AND isfinite(a.accepted_at) AND (a.accepted_at <= clock_timestamp()))))) AND (NOT (EXISTS ( SELECT\n           FROM ue_authority_recusals rc\n          WHERE ((rc.organization_id = ue_authority_reviews.organization_id) AND ((rc.principal_user_id)::text = (m.principal_user_id)::text) AND (rc.resource_type = 'governance_review'::text) AND (rc.resource_id = ue_authority_reviews.id) AND (((rc.lifted_at IS NOT NULL) AND isfinite(rc.declared_at) AND isfinite(rc.lifted_at) AND (rc.lifted_at >= rc.declared_at) AND (rc.lifted_at <= clock_timestamp()) AND (rc.lifted_by IS NOT NULL) AND ((rc.lifted_by)::text <> (rc.principal_user_id)::text) AND ((length((rc.lifted_by)::text) >= 1) AND (length((rc.lifted_by)::text) <= 255)) AND ((rc.lifted_by)::text = btrim((rc.lifted_by)::text)) AND ((rc.lifted_by)::text !~ '[[:cntrl:]]'::text)) IS NOT TRUE))))))))))",
           "with_check": null,
-          "roles": [
-            "union_eyes_runtime"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "ue_institution_exit_requests",
-          "polname": "ue_institution_exit_requests_insert",
-          "polcmd": "a",
-          "polpermissive": true,
-          "qual": null,
-          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
           "roles": [
             "union_eyes_runtime"
           ]
@@ -593465,18 +593702,6 @@
           "polpermissive": true,
           "qual": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND (EXISTS ( SELECT 1\n   FROM workbooks v2_parent\n  WHERE (v2_parent.id = workbook_memory_holders.workbook_id))))",
           "with_check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND ((EXISTS ( SELECT 1\n   FROM workbooks v2_parent\n  WHERE (v2_parent.id = workbook_memory_holders.workbook_id))) AND ((workbook_id IS NULL) OR (EXISTS ( SELECT 1\n   FROM workbooks v2_fk\n  WHERE (v2_fk.id = workbook_memory_holders.workbook_id))))))",
-          "roles": [
-            "union_eyes_runtime"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "ue_institution_exit_requests",
-          "polname": "ue_institution_exit_requests_update",
-          "polcmd": "w",
-          "polpermissive": true,
-          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
-          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
           "roles": [
             "union_eyes_runtime"
           ]
@@ -593795,6 +594020,30 @@
         },
         {
           "schema_name": "public",
+          "table_name": "ue_authority_events",
+          "polname": "ue_authority_events_review_visibility",
+          "polcmd": "r",
+          "polpermissive": false,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) IS TRUE) AND ((source_table <> 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.id = ue_authority_events.source_id) AND (review.organization_id = ue_authority_events.organization_id))))))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "audit_logs",
+          "polname": "ue_authority_review_audit_visibility",
+          "polcmd": "r",
+          "polpermissive": false,
+          "qual": "(((resource_type)::text IS DISTINCT FROM 'ue_authority_reviews'::text) OR (EXISTS ( SELECT\n   FROM ue_authority_reviews review\n  WHERE ((review.organization_id = audit_logs.organization_id) AND ((review.id)::text = (audit_logs.resource_id)::text)))))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
           "table_name": "ue_tenant_exit_requests",
           "polname": "ue_tenant_exit_requests_requester_boundary",
           "polcmd": "*",
@@ -593827,6 +594076,18 @@
           "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))",
           "roles": [
             "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "notification_queue",
+          "polname": "ue_mail_reader_queue",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "((id)::text = NULLIF(current_setting('ue.mail_queue'::text, true), ''::text))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -593891,6 +594152,42 @@
         },
         {
           "schema_name": "public",
+          "table_name": "ue_institution_exit_requests",
+          "polname": "ue_institution_exit_requests_select",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "with_check": null,
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "ue_institution_exit_requests",
+          "polname": "ue_institution_exit_requests_insert",
+          "polcmd": "a",
+          "polpermissive": true,
+          "qual": null,
+          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "ue_institution_exit_requests",
+          "polname": "ue_institution_exit_requests_update",
+          "polcmd": "w",
+          "polpermissive": true,
+          "qual": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "with_check": "((organization_id = (NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AND (user_id = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (current_setting('transaction_isolation'::text) = 'read committed'::text) AND COALESCE(user_management.auth_business_org_authorized(organization_id, NULL::text[]), false) AND (((organization_id <> '00000000-0000-0000-0000-000000000000'::uuid) AND (target_organization_id = organization_id)) OR ((organization_id = '00000000-0000-0000-0000-000000000000'::uuid) AND (COALESCE(user_management.auth_business_org_authorized(organization_id, ARRAY['executive'::text]), false) OR (EXISTS ( SELECT\n   FROM ue_authority_mandates metadata_mandate\n  WHERE ((metadata_mandate.organization_id = ue_institution_exit_requests.organization_id) AND ((metadata_mandate.principal_user_id)::text = ue_institution_exit_requests.user_id) AND (metadata_mandate.kind = 'platform_staff'::text) AND (metadata_mandate.status = 'active'::text) AND (metadata_mandate.revoked_at IS NULL) AND isfinite(metadata_mandate.effective_at) AND isfinite(metadata_mandate.expires_at) AND (metadata_mandate.effective_at <= clock_timestamp()) AND (metadata_mandate.expires_at > clock_timestamp()) AND ('platform.organization.manage'::text = ANY (metadata_mandate.powers)) AND ((NOT metadata_mandate.requires_acceptance) OR (EXISTS ( SELECT\n           FROM ue_authority_acceptances metadata_acceptance\n          WHERE ((metadata_acceptance.organization_id = ue_institution_exit_requests.organization_id) AND (metadata_acceptance.instrument_type = 'mandate'::text) AND (metadata_acceptance.instrument_id = metadata_mandate.id) AND ((metadata_acceptance.accepted_by)::text = ue_institution_exit_requests.user_id) AND isfinite(metadata_acceptance.accepted_at) AND (metadata_acceptance.accepted_at <= clock_timestamp()))))))))))))",
+          "roles": [
+            "union_eyes_runtime"
+          ]
+        },
+        {
+          "schema_name": "public",
           "table_name": "ue_institution_exit_receipts",
           "polname": "ue_institution_exit_receipts_boundary",
           "polcmd": "*",
@@ -593947,18 +594244,6 @@
           "with_check": "((user_id = NULLIF(current_setting('nzila.auth_user_id'::text, true), ''::text)) AND ((organization_id)::text = NULLIF(current_setting('nzila.auth_org_id'::text, true), ''::text)) AND (NULLIF(current_setting('nzila.auth_phase'::text, true), ''::text) = 'system'::text) AND (NULLIF(current_setting('nzila.auth_operation'::text, true), ''::text) = 'membership-state'::text) AND (NULLIF(current_setting('nzila.auth_actor_id'::text, true), ''::text) IS NOT NULL) AND (NULLIF(current_setting('nzila.auth_reason'::text, true), ''::text) IS NOT NULL) AND (status = 'active'::text))",
           "roles": [
             "nzila_auth_system_mutation"
-          ]
-        },
-        {
-          "schema_name": "public",
-          "table_name": "notification_queue",
-          "polname": "ue_mail_reader_queue",
-          "polcmd": "r",
-          "polpermissive": true,
-          "qual": "((id)::text = NULLIF(current_setting('ue.mail_queue'::text, true), ''::text))",
-          "with_check": null,
-          "roles": [
-            "nzila_auth_org_authority_reader"
           ]
         },
         {
@@ -594040,6 +594325,18 @@
           "polcmd": "r",
           "polpermissive": true,
           "qual": "(((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text)) AND ((principal_user_id)::text = NULLIF(current_setting('ue.mail_actor'::text, true), ''::text)))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "ue_authority_acceptances",
+          "polname": "ue_mail_reader_scope",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "(((organization_id)::text = NULLIF(current_setting('ue.mail_org'::text, true), ''::text)) AND ((accepted_by)::text = NULLIF(current_setting('ue.mail_actor'::text, true), ''::text)))",
           "with_check": null,
           "roles": [
             "nzila_auth_org_authority_reader"
@@ -595604,6 +595901,18 @@
           "roles": [
             "union_eyes_runtime",
             "union_eyes_system"
+          ]
+        },
+        {
+          "schema_name": "public",
+          "table_name": "audit_logs",
+          "polname": "ue_canonical_audit_chain_head_reader",
+          "polcmd": "r",
+          "polpermissive": true,
+          "qual": "(COALESCE((organization_id)::text, 'platform'::text) = NULLIF(current_setting('ue.audit_chain_head_partition'::text, true), ''::text))",
+          "with_check": null,
+          "roles": [
+            "nzila_auth_org_authority_reader"
           ]
         },
         {

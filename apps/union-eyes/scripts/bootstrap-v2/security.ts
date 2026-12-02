@@ -1,3 +1,4 @@
+import { compileCurrentReviewVisibilitySql } from '../../db/auth/review-visibility-current'
 import { foreignKeyTuplePredicate, groupedForeignKeys } from './foreign-key-groups'
 import { ENFORCEMENT_GEOMETRY_OVERRIDES } from '../rls-enforcement/enforcement-geometry-overrides'
 import { hash, quote, type SourceTable, type V2Plan } from './source'
@@ -511,5 +512,7 @@ export function compileSecurity(plan: V2Plan) {
       status: complete ? 'COMPLETE' : 'DENY_UNRESOLVED',
     })
   }
+  const reviewVisibility = compileCurrentReviewVisibilitySql(plan.tables)
+  if (reviewVisibility) statements.push(reviewVisibility)
   return { rules, statements, blockers, containedParentPolicies }
 }

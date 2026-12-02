@@ -43,6 +43,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
 import pg from 'pg';
+import { assertHistoricalQualificationTarget, activateHistoricalQualificationPrivileges, assertExactHistoricalQualificationPrefix } from './lib/ue-historical-qualification.mjs';
+let historicalQualification = null;
 import { parseSnapshotRestoreReceipt, redactRestoreDiagnostic } from './restore-union-eyes-snapshot.mjs';
 import {
   applyScopedMigrations as applyScopedMigrationsShared,
@@ -226,7 +228,7 @@ async function applyPlatformMigrations(client) {
   let casePersonInstaller;
   try {
     const entries = JSON.parse(fs.readFileSync(PLATFORM_JOURNAL, 'utf8')).entries ?? [];
-    if (entries.some(entry => entry.tag === '0117_formal_person_identity_reconciliation')) {
+    if (!historicalQualification && entries.some(entry => entry.tag === '0117_formal_person_identity_reconciliation')) {
       const restrictedUrl = process.env.UE_PLATFORM_INSTALLER_DATABASE_URL;
       if (!restrictedUrl) throw new Error('CASE_PERSON_MIGRATION_RESTRICTED_DATABASE_URL_REQUIRED');
       casePersonInstaller = new pg.Client({ connectionString: restrictedUrl });
@@ -241,6 +243,7 @@ async function applyPlatformMigrations(client) {
     return await applyPlatformMigrationsShared(client, {
       journalPath: PLATFORM_JOURNAL,
       migrationsDir: PLATFORM_MIGRATIONS_DIR,
+      ...(historicalQualification ? { throughTag: historicalQualification.platformThrough } : {}),
       casePersonIdentity: casePersonInstaller ? { repoRoot, installerClient: casePersonInstaller } : undefined,
       log: info,
     });
@@ -375,6 +378,7 @@ async function activateRuntimePrivileges(client) {
   if (!(await securityClosureRecorded(client))) {
     fail('Refusing runtime grant activation: the scoped RLS closure hashes are not all recorded.');
   }
+  if (historicalQualification) return activateHistoricalQualificationPrivileges(client, { repoRoot });
   info('Converging current source auth, framework, case guards and exact grants in one verified transaction.');
   return withCurrentSecurityInstaller(repoRoot, install => runCurrentSecurityBootstrapStage(client, install, { repoRoot }));
 }
@@ -506,6 +510,7 @@ async function main() {
   await client.connect();
 
   try {
+    historicalQualification = await assertHistoricalQualificationTarget(client, { repoRoot, env: process.env, databaseUrl });
     const canonical = await replayCanonicalCurrentIfPresent(client, { repoRoot });
     if (canonical) {
       info(`Canonical current source replay verified (${canonical.mode}); no historical migrations or ledger writes executed.`);
@@ -542,7 +547,9 @@ async function main() {
     await refuseRecorded0014WithAbsentRelations(client, physicalSummary.missing);
 
     info(`Applying scoped RLS closures after ${SCOPED_FOUNDATION_THROUGH_TAG} ...`);
-    const closureSummary = await applyScopedMigrations(client, { afterTag: SCOPED_FOUNDATION_THROUGH_TAG });
+    const closureSummary = await applyScopedMigrations(client, historicalQualification
+      ? { throughTag: historicalQualification.scopedThrough } : { afterTag: SCOPED_FOUNDATION_THROUGH_TAG });
+    if (historicalQualification) historicalQualification = { ...historicalQualification, ...await assertExactHistoricalQualificationPrefix(client, { repoRoot }) };
     const activationSummary = await activateRuntimePrivileges(client);
     const authorityReport = await verifyRestoredAuthority(client, {
       migrationsDir: SCOPED_MIGRATIONS_DIR,
@@ -577,11 +584,12 @@ async function main() {
       runtimePrivilegeQuarantineApplied: quarantineSummary.applied,
       runtimeGrantActivationApplied: activationSummary.applied,
       currentSecuritySourcePlanDigest: activationSummary.sourcePlanDigest,
+      ...(historicalQualification ? { historicalQualification, historicalPrefixConstructed: true, releaseQualified: false, servingCandidateQualified: false } : {}),
       historicalMigrationRecorded: authorityReport.HISTORICAL_MIGRATION_RECORDED,
       physicalSchemaVerified: authorityReport.PHYSICAL_SCHEMA_VERIFIED,
       securityEffectsVerified: authorityReport.SECURITY_EFFECTS_VERIFIED,
       restoreReconciliationComplete: authorityReport.RESTORE_RECONCILIATION_COMPLETE,
-      schemaMigrationComplete: true,
+      schemaMigrationComplete: !historicalQualification,
       securityPolicyVerified: activationSummary.securityPolicyVerified === true,
       runtimePrivilegesVerified: activationSummary.runtimePrivilegesVerified === true,
       applicationReady: false,
@@ -589,7 +597,7 @@ async function main() {
       timestamp: new Date().toISOString(),
     });
 
-    info('Bootstrap complete.');
+    info(historicalQualification ? 'Historical migration prefix constructed; current application acceptance remains unproven.' : 'Bootstrap complete.');
   } finally {
     await client.end();
   }

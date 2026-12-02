@@ -22,7 +22,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync, statfsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { hasOwnedContainerLabels, UE_DISPOSABLE_MISSION } from './lib/ue-disposable-container-ownership.mjs'
 import { resetRestartCaseHandoff, requireRestartCaseHandoff } from './lib/ue-runtime-restart-handoff.mjs'
@@ -60,11 +60,14 @@ const CONTAINER = runtimeName('ue-runtime-pg')
 const POSTGRES_VERSION = opt('postgres-version', '16')
 const CANONICAL_CURRENT = args.includes('--canonical-current')
 const LEGACY_BOOTSTRAP = args.includes('--legacy-bootstrap')
+const HISTORICAL_QUALIFICATION = args.includes('--historical-qualification-prefix')
+if (HISTORICAL_QUALIFICATION && (command !== 'db' || !LEGACY_BOOTSTRAP || CANONICAL_CURRENT || !FRESH || !/^hist-[a-z0-9-]{1,26}$/.test(RUNTIME_ID) || PROD || REDIS || POSTGRES_VERSION !== '16'))
+  throw new Error('Historical qualification requires fresh named hist-* PG16 db-only legacy mode')
 const APP_DB = CANONICAL_CURRENT ? CANONICAL_RUNTIME_DATABASE : LEGACY_RUNTIME_DATABASE
 if (CANONICAL_CURRENT && LEGACY_BOOTSTRAP) throw new Error('UE_CANONICAL_QA_MODE_AMBIGUOUS')
 if (CANONICAL_CURRENT && POSTGRES_VERSION !== '16') throw new Error('UE_CANONICAL_QA_POSTGRES16_REQUIRED')
 if (CANONICAL_CURRENT && !FRESH) throw new Error('UE_CANONICAL_QA_FRESH_FLAG_REQUIRED')
-if (CANONICAL_CURRENT && resolve(process.env.TSX_TSCONFIG_PATH ?? '') !== join(APP, 'tsconfig.json')) throw new Error('UE_CANONICAL_QA_APP_TSCONFIG_REQUIRED')
+if ((CANONICAL_CURRENT || HISTORICAL_QUALIFICATION) && resolve(process.env.TSX_TSCONFIG_PATH ?? '') !== join(APP, 'tsconfig.json')) throw new Error('UE_CANONICAL_QA_APP_TSCONFIG_REQUIRED')
 // Child commands may change cwd (including pnpm --filter); retain the validated app config.
 if (CANONICAL_CURRENT) process.env.TSX_TSCONFIG_PATH = join(APP, 'tsconfig.json')
 if (!['15', '16'].includes(POSTGRES_VERSION)) throw new Error('Only PostgreSQL 15 and 16 are supported for disposable QA fixtures')
@@ -129,7 +132,7 @@ const credentials=()=>deriveRuntimeCredentials(secrets().db)
 const dbUrl=(database,purpose='operator')=>runtimeDatabaseUrl({database,port:PORT_DB,credential:credentials()[purpose]})
 export const operatorDatabaseUrl=()=>dbUrl(APP_DB)
 export const canonicalOperatorDatabaseUrl=()=>dbUrl(CANONICAL_RUNTIME_DATABASE)
-export function operatorEnv(){return {...runtimeEnv(),DATABASE_URL:operatorDatabaseUrl(),SYSTEM_DATABASE_URL:operatorDatabaseUrl(),UE_CANONICAL_BOOTSTRAP_V2:'0',AUTH_DATABASE_URL:'',AUTH_SYSTEM_DATABASE_URL:'',NODE_ENV:'development'}}
+export function operatorEnv(){return {...runtimeEnv(),DATABASE_URL:operatorDatabaseUrl(),SYSTEM_DATABASE_URL:operatorDatabaseUrl(),UE_CANONICAL_BOOTSTRAP_V2:'0',AUTH_DATABASE_URL:'',AUTH_SYSTEM_DATABASE_URL:'',NODE_ENV:'development',...(HISTORICAL_QUALIFICATION?{UE_HISTORICAL_QUALIFICATION_PREFIX:'platform0103-scoped0077'}:{})}}
 function seedEnv(){return {...runtimeEnv(),DATABASE_URL:operatorDatabaseUrl(),UE_RUNTIME_OPERATOR_DATABASE_URL:operatorDatabaseUrl(),UE_RUNTIME_DATABASE_URL:dbUrl(APP_DB,'runtime'),NODE_ENV:'development'}}
 function testEnv(){return {...runtimeEnv(),UE_RUNTIME_OPERATOR_DATABASE_URL:operatorDatabaseUrl(),UE_RUNTIME_PLATFORM_OPERATOR_DATABASE_URL:dbUrl(PLATFORM_DB)}}
 
@@ -304,15 +307,19 @@ async function installOwnedCanonicalCurrent(source) {
 
 async function up() {
   if (!CANONICAL_CURRENT && !LEGACY_BOOTSTRAP) throw new Error('Select --canonical-current --fresh for current PG16 QA, or explicit --legacy-bootstrap for a historical caller')
+  if (HISTORICAL_QUALIFICATION) {
+    const disk = statfsSync(ROOT); if (disk.bavail * disk.bsize < 8 * 1024 ** 3) throw new Error('Historical native qualification requires eight GiB free')
+  }
   const canonicalSource = CANONICAL_CURRENT ? loadCanonicalCurrentSource() : null
   const containerOperator = canonicalSource ? 'postgres' : RUNTIME_OPERATOR
-  const postgresImage = canonicalSource ? canonicalSource.image : `postgres:${POSTGRES_VERSION}`
+  const postgresImage = canonicalSource ? canonicalSource.image : HISTORICAL_QUALIFICATION
+    ? (await import('../../apps/union-eyes/scripts/bootstrap-v2/native-postgres-image.ts')).nativePostgres16Image() : `postgres:${POSTGRES_VERSION}`
   mkdirSync(STATE, { recursive: true, mode: 0o700 })
   const owner = runtimeOwnerToken()
   const labels = ['--label', `nzila.mission=${UE_DISPOSABLE_MISSION}`, '--label', `nzila.qualification-owner=${owner}`]
   const redisExists = isOwnedContainer(REDIS_CONTAINER)
   const pgExists = isOwnedContainer(CONTAINER)
-  if (canonicalSource && (pgExists || redisExists)) throw new Error('UE_CANONICAL_QA_EXISTING_TARGET_REFUSED_FRESH_ONLY')
+  if ((canonicalSource || HISTORICAL_QUALIFICATION) && (pgExists || redisExists)) throw new Error('UE_CANONICAL_QA_EXISTING_TARGET_REFUSED_FRESH_ONLY')
   if (REDIS) {
     const redisRunning = out('docker', ['ps', '--filter', `name=^/${REDIS_CONTAINER}$`, '--format', '{{.Names}}'])
     if(FRESH&&redisExists)run('docker',['rm','-f',REDIS_CONTAINER])
@@ -330,7 +337,7 @@ async function up() {
   if (FRESH&&pgExists)run('docker',['rm','-f',CONTAINER])
   if (!running||FRESH) {
     if(pgExists&&!FRESH)run('docker',['start',CONTAINER])
-    else run('docker', ['run', '-d', '--name', CONTAINER, ...labels, ...(canonicalSource?['--memory','1g','--cpus','2','--tmpfs','/var/lib/postgresql/data:rw,size=768m']:[]), '-e', `POSTGRES_USER=${containerOperator}`, '-e', `POSTGRES_PASSWORD=${secrets().db}`, '-p', `127.0.0.1:${PORT_DB}:5432`, postgresImage])
+    else run('docker', ['run', '-d', '--name', CONTAINER, ...labels, ...(canonicalSource?['--memory','1g','--cpus','2','--tmpfs','/var/lib/postgresql/data:rw,size=768m']:HISTORICAL_QUALIFICATION?['--memory','2g','--cpus','2','--tmpfs','/var/lib/postgresql/data:rw,size=1536m']:[]), '-e', `POSTGRES_USER=${containerOperator}`, '-e', `POSTGRES_PASSWORD=${secrets().db}`, '-p', `127.0.0.1:${PORT_DB}:5432`, postgresImage])
     for (let i = 0; i < 60; i++) {
       if (/accepting connections/.test(out('docker', ['exec', CONTAINER, 'pg_isready', '-U', containerOperator]))) break
       await new Promise((r) => setTimeout(r, 2_000))
@@ -355,6 +362,8 @@ async function up() {
       env: { PGHOST: '127.0.0.1', PGPORT: String(PORT_DB), PGUSER: RUNTIME_OPERATOR, PGPASSWORD: secrets().db, PGDATABASE: APP_DB,UE_CANONICAL_BOOTSTRAP_V2:'0' },
     })
     run('node', ['tooling/scripts/run-union-eyes-drizzle-bootstrap.mjs'], { env: operatorEnv() })
+    // A historical migration fixture never acquires current application logins, data or a server.
+    if (HISTORICAL_QUALIFICATION) return
     await provisionRuntimeLogins()
     run('pnpm', ['--filter', '@nzila/union-eyes', 'seed:test-env'], { env: seedEnv() })
   }else{
