@@ -18,7 +18,12 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
-import { sql } from 'drizzle-orm'
+import { createHash } from 'node:crypto'
+import * as canonicalAuthDeclarations from '../../../../packages/db/src/schema/auth'
+import { assertCurrentSourceCommitments, type V2Plan } from '../../scripts/bootstrap-v2/source'
+import packagedSource from '../../lib/operations/catalog-v2-decisions.json'
+import { nativeActionUrl } from '../../scripts/runtime/native-canonical-fixture'
+import { projectCanonicalCensus, type CensusShape } from './canonical-census-source-projection'
 import { describe, expect, it } from 'vitest'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 import { is } from 'drizzle-orm'
@@ -33,7 +38,7 @@ const BASELINE = path.resolve(__dirname, '../../../../docs/union-eyes/convergenc
 type Defect = 'TABLE_ABSENT' | 'COLUMNS_MISSING' | 'REQUIRED_UNDECLARED'
 interface Entry { table: string; defects: Defect[]; columnsMissing: string[]; requiredUndeclared: string[] }
 
-async function census(client: pg.Client): Promise<Entry[]> {
+async function census(client: pg.Client) {
   const extensions = new Set((await client.query<{ extname: string }>('SELECT extname FROM pg_extension')).rows.map((r) => r.extname))
   const rows = (
     await client.query<{ table_schema: string; table_name: string; column_name: string; is_nullable: string; column_default: string | null; is_generated: string; is_identity: string }>(
@@ -74,7 +79,7 @@ async function census(client: pg.Client): Promise<Entry[]> {
     if (requiredUndeclared.length) defects.push('REQUIRED_UNDECLARED')
     if (defects.length) out.push({ table: qualified, defects, columnsMissing, requiredUndeclared })
   }
-  return out.sort((a, b) => a.table.localeCompare(b.table))
+  return { findings: out.sort((a, b) => a.table.localeCompare(b.table)), physical: [...live].map(([table, columns]) => ({ table, columns: columns.map(column => column.column_name) })) }
 }
 
 describe.skipIf(!URL)('canonical schema census against the real Django plus bootstrap schema', () => {
@@ -82,7 +87,35 @@ describe.skipIf(!URL)('canonical schema census against the real Django plus boot
     const client = new pg.Client({ connectionString: URL })
     await client.connect()
     try {
-      const current = await census(client)
+      const observed = await census(client)
+      const current = observed.findings
+      if (process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1') {
+        if (process.env.UE_CENSUS_WRITE === '1') throw Error('CURRENT_SOURCE_CENSUS_MUST_NOT_GROW_HISTORICAL_BASELINE')
+        const plan = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8')) as V2Plan
+        assertCurrentSourceCommitments(plan)
+        expect(createHash('sha256').update(JSON.stringify(plan)).digest('hex')).toBe(packagedSource.currentSecurity.sourcePlanDigest)
+        const shapes = (source: Record<string, unknown>): CensusShape[] => {
+          const result = new Map<string, CensusShape>()
+          for (const value of Object.values(source)) if (is(value, PgTable)) {
+            const config = getTableConfig(value)
+            const table = config.schema && config.schema !== 'public' ? `${config.schema}.${config.name}` : config.name
+            if (!result.has(table)) result.set(table, { table, columns: config.columns.map(column => column.name) })
+          }
+          return [...result.values()]
+        }
+        const canonicalAuth = shapes(canonicalAuthDeclarations)
+        for (const shape of canonicalAuth) {
+          const replacement = plan.tables.find(table => table.name === shape.table)
+          if (replacement) expect(replacement.source).toBe('packages/db/src/schema/auth.ts')
+        }
+        const projected = projectCanonicalCensus({ findings: current, declared: shapes(declarations), physical: observed.physical,
+          plannedTables: plan.tables.map(table => table.name), exclusions: plan.exclusions, canonicalAuth })
+        console.warn('[ue-current-census]', JSON.stringify({ raw: current.length, rawFindings: current, sourceAccounted: projected.accounted.length, accounted: projected.accounted,
+          unexpected: projected.unexpected, integrity: projected.integrity }))
+        expect(projected.integrity).toEqual([])
+        expect(projected.unexpected).toEqual([])
+        return
+      }
       if (process.env.UE_CENSUS_WRITE === '1') {
         const lines = current.map((e) => '    ' + JSON.stringify(e)).join(',\n')
         writeFileSync(BASELINE, `{\n  "schemaVersion": 1,\n  "note": "Ratchet: entries may only be removed. See UE-CONV-H-007.",\n  "entries": [\n${lines}\n  ]\n}\n`)
@@ -144,47 +177,55 @@ describe.skipIf(!URL)('canonical schema census against the real Django plus boot
   }, 60_000)
 
   it('dues_transactions keeps both declarations and its shape (platform 0017), and the canonical source refuses it to every application role', async () => {
-    // The canonical source contains dues_transactions (CONTAINED_NO_AUTHORITY: no runtime or system grant; member dues are handled in an
-    // external system). The shape is proved as the owner of the data, the refusal as each application role.
-    const client = new pg.Client({ connectionString: URL })
-    await client.connect()
+    // Finance features are outside this release. Inspect the declared shape;
+    // exercise only fail-closed boundaries through genuine restricted logins.
+    const owner = new pg.Client({ connectionString: URL })
+    await owner.connect()
     try {
-      const org = '00000000-0000-4000-8000-0000000000b1'
-      await client.query(`INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
-        VALUES ($1,'census-dues','census-dues','local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1) ON CONFLICT (id) DO NOTHING`, [org])
-      await client.query('BEGIN')
-      try {
-        const db = drizzle(client)
-        const row = {
-          organizationId: org, memberId: 'member-1', transactionType: 'charge', amount: '50.00', duesAmount: '50.00', totalAmount: '50.00',
-          periodStart: '2026-10-01', periodEnd: '2026-10-31', dueDate: '2026-11-05',
-        }
-        const [created] = await db.insert(duesTransactions).values(row).returning()
-        expect(created.status).toBe('pending')
-        expect(created.copeAmount).toBe('0.00')
-        expect(created.id).toBeTruthy()
-        const [viaQueries] = await db.select().from(queryDuesTransactions).where(sql`id = ${created.id}`)
-        expect(viaQueries.id).toBe(created.id)
-        await client.query('SAVEPOINT bad_period')
-        await expect(db.insert(duesTransactions).values({ ...row, periodStart: '2026-11-01', periodEnd: '2026-10-01' })).rejects.toThrow()
-        await client.query('ROLLBACK TO SAVEPOINT bad_period')
-        for (const role of ['union_eyes_runtime', 'union_eyes_system']) {
-          await client.query('SAVEPOINT refused')
-          await client.query(`SET LOCAL ROLE ${role}`)
-          await client.query("SELECT set_config('app.current_org_id', $1, true)", [org])
-          await expect(db.select().from(duesTransactions)).rejects.toThrow()
-          await client.query('ROLLBACK TO SAVEPOINT refused')
-          await client.query('RESET ROLE')
-        }
-      } finally {
-        await client.query('ROLLBACK')
+      const actual = (await owner.query<{ column_name: string }>(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='dues_transactions' ORDER BY column_name",
+      )).rows.map(row => row.column_name)
+      for (const declaration of [duesTransactions, queryDuesTransactions]) {
+        const config = getTableConfig(declaration)
+        expect(config.name).toBe('dues_transactions')
+        expect(config.columns.every(column => actual.includes(column.name))).toBe(true)
       }
-      for (const role of ['union_eyes_runtime', 'union_eyes_system'])
+      const before = (await owner.query('SELECT count(*)::text AS count FROM public.dues_transactions')).rows
+      for (const role of ['union_eyes_runtime', 'union_eyes_system'] as const) {
+        const restricted = new pg.Client({ connectionString: nativeActionUrl(role, URL) })
+        await restricted.connect()
+        try {
+          await restricted.query('BEGIN')
+          await restricted.query(`SET LOCAL ROLE ${role}`)
+          const identity = (await restricted.query(`SELECT current_user AS role,session_user AS login,
+            effective.rolsuper,effective.rolbypassrls,login.rolinherit,login.rolsuper AS login_superuser,login.rolbypassrls AS login_bypass
+            FROM pg_roles effective,pg_roles login WHERE effective.rolname=current_user AND login.rolname=session_user`)).rows[0]
+          expect(identity.role).toBe(role)
+          expect(identity.login).not.toBe(role)
+          for (const key of ['rolsuper', 'rolbypassrls', 'rolinherit', 'login_superuser', 'login_bypass']) expect(identity[key]).toBe(false)
+          await restricted.query("SELECT set_config('app.current_org_id',$1,true)", ['00000000-0000-4000-8000-0000000000b1'])
+          for (const statement of [
+            'SELECT * FROM public.dues_transactions LIMIT 1',
+            'INSERT INTO public.dues_transactions DEFAULT VALUES',
+            'UPDATE public.dues_transactions SET id=id',
+            'DELETE FROM public.dues_transactions',
+          ]) {
+            await restricted.query('SAVEPOINT finance_denied')
+            try { await expect(restricted.query(statement)).rejects.toMatchObject({ code: '42501' }) }
+            finally { await restricted.query('ROLLBACK TO SAVEPOINT finance_denied') }
+          }
+        } finally {
+          await restricted.query('ROLLBACK').catch(() => undefined)
+          await restricted.end()
+        }
         for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE'])
-          expect((await client.query(`SELECT has_table_privilege($1, 'public.dues_transactions', $2) AS ok`, [role, privilege])).rows[0].ok, `${role} ${privilege}`).toBe(false)
-    } finally {
-      await client.end()
-    }
+          expect((await owner.query("SELECT has_table_privilege($1,'public.dues_transactions',$2) AS allowed", [role, privilege])).rows[0].allowed).toBe(false)
+        const exposedColumns = await owner.query(`SELECT attname FROM pg_attribute WHERE attrelid='public.dues_transactions'::regclass
+          AND attnum>0 AND NOT attisdropped AND has_column_privilege($1,attrelid,attnum,'SELECT,INSERT,UPDATE')`, [role])
+        expect(exposedColumns.rows).toEqual([])
+      }
+      expect((await owner.query('SELECT count(*)::text AS count FROM public.dues_transactions')).rows).toEqual(before)
+    } finally { await owner.end() }
   }, 60_000)
 
   it('every relation evolved by a declared-shape migration can be selected through its declaration as the runtime role', async () => {
@@ -194,7 +235,7 @@ describe.skipIf(!URL)('canonical schema census against the real Django plus boot
       .flatMap((f) => [...readFileSync(path.join(migrationDir, f), 'utf8').matchAll(/^-- ([a-z0-9_]+)\s*$/gm)].map((m) => m[1]))
       .filter((n) => !['PLATFORM_SQL'].includes(n))
     expect(evolved.length).toBeGreaterThan(0)
-    const byName = new Map<string, any>()
+    const byName = new Map<string, PgTable>()
     for (const value of Object.values(declarations as Record<string, unknown>)) {
       if (is(value, PgTable)) {
         const cfg = getTableConfig(value)

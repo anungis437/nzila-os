@@ -15,6 +15,10 @@ import { sql, type SQL } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { nativeActionUrl, installNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { seedMembership, type Db } from './authority-kernel-harness'
+import { establishNativeCaseAssignment } from './native-case-authority-fixture'
+import { drizzleExecutor } from '../../lib/authority/store/route-adapter'
+import type { RLSTx } from '../../lib/db/with-rls-context'
+import { exactDenied, type GuardedWithin } from '../../scripts/bootstrap-v2/runtime-guarded-case-fixtures'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 const DIGEST = 'a'.repeat(64)
@@ -33,18 +37,19 @@ describe.skipIf(!URL)('handoff packet storage under FORCE RLS, as the runtime ro
     const result = (await tx.execute(query)) as unknown
     return (Array.isArray(result) ? result : ((result as { rows?: unknown[] }).rows ?? [])) as T[]
   }
-  async function asRuntime<T>(organizationId: string, work: (tx: Tx) => Promise<T>): Promise<T> {
-    return withNativeCanonicalActor(actor(organizationId), organizationId, (binding) =>
+  const within: GuardedWithin = (who, operation) =>
+    withNativeCanonicalActor(who.userId, who.organizationId, (binding) =>
       db.transaction(async (tx) => {
         await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_runtime'))
         await installNativeBusinessContext((statement) => tx.execute(statement), binding)
-        return work(tx as unknown as Tx)
+        return operation(tx as unknown as RLSTx, drizzleExecutor(tx as unknown as RLSTx))
       }),
     )
-  }
-  const packet = (org: string, grievanceId: string, recipient = 'national-recipient') => sql`INSERT INTO grievance_handoff_packets
+  const asRuntime = <T,>(organizationId: string, work: (tx: Tx) => Promise<T>) =>
+    within({ userId: actor(organizationId), organizationId }, tx => work(tx))
+  const packet = (org: string, grievanceId: string, recipient = 'national-recipient', assembler = actor(org), contentMode: 'internal' | null = 'internal') => sql`INSERT INTO grievance_handoff_packets
     (organization_id, grievance_id, recipient_user_id, assembled_by, manifest, content, packet_sha256, included_documents, withheld_documents)
-    VALUES (${org}::uuid, ${grievanceId}::uuid, ${recipient}, ${actor(org)}, '{"withheld":[]}'::jsonb, '{}'::jsonb, ${DIGEST}, 1, 0) RETURNING id::text`
+    VALUES (${org}::uuid, ${grievanceId}::uuid, ${recipient}, ${assembler}, ${JSON.stringify({ withheld: [], ...(contentMode ? { contentPolicy: { mode: contentMode } } : {}) })}::jsonb, '{}'::jsonb, ${DIGEST}, 1, 0) RETURNING id::text`
 
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })
@@ -60,14 +65,19 @@ describe.skipIf(!URL)('handoff packet storage under FORCE RLS, as the runtime ro
       )
       const seed: Db = { exec: (text) => admin.query(text), query: (text, params) => admin.query(text, params) }
       await seedMembership(seed, actor(org), org, 'officer')
+      const local = (userId: string) => ({ userId, organizationId: org })
+      const executives = [`president-${org}`, `vice-president-${org}`, `treasurer-${org}`].map(local) as [ReturnType<typeof local>, ReturnType<typeof local>, ReturnType<typeof local>]
+      const assigner = local(`assigner-${org}`)
+      for (const [userId, role] of [[executives[0].userId, 'president'], [executives[1].userId, 'vice_president'], [executives[2].userId, 'secretary_treasurer'], [assigner.userId, 'officer'], [`unassigned-${org}`, 'officer']] as const)
+        await seedMembership(seed, userId, org, role)
       grievance[org] = randomUUID()
       await admin.query(
-        `INSERT INTO grievances (id, organization_id, grievance_number, type, title, description, created_by) VALUES ($1,$2,$3,'individual','Synthetic grievance','d',$4)`,
+        `INSERT INTO grievances (id, organization_id, grievance_number, type, title, description, created_by, represented_member_user_id) VALUES ($1,$2,$3,'individual','Synthetic grievance','d',$4::text,$4::text)`,
         [grievance[org], org, `GR-HO-${org.slice(0, 8)}`, actor(org)],
       )
+      await establishNativeCaseAssignment({ within, organizationId: org, executives, assigner, assignee: local(actor(org)), caseId: grievance[org] })
     }
-    await admin.query(`INSERT INTO grievance_handoff_packets (organization_id, grievance_id, recipient_user_id, assembled_by, manifest, content, packet_sha256, included_documents, withheld_documents)
-      VALUES ($1,$2,'b-recipient','b-assembler','{}','{}',$3,0,0)`, [ORG_B, grievance[ORG_B], DIGEST])
+    await asRuntime(ORG_B, tx => rows(tx, packet(ORG_B, grievance[ORG_B])))
   }, 120_000)
 
   afterAll(async () => {
@@ -80,6 +90,26 @@ describe.skipIf(!URL)('handoff packet storage under FORCE RLS, as the runtime ro
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'grievance_handoff_packets'`)
     expect(r.rows).toEqual([{ relforcerowsecurity: true, policies: expect.any(Number) }])
     expect(r.rows[0].policies).toBeGreaterThan(0)
+  })
+
+  it('refuses an unassigned officer even when named as assembler, without storing a packet', async () => {
+    const userId = `unassigned-${ORG_A}`
+    const before = (await admin.query('SELECT count(*)::int AS n FROM grievance_handoff_packets')).rows
+    let refusal: unknown
+    try {
+      await within({ userId, organizationId: ORG_A }, tx => tx.execute(packet(ORG_A, grievance[ORG_A], 'national-recipient', userId)))
+    } catch (error) { refusal = error }
+    expect(exactDenied(refusal)).toBe(true)
+    expect((await admin.query('SELECT count(*)::int AS n FROM grievance_handoff_packets')).rows).toEqual(before)
+  })
+
+  it('refuses a packet without its declared content mode even for an assigned officer', async () => {
+    let refusal: unknown
+    const before = (await admin.query('SELECT count(*)::int AS n FROM grievance_handoff_packets')).rows
+    try { await asRuntime(ORG_A, tx => tx.execute(packet(ORG_A, grievance[ORG_A], 'national-recipient', actor(ORG_A), null))) }
+    catch (error) { refusal = error }
+    expect(exactDenied(refusal)).toBe(true)
+    expect((await admin.query('SELECT count(*)::int AS n FROM grievance_handoff_packets')).rows).toEqual(before)
   })
 
   it('records and reads its own packet, and none of the other organization', async () => {
@@ -98,8 +128,10 @@ describe.skipIf(!URL)('handoff packet storage under FORCE RLS, as the runtime ro
   })
 
   it('is append-only: a no-op update passes, a change or delete is refused', async () => {
-    await admin.query(`UPDATE grievance_handoff_packets SET recipient_user_id = recipient_user_id WHERE organization_id = $1`, [ORG_A])
-    await expect(admin.query(`UPDATE grievance_handoff_packets SET recipient_user_id = 'x' WHERE organization_id = $1`, [ORG_A])).rejects.toThrow(/append-only/)
-    await expect(admin.query(`DELETE FROM grievance_handoff_packets WHERE organization_id = $1`, [ORG_A])).rejects.toThrow(/append-only/)
+    const [created] = await asRuntime(ORG_A, tx => rows<{ id: string }>(tx, packet(ORG_A, grievance[ORG_A])))
+    expect(created.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect((await admin.query(`UPDATE grievance_handoff_packets SET recipient_user_id = recipient_user_id WHERE id = $1`, [created.id])).rowCount).toBe(1)
+    await expect(admin.query(`UPDATE grievance_handoff_packets SET recipient_user_id = 'x' WHERE id = $1`, [created.id])).rejects.toThrow(/append-only/)
+    await expect(admin.query(`DELETE FROM grievance_handoff_packets WHERE id = $1`, [created.id])).rejects.toThrow(/append-only/)
   })
 })
