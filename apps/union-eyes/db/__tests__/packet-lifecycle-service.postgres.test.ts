@@ -152,6 +152,8 @@ const as = async <T>(who: Who, fn: (tx: RLSTx) => Promise<T>) =>
   )
 const deps = { memberships: activeMembershipSource }
 beforeAll(async () => {
+  vi.stubEnv('EVIDENCE_SEAL_KEY', 'owned-native-packet-evidence-secret-20261201')
+  vi.stubEnv('NAR_SIGNING_SECRET', 'owned-native-packet-signing-secret-20261201')
   if (!process.env.UE_NATIVE_RUNTIME_URL || !process.env.UE_AUTHORITY_COMBINED_URL)
     throw new Error('Explicit owned upgraded clone and restricted native credentials required')
   const owner = new URL(process.env.UE_AUTHORITY_COMBINED_URL)
@@ -348,6 +350,7 @@ afterAll(async () => {
   await runtime?.end({ timeout: 5 })
   await operator?.end()
   await closeNativeCanonicalSessions()
+  vi.unstubAllEnvs()
 })
 const source = async () => {
   const handoff = await as('president', () => recordRepresentation(actor('president'), CASE, 'final_level_handoff', {

@@ -89,8 +89,8 @@ export async function nativeExternalReaderFixture(options: { qualificationLifeti
     }
     // A directory business UUID and a canonical TEXT principal are distinct.
     // Consume the actual trusted fixture insert receipt and independently read it back.
-    const profile=(await operator.query<{id:string}>(`INSERT INTO public.organization_members(organization_id,user_id,name,email,role,status)
-      VALUES($1,$2,'Synthetic native external member','external-native-member@example.test','member','active') RETURNING id::text`,[org,who.member])).rows
+    const profile=(await operator.query<{id:string}>(`INSERT INTO public.organization_members(exempt_from_per_capita, organization_id,user_id,name,email,role,status)
+      VALUES(false, $1,$2,'Synthetic native external member','external-native-member@example.test','member','active') RETURNING id::text`,[org,who.member])).rows
     assert.equal(profile.length,1)
     const representedPersonId=profile[0].id
     assert.notEqual(representedPersonId,who.member)

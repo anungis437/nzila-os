@@ -1,5 +1,9 @@
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { extractDependencies, readRegistryLicense } from '../../scripts/generate-sbom'
+import { extractDependencies, readRegistryLicense, readSbomInput } from '../../scripts/generate-sbom'
 
 const sri = Buffer.alloc(64, 7).toString('base64')
 const lock = (packages: string, snapshots = '  one@1.0.0: {}') =>
@@ -217,5 +221,38 @@ describe('lockfile SBOM evidence', () => {
         'one@1.0.0': { ...valid, sourceUrl: 'https://example.com/one/1.0.0' },
       }),
     ).toThrow('invalid registry metadata')
+  })
+})
+
+describe('SBOM commit input isolation', () => {
+  it('reads staged lock and registry evidence even when working copies differ', () => {
+    const root = mkdtempSync(join(tmpdir(), 'nzila-sbom-index-'))
+    try {
+      execFileSync('git', ['init', '--quiet', root])
+      mkdirSync(join(root, 'ops/security'), { recursive: true })
+      const inputs = ['pnpm-lock.yaml', 'ops/security/npm-package-metadata.json']
+      // Lockfiles and registry evidence exceed Node's default 1 MiB child-output limit.
+      const stagedContent = (name: string) => `staged:${name}\n${'x'.repeat(2 * 1024 * 1024)}`
+      for (const name of inputs) writeFileSync(join(root, name), stagedContent(name))
+      execFileSync('git', ['add', '--', ...inputs], { cwd: root })
+      for (const name of inputs) {
+        writeFileSync(join(root, name), `working:${name}`)
+        expect(readSbomInput(root, name, true)).toBe(stagedContent(name))
+        expect(readSbomInput(root, name)).toBe(`working:${name}`)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses a missing index entry instead of accepting an untracked working repair', () => {
+    const root = mkdtempSync(join(tmpdir(), 'nzila-sbom-untracked-'))
+    try {
+      execFileSync('git', ['init', '--quiet', root])
+      writeFileSync(join(root, 'pnpm-lock.yaml'), 'unstaged-only')
+      expect(() => readSbomInput(root, 'pnpm-lock.yaml', true)).toThrow()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

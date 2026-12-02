@@ -1,5 +1,5 @@
 /** Actual governance and scoped-support journey on a dedicated owned canonical clone; no institutional adoption. */
-import { randomUUID } from 'node:crypto'
+import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { sql } from 'drizzle-orm'
 import { insertOrganization } from './page-reads-seed'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
 import { assertOperationalOwnedClone } from './operational-owned-clone'
-import {loadSupportGrantNativePolicies,installOperationalPreAuthWithPreservedOwner} from './support-grant-native-policy-context'
+import {loadSupportGrantNativePolicies,installCurrentSupportAuditPrerequisites,installOperationalPreAuthWithPreservedOwner} from './support-grant-native-policy-context'
 import {SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY,supportGrantAuthorityViolations} from '../auth/support-grant-authority'
 import { compileOperationalDiagnosticsSql } from '../auth/operational-controls-authority'
 import { drizzleExecutor, kernelDeps } from '@/lib/authority/store/route-adapter'
@@ -16,7 +16,7 @@ import { draftIssuanceRule, requestRuleAdoption, activateIssuanceRule, issueMand
 import { recordApprovalDecision } from '@/lib/authority/store/mutations'
 import type { SqlExecutor } from '@/lib/authority/store/executor'
 import type { RLSTx } from '@/lib/db/with-rls-context'
-import { AUTHORITY_ISSUER_BODY, AUTHORITY_ISSUER_GUARDS } from '../auth/authority-issuer-guards'
+import { AUTHORITY_ISSUER_GUARDS } from '../auth/authority-issuer-guards'
 import { inspectPhysicalGuards, planPhysicalGuards } from '../auth/physical-guard-catalog'
 const URL=process.env.UE_GOVERNANCE_NATIVE_URL
 vi.mock('@/db/db',async()=>({db:(await import('./native-savepoint-harness')).ambientDb}))
@@ -53,7 +53,8 @@ describe.skipIf(!URL)('actual platform-kind governance on an owned canonical Pos
    await admin.query('RESET ROLE')
    for(const statement of sourceContext.forwardActivationStatements)await admin.query(statement)
    for(const statement of sourceContext.forwardAdditionalStatements)await admin.query(statement)
-   expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourceContext.policies,sourceContext.ownerTopology)).toEqual([])
+   await installCurrentSupportAuditPrerequisites(admin,sourceContext)
+   expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourceContext.policies,sourceContext.ownerTopology,sourceContext.programmes)).toEqual([])
    await admin.query('COMMIT')
   }catch(error){await admin.query('ROLLBACK');throw error}
   if(!(await admin.query('SELECT id FROM organizations WHERE id=$1',[PLATFORM])).rowCount)await insertOrganization(admin,tag,{id:PLATFORM,name:`Synthetic platform ${tag}`})
@@ -75,8 +76,17 @@ describe.skipIf(!URL)('actual platform-kind governance on an owned canonical Pos
  }
  it('admits the exact repaired issuer programme without changing its owner, ACL, invoker status or trigger contract',async()=>{
   const execute=async(statement:string)=>(await admin.query(statement)).rows
-  expect(planPhysicalGuards(AUTHORITY_ISSUER_GUARDS,await inspectPhysicalGuards(AUTHORITY_ISSUER_GUARDS,execute)).statements).toEqual([])
-  expect((await admin.query(`SELECT prosrc FROM pg_proc WHERE oid='public.ue_authority_guard_issuer()'::regprocedure`)).rows[0].prosrc).toBe(AUTHORITY_ISSUER_BODY)
+  // This fixture executes immutable0110 on the genuine predecessor. Its
+  // postimage must be that released programme, not a later current compiler
+  // body. Current-body installation/upgrade is a separate mandatory proof.
+  const historical=readFileSync(resolve(__dirname,'../migrations-platform/0110_authority_platform_kind_parity.sql'),'utf8')
+  expect(createHash('sha256').update(historical).digest('hex')).toBe('33d1cdfcb0a74d5640ecf78aabf68ca2af6eebd5efeaacd90840979ccf78eeb6')
+  const bodies=[...historical.matchAll(/\$issuer_body\$([\s\S]*?)\$issuer_body\$/g)]
+  expect(bodies).toHaveLength(1)
+  const body=bodies[0][1]
+  const historicalContract={...AUTHORITY_ISSUER_GUARDS,functions:AUTHORITY_ISSUER_GUARDS.functions.map(fn=>({...fn,body}))}
+  expect(planPhysicalGuards(historicalContract,await inspectPhysicalGuards(historicalContract,execute)).statements).toEqual([])
+  expect((await admin.query(`SELECT prosrc FROM pg_proc WHERE oid='public.ue_authority_guard_issuer()'::regprocedure`)).rows[0].prosrc).toBe(body)
  })
  it('requires actual independent adoption, issuance approval, acceptance, live powers and tenant purpose consent before a staff diagnostic read',async()=>{
   const grant=await savepointHarness.asCaller(customer,()=>support.requestSupportAccess({organizationId:tenant,requestedBy:customer,granteeUserId:holder,reason:'Synthetic local aggregate diagnostic proof',durationMinutes:30,purpose:'operational_diagnostics'}))

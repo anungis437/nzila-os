@@ -42,6 +42,9 @@ export function proveFrameworkApplication(target: FrameworkApplicationTarget) {
   try {
     invoke([
       'run',
+      // The committed wheel hashes bind Linux x64, independent of the host architecture.
+      '--platform',
+      'linux/amd64',
       '-d',
       '--pull',
       'never',

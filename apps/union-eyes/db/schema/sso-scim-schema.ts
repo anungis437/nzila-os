@@ -4,7 +4,7 @@
  * Enterprise identity management with SAML/OIDC SSO and SCIM 2.0 provisioning
  */
 
-import { pgTable, uuid, varchar, text, timestamp, jsonb, boolean, integer, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, jsonb, boolean, integer, uniqueIndex, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organizations } from "../schema-organizations";
 
@@ -147,7 +147,9 @@ export const scimConfigurations = pgTable("scim_configurations", {
   
   // Metadata
   metadata: jsonb("metadata").default(sql`'{}'::jsonb`),
-});
+}, (table) => [
+  check('scim_configurations_deprovision_check', sql`${table.deprovisionAction} IN ('suspend', 'delete', 'archive')`),
+]);
 
 /**
  * SSO Sessions Table
@@ -268,6 +270,15 @@ export const scimProvisionedUsers = pgTable("scim_provisioned_users", {
 }, (table) => ({
   userNameUq: uniqueIndex("scim_provisioned_users_user_name_uq").on(table.organizationId, table.userNameKey).where(sql`${table.deletedAt} IS NULL`),
   externalIdUq: uniqueIndex("scim_provisioned_users_external_id_uq").on(table.organizationId, table.externalId).where(sql`${table.deletedAt} IS NULL AND ${table.externalId} IS NOT NULL`),
+  integrity0: check("scim_provisioned_users_user_name_check", sql`length(btrim(user_name)) BETWEEN 1 AND 320`),
+  integrity1: check("scim_provisioned_users_key_check", sql`user_name_key = lower(user_name)`),
+  integrity2: check("scim_provisioned_users_external_id_check", sql`external_id IS NULL OR length(btrim(external_id)) BETWEEN 1 AND 255`),
+  integrity3: check("scim_provisioned_users_display_name_check", sql`display_name IS NULL OR length(display_name) <= 400`),
+  integrity4: check("scim_provisioned_users_status_check", sql`status IN ('pending', 'suspended', 'inactive', 'revoked')`),
+  integrity5: check("scim_provisioned_users_action_check", sql`deprovisioned_action IS NULL OR deprovisioned_action IN ('suspend', 'archive', 'delete')`),
+  integrity6: check("scim_provisioned_users_by_check", sql`deprovisioned_by IS NULL OR deprovisioned_by IN ('scim', 'organization')`),
+  integrity7: check("scim_provisioned_users_via_check", sql`deprovisioned_via IS NULL OR deprovisioned_via IN ('patch', 'put', 'delete')`),
+  integrity8: check("scim_provisioned_users_deprovision_check", sql`(status = 'pending' AND deprovisioned_at IS NULL) OR (status <> 'pending' AND deprovisioned_at IS NOT NULL AND deprovisioned_by IS NOT NULL)`),
 }));
 
 /**

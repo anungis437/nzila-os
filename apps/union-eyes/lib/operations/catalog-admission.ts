@@ -45,6 +45,10 @@ async function appDatabaseExecutor(canonical: boolean): Promise<Execute> {
     // and the read-only transaction prevent role leakage through the pool.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_runtime') as any)
+    // The complete metadata snapshot crosses PostgreSQL's JIT threshold. Compile-time
+    // dominates this read; the transaction-local control preserves every query and row.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await tx.execute(sql.raw('SET LOCAL jit=off') as any)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const result = await tx.execute(sql.raw(statement) as any)
     return Array.from(result as Iterable<QueryRow>)

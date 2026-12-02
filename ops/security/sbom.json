@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:42999ac9-1848-4f4e-852d-cddc32792b32",
+  "serialNumber": "urn:uuid:6f3745e5-344f-4f23-9fc7-a1a5a8513422",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-01T15:48:42Z",
+    "timestamp": "2026-12-01T22:35:53Z",
     "tools": [
       {
         "vendor": "nzila",
@@ -20,11 +20,11 @@
     "properties": [
       {
         "name": "nzila:lockfile-sha256",
-        "value": "d7e54bc850cb22b950f9e4a41872601fea25f67f1ed75177e61c0cc49022d162"
+        "value": "780f4253ef0a20b55894bc9bc711094d2ea65efc8031112d38f18745a9e06912"
       },
       {
         "name": "nzila:registry-metadata-sha256",
-        "value": "3e2cc1cb132fa6650cfbfc128825b3cd61c84270a64c0d0bca275f4a436188f2"
+        "value": "7478e5b81244eba05297170022cba7e09aa45e20206e87ba9f4009485c9d0d59"
       }
     ]
   },
@@ -12125,43 +12125,6 @@
         {
           "name": "nzila:license-declaration",
           "value": "{\"license\":\"MIT\"}"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "@isaacs/fs-minipass",
-      "version": "4.0.1",
-      "purl": "pkg:npm/%40isaacs/fs-minipass@4.0.1",
-      "licenses": [
-        {
-          "license": {
-            "name": "ISC"
-          }
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "c209bd1219768e97aa3f7cf0ffb9a8de4447169e4c10386a01dc32d5f4c69070309e418e56c829bd084bf01e67d6a95bd358d5de7fdb23465f669e65580d64e3"
-        }
-      ],
-      "properties": [
-        {
-          "name": "nzila:hash-subject",
-          "value": "upstream-registry-tarball"
-        },
-        {
-          "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/%40isaacs%2Ffs-minipass/4.0.1"
-        },
-        {
-          "name": "nzila:license-field",
-          "value": "license"
-        },
-        {
-          "name": "nzila:license-declaration",
-          "value": "{\"license\":\"ISC\"}"
         }
       ]
     },
@@ -43987,43 +43950,6 @@
     },
     {
       "type": "library",
-      "name": "chownr",
-      "version": "3.0.0",
-      "purl": "pkg:npm/chownr@3.0.0",
-      "licenses": [
-        {
-          "license": {
-            "name": "BlueOak-1.0.0"
-          }
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "f88c7363d05939077f5ee60f466aef1158c5fe7aa3e64813e2412aed5a1fac3a0cd4cc6846311692b082dc4b4b8b9f5355ac314c09fea2b27015072ba84375fa"
-        }
-      ],
-      "properties": [
-        {
-          "name": "nzila:hash-subject",
-          "value": "upstream-registry-tarball"
-        },
-        {
-          "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/chownr/3.0.0"
-        },
-        {
-          "name": "nzila:license-field",
-          "value": "license"
-        },
-        {
-          "name": "nzila:license-declaration",
-          "value": "{\"license\":\"BlueOak-1.0.0\"}"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "chrome-trace-event",
       "version": "1.0.4",
       "purl": "pkg:npm/chrome-trace-event@1.0.4",
@@ -70775,43 +70701,6 @@
     },
     {
       "type": "library",
-      "name": "minizlib",
-      "version": "3.1.0",
-      "purl": "pkg:npm/minizlib@3.1.0",
-      "licenses": [
-        {
-          "license": {
-            "name": "MIT"
-          }
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "299c58a350549160f64d514baf4310a0cf2f5148a0583dcb943f376bfef906a0bee2a1341dbd55a39bf516071f68d5ef7d7cebfb912143a8a783f09a0628d397"
-        }
-      ],
-      "properties": [
-        {
-          "name": "nzila:hash-subject",
-          "value": "upstream-registry-tarball"
-        },
-        {
-          "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/minizlib/3.1.0"
-        },
-        {
-          "name": "nzila:license-field",
-          "value": "license"
-        },
-        {
-          "name": "nzila:license-declaration",
-          "value": "{\"license\":\"MIT\"}"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "mkdirp-classic",
       "version": "0.5.3",
       "purl": "pkg:npm/mkdirp-classic@0.5.3",
@@ -85473,8 +85362,8 @@
     {
       "type": "library",
       "name": "tar",
-      "version": "7.5.22",
-      "purl": "pkg:npm/tar@7.5.22",
+      "version": "8.0.0",
+      "purl": "pkg:npm/tar@8.0.0",
       "licenses": [
         {
           "license": {
@@ -85485,7 +85374,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3053bf433bed00e9896e484e6824ef6c670537d2fd6fe26e9c8b03c1a2a58d239d70b31e6b7349d64f54b33feb8dd7d25d3ab875fcdf792ed6e29e1838000778"
+          "content": "b695ca412fe31494431ecad258125fe121424bb4762ff97bc8396e8ea0d532d6ff55a7f1722c7aa5ba4746302c5940b433051f823a3e2d8718c10129c5b195e5"
         }
       ],
       "properties": [
@@ -85495,7 +85384,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/tar/7.5.22"
+          "value": "https://registry.npmjs.org/tar/8.0.0"
         },
         {
           "name": "nzila:license-field",
@@ -90098,8 +89987,8 @@
     {
       "type": "library",
       "name": "websocket-driver",
-      "version": "0.7.5",
-      "purl": "pkg:npm/websocket-driver@0.7.5",
+      "version": "0.8.1",
+      "purl": "pkg:npm/websocket-driver@0.8.1",
       "licenses": [
         {
           "license": {
@@ -90110,7 +89999,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "64bdbeddcee4301748442333ea5f2340c1f2195c63f942fec5593be0e99b89c89ba1c6bcac76b5e4bf3a075f44e68875a4bf488bfba3e7882db08ad918ca3acc"
+          "content": "3e9d838a8fd713ac4223989ff67a054d1a6716c1c8ea0fdb0b620fcca596b631e8764f6ff2ff3138713f5d097ae1f2e236e2650d22bb82c15d541f96d3c67b67"
         }
       ],
       "properties": [
@@ -90120,7 +90009,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/websocket-driver/0.7.5"
+          "value": "https://registry.npmjs.org/websocket-driver/0.8.1"
         },
         {
           "name": "nzila:license-field",
@@ -90135,8 +90024,8 @@
     {
       "type": "library",
       "name": "websocket-extensions",
-      "version": "0.1.4",
-      "purl": "pkg:npm/websocket-extensions@0.1.4",
+      "version": "0.3.0",
+      "purl": "pkg:npm/websocket-extensions@0.3.0",
       "licenses": [
         {
           "license": {
@@ -90147,7 +90036,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3aa79d3c818e7ec0e5a37d5437061b08531268ef66f46ff47da2078f9fdd6450cc16a3d3731e94c2ac8ecb708e11a10e83ff55b0622976a9fad96e4a868292a6"
+          "content": "04f6107c5cb44132226e771abc16564e71e7d52a49cead5ffb6bbaa8f37a4a7a1a4f028d57953f3ca86075d72619d3d9b8f9d75f0e350188b4bbc06a3a46c46c"
         }
       ],
       "properties": [
@@ -90157,7 +90046,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/websocket-extensions/0.1.4"
+          "value": "https://registry.npmjs.org/websocket-extensions/0.3.0"
         },
         {
           "name": "nzila:license-field",
@@ -91023,8 +90912,8 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.21.0",
-      "purl": "pkg:npm/ws@8.21.0",
+      "version": "8.23.0",
+      "purl": "pkg:npm/ws@8.23.0",
       "licenses": [
         {
           "license": {
@@ -91035,7 +90924,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "56ca76f1bec345c8a6150bebaaed967a4df3d626310c25aa1d807c42c9e4fd2e117da090ccf18fc8136e563255ddc77a5222ad52da7ab0d33bee05afcdc087fa"
+          "content": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
         }
       ],
       "properties": [
@@ -91045,7 +90934,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/ws/8.21.0"
+          "value": "https://registry.npmjs.org/ws/8.23.0"
         },
         {
           "name": "nzila:license-field",
@@ -91572,43 +91461,6 @@
         {
           "name": "nzila:license-declaration",
           "value": "{\"license\":\"ISC\"}"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "yallist",
-      "version": "5.0.0",
-      "purl": "pkg:npm/yallist@5.0.0",
-      "licenses": [
-        {
-          "license": {
-            "name": "BlueOak-1.0.0"
-          }
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "620bd44dfc2ac9ced45d532b07e4889ac5584a64d2f17fed4abb5d35930898cfa7efe413ae2457c978a6d2606b4d735eab3545d0a5868073de8b2562145acd0f"
-        }
-      ],
-      "properties": [
-        {
-          "name": "nzila:hash-subject",
-          "value": "upstream-registry-tarball"
-        },
-        {
-          "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/yallist/5.0.0"
-        },
-        {
-          "name": "nzila:license-field",
-          "value": "license"
-        },
-        {
-          "name": "nzila:license-declaration",
-          "value": "{\"license\":\"BlueOak-1.0.0\"}"
         }
       ]
     },

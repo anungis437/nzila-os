@@ -136,7 +136,8 @@ describe.skipIf(!URL)('document intake, transcripts and signature acknowledgment
     await admin.query(`GRANT SELECT ON ue_audit_faults TO PUBLIC`)
     await admin.query(`CREATE OR REPLACE FUNCTION ue_audit_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF EXISTS (SELECT 1 FROM ue_audit_faults WHERE action = NEW.action) THEN RAISE EXCEPTION 'injected audit fault'; END IF; RETURN NEW; END $$`)
-    for (const table of ['audit_security.audit_logs', 'public.audit_logs']) {
+    expect((await admin.query("SELECT to_regclass('audit_security.audit_logs') AS relation")).rows[0].relation).toBeNull()
+    for (const table of ['public.audit_logs']) {
       await admin.query(`DROP TRIGGER IF EXISTS ue_audit_fault_trg ON ${table}`)
       await admin.query(`CREATE TRIGGER ue_audit_fault_trg BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION ue_audit_fault()`)
     }
@@ -332,7 +333,7 @@ describe.skipIf(!URL)('document intake, transcripts and signature acknowledgment
       const insert = (provider: string, envelope: string | null, ack: string | null) =>
         admin.query(
           `INSERT INTO signature_documents (id, organization_id, title, document_type, file_url, file_name, file_size_bytes, file_hash, provider, provider_envelope_id, status, sent_by, provider_acknowledged_at)
-           VALUES ($1, $2, 't', 'agreement', 'u', 'f', 1, $3, $4::signature_provider, $5, 'completed', $6, $7)`,
+           VALUES ($1, $2, 't', 'agreement', 'u', 'f', 1, $3, $4, $5, 'completed', $6, $7)`,
           [randomUUID(), ORG_A, 'a'.repeat(64), provider, envelope, USER_A, ack],
         )
       const dbError = async (work: Promise<unknown>) => (await work.then(() => null, (e: Error) => e))

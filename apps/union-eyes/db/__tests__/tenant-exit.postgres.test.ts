@@ -2,7 +2,12 @@
  * source-read pause, Next transport/entitlement and secondary NAR emission only. No institutional policy,
  * attachment-complete export, provider transfer, deletion, fresh-adoption or served HTTP claim. */
 import { randomUUID, createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { loadCurrentSecurityPlan } from '../../../../tooling/scripts/lib/union-eyes-current-security-programs'
+import { registeredSecurityCompanions } from '../auth/security-companions'
+import { parseSql } from '../../scripts/lib/sql-census/parse'
+import { TENANT_EXIT_TABLES } from '../../lib/tenant-exit/storage-policy'
+import { compileTenantExitStorageSql } from '../auth/tenant-exit-storage-contract'
+import { qualifyOwnedNativeApplicationPrivileges } from './native-application-privileges'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import postgres from 'postgres'
@@ -202,26 +207,42 @@ beforeAll(async () => {
   )
     throw Error('Four distinct real native identities required')
   vi.stubEnv('EVIDENCE_SEAL_KEY', 'a'.repeat(64))
-  installer = await openRestrictedNativeInstaller(operatorUrl)
-  await installer.asOwner(async (owner) => {
-    await owner.query(
-      readFileSync(
-        new URL(
-          '../migrations-platform/0116_tenant_exit_selected_case_artifacts.sql',
-          import.meta.url,
-        ),
-        'utf8',
-      ),
-    )
-    await owner.query(
-      readFileSync(
-        new URL('../migrations-cache/0083_tenant_exit_requester_rls_closure.sql', import.meta.url),
-        'utf8',
-      ),
-    )
-  })
+  const plan = loadCurrentSecurityPlan(new URL('../../../../', import.meta.url).pathname)
+  const companion = registeredSecurityCompanions(plan.tables).find(entry => entry.id === 'tenant-exit-storage')
+  expect(companion, 'Current tenant-exit storage must be registered').toBeTruthy()
+  expect(companion!.compile()).toBe(compileTenantExitStorageSql())
   operator = new pg.Client({ connectionString: operatorUrl })
   await operator.connect()
+  expect((await qualifyOwnedNativeApplicationPrivileges(operator, plan)).mismatches).toEqual([])
+  // This service cohort starts on the current installation. Reinstall its
+  // exact registered policy programme through the genuine restricted owner;
+  // replaying the strict historical table constructor here has no preimage.
+  // Released-to-current table construction remains a separate upgrade proof.
+  installer = await openRestrictedNativeInstaller(operatorUrl)
+  const programme = companion!.compile()
+  const parsed = await parseSql(programme)
+  if (!parsed.ok) throw Error('Registered tenant-exit policy programme must parse')
+  const policies = parsed.statements.flatMap(statement => statement.CreatePolicyStmt ? [statement.CreatePolicyStmt] : [])
+  expect(policies).toHaveLength(7)
+  const identifiers = policies.map(policy => {
+    const schema = policy.table?.schemaname, table = policy.table?.relname, name = policy.policy_name
+    if (schema !== 'public' || !TENANT_EXIT_TABLES.includes(table) || typeof name !== 'string' || !name.startsWith(table + '_'))
+      throw Error('Only exact registered tenant-exit policy identities may be reinstalled')
+    return [schema, table, name] as const
+  })
+  expect(new Set(identifiers.map(identity => JSON.stringify(identity))).size).toBe(7)
+  const quote = (identifier: string) => '"' + identifier.replaceAll('"', '""') + '"'
+  // The full current preimage was verified above. Replace only these exact
+  // source-owned policies atomically; FORCE RLS stays enabled throughout and
+  // the unchanged current programme is committed in the same transaction.
+  await installer.asOwner(async owner => {
+    for (const [schema, table, name] of identifiers)
+      await owner.query(`DROP POLICY ${quote(name)} ON ${quote(schema)}.${quote(table)}`)
+    await owner.query(programme)
+  })
+  await installer.dispose()
+  installer = undefined
+  expect((await qualifyOwnedNativeApplicationPrivileges(operator, plan)).mismatches).toEqual([])
   runtime = postgres(nativeActionUrl('union_eyes_runtime'), { max: 6, onnotice: () => undefined })
   serializeRawDates(runtime)
   for (const org of [ORG, FOREIGN])
@@ -733,12 +754,11 @@ it('does not promote a raw fake receipt event to a verified transfer', async () 
 })
 it('keeps requester privacy even when an unrelated permissive runtime policy is broad', async () => {
   const r = await request()
-  await installer!.asOwner((owner) =>
-    owner.query(
-      'CREATE POLICY fixture_permissive_exit ON public.ue_tenant_exit_requests AS PERMISSIVE FOR ALL TO union_eyes_runtime USING(true) WITH CHECK(true)',
-    ),
-  )
+  const policyInstaller = await openRestrictedNativeInstaller(process.env.UE_NATIVE_OPERATOR_URL!)
   try {
+    await policyInstaller.asOwner((owner) => owner.query(
+      'CREATE POLICY fixture_permissive_exit ON public.ue_tenant_exit_requests AS PERMISSIVE FOR ALL TO union_eyes_runtime USING(true) WITH CHECK(true)',
+    ))
     for (const who of ['member', 'outsider', 'unrelated'] as const) {
       await refuses(
         as(who, (tx) => getTenantExitRequestIn(tx, actor(who), r.id)),
@@ -766,8 +786,8 @@ it('keeps requester privacy even when an unrelated permissive runtime policy is 
       /TENANT_EXIT_VERIFIED_REQUESTER_REQUIRED|row-level security|TENANT_EXIT_TRANSITION_REFUSED/,
     )
   } finally {
-    await installer!.asOwner((owner) =>
-      owner.query('DROP POLICY fixture_permissive_exit ON public.ue_tenant_exit_requests'),
-    )
+    try {
+      await policyInstaller.asOwner((owner) => owner.query('DROP POLICY IF EXISTS fixture_permissive_exit ON public.ue_tenant_exit_requests'))
+    } finally { await policyInstaller.dispose() }
   }
 })

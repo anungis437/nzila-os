@@ -12,15 +12,16 @@ import readContract from '../../lib/operations/__fixtures__/catalog-admission-pg
 type Execute=(statement:string)=>Promise<CatalogRow[]>
 export const NATIVE_CATALOG_TRANSACTION_IDENTITY_QUERY=`SELECT session_user::text AS login,current_user::text AS role,
  pg_catalog.pg_backend_pid() AS backend_pid,pg_catalog.transaction_timestamp()::text AS transaction_started,
- pg_catalog.current_setting('transaction_read_only') AS read_only,pg_catalog.current_setting('transaction_isolation') AS isolation`
+ pg_catalog.current_setting('transaction_read_only') AS read_only,pg_catalog.current_setting('transaction_isolation') AS isolation,pg_catalog.current_setting('jit') AS jit`
 /** Real default pool, one repeatable-read transaction. Operation errors roll back its SET LOCAL role.
  * This is a test transport seam, never an authority or expected-catalogue producer. */
 export async function withNativeCatalogReadOnlySnapshot<T>(operation:(execute:Execute)=>Promise<T>){
  return db.transaction(async tx=>{
   await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_runtime'))
+  await tx.execute(sql.raw('SET LOCAL jit=off'))
   const execute:Execute=async statement=>Array.from(await tx.execute(sql.raw(statement))) as CatalogRow[]
   const before=await execute(NATIVE_CATALOG_TRANSACTION_IDENTITY_QUERY)
-  assert.equal(before.length,1);assert.equal(before[0].role,'union_eyes_runtime');assert.equal(before[0].read_only,'on');assert.equal(before[0].isolation,'repeatable read')
+  assert.equal(before.length,1);assert.equal(before[0].role,'union_eyes_runtime');assert.equal(before[0].read_only,'on');assert.equal(before[0].isolation,'repeatable read');assert.equal(before[0].jit,'off')
   assert.equal(typeof before[0].login,'string');assert.equal(typeof before[0].backend_pid,'number');assert.equal(typeof before[0].transaction_started,'string')
   const value=await operation(execute)
   assert.deepEqual(await execute(NATIVE_CATALOG_TRANSACTION_IDENTITY_QUERY),before,'Every serial source read must retain one real transaction/backend identity')
@@ -40,7 +41,7 @@ export async function proveNativeCatalogReadTransport(){
  assert.equal(process.env.UE_CANONICAL_BOOTSTRAP_V2,'1')
  const url=new URL(process.env.DATABASE_URL??'');assert.ok(['127.0.0.1','localhost'].includes(url.hostname),'Owned local database required')
  const login=decodeURIComponent(url.username)
- const facts=async()=>Array.from(await db.execute(sql.raw("SELECT session_user AS login,current_user AS role,has_schema_privilege(current_user,'public','USAGE') AS public_usage")))
+ const facts=async()=>Array.from(await db.execute(sql.raw("SELECT session_user AS login,current_user AS role,has_schema_privilege(current_user,'public','USAGE') AS public_usage,current_setting('jit') AS jit")))
  const before=await facts();assert.equal(before.length,1);assert.equal(before[0].login,login);assert.equal(before[0].role,login);assert.equal(before[0].public_usage,false)
  // No executor argument: exercise the actual application's single-statement default snapshot first.
  const batched=await evaluateCatalogAdmission();assert.equal(batched.ok,true,batched.violations.join('\n'));assert.equal(batched.applicationReady,false)
@@ -65,7 +66,7 @@ export async function proveNativeCatalogReadTransport(){
   return{serial,major,expectedReads:expected.length}
  })
  assert.deepEqual(snapshot.value.serial,batched)
- assert.deepEqual(await facts(),before,'SET LOCAL runtime role must never escape into pooled unscoped reads')
+ assert.deepEqual(await facts(),before,'SET LOCAL role and JIT controls must never escape into pooled unscoped reads')
  let denied=false;try{await db.execute(sql.raw('SELECT id FROM public.claims LIMIT 0'))}catch(error){const e=error as {code?:string;cause?:{code?:string}};denied=e.code==='42501'||e.cause?.code==='42501'}
  assert.equal(denied,true,'Unscoped login must remain unable to read business relations')
  return{postgresMajor:snapshot.value.major,expectedReads:snapshot.value.expectedReads,actualSerialReads:sourceReads.length,logicalInspectorReads:logicalReads.length,

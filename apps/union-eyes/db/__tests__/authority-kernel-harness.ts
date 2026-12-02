@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { CASE_SCOPE_FACTS_FIXTURE_SQL } from './case-scope-facts-fixture'
 /**
  * Shared harness for the authority-kernel database tests (PGlite and real PostgreSQL).
@@ -147,7 +148,29 @@ export async function installAuthoritySchema(db: Db, options: { realAuditLogs?: 
   await db.exec(HELPER)
   // With canonicalIdentity the identity relations, roles and grants come from the real auth bootstrap instead.
   if (!options.canonicalIdentity) await db.exec(IDENTITY_FIXTURE_SQL)
-  await db.exec(BUSINESS_FIXTURE_SQL)
+  let businessFixtureSql = BUSINESS_FIXTURE_SQL
+  if (options.realAuditLogs) {
+    // `migrate core` also owns its real directory now. Reuse and inspect it;
+    // never shadow a Django relation with the component's reduced mirror.
+    const required = ['id', 'organization_id', 'user_id', 'status', 'deleted_at']
+    const columns = (await db.query<{ name: string; type: string }>(`
+      SELECT a.attname AS name,pg_catalog.format_type(a.atttypid,a.atttypmod) AS type
+      FROM pg_catalog.pg_attribute a
+      WHERE a.attrelid=pg_catalog.to_regclass('public.organization_members')
+        AND a.attnum>0 AND NOT a.attisdropped AND a.attname=ANY($1::text[])
+      ORDER BY a.attname`, [required])).rows
+    assert.deepEqual(columns.map(column => column.name).sort(), required.slice().sort(), 'Real Django directory fields required')
+    const types = new Map(columns.map(column => [column.name, column.type]))
+    assert.equal(types.get('id'), 'uuid')
+    assert.equal(types.get('organization_id'), 'uuid')
+    assert.equal(types.get('deleted_at'), 'timestamp with time zone')
+    for (const column of ['user_id', 'status'])
+      assert.match(types.get(column)!, /^(?:text|character varying(?:\(\d+\))?)$/)
+    const directoryMirror = businessFixtureSql.match(/  CREATE TABLE public\.organization_members \([\s\S]*?\);/g)
+    assert.equal(directoryMirror?.length, 1, 'One exact component directory mirror required')
+    businessFixtureSql = businessFixtureSql.replace(directoryMirror![0], '')
+  }
+  await db.exec(businessFixtureSql)
   // persistAtomicAudit intentionally uses the legacy sink outside canonical mode; retain that real declaration too.
   await db.exec('CREATE SCHEMA audit_security')
   await db.exec(ddl(legacyAtomicAuditLogs).replace('CREATE TABLE \"audit_logs\"','CREATE TABLE audit_security.audit_logs'))

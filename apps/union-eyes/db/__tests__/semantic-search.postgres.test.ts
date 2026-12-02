@@ -141,7 +141,7 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
     const id = randomUUID()
     await admin.query(
       `INSERT INTO knowledge_base (id, organization_id, title, document_type, content, source_type, source_id, created_by, is_active, expiry_date)
-       VALUES ($1, $2, $3, $4::knowledge_document_type, $5, $6, $7, $8, $9, ${options.expires ? `(now() AT TIME ZONE 'UTC') + interval '${options.expires}'` : 'NULL'})`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, ${options.expires ? `(now() AT TIME ZONE 'UTC') + interval '${options.expires}'` : 'NULL'})`,
       [id, organizationId, title, options.documentType ?? 'faq', `Content of ${title}. `.repeat(20), options.sourceType ?? 'manual', options.sourceId ?? null, USER, options.active ?? true],
     )
     if (options.embedding) await admin.query(`UPDATE knowledge_base SET embedding = $1::vector WHERE id = $2`, [literal(options.embedding), id])

@@ -419,6 +419,8 @@ export async function* iterateRuntimeSecurityReports(
     },
     contract_covered_orgs: { role: 'local', deactivated_at: null },
     // Valid shapes under the tables' own CHECK constraints (no constraint is relaxed).
+    // Provisioning keys are the lower-cased identity, never an unrelated synthetic scalar.
+    scim_provisioned_users: { user_name: 'Fixture.Scim@example.invalid', user_name_key: 'fixture.scim@example.invalid' },
     triage_designations: {
       scope: 'messages',
       granted_at: new Date(Date.now() - 86400000).toISOString(),

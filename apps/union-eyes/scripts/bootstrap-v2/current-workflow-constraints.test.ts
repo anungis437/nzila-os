@@ -210,4 +210,28 @@ describe('current workflow CHECK constraints survive canonical source generation
     const actual = checks(compiled.statements)
     for (const [identity, condition] of expectedChecks) expect(actual.get(identity), identity).toEqual(condition)
   })
+  it('retains document tenant-mirror and the complete SCIM directory/configuration integrity family', async () => {
+    const plan = JSON.parse(readFileSync(path.join(folder, 'UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8')) as V2Plan
+    const compiled = await parseSql(plan.statements.map(statement => statement.sql).join(';\n'))
+    if (!compiled.ok) throw new Error(compiled.message)
+    const actual = checks(compiled.statements)
+    const directory = await parseSql(readFileSync(path.join(root, 'apps/union-eyes/db/migrations-platform/0059_scim_provisioned_users.sql'), 'utf8'))
+    if (!directory.ok) throw new Error(directory.message)
+    const expected = new Map([...checks(directory.statements)].filter(([identity]) => identity.startsWith('scim_provisioned_users.')))
+    expect(expected.size).toBe(9)
+    for (const [file, table, name] of [
+      ['0016_documents_org_id_mirror', 'documents', 'documents_org_id_mirrors_organization_id'],
+      ['0048_sso_scim_shape', 'scim_configurations', 'scim_configurations_deprovision_check'],
+    ]) {
+      const historical = readFileSync(path.join(root, 'apps/union-eyes/db/migrations-platform', file + '.sql'), 'utf8')
+      const declaration = historical.match(new RegExp('ALTER TABLE public\\.' + table + '\\s+ADD CONSTRAINT ' + name + '\\s+CHECK\\s*\\([^;]*\\);'))
+      expect(declaration, name).not.toBeNull()
+      const parsed = await parseSql(declaration![0])
+      if (!parsed.ok) throw new Error(parsed.message)
+      for (const [identity, condition] of checks(parsed.statements)) expected.set(identity, condition)
+    }
+    expect(expected.size).toBe(11)
+    for (const [identity, condition] of expected) expect(actual.get(identity), identity).toEqual(condition)
+  })
+
 })

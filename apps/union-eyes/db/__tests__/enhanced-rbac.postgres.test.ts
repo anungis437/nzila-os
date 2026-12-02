@@ -95,8 +95,8 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
   const newMember = async (org: string, label = 'm'): Promise<string> =>
     (
       await admin.query(
-        `INSERT INTO organization_members (id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
+        `INSERT INTO organization_members (exempt_from_per_capita, id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
+         VALUES (false, gen_random_uuid(), $1, $2, $3, $4, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
         [`rbac-${label}-${randomUUID().slice(0, 8)}`, org, `Member ${label}`, `${label}-${randomUUID().slice(0, 8)}@example.test`],
       )
     ).rows[0].id as string

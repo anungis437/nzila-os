@@ -7,7 +7,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { executeOwnershipBackfill, planOwnershipBackfill } from '../../lib/authority/store/case-ownership-backfill'
 import { canonicalMembershipSource } from '../../lib/authority/store/identity'
 import { runAuthorityTransaction, type SqlExecutor } from '../../lib/authority/store/executor'
@@ -35,7 +35,11 @@ native('ownership backfill concurrency on disposable PostgreSQL', () => {
     }
   }
 
+  // This suite owns a component schema, not the surrounding project's current application clone.
+  // Its real PostgreSQL/auth/audit assertions remain unchanged and are not staging evidence.
+  afterAll(() => vi.unstubAllEnvs())
   beforeAll(async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     execFileSync('docker', ['run', '--detach', '--name', name, '-e', 'POSTGRES_PASSWORD=synthetic-only', '-p', '127.0.0.1::5432', image], { stdio: 'pipe' })
     created = true
     const ports = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .NetworkSettings.Ports}}', name], { encoding: 'utf8' }))

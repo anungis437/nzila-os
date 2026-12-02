@@ -139,7 +139,7 @@
     "public.user_signatures",
     "public.workplace_incidents"
   ],
-  "sourceSha256": "355ecf8c4b3f8bfe2fc6be55f8adce9f01c67e2e768d0adbe3299793fe90dfd7",
+  "sourceSha256": "c46b10dacfbfb55ca349122831d63f5dd4d275cb180ed01345c4c9221e8d7dc5",
   "tables": [
     {
       "databaseCollation": {
@@ -29490,6 +29490,28 @@
           "parentColumns": [
             "id"
           ],
+          "inheritanceCount": 0,
+          "nullsNotDistinct": false,
+          "exclusionOperators": []
+        },
+        {
+          "kind": "c",
+          "name": "documents_org_id_mirrors_organization_id",
+          "local": true,
+          "match": " ",
+          "delete": " ",
+          "parent": null,
+          "update": " ",
+          "columns": [
+            "org_id",
+            "organization_id"
+          ],
+          "deferred": false,
+          "noInherit": false,
+          "validated": true,
+          "deferrable": false,
+          "expression": "((org_id IS NULL) OR (org_id = organization_id))",
+          "parentColumns": [],
           "inheritanceCount": 0,
           "nullsNotDistinct": false,
           "exclusionOperators": []

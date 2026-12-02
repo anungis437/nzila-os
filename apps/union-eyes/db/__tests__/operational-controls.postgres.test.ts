@@ -9,7 +9,7 @@ import type pg from 'pg'
 import { insertOrganization,insertMember } from './page-reads-seed'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
 import { assertOperationalOwnedClone } from './operational-owned-clone'
-import {loadSupportGrantNativePolicies,installOperationalPreAuthWithPreservedOwner} from './support-grant-native-policy-context'
+import {loadSupportGrantNativePolicies,installCurrentSupportAuditPrerequisites,installOperationalPreAuthWithPreservedOwner} from './support-grant-native-policy-context'
 import {SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY,supportGrantAuthorityViolations} from '../auth/support-grant-authority'
 import type {SupportGrantOwnerTopology} from '../auth/support-grant-authority'
 import type {CurrentPolicyDescriptor} from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
@@ -74,6 +74,7 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
   const actor = { organizationId: ORG_A, userId: ADMIN }
   let admin: pg.Client
   let sourcePolicies:CurrentPolicyDescriptor[]
+  let sourceProgrammes:readonly string[]
   let expectedTopology:SupportGrantOwnerTopology
   const retainedMalformed=randomUUID(),retainedFinite=randomUUID(),retainedPending=randomUUID()
   const context = <T>(
@@ -88,6 +89,7 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
     admin = await savepointHarness.start(URL!)
     const sourceContext=await loadSupportGrantNativePolicies()
     sourcePolicies=[...sourceContext.policies]
+    sourceProgrammes=sourceContext.programmes
     const declaredOperator=decodeURIComponent(new globalThis.URL(URL!).username)
     expectedTopology={...sourceContext.ownerTopology,databaseOwner:declaredOperator,ownerPublicCreate:sourceContext.ownerTopology.acl.some(a=>['ue_v2_owner','PUBLIC'].includes(a.role)&&a.privilege==='CREATE')}
     expect(declaredOperator).not.toBe('ue_v2_owner')
@@ -123,8 +125,10 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
       constructorStage='exact-source-scoped-activation-and-six-policy-delta'
       for(const statement of sourceContext.forwardActivationStatements)await admin.query(statement)
       for(const statement of sourceContext.forwardAdditionalStatements)await admin.query(statement)
+      constructorStage='current-shared-audit-policy-prerequisites'
+      await installCurrentSupportAuditPrerequisites(admin,sourceContext)
       constructorStage='full-final-source-admission'
-      expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology)).toEqual([])
+      expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology,sourceProgrammes)).toEqual([])
       await admin.query('COMMIT')
     } catch (error) {
       await admin.query('ROLLBACK')
@@ -159,7 +163,7 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
       }),
     ) as Promise<Awaited<ReturnType<typeof incidents.createOperationalIncident>>>
   it('admits all current operational functions, helper preimages, private grants, policies and pre-auth trigger attachments', async () => {
-    expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology)).toEqual([])
+    expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology,sourceProgrammes)).toEqual([])
   })
   const granted = async (purpose: 'operational_diagnostics' | null = 'operational_diagnostics',durationMinutes=30) => {
     const grant = await savepointHarness.asCaller(ADMIN, () =>
@@ -226,7 +230,7 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
         VALUES(gen_random_uuid(),${ORG_A}::uuid,'operational','Forged provenance with broad policy','high',${ADMIN},${OTHER},gen_random_uuid(),repeat('a',64))`))).rejects.toBeTruthy()
       expect(await context(ADMIN,ORG_A,tx=>tx.execute(sql`SELECT id FROM ue_operational_incidents WHERE id=${record.incident.id}::uuid`))).toHaveLength(1)
       expect((await admin.query("SELECT action FROM audit_logs WHERE organization_id=$1 AND resource_id=$2 AND action='operations.incident.created'",[ORG_A,record.incident.id])).rows).toHaveLength(1)
-      expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology)).toContain('complete source policy geometry or body differs')
+      expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology,sourceProgrammes)).toContain('complete source policy geometry or body differs')
     } finally {
       await admin.query('DROP POLICY ue_native_operational_broad_select ON ue_operational_incidents;DROP POLICY ue_native_operational_broad_insert ON ue_operational_incidents;DROP POLICY ue_native_operational_broad_update ON ue_operational_incidents')
     }

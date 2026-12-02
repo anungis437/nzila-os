@@ -55,7 +55,11 @@ native('authority kernel on the real v2 identity architecture', () => {
     withBearerOrgBinding(token, { organizationId }, (binding) => runBoundAuthorityTransaction(runtime as unknown as SqlExecutor, binding, fn))
   const deps = { memberships: membershipSourceViaDefiner }
 
+  // This suite owns a component schema, not the surrounding project's current application clone.
+  // Its real PostgreSQL/auth/audit assertions remain unchanged and are not staging evidence.
+  afterAll(() => vi.unstubAllEnvs())
   beforeAll(async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     execFileSync('docker', ['run', '--detach', '--name', name, '-e', 'POSTGRES_PASSWORD=synthetic-only', '-p', '127.0.0.1::5432', image], { stdio: 'pipe' })
     created = true
     const ports = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .NetworkSettings.Ports}}', name], { encoding: 'utf8' }))

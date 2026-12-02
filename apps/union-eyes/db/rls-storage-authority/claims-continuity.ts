@@ -505,8 +505,8 @@ export const claimsContinuityEntries: StorageAuthorityEntry[] = [
   },
   {
     table: "arbitration_precedents",
-    classification: "TENANT_RLS_REQUIRED",
-    reason: "6 non-test reference(s) to 'arbitrationPrecedents' found (round-7 scope-expansion scan). At least one reference is under an app/api/**/route.ts, actions/, cron, or webhook path (RUNTIME-REACHABLE HINT — prioritize this table for manual review). REPAIRED (UE-CONV precedent ownership): app/api/precedents/[id]/route.ts is an explicit owner-plus-sharing route (canReadSharedClause for reads; owner-only, RLS-context, audited writes). The earlier crudRoutes orgScoped declaration was a no-op because the table is keyed by source_organization_id.",
+    classification: "MULTI_PARTY_RLS_REQUIRED",
+    reason: "6 non-test reference(s) to 'arbitrationPrecedents' found (round-7 scope-expansion scan). At least one reference is under an app/api/**/route.ts, actions/, cron, or webhook path (RUNTIME-REACHABLE HINT — prioritize this table for manual review). REPAIRED (UE-CONV precedent ownership): app/api/precedents/[id]/route.ts is an explicit owner-plus-sharing route (canReadSharedClause for reads; owner-only, RLS-context, audited writes). The earlier crudRoutes orgScoped declaration was a no-op because the table is keyed by source_organization_id. Current construction must preserve migration 0030: owner plus explicit shared_with_org_ids or public reads, owner-only writes, and a verified canonical business session; federation/congress titles add no implicit read authority.",
     supportingCapability: ["app/api/ai/semantic-search/route.ts","app/api/precedents/[id]/route.ts","lib/clc/data-products.ts","services/financial-service/drizzle/relations.ts","services/financial-service/drizzle/schema.ts","services/financial-service/src/db/schema.ts"],
     requiredRuntimePrivileges: ["SELECT","INSERT","UPDATE","DELETE"],
     requiredSystemPrivileges: [],

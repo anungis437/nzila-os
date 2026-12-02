@@ -1038,6 +1038,15 @@ class ScimConfigurations(BaseModel):
     class Meta:
         db_table = "scim_configurations"
         verbose_name = "ScimConfigurations"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.expressions.RawSQL(
+                    '"deprovision_action" IN (\'suspend\', \'delete\', \'archive\')',
+                    (), output_field=models.BooleanField(),
+                ),
+                name='scim_configurations_deprovision_check',
+            ),
+        ]
 
 
 class SsoSessions(BaseModel):

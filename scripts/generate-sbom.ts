@@ -22,9 +22,17 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { nowISO } from '@nzila/platform-utils/time'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
+
+/** Read the Git index for commit checks, so an unstaged repair cannot hide stale staged evidence. */
+export function readSbomInput(root: string, relativePath: string, staged = false): string {
+  return staged
+    ? execFileSync('git', ['show', `:${relativePath}`], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+    : readFileSync(resolve(root, relativePath), 'utf8')
+}
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -323,16 +331,22 @@ async function refreshMetadata(lockContent: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const staged = process.argv.includes('--staged')
+  const checkOnly = process.argv.includes('--check-metadata')
+  if (staged && (!checkOnly || process.argv.includes('--refresh-metadata')))
+    throw new Error('Use --staged only with --check-metadata; refresh metadata before staging')
+  const readInput = (name: string) => readSbomInput(ROOT, name, staged)
+
   process.stdout.write(
     '\n\u2501\u2501\u2501 Nzila OS \u2014 SBOM Generation (CycloneDX) \u2501\u2501\u2501\n\n',
   )
 
-  if (!existsSync(LOCKFILE_PATH)) {
+  if (!staged && !existsSync(LOCKFILE_PATH)) {
     process.stderr.write('  \u2718 pnpm-lock.yaml not found\n')
     process.exit(1)
   }
 
-  const lockContent = readFileSync(LOCKFILE_PATH, 'utf-8')
+  const lockContent = readInput('pnpm-lock.yaml')
   if (process.argv.includes('--refresh-metadata')) await refreshMetadata(lockContent)
   const lock = parse(lockContent, { uniqueKeys: true, maxAliasCount: 0 }) as {
     patchedDependencies?: Record<string, { path?: string; hash?: string }>
@@ -343,18 +357,18 @@ async function main(): Promise<void> {
       !/^patches\/[A-Za-z0-9@_.+-]+\.patch$/.test(patch.path) ||
       !patch.hash ||
       !/^[a-f0-9]{64}$/.test(patch.hash) ||
-      sha256(readFileSync(resolve(ROOT, patch.path), 'utf8')) !== patch.hash
+      sha256(readInput(patch.path)) !== patch.hash
     )
       throw new Error(`Local patch integrity mismatch: ${key}`)
   }
-  const pkgJson = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf-8')) as {
+  const pkgJson = JSON.parse(readInput('package.json')) as {
     name: string
     version: string
   }
 
-  if (!existsSync(METADATA_PATH))
+  if (!staged && !existsSync(METADATA_PATH))
     throw new Error('SBOM registry metadata missing: rerun with --refresh-metadata')
-  const metadata = JSON.parse(readFileSync(METADATA_PATH, 'utf8')) as {
+  const metadata = JSON.parse(readInput('ops/security/npm-package-metadata.json')) as {
     lockfileSha256?: string
     packages?: Record<string, RegistryEvidence>
   }
@@ -363,6 +377,11 @@ async function main(): Promise<void> {
   const components = extractDependencies(lockContent, metadata.packages)
   if (components.some((component) => !metadata.packages![`${component.name}@${component.version}`]))
     throw new Error('SBOM registry metadata is incomplete')
+
+  if (checkOnly) {
+    process.stdout.write(`  ✔ Registry metadata matches ${components.length} locked releases; no files written\n`)
+    return
+  }
 
   const bom: CycloneDXBom = {
     bomFormat: 'CycloneDX',

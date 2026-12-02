@@ -9,6 +9,7 @@ import {drizzle} from 'drizzle-orm/postgres-js'
 import {sql} from 'drizzle-orm'
 import {NextRequest} from 'next/server'
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest'
+import type {AuthenticatedOrgBinding} from '../../../../packages/platform-auth/src/org-binding'
 import type {RLSTx} from '@/lib/db/with-rls-context'
 import type {CanonicalRequestProfile} from '@/lib/auth/canonical-request-scope'
 import {withCanonicalRequestScope,currentCanonicalRequest} from '@/lib/auth/canonical-request-scope'
@@ -16,7 +17,7 @@ import {withCanonicalTenantScope,nestedCanonicalTenantScope} from '@/lib/db/cano
 import {getActiveTenantDb} from '@/db/tenant-context-storage'
 import {getActiveSystemDb,systemContextStorage} from '@/db/system-context-storage'
 import {canonicalMembershipRole} from '@/lib/auth/canonical-membership-role'
-import {nativeActionUrl,withNativeCanonicalActor,installNativeBusinessContext,closeNativeCanonicalSessions} from '@/scripts/runtime/native-canonical-fixture'
+import {nativeActionUrl,createNativeCanonicalSession,withNativeCanonicalActor,installNativeBusinessContext,closeNativeCanonicalSessions} from '@/scripts/runtime/native-canonical-fixture'
 import {serializeRawDates} from '@/db/driver-dates'
 import {assertOperationalOwnedClone} from './operational-owned-clone'
 import {seedDeclaredCanonicalActor} from './native-declared-actor'
@@ -26,7 +27,7 @@ import {drizzleExecutor,decideCase} from '@/lib/authority/store/route-adapter'
 import type {GuardedWithin,FixtureParty} from '@/scripts/bootstrap-v2/runtime-guarded-case-fixtures'
 import {declareOwnRecusal} from '@/lib/authority/store/lifecycle'
 import {assertCurrentSourceCommitments,type V2Plan} from '@/scripts/bootstrap-v2/source'
-import {qualifyNativePrivileges} from '@/scripts/bootstrap-v2/manifest-security'
+import {qualifyOwnedNativeApplicationPrivileges} from './native-application-privileges'
 import {registeredSecurityCompanions} from '../auth/security-companions'
 import {compileHealthSafetyWorkflowCurrentInstallationSql} from '../auth/health-safety-workflow-programme'
 
@@ -84,12 +85,14 @@ describe.skipIf(!URL)('current H&S services and handlers on an owned qualified n
  const people=Object.fromEntries(Object.keys(roles).map(name=>[name,randomUUID()])) as Record<Person,string>
  let operator:pg.Client,caseId:string,boundId:string,unboundId:string,followupId:string,committeeContextId:string
  const actor=(who:Person)=>({organizationId:who==='foreign'?foreignOrganizationId:organizationId,userId:people[who]})
- const request=<T>(who:Person,work:()=>Promise<T>)=>withNativeCanonicalActor(people[who],actor(who).organizationId,async binding=>{
+ const requestWithBinding=async<T>(who:Person,binding:AuthenticatedOrgBinding,work:()=>Promise<T>)=>{
+  expect(binding.userId).toBe(people[who]);expect(binding.organizationId).toBe(actor(who).organizationId)
   const contact=(await operator.query<{email:string}>('SELECT email FROM user_management.users WHERE user_id=$1',[binding.userId])).rows[0]
   if(!contact?.email)throw Error('Declared native contact missing')
   const profile:CanonicalRequestProfile={userId:binding.userId,organizationId:binding.organizationId,role:canonicalMembershipRole(binding.role,binding.isSystemAdmin===true),email:contact.email,firstName:'Synthetic',lastName:who,isSystemAdmin:binding.isSystemAdmin===true}
   return withCanonicalRequestScope(binding,profile,work)
- })
+ }
+ const request=<T>(who:Person,work:()=>Promise<T>)=>withNativeCanonicalActor(people[who],actor(who).organizationId,binding=>requestWithBinding(who,binding,work))
  const inRole=<T>(who:Person,work:(tx:RLSTx)=>Promise<T>)=>request(who,()=>withRLSContext(actor(who),work))
  const payload=()=>({incidentType:'equipment_failure',severity:'major',incidentDate:'2024-02-29',incidentTime:'10:30',locationDescription:'PRIVATE-HS-LOCATION',description:'PRIVATE-HS-MEDICAL',reportedByName:'PRIVATE-HS-REPORTER',witnessNames:['PRIVATE-HS-WITNESS']})
  const post=(body:unknown,expected=organizationId)=>new NextRequest('http://127.0.0.1/api/health-safety/incidents',{method:'POST',headers:{'content-type':'application/json','x-ue-expected-organization':expected},body:JSON.stringify(body)})
@@ -116,7 +119,7 @@ describe.skipIf(!URL)('current H&S services and handlers on an owned qualified n
   expect(companion,'Full current H&S source registration is mandatory').toBeTruthy()
   expect(companion?.compile()).toBe(compileHealthSafetyWorkflowCurrentInstallationSql())
   operator=new pg.Client({connectionString:URL});await operator.connect()
-  expect((await qualifyNativePrivileges(operator,plan)).mismatches).toEqual([])
+  expect((await qualifyOwnedNativeApplicationPrivileges(operator,plan)).mismatches).toEqual([])
   seams.runtime=postgres(nativeActionUrl('union_eyes_runtime',URL),{max:4,onnotice:()=>undefined});serializeRawDates(seams.runtime)
   seams.system=postgres(nativeActionUrl('union_eyes_system',URL),{max:2,onnotice:()=>undefined});serializeRawDates(seams.system)
   for(const id of [organizationId,foreignOrganizationId])await insertOrganization(operator,tag,{id})
@@ -288,13 +291,23 @@ describe.skipIf(!URL)('current H&S services and handlers on an owned qualified n
  })
  it('uses real database-clock session expiry before a clinical read and preserves row/audit state',async()=>{
   const before=await counts()
-  await request('handler',async()=>{
-   await operator.query("UPDATE user_management.user_sessions SET expires_at=clock_timestamp()+interval '1 second' WHERE user_id=$1 AND organization_id=$2 AND is_active IS TRUE",[people.handler,organizationId])
-   await delay(1300)
-   const expired=(await operator.query("SELECT count(*)::int AS count FROM user_management.user_sessions WHERE user_id=$1 AND organization_id=$2 AND is_active IS TRUE AND expires_at>clock_timestamp()",[people.handler,organizationId])).rows[0].count
-   expect(expired).toBe(0)
-   await expect(readIncident(actor('handler'),requireId(boundId))).rejects.toMatchObject({code:'NOT_FOUND'})
-  })
+  // A separate genuine bearer session owns the expiry counterexample. Other
+  // sessions stay valid; no fixture silently renews an expired credential.
+  const isolated=await createNativeCanonicalSession(people.handler,organizationId)
+  const liveOtherSessions=async()=>(await operator.query("SELECT session_id FROM user_management.user_sessions WHERE user_id=$1 AND organization_id=$2 AND session_id<>$3 AND is_active IS TRUE AND expires_at>clock_timestamp() ORDER BY session_id",[people.handler,organizationId,isolated.sessionId])).rows
+  const othersBefore=await liveOtherSessions()
+  expect(othersBefore.length).toBeGreaterThan(0)
+  try{
+   await isolated.withBinding(binding=>requestWithBinding('handler',binding,async()=>{
+    const changed=await operator.query("UPDATE user_management.user_sessions SET expires_at=clock_timestamp()+interval '1 second' WHERE session_id=$1 AND user_id=$2 AND organization_id=$3 AND is_active IS TRUE RETURNING session_id",[isolated.sessionId,people.handler,organizationId])
+    expect(changed.rows).toEqual([{session_id:isolated.sessionId}])
+    await delay(1300)
+    const expired=(await operator.query("SELECT count(*)::int AS count FROM user_management.user_sessions WHERE session_id=$1 AND is_active IS TRUE AND expires_at>clock_timestamp()",[isolated.sessionId])).rows[0].count
+    expect(expired).toBe(0)
+    await expect(readIncident(actor('handler'),requireId(boundId))).rejects.toMatchObject({code:'NOT_FOUND'})
+   }))
+   expect(await liveOtherSessions()).toEqual(othersBefore)
+  }finally{await isolated.revoke()}
   expect(await counts()).toEqual(before)
  })
  it('performs actual correction and closure, then honors a real self-recusal in SQL and the kernel',async()=>{

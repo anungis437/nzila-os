@@ -135,7 +135,22 @@ vi.mock('@/lib/blob-client', () => {
     },
   }
 })
-vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: {} }))
+// Only object transport is controlled; the real services verify native intake identity,
+// bytes/hash, scanning, acceptance and mandatory audit. This is not Azure proof.
+vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: {
+  put: async (key: string, bytes: Buffer) => {
+    if (state.storage.has(key)) throw new Error('Intake object already exists')
+    state.storage.set(key, Buffer.from(bytes))
+  },
+  read: async (key: string, maxBytes: number) => {
+    state.transactionsDuringStorageRead.push(state.openTransactions)
+    const bytes = state.storage.get(key)
+    if (!bytes) throw new Error('BlobNotFound')
+    if (bytes.length > maxBytes) throw new Error('Intake object exceeds its recorded bound')
+    return Buffer.from(bytes)
+  },
+  remove: async (key: string) => { state.storage.delete(key) },
+} }))
 vi.mock('@/lib/documents/ocr-extract', () => ({
   extractTextFromBytes: async (bytes: Buffer) => ({ text: `text of ${bytes.toString()}`, confidence: 0.9, language: 'en', engine: 'test-engine', engineVersion: '1', metadata: {} }),
 }))
@@ -255,6 +270,19 @@ describe.skipIf(!URL)('the document, external and workbook routes on the combine
     }
     return id
   }
+  const receiveIntake = async (who: Who, filename: string, bytes: Buffer, documentId?: string) => {
+    state.caller = who
+    const { openIntake } = await import('@/lib/documents/intake-lifecycle')
+    const { blobIntakeStorage } = await import('@/lib/documents/intake-storage')
+    const result = await openIntake({ organizationId: who.organizationId, userId: who.userId,
+      operation: documentId ? 'append_version' : 'create_document', targetDocumentId: documentId,
+      filename, mimeType: 'application/pdf', bytes }, blobIntakeStorage)
+    expect(result.ok).toBe(true)
+    if (!result.ok) throw new Error('The real intake service refused the fixture upload')
+    const [row] = (await admin.query('SELECT storage_key FROM document_intakes WHERE id=$1', [result.intake.intakeId])).rows
+    expect(state.storage.get(row.storage_key)).toEqual(bytes)
+    return { intakeId: result.intake.intakeId, blobPath: row.storage_key as string }
+  }
   const documentRow = async (id: string) => (await admin.query(`SELECT * FROM documents WHERE id = $1`, [id])).rows[0] as Row | undefined
   const auditsFor = (action: string, organizationId?: string) => harness.audits.filter((entry) => entry.action === action && (!organizationId || entry.organizationId === organizationId))
 
@@ -372,35 +400,38 @@ describe.skipIf(!URL)('the document, external and workbook routes on the combine
 
   describe('writes: POST /api/documents/repository, PATCH /[id], POST /[id]/versions', () => {
     it('records an uploaded file as a document of the caller\'s organization, with its first version, audited with it', async () => {
-      const blobPath = `documents/${ORG_A}/upload-${randomUUID()}.pdf`
-      state.storage.set(blobPath, Buffer.from('uploaded'))
+      const { intakeId, blobPath } = await receiveIntake(asMemberA, 'u.pdf', Buffer.from('uploaded'))
       const response = await run(repositoryList!.POST, asMemberA, {
-        request: request('/api/documents/repository', 'POST', { title: `Uploaded ${tag}`, filename: 'u.pdf', blobPath, documentType: 'evidence', mimeType: 'application/pdf', privacyLabel: 'team_confidential' }),
+        request: request('/api/documents/repository', 'POST', { title: `Uploaded ${tag}`, filename: 'u.pdf', intakeId, documentType: 'evidence', mimeType: 'application/pdf', privacyLabel: 'team_confidential' }),
       })
       expect(response.status).toBe(200)
-      const created = (await json(response)).data as { id: string; organizationId: string }
-      expect(created.organizationId).toBe(ORG_A)
+      const created = (await json(response)).data as { id: string }
+      expect(created).toMatchObject({ id: expect.any(String), replay: false })
       const stored = await admin.query(`SELECT d.organization_id, d.uploaded_by, v.version_no, v.storage_key FROM documents d JOIN document_versions v ON v.document_id = d.id WHERE d.id = $1`, [created.id])
       expect(stored.rows).toEqual([{ organization_id: ORG_A, uploaded_by: memberA, version_no: 1, storage_key: blobPath }])
       expect(auditsFor('document.upload', ORG_A).map((entry) => entry.resourceId)).toContain(created.id)
 
-      // The same stored file cannot be claimed again.
+      // A retry returns the accepted receipt: one document/version, with no duplicate write.
       const again = await run(repositoryList!.POST, asMemberA, {
-        request: request('/api/documents/repository', 'POST', { title: `Again ${tag}`, filename: 'u.pdf', blobPath, documentType: 'evidence', mimeType: 'application/pdf', privacyLabel: 'team_confidential' }),
+        request: request('/api/documents/repository', 'POST', { title: `Again ${tag}`, filename: 'u.pdf', intakeId, documentType: 'evidence', mimeType: 'application/pdf', privacyLabel: 'team_confidential' }),
       })
-      expect(again.status).toBe(409)
+      expect(again.status).toBe(200)
+      expect((await json(again)).data).toMatchObject({ id: created.id, replay: true })
+      expect((await admin.query('SELECT id FROM document_versions WHERE storage_key=$1', [blobPath])).rowCount).toBe(1)
     })
 
     it('stores nothing when the audit record cannot be written', async () => {
-      const blobPath = `documents/${ORG_A}/refused-${randomUUID()}.pdf`
-      state.storage.set(blobPath, Buffer.from('refused'))
+      const { intakeId, blobPath } = await receiveIntake(asMemberA, 'r.pdf', Buffer.from('refused'))
       harness.failNextAudit()
       const failure = await rejection(run(repositoryList!.POST, asMemberA, {
-        request: request('/api/documents/repository', 'POST', { title: `Refused ${tag}`, filename: 'r.pdf', blobPath, documentType: 'evidence', mimeType: 'application/pdf', privacyLabel: 'team_confidential' }),
+        request: request('/api/documents/repository', 'POST', { title: `Refused ${tag}`, filename: 'r.pdf', intakeId, documentType: 'evidence', mimeType: 'application/pdf', privacyLabel: 'team_confidential' }),
       }))
       expect(failure?.message).toMatch(/audit/)
       expect((await admin.query(`SELECT 1 FROM documents WHERE title = $1`, [`Refused ${tag}`])).rows).toEqual([])
       expect((await admin.query(`SELECT 1 FROM document_versions WHERE storage_key = $1`, [blobPath])).rows).toEqual([])
+      expect((await admin.query('SELECT status, object_state FROM document_intakes WHERE id=$1', [intakeId])).rows)
+        .toEqual([{ status: 'open', object_state: 'present' }])
+      expect(state.storage.get(blobPath)).toEqual(Buffer.from('refused'))
     })
 
     it('changes a privacy label for a steward of the owning organization only, audited, and answers 404 for another organization\'s document', async () => {
@@ -420,13 +451,12 @@ describe.skipIf(!URL)('the document, external and workbook routes on the combine
 
     it('appends a version for the document\'s uploader, refuses a stale base, and answers 404 for another organization', async () => {
       const id = await newDocument(ORG_A, `Versioned ${tag}`, { uploadedBy: memberA })
-      const blobPath = `documents/${ORG_A}/next-${randomUUID()}.pdf`
-      state.storage.set(blobPath, Buffer.from('second'))
+      const { intakeId, blobPath } = await receiveIntake(asMemberA, 'next.pdf', Buffer.from('second'), id)
       const append = (who: Who, body: Record<string, unknown>) => run(versions!.POST, who, { request: request(`/api/documents/repository/${id}/versions`, 'POST', body), params: { id } })
 
-      expect((await append(asMemberB, { blobPath })).status).toBe(404)
-      expect((await append(asMemberA, { blobPath, expectedVersionNo: 7 })).status).toBe(409)
-      const response = await append(asMemberA, { blobPath, expectedVersionNo: 1 })
+      await expect(append(asMemberB, { intakeId })).rejects.toMatchObject({ code: 'NOT_FOUND', details: { resource: 'Document' } })
+      expect((await append(asMemberA, { intakeId, expectedVersionNo: 7 })).status).toBe(409)
+      const response = await append(asMemberA, { intakeId, expectedVersionNo: 1 })
       expect(response.status).toBe(200)
       const stored = await admin.query(`SELECT organization_id, version_no, storage_key FROM document_versions WHERE document_id = $1 ORDER BY version_no`, [id])
       expect(stored.rows.map((row) => row.version_no)).toEqual([1, 2])

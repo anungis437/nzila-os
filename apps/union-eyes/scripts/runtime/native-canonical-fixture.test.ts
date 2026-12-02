@@ -64,15 +64,19 @@ describe('owned clone lifecycle and credential routing (transport double)', () =
   it('requires clone-specific restricted action credentials and restores every environment value', async () => {
     const fixture = await openNativeCanonicalClone(template)
     vi.stubEnv('AUTH_DATABASE_URL', 'prior-test-value')
+    vi.stubEnv('UE_HEALTH_SAFETY_NATIVE_URL', 'prior-health-safety-value')
     const restore = installNativeCloneEnvironment(fixture)
     try {
       expect(process.env.UE_CANONICAL_BOOTSTRAP_V2).toBe('1')
+      expect(h.queries.some(query => /^CREATE DATABASE .* OWNER ue_v2_owner TEMPLATE /.test(query))).toBe(true)
       expect(process.env.AUTH_SYSTEM_DATABASE_URL).toBe(fixture.authSystemUrl)
+      expect(process.env.UE_HEALTH_SAFETY_NATIVE_URL).toBe(fixture.operatorUrl)
       expect(nativeActionUrl('union_eyes_runtime')).toBe(fixture.runtimeUrl)
       process.env.UE_NATIVE_RUNTIME_URL = template
       expect(() => nativeActionUrl('union_eyes_runtime')).toThrow()
     } finally { restore(); await fixture.dispose() }
     expect(process.env.AUTH_DATABASE_URL).toBe('prior-test-value')
+    expect(process.env.UE_HEALTH_SAFETY_NATIVE_URL).toBe('prior-health-safety-value')
     expect(h.queries.some((query) => query.startsWith('DROP DATABASE'))).toBe(true)
     expect(h.queries.filter((query) => query.startsWith('DROP ROLE'))).toHaveLength(4)
     expect(h.closed).toBe(2)

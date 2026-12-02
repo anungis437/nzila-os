@@ -127,6 +127,7 @@ export const documents = pgTable('documents', {
   index('idx_documents_created').on(table.createdAt),
   index('idx_documents_deleted_at').on(table.deletedAt),
   uniqueIndex('ux_documents_org_source_external_document').on(table.organizationId, table.sourceSystem, table.externalDocumentId).where(sql`external_document_id IS NOT NULL`),
+  check('documents_org_id_mirrors_organization_id', sql`${table.orgId} IS NULL OR ${table.orgId} = ${table.organizationId}`),
   check('documents_external_document_names_source', sql`${table.externalDocumentId} IS NULL OR ${table.sourceSystem} IS NOT NULL`),
   index('idx_documents_import_batch_id').on(table.importBatchId).where(sql`import_batch_id IS NOT NULL`),
 ]);

@@ -295,3 +295,6 @@ hubspot.config.yml
 .ue-runtime/
 # Gate 0 execution-evidence logs are hash-pinned by committed records, so they must be committed with them (R-38).
 !docs/union-eyes/convergence/evidence/gate0-source-verification/*.log
+
+# Generated native PostgreSQL evidence is uploaded by CI and retained locally.
+/artifacts/ue-native-pg/

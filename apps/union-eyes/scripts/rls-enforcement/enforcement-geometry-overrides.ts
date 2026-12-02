@@ -372,6 +372,21 @@ export const ENFORCEMENT_GEOMETRY_OVERRIDES: EnforcementGeometryOverride[] = [
       `since only this one table is affected), are from_organization_id and to_organization_id.`,
   },
 
+  // Approved source-owner plus explicit/public read sharing; writes stay owner-only.
+  {
+    kind: "SHARED_LIBRARY_ROOT",
+    table: "arbitration_precedents",
+    orgColumn: "source_organization_id",
+    sharingLevelColumn: "sharing_level",
+    sharedWithColumn: "shared_with_org_ids",
+    provenance:
+      `db/migrations-cache/0030_precedent_explicit_share_select.sql and ` +
+      `app/api/precedents/[id]/route.ts: an explicit organization grant or public ` +
+      `sharing permits reading only. INSERT, UPDATE and DELETE remain restricted ` +
+      `to source_organization_id; federation/congress levels confer no implicit ` +
+      `access. The canonical restrictive business-session policy still applies.`,
+  },
+
   // ---- SHARED_CLAUSE_LIBRARY sharing model (not a generic 2-org multi-party) ----
   {
     kind: "SHARED_LIBRARY_ROOT",

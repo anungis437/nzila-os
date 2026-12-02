@@ -68,8 +68,8 @@ describe.skipIf(!URL)('the enhanced RBAC migrations roll back and apply again', 
     )
     member = (
       await one<{ id: string }>(
-        `INSERT INTO organization_members (id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
-         VALUES (gen_random_uuid(), $1, $2, 'RB Member', $3, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
+        `INSERT INTO organization_members (exempt_from_per_capita, id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
+         VALUES (false, gen_random_uuid(), $1, $2, 'RB Member', $3, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
         [`rb-${randomUUID().slice(0, 8)}`, ORG, `rb-${randomUUID().slice(0, 8)}@example.test`],
       )
     ).id

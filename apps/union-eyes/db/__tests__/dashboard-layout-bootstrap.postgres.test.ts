@@ -43,6 +43,12 @@ describe.skipIf(!URL)('the dashboard layout bootstrap on the combined schema, as
     const error = await work.then(() => null, (failure: unknown) => failure as { message?: string; cause?: { message?: string } })
     return `${error?.message ?? ''} ${error?.cause?.message ?? ''}`
   }
+  const refusalCause = async (work: Promise<unknown>) => {
+    let cause = await work.then(() => null, (failure: unknown) => failure) as { code?: string; message?: string; cause?: unknown } | null
+    expect(cause, 'The protected statement must be refused').toBeTruthy()
+    while (cause?.cause) cause = cause.cause as typeof cause
+    return cause
+  }
   const membersOf = async (userId: string) =>
     (await admin.query(`SELECT organization_id::text AS org, role, status, is_primary FROM organization_members WHERE user_id = $1`, [userId])).rows
 
@@ -233,12 +239,13 @@ describe.skipIf(!URL)('the dashboard layout bootstrap on the combined schema, as
       const seen = await harness.tenant(RUNTIME_ROLE, null, null, (tx) => tx.select().from(schema!.organizationMembers))
       expect(seen).toEqual([])
       expect(
-        await refusedBy(
+        await refusalCause(
           harness.tenant(RUNTIME_ROLE, null, `entra-${tag}-control`, (tx) =>
-            tx.insert(schema!.organizationMembers).values({ userId: `entra-${tag}-control`, organizationId: DEFAULT_ORG, name: 'n', email: 'e@example.test' }),
+            tx.insert(schema!.organizationMembers).values({ userId: `entra-${tag}-control`, organizationId: DEFAULT_ORG, name: 'n', email: 'e@example.test', exemptFromPerCapita: false }),
           ),
         ),
-      ).toMatch(/row-level security/)
+      ).toMatchObject({ code: '42501', message: 'DIRECTORY_PERSON_CANONICAL_ACTOR_REQUIRED' })
+      expect(await membersOf(`entra-${tag}-control`)).toEqual([])
     })
   })
 

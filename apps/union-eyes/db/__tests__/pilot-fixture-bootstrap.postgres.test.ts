@@ -191,8 +191,8 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
     q(`SELECT user_id, details FROM public.audit_logs WHERE organization_id = $1 AND action = $2 ORDER BY created_at`, [organizationId, action])
   const realMember = (organizationId: string, userId: string) =>
     admin.query(
-      `INSERT INTO organization_members (user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at)
-       VALUES ($1,$2,'member','active',false,'Real Person','real.person@example.org', now(), now(), now())`,
+      `INSERT INTO organization_members (exempt_from_per_capita, user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at)
+       VALUES (false, $1,$2,'member','active',false,'Real Person','real.person@example.org', now(), now(), now())`,
       [userId, organizationId],
     )
   const realGrievance = (organizationId: string, number: string) =>
@@ -317,7 +317,7 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
     })
 
     it('leave the system role unable to write a member or a grievance, so a seed cannot be a platform-role write', async () => {
-      expect(await deniedAs('union_eyes_system', `INSERT INTO public.organization_members (id, user_id, organization_id, role, status, is_primary, created_at, updated_at) VALUES (gen_random_uuid(), 'x', gen_random_uuid(), 'member', 'active', false, now(), now())`)).toBe(true)
+      expect(await deniedAs('union_eyes_system', `INSERT INTO public.organization_members (exempt_from_per_capita, id, user_id, organization_id, role, status, is_primary, created_at, updated_at) VALUES (false, gen_random_uuid(), 'x', gen_random_uuid(), 'member', 'active', false, now(), now())`)).toBe(true)
       expect(await deniedAs('union_eyes_system', `INSERT INTO public.grievances (id, created_at, updated_at) VALUES (gen_random_uuid(), now(), now())`)).toBe(true)
     })
   })

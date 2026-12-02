@@ -8,7 +8,7 @@ import { canonicalAdmissionQueries, canonicalAdmissionQueriesForMajor, CANONICAL
 import {CATALOG_INSTALLED_PROFILE_QUERY,CATALOG_INSTALLED_TARGET_QUERY} from '../../db/auth/catalog-installed-profile-source'
 import { compileCatalogSnapshot } from './catalog-admission-batch'
 
-const mocks = vi.hoisted(() => ({ execute: vi.fn(), transaction: vi.fn(), role: vi.fn() }))
+const mocks = vi.hoisted(() => ({ execute: vi.fn(), transaction: vi.fn(), role: vi.fn(), jit: vi.fn() }))
 vi.mock('@nzila/db', () => ({ db: { execute: mocks.execute, transaction: mocks.transaction } }))
 
 type Row = Record<string, unknown>
@@ -55,10 +55,12 @@ describe('catalog admission while inspections overlap', () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://catalog-unit.invalid/first')
     vi.stubEnv('GITHUB_SHA', 'catalog-admission-unit')
     mocks.execute.mockReset()
-    mocks.transaction.mockReset(); mocks.role.mockReset()
+    mocks.transaction.mockReset(); mocks.role.mockReset(); mocks.jit.mockReset()
     mocks.role.mockResolvedValue([])
+    mocks.jit.mockResolvedValue([])
     mocks.transaction.mockImplementation(async work => work({ execute: async (query: SQL) =>
-      dialect.sqlToQuery(query).sql === 'SET LOCAL ROLE union_eyes_runtime' ? mocks.role() : mocks.execute(query) }))
+      dialect.sqlToQuery(query).sql === 'SET LOCAL ROLE union_eyes_runtime' ? mocks.role()
+        : dialect.sqlToQuery(query).sql === 'SET LOCAL jit=off' ? mocks.jit() : mocks.execute(query) }))
     snapshot = safeSnapshot()
     statements = []
     serverVersion = '160012'
@@ -307,15 +309,25 @@ describe('catalog admission while inspections overlap', () => {
     await expect(evaluateCatalogAdmission()).rejects.toThrow('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')
     expect(mocks.transaction).toHaveBeenCalledTimes(2)
     expect(mocks.role).toHaveBeenCalledTimes(2)
+    expect(mocks.jit).toHaveBeenCalledTimes(2)
     expect(mocks.transaction.mock.calls.every(call=>call[1]?.accessMode==='read only')).toBe(true)
     expect(mocks.execute).toHaveBeenCalledTimes(2)
-    expect(mocks.role.mock.invocationCallOrder[0]).toBeLessThan(mocks.execute.mock.invocationCallOrder[0])
+    expect(mocks.role.mock.invocationCallOrder[0]).toBeLessThan(mocks.jit.mock.invocationCallOrder[0])
+    expect(mocks.jit.mock.invocationCallOrder[0]).toBeLessThan(mocks.execute.mock.invocationCallOrder[0])
   })
   it('fails closed before any catalogue query if the login cannot enter its runtime role',async()=>{
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1');mocks.role.mockRejectedValue(new Error('controlled SET-role denial'))
     const {evaluateCatalogAdmission}=await import('./catalog-admission')
     await expect(evaluateCatalogAdmission()).rejects.toThrow('controlled SET-role denial')
     expect(mocks.execute).not.toHaveBeenCalled();expect(mocks.transaction).toHaveBeenCalledTimes(1)
+  })
+  it('fails closed before catalogue reads when its local JIT control is refused', async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
+    mocks.jit.mockRejectedValue(new Error('controlled local JIT setting refusal'))
+    const { evaluateCatalogAdmission } = await import('./catalog-admission')
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('controlled local JIT setting refusal')
+    expect(mocks.execute).not.toHaveBeenCalled()
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
   })
   it('does not fall back to an unscoped query after a canonical transaction fails',async()=>{
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1');mocks.transaction.mockRejectedValue(new Error('controlled transaction refusal'))

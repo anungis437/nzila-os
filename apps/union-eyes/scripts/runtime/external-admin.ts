@@ -182,7 +182,7 @@ async function main(): Promise<void> {
           `INSERT INTO public.grievances (id,organization_id,grievance_number,type,title,description,status,priority,filed_date,created_at,updated_at,
              grievant_id,represented_member_user_id,created_by,has_legal_implications,is_arbitration_eligible,is_confidential,is_group_grievance)
            VALUES ($1,$2,'QA-EXT-0002','individual',$3,'PRIVATE internal description that must not reach representative','filed','medium',
-             now(),now(),now(),$5::uuid,$4,$4,false,false,false,false)`,
+             now(),now(),now(),$5::uuid,$4::text,$4::text,false,false,false,false)`,
           [EXTERNAL_MATTER_ID, org, MATTER_TITLE, who.member,representedPersonId],
         )
 

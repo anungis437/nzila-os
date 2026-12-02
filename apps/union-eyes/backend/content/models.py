@@ -419,6 +419,13 @@ class Documents(BaseModel):
         verbose_name = "Documents"
         constraints = [
             models.CheckConstraint(
+                condition=models.expressions.RawSQL(
+                    '"org_id" IS NULL OR "org_id" = "organization_id"',
+                    (), output_field=models.BooleanField(),
+                ),
+                name='documents_org_id_mirrors_organization_id',
+            ),
+            models.CheckConstraint(
                 condition=models.Q(external_document_id__isnull=True) | models.Q(source_system__isnull=False),
                 name="documents_external_document_names_source",
             ),

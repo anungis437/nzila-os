@@ -87,7 +87,7 @@ export async function openNativeCanonicalClone(templateUrl: string) {
   try {
     await admin.connect()
     const major = canonicalPostgresMajor((await admin.query('SHOW server_version_num')).rows[0].server_version_num)
-    await admin.query(`CREATE DATABASE ${identifier(configuration.database)} TEMPLATE ${identifier(configuration.templateName)}`)
+    await admin.query(`CREATE DATABASE ${identifier(configuration.database)} OWNER ue_v2_owner TEMPLATE ${identifier(configuration.templateName)}`)
     databaseCreated = true
     await admin.query('BEGIN')
     try {
@@ -111,6 +111,7 @@ export async function openNativeCanonicalClone(templateUrl: string) {
 export function installNativeCloneEnvironment(fixture: Awaited<ReturnType<typeof openNativeCanonicalClone>>) {
   const environment = { UE_AUTHORITY_COMBINED_URL: fixture.operatorUrl, UE_CENSUS_URL: fixture.operatorUrl,
     UE_NATIVE_OPERATOR_URL: fixture.operatorUrl, UE_NATIVE_RUNTIME_URL: fixture.runtimeUrl,
+    UE_HEALTH_SAFETY_NATIVE_URL: fixture.operatorUrl,
     UE_NATIVE_SYSTEM_URL: fixture.systemUrl, DATABASE_URL: fixture.runtimeUrl, SYSTEM_DATABASE_URL: fixture.systemUrl,
     AUTH_DATABASE_URL: fixture.authUrl, AUTH_SYSTEM_DATABASE_URL: fixture.authSystemUrl, UE_CANONICAL_BOOTSTRAP_V2: '1' }
   const prior = Object.fromEntries(Object.keys(environment).map((key) => [key, process.env[key]]))

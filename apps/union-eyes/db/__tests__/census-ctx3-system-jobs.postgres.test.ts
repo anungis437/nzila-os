@@ -258,7 +258,7 @@ describe.skipIf(!URL)('the cross-organization system jobs and webhooks, as the r
       )
       for (const member of MEMBERS) {
         await admin.query(
-          `INSERT INTO organization_members (user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at) VALUES ($1, $2, 'member', 'active', false, $3, $4, CURRENT_DATE - interval '3 years', now(), now())`,
+          `INSERT INTO organization_members (exempt_from_per_capita, user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at) VALUES (false, $1, $2, 'member', 'active', false, $3, $4, CURRENT_DATE - interval '3 years', now(), now())`,
           [member, ORG_C, `Name ${member}`, `${member}@example.test`],
         )
       }

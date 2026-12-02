@@ -225,19 +225,38 @@ test.describe('R-13: intake to assignment to representation to oversight, on a n
       expect(moved.status(), `${status}: ${await moved.text()}`).toBe(200)
     }
     await ageQaCase(caseId, 72)
-    const beforeFormalHistory = await inspectCaseFormalizationHistory(caseId, U.stewardPrimary.userId)
-    const escalated = await steward.post(`/api/cases/${caseId}/escalate`, {
+    // Formalization retires primary assignment. Keep the primary matter live for
+    // handoff, oversight and restart proof; escalate a separate genuinely filed,
+    // independently scoped and assigned case through the identical work handlers.
+    const escalationCaseId = await file(`${title} formalization`)
+    adminScript('scope-case', escalationCaseId)
+    const escalationAssignment = await assign(U.chiefStewardPrimary.userId, escalationCaseId, U.stewardPrimary.userId)
+    expect(escalationAssignment.status(), await escalationAssignment.text()).toBe(200)
+    const escalationNote = await steward.post(`/api/cases/${escalationCaseId}/notes`, {
+      data: { text: `internal steward note ${title}`, isInternal: true },
+    })
+    expect(escalationNote.status(), await escalationNote.text()).toBeLessThan(300)
+    for (const status of ['under_review', 'investigation']) {
+      await ageQaCase(escalationCaseId, 72)
+      const moved = await steward.patch(`/api/cases/${escalationCaseId}/transition`, {
+        data: { targetStatus: status, reason: 'runtime acceptance' },
+      })
+      expect(moved.status(), `${status}: ${await moved.text()}`).toBe(200)
+    }
+    await ageQaCase(escalationCaseId, 72)
+    const beforeFormalHistory = await inspectCaseFormalizationHistory(escalationCaseId, U.stewardPrimary.userId)
+    const escalated = await steward.post(`/api/cases/${escalationCaseId}/escalate`, {
       data: { priority: 'high', notes: 'runtime acceptance escalation' },
     })
     expect(escalated.status(), await escalated.text()).toBeLessThan(300)
-    expect(await inspectCase(caseId)).toMatchObject({
+    expect(await inspectCase(escalationCaseId)).toMatchObject({
       resolutionOutcome: 'escalated_to_grievance',
       grievances: 1,
       grievanceEvents: 2,
     })
     expect(beforeFormalHistory).toEqual({ totalEvents: 0, createdEvents: 0, filedEvents: 0,
       expectedEventActors: true, escalationAudits: 0, filingAudits: 0, expectedAuditActors: true })
-    expect(await inspectCaseFormalizationHistory(caseId, U.stewardPrimary.userId)).toEqual({
+    expect(await inspectCaseFormalizationHistory(escalationCaseId, U.stewardPrimary.userId)).toEqual({
       totalEvents: 2, createdEvents: 1, filedEvents: 1, expectedEventActors: true,
       escalationAudits: 1, filingAudits: 1, expectedAuditActors: true,
     })

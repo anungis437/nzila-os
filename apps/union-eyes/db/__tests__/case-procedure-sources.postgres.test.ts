@@ -2,7 +2,13 @@
  * Request identity/framework adapters, owned blob storage, pilot analytics and email provider are explicit seams.
  * Own-submission acceptance uses actual ClamAV HTTP scanning. No served HTTP/browser, real Azure blob, provider delivery or legal-source claim.
  * Institution-neutral fixture policy is deliberately synthetic; no actual statutory time limit is asserted. */
-import {writeFileSync} from 'node:fs'
+import {mkdirSync, writeFileSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+const proceduralEvidenceDirectory = fileURLToPath(new URL('../../../../artifacts/ue-native-pg/procedural/', import.meta.url))
+const proceduralEvidencePath = (name: string) => {
+  mkdirSync(proceduralEvidenceDirectory, { recursive: true })
+  return proceduralEvidenceDirectory + name
+}
 import { NextRequest } from 'next/server'
 import { normalizeRole } from '@/lib/api-auth-guard'
 import { randomUUID, createHash } from 'node:crypto'
@@ -327,7 +333,7 @@ it('serializes actual primary assignment against a competing live worker using o
     releaseBlocker();await blocker
     const outcomes={worker:await worker,writer:await writer}
     const record={environment:'OWNED_UPGRADED_CANONICAL_CLONE',sourceCaseId:manualCaseId,deadlineId:inverted,caseSortsAfterDeadline:true,blockerPid,writerPid,workerWait,writerWait,locks,outcomes}
-    const artifact=JSON.stringify({...record,principals:{issuer:people.chief,outgoing:people.nextHandler,incoming:people.handler}},null,2)+'\n';writeFileSync(`/Users/oby/nzila-private/ue-enterprise-qualification/05-takeover-20261129/procedural/ACTUAL_ASSIGNMENT_DISPATCH_LOCK_GRAPH-${process.pid}.json`,artifact);writeFileSync('/Users/oby/nzila-private/ue-enterprise-qualification/05-takeover-20261129/procedural/ACTUAL_ASSIGNMENT_DISPATCH_LOCK_GRAPH.json',artifact)
+    const artifact=JSON.stringify({...record,principals:{issuer:people.chief,outgoing:people.nextHandler,incoming:people.handler}},null,2)+'\n';writeFileSync(proceduralEvidencePath(`ACTUAL_ASSIGNMENT_DISPATCH_LOCK_GRAPH-${process.pid}.json`),artifact);writeFileSync(proceduralEvidencePath('ACTUAL_ASSIGNMENT_DISPATCH_LOCK_GRAPH.json'),artifact)
     expect(outcomes.worker.ok,JSON.stringify(outcomes)).toBe(true)
     expect(outcomes.writer,JSON.stringify(outcomes)).toMatchObject({ok:true,status:200})
   }finally{releaseBlocker?.();await Promise.allSettled([workerCleanup,writerCleanup,blockerCleanup]);await operator.query('UPDATE user_management.organization_users SET is_active=true WHERE organization_id=$1 AND user_id=$2',[ORG,people.member])}
@@ -353,7 +359,7 @@ it('holds live dispatch locks through actual receiver acceptance, then lets the 
     releaseReceiver();receiverHold=null;receiverAccepted=null
     expect(await worker).toMatchObject({sent:1});expect(await writer).not.toBeNull();expect(effects.size).toBe(before+1)
     expect((await operator.query('SELECT confirmation_status,override_due_date=due_date correct_override FROM claim_deadlines WHERE id=$1',[id])).rows[0]).toEqual({confirmation_status:'OVERRIDDEN',correct_override:true})
-    writeFileSync(`/Users/oby/nzila-private/ue-enterprise-qualification/05-takeover-20261129/procedural/ACTUAL_SOURCE_RESCHEDULE_LOCK_GRAPH-${process.pid}.json`,JSON.stringify({environment:'OWNED_UPGRADED_CANONICAL_CLONE',writerIsActualAssignedRecipient:true,caseId:manualCaseId,deadlineId:id,writerPid,observed,providerEffects:1},null,2)+'\n')
+    writeFileSync(proceduralEvidencePath(`ACTUAL_SOURCE_RESCHEDULE_LOCK_GRAPH-${process.pid}.json`),JSON.stringify({environment:'OWNED_UPGRADED_CANONICAL_CLONE',writerIsActualAssignedRecipient:true,caseId:manualCaseId,deadlineId:id,writerPid,observed,providerEffects:1},null,2)+'\n')
   }finally{startWriter?.();releaseReceiver?.();receiverHold=null;receiverAccepted=null;await Promise.allSettled([writerCleanup,workerCleanup]);await operator.query('UPDATE user_management.organization_users SET is_active=true WHERE organization_id=$1 AND user_id=$2',[ORG,people.member])}
 },30000)
 it('keeps canonical contact revocation behind the same live provider boundary and refuses every later dispatch to the revoked address',async()=>{
@@ -378,7 +384,7 @@ it('keeps canonical contact revocation behind the same live provider boundary an
     releaseReceiver();receiverHold=null;receiverAccepted=null
     expect(await worker).toMatchObject({sent:1});await revoke;expect(effects.size).toBe(before+1)
     const later=await runDeadlineReminderWorker({maxBatch:25,delivery:{supportsIdempotency:true,submit:submitControlled}});expect(later.sent).toBe(0);expect(effects.size).toBe(before+1)
-    writeFileSync(`/Users/oby/nzila-private/ue-enterprise-qualification/05-takeover-20261129/procedural/ACTUAL_CONTACT_REVOKE_LOCK_GRAPH-${process.pid}.json`,JSON.stringify({environment:'OWNED_UPGRADED_CANONICAL_CLONE',fixtureOperatorMutation:true,caseId:manualCaseId,deadlineId:id,waiting,providerEffectsBeforeRevocation:1,providerEffectsAfterRevocation:0},null,2)+'\n')
+    writeFileSync(proceduralEvidencePath(`ACTUAL_CONTACT_REVOKE_LOCK_GRAPH-${process.pid}.json`),JSON.stringify({environment:'OWNED_UPGRADED_CANONICAL_CLONE',fixtureOperatorMutation:true,caseId:manualCaseId,deadlineId:id,waiting,providerEffectsBeforeRevocation:1,providerEffectsAfterRevocation:0},null,2)+'\n')
   }finally{releaseReceiver?.();receiverHold=null;receiverAccepted=null;await Promise.allSettled([workerCleanup,contactCleanup]);await contact.end();await operator.query('UPDATE user_management.organization_users SET is_active=true WHERE organization_id=$1 AND user_id=ANY($2::text[])',[ORG,[people.member,people.handler]])}
 },30000)
 
@@ -613,7 +619,7 @@ it('serializes two actual attachment handlers under canonical locks and retains 
     const after = (await operator.query('SELECT attachments FROM claims WHERE claim_id=$1', [manualCaseId])).rows[0].attachments;
     expect(after).toHaveLength(before.length + 2);
     expect(after.map((attachment: { fileName: string }) => attachment.fileName)).toEqual(expect.arrayContaining(['controlled-first.txt', 'controlled-second.txt']));
-    writeFileSync(`/Users/oby/nzila-private/ue-enterprise-qualification/05-takeover-20261129/procedural/ACTUAL_ATTACHMENT_LOCK_GRAPH-${process.pid}.json`, JSON.stringify({ environment: 'OWNED_UPGRADED_CANONICAL_CLONE', firstPid, secondPid, wait, bothAppendsPersisted: true, source: 'same actual canonical actor and primary case', storage: 'EXPLICIT_OWNED_BLOB_SCANNER_SEAM' }, null, 2) + '\n');
+    writeFileSync(proceduralEvidencePath(`ACTUAL_ATTACHMENT_LOCK_GRAPH-${process.pid}.json`), JSON.stringify({ environment: 'OWNED_UPGRADED_CANONICAL_CLONE', firstPid, secondPid, wait, bothAppendsPersisted: true, source: 'same actual canonical actor and primary case', storage: 'EXPLICIT_OWNED_BLOB_SCANNER_SEAM' }, null, 2) + '\n');
   } finally { state.uploadHook = null; release(); await Promise.allSettled([first.finish(), second.finish()]); }
 }, 30000);
 it('preserves attachment bytes and metadata on audit failure, current retention, unrelated authority and archived-primary refusals', async () => {
@@ -731,7 +737,7 @@ it('orders direct procedural hold behind the worker phase0 audit lock before tou
     const activity=(await operator.query('SELECT pid,wait_event_type,wait_event,query FROM pg_stat_activity WHERE pid=$1',[writerPid])).rows;expect(activity[0]?.query).toContain('pg_advisory_xact_lock');
     release();expect(await writer.result).toMatchObject({status:'exception'});const settled=await worker;expect(settled).toMatchObject({sent:0});expect(effects.size).toBe(effectsBefore);
     expect((await operator.query("SELECT status FROM deadline_reminders WHERE source_table='claim_deadlines' AND source_deadline_id=$1",[computed.deadlineId])).rows.every(row=>row.status==='cancelled')).toBe(true);
-    writeFileSync(`/Users/oby/nzila-private/ue-enterprise-qualification/05-takeover-20261129/procedural/ACTUAL_DIRECT_COMPUTE_PHASE0_LOCK_GRAPH-${process.pid}.json`,JSON.stringify({environment:'OWNED_UPGRADED_CANONICAL_CLONE',workerPid,writerPid,wait,activity,providerEffects:0,scope:'direct compute/hold versus actual worker phase0 audit lock',oldSourceDeadlockReproduced:false,notes:'Worker uses SKIP LOCKED; this proves current ordering/outcome, not an invented previous deadlock.'},null,2)+'\n');
+    writeFileSync(proceduralEvidencePath(`ACTUAL_DIRECT_COMPUTE_PHASE0_LOCK_GRAPH-${process.pid}.json`),JSON.stringify({environment:'OWNED_UPGRADED_CANONICAL_CLONE',workerPid,writerPid,wait,activity,providerEffects:0,scope:'direct compute/hold versus actual worker phase0 audit lock',oldSourceDeadlockReproduced:false,notes:'Worker uses SKIP LOCKED; this proves current ordering/outcome, not an invented previous deadlock.'},null,2)+'\n');
   }finally{state.systemAuditHold=null;release?.();await Promise.allSettled([writer.finish(),worker]);await as('administrator',()=>transitionRuleSet(ORG,{userId:people.administrator,kind:'human'},duplicate.id,'retired','Controlled competing source fixture retired; original adopted source preserved'))}
 },30000);
 function jsonDocumentRequest(body: unknown) { return new NextRequest('https://app.example.test', {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}) }
