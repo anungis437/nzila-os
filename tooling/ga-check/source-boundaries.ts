@@ -163,7 +163,7 @@ export function isClosedNativeCatalogDbPort(file:string,source:string,read:Sourc
   if(ts.isImportSpecifier(ref.parent)&&ref.parent.name===ref)continue
   const p=ref.parent;if(!ts.isPropertyAccessExpression(p)||p.expression!==ref||p.name.text!=='raw'||!ts.isCallExpression(p.parent)||p.parent.expression!==p||p.parent.arguments.length!==1)return false
  }
- const literalReads=new Set(["SELECT session_user AS login,current_user AS role,has_schema_privilege(current_user,'public','USAGE') AS public_usage",'SELECT id FROM public.claims LIMIT 0'])
+ const literalReads=new Set(["SELECT session_user AS login,current_user AS role,has_schema_privilege(current_user,'public','USAGE') AS public_usage,current_setting('jit') AS jit",'SELECT id FROM public.claims LIMIT 0'])
  let transaction:ts.CallExpression|undefined,reads=0
  for(const ref of refs){
   if(ts.isImportSpecifier(ref.parent)&&ref.parent.name===ref)continue
@@ -180,13 +180,19 @@ export function isClosedNativeCatalogDbPort(file:string,source:string,read:Sourc
  if(!transaction||reads!==2)return false
  const callback=transaction.arguments[0];if(!ts.isArrowFunction(callback)||!ts.isBlock(callback.body)||callback.parameters.length!==1||!same(callback.parameters[0],'tx'))return false
  const executors=nodes(callback.body).filter(ts.isVariableDeclaration).filter(d=>ts.isIdentifier(d.name)&&d.name.text==='execute');if(executors.length!==1||!executors[0].initializer||!same(executors[0].initializer,'async statement=>Array.from(await tx.execute(sql.raw(statement))) as CatalogRow[]'))return false
+ const setupControls=["sql.raw('SET LOCAL ROLE union_eyes_runtime')","sql.raw('SET LOCAL jit=off')"]
+ const seenControls=new Set<string>()
  let txCalls=0
  for(const ref of nodes(callback).filter(ts.isIdentifier).filter(n=>n.text==='tx')){
   if(ref===callback.parameters[0].name)continue
   const access=ref.parent,call=access.parent
   if(!ts.isPropertyAccessExpression(access)||access.expression!==ref||access.name.text!=='execute'||!ts.isCallExpression(call)||call.expression!==access||call.arguments.length!==1)return false
-  if(!inside(call,executors[0].initializer)&&!same(call.arguments[0],"sql.raw('SET LOCAL ROLE union_eyes_runtime')"))return false
+  if(!inside(call,executors[0].initializer)){
+   const control=setupControls.find(expected=>same(call.arguments[0],expected))
+   if(!control||seenControls.has(control))return false
+   seenControls.add(control)
+  }
   txCalls++
  }
- return txCalls===2&&directNativeProofAssertions(sf,proof)
+ return txCalls===3&&seenControls.size===setupControls.length&&directNativeProofAssertions(sf,proof)
 }

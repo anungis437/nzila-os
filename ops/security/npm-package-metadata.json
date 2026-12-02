@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-12-01T22:35:52Z",
-  "lockfileSha256": "780f4253ef0a20b55894bc9bc711094d2ea65efc8031112d38f18745a9e06912",
+  "recordedAt": "2026-12-02T03:39:36Z",
+  "lockfileSha256": "2fc6b28f60c48914f2812506ee4415f4dcfc6ebfa134c460d554111e456a7dd4",
   "packages": {
     "@adobe/css-tools@4.4.4": {
       "integrity": "sha512-Elp+iwUx5rN5+Y8xLt5/GRoG20WGoDCQ/1Fb+1LiGtvwbDavuSk0jhD/eZdckHAuzcDzccnkv+rEjyWfRx18gg==",
@@ -25423,9 +25423,9 @@
         }
       }
     },
-    "tar@8.0.0": {
-      "integrity": "sha512-tpXKQS/jFJRDHsrSWBJf4SFCS7R2L/l7yDlujqDVMtb/Vafxcix6pbpHRjAsWUC0MwUfgjo+LYcYwQEpxbGV5Q==",
-      "sourceUrl": "https://registry.npmjs.org/tar/8.0.0",
+    "tar@8.0.2": {
+      "integrity": "sha512-1keL/dBVXwzliTinVjILeV/qZ2K3NNVFpg4JM1h3REOUJFamSLZmzVbCJXS6mF91//NwSaCbQ0gqmNwzE+ExCA==",
+      "sourceUrl": "https://registry.npmjs.org/tar/8.0.2",
       "license": "BlueOak-1.0.0",
       "licenseProvenance": {
         "field": "license",

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { sourceProjectionMemo } from '../../../apps/union-eyes/scripts/lib/source-projection-memo'
 import { canonicalAndChains, canonicalDumpExpression } from '../../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
 import { parseSql, type ParseNode } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
 import type { CurrentPolicyDescriptor } from './union-eyes-current-security-contract'
@@ -34,7 +35,11 @@ export interface PolicySourceBinding {
 /** Projects every policy from the same complete installation programme list.
  * A policy body is never obtained from the admission target. PostgreSQL's
  * source-created deparse is published separately and bound to these inputs. */
+const policyInputs = sourceProjectionMemo(compilePolicySourceInputs)
 export async function policySourceInputs(programs: readonly string[], scope: readonly string[], tables: readonly PolicySourceTable[]) {
+  return policyInputs(programs, scope, tables)
+}
+async function compilePolicySourceInputs(programs: readonly string[], scope: readonly string[], tables: readonly PolicySourceTable[]) {
   if (new Set(scope).size!==scope.length || scope.some(name=>!/^public\.[a-z_][a-z0-9_]*$/.test(name)))
     throw new Error('UE_POLICY_SOURCE_EXACT_SCOPE_REQUIRED')
   const selected=new Set(scope)

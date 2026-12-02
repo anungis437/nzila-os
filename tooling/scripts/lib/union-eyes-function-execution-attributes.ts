@@ -1,3 +1,4 @@
+import { sourceProjectionMemo } from '../../../apps/union-eyes/scripts/lib/source-projection-memo'
 /** Additional source-owned executable headers; never inferred from a target catalogue. */
 import { parseSql, type ParseNode } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
 import { projectCurrentCompilerSecurity } from './union-eyes-current-security-contract'
@@ -6,7 +7,11 @@ const strings = (nodes: ParseNode[] = []) => nodes.map(node => String(node.Strin
 const aliases: Record<string,string> = {bool:'boolean',int2:'smallint',int4:'integer',int8:'bigint',float4:'real',float8:'double precision',varchar:'character varying',bpchar:'character',timestamptz:'timestamp with time zone',timestamp:'timestamp without time zone'}
 const typeName = (type: ParseNode) => {const names=strings(type.names);if(names[0]==='pg_catalog')names.shift();const name=names.join('.');return (aliases[name]??name)+(type.arrayBounds?.length?'[]':'')}
 const number = (option: ParseNode | undefined, fallback: number) => {if(!option)return fallback;const value=Number(option.arg?.Integer?.ival??option.arg?.Float?.fval);if(!Number.isFinite(value)||value<=0)throw Error('SOURCE_FUNCTION_EXECUTION_NUMBER_REQUIRED');return value}
+const functionExecutionAttributes = sourceProjectionMemo(compileFunctionExecutionAttributes)
 export async function projectFunctionExecutionAttributes(programs: readonly string[], options: { immutableReferenceOnly?: boolean } = {}): Promise<FunctionExecutionAttributes[]> {
+  return functionExecutionAttributes(programs, options)
+}
+async function compileFunctionExecutionAttributes(programs: readonly string[], options: { immutableReferenceOnly?: boolean } = {}): Promise<FunctionExecutionAttributes[]> {
   // Preserving-forward preimage producers may explicitly project immutable
   // released CREATE OR REPLACE references using the same existing contract.
   // Fresh/current callers retain the additive-only default.

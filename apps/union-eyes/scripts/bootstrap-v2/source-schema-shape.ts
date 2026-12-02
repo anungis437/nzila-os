@@ -1,5 +1,6 @@
 /** Source AST census only. No live catalogue input or target-derived expectations. */
 import { parseSql, type ParseNode } from '../lib/sql-census/parse'
+import { sourceProjectionMemo } from '../lib/source-projection-memo'
 export const clean = <T>(value: T, table?: string): T =>
   (Array.isArray(value)
     ? value.map((x) => clean(x, table))
@@ -43,7 +44,11 @@ function columnType(value: ParseNode) {
     result.names = result.names.slice(1)
   return result
 }
+const sourceShapes = sourceProjectionMemo(compileSourceTableShapes)
 export async function sourceTableShapes(programmes: readonly string[], scope: readonly string[]) {
+  return sourceShapes(programmes, scope)
+}
+async function compileSourceTableShapes(programmes: readonly string[], scope: readonly string[]) {
   const tables: Record<string, ParseNode> = {}
   const make = (name: string) => (tables[name] ??= { columns: {}, constraints: {}, indexes: {} })
   function constraint(table: string, c: ParseNode, column?: string) {

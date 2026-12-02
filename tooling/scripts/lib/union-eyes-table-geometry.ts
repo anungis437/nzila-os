@@ -1,3 +1,4 @@
+import { sourceProjectionMemo } from '../../../apps/union-eyes/scripts/lib/source-projection-memo'
 /** Exact public table geometry, bound to independently executed source DDL.
  * This observes no business rows. OIDs, row counts and physical file locations are excluded. */
 import { createHash } from 'node:crypto'
@@ -224,7 +225,14 @@ function canonical(value: unknown, key?: string): unknown {
     )
   return value
 }
+const geometrySourceIdentity = sourceProjectionMemo(compileTableGeometrySourceIdentity)
 export async function tableGeometrySourceIdentity(
+  programmes: readonly string[],
+  scope: readonly string[],
+) {
+  return geometrySourceIdentity(programmes, scope)
+}
+async function compileTableGeometrySourceIdentity(
   programmes: readonly string[],
   scope: readonly string[],
 ) {

@@ -418,13 +418,16 @@ function testGeneral() {
 // These existing authority cohorts declare narrower project and sequencing contracts.
 // Keep the original desktop HTTP ceremony, all eight desktop/mobile browser contexts,
 // and the independent current-session HTTP journey on the same fresh owned runtime.
-function authorityCheck() {
+function governedAuthorityCheck() {
   run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--project=desktop', 'e2e/runtime/14', '--grep', 'authority-http'], {
     cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-authority-http.json') },
   })
   run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--project=desktop', '--project=mobile', 'e2e/runtime/14', '--grep', 'authority-review-browser'], {
     cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-authority-review-browser.json') },
   })
+}
+
+function authoritySessionCheck() {
   run('npx', ['playwright', 'test', '--config', 'playwright.runtime.config.ts', '--project=desktop', 'e2e/runtime/15'], {
     cwd: APP, env: { ...testEnv(), UE_RUNTIME_REPORT: join(STATE, 'playwright-authority-session.json') },
   })
@@ -437,7 +440,7 @@ function seed() {
 
 /** Files a case, stops the application, starts it again, and proves the case, its audit proof and its boundaries survived. */
 // The manual test command keeps every supported cohort; all() inserts its original restart proof between these phases.
-function test() { testGeneral(); authorityCheck() }
+function test() { governedAuthorityCheck(); testGeneral(); authoritySessionCheck() }
 
 async function restartCheck() {
   // Prepare a fresh filing and independent triage journey without rewriting
@@ -485,9 +488,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   else if (command === 'down') down()
   else if (command === 'all') {
     await up()
+    // The governed ceremony requires a fresh authority namespace and closes its
+    // own rules/grants through the real APIs. Run it before the external-counsel
+    // cohort legitimately adopts its separate live institution rules.
+    governedAuthorityCheck()
     testGeneral()
     await restartCheck()
-    authorityCheck()
+    authoritySessionCheck()
   } else {
     console.error(`unknown command ${command}`)
     process.exit(2)

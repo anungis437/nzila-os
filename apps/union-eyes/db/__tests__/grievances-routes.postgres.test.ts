@@ -31,6 +31,7 @@ const state = vi.hoisted(() => ({
   assigned: [] as Array<{ tx: unknown; params: Record<string, unknown> }>,
   evidence: [] as Array<Record<string, unknown>>,
   logged: [] as Array<Record<string, unknown>>,
+  storage: new Map<string, Buffer>(),
 }))
 
 vi.mock('@/db/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
@@ -50,14 +51,16 @@ vi.mock('@/lib/api-auth-guard', async (importOriginal) => {
     hasMinRole: async (minimum: string) => level(await roleInOrganization(state.caller.userId, state.caller.organizationId)) >= level(minimum),
   }
 })
-vi.mock('@/lib/services/case-access-service', () => {
+vi.mock('@/lib/services/case-access-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/services/case-access-service')>()
   const none = { isPrimaryOwner: false, isSecondaryCollaborator: false, accessRole: null, canViewCase: false, canUploadDocuments: false, canDraftActions: false, canViewPrivateDocuments: false, canManageAssignments: false }
   return {
+    ...actual,
     getEffectiveCaseAccess: async ({ userId, grievanceId }: { userId: string; grievanceId: string }) => ({ ...none, ...(state.caseAccess.get(`${userId}|${grievanceId}`) ?? {}) }),
     listCaseCollaborators: async () => [],
     assignPrimaryRepresentative: async (tx: unknown, params: Record<string, unknown>) => {
       state.assigned.push({ tx, params })
-      return { previousUserId: null }
+      return actual.assignPrimaryRepresentative(tx as never, params as never)
     },
   }
 })
@@ -76,8 +79,24 @@ vi.mock('@/lib/audit-logger', () => ({
   AuditSeverity: { HIGH: 'HIGH' },
 }))
 vi.mock('@/lib/evidence', () => ({ buildUnionEvidencePack: async (input: Record<string, unknown>) => void state.evidence.push(input) }))
+// Only object transport is controlled. Actual case authority, native intake rows,
+// byte/hash checks, real ClamAV HTTP scanning and mandatory audit remain in service code.
+// This native-handler proof makes no Azure or served HTTP claim.
+vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: {
+  put: async (key: string, bytes: Buffer) => {
+    if (state.storage.has(key)) throw new Error('Immutable intake already exists')
+    state.storage.set(key, Buffer.from(bytes))
+  },
+  read: async (key: string, maxBytes: number) => {
+    const bytes = state.storage.get(key)
+    if (!bytes || bytes.length > maxBytes) throw new Error('Intake object missing or over bound')
+    return Buffer.from(bytes)
+  },
+  remove: async (key: string) => { state.storage.delete(key) },
+} }))
 
-const { harness, RUNTIME_ROLE } = await import('./native-route-harness')
+
+const { harness, RUNTIME_ROLE, emulatedWithApi } = await import('./native-route-harness')
 const detail = URL ? await import('@/app/api/grievances/[id]/route') : null
 const status = URL ? await import('@/app/api/grievances/[id]/status/route') : null
 const convert = URL ? await import('@/app/api/grievances/[id]/convert/route') : null
@@ -123,25 +142,33 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
        VALUES ($1,$2,$3,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`,
       [id, name, `${name.toLowerCase().replace(/\W+/g, '-')}-${id}`],
     )
+  // These declared synthetic cases are self-filed: name their actual canonical represented member, never infer production authority from created_by.
   const newGrievance = async (organizationId: string, createdBy: string, overrides: { status?: string; priority?: string; title?: string; description?: string; unionRepId?: string } = {}) => {
     const { rows } = await admin.query(
-      `INSERT INTO grievances (grievance_number, description, organization_id, title, type, status, priority, created_by, union_rep_id)
-       VALUES ($1,$2,$3,$4,'individual',$5,$6,$7,$8) RETURNING id::text AS id`,
+      `INSERT INTO grievances (grievance_number, description, organization_id, title, type, status, priority, created_by, union_rep_id, represented_member_user_id)
+       VALUES ($1,$2,$3,$4,'individual',$5,$6,$7::text,$8,$7::text) RETURNING id::text AS id`,
       [`GRV-${tag}-${randomUUID().slice(0, 6)}`, overrides.description ?? 'Overtime was not paid for three consecutive weeks', organizationId, overrides.title ?? `Unpaid overtime ${tag}`, overrides.status ?? 'filed', overrides.priority ?? 'medium', createdBy, overrides.unionRepId ?? null],
     )
     return rows[0].id as string
   }
-  const newDocument = async (organizationId: string, grievanceId: string, title: string) => {
-    const { rows } = await admin.query(
-      `INSERT INTO documents (organization_id, name, title, filename, file_url, file_type, document_type, uploaded_by, privacy_label)
-       VALUES ($1,$2,$2,$2,$3,'evidence','evidence','someone','public_internal') RETURNING id::text AS id`,
-      [organizationId, title, `https://storage.test/${organizationId}/${title}`],
-    )
-    await admin.query(
-      `INSERT INTO document_links (organization_id, document_id, linked_entity_type, linked_entity_id, linked_by) VALUES ($1,$2,'grievance',$3,'someone')`,
-      [organizationId, rows[0].id, grievanceId],
-    )
-    return rows[0].id as string
+  const formalInput = async (who: Who, grievanceId: string, title: string, privacyLabel = 'team_confidential') => {
+    const { openFormalCaseDocumentIntake } = await import('@/lib/documents/formal-case-document')
+    state.caller = who
+    const receive = emulatedWithApi({ auth: { required: true, minRole: 'member' }, rlsOrgContext: false },
+      async () => openFormalCaseDocumentIntake(who, grievanceId, {
+        filename: 'synthetic-evidence.pdf', mimeType: 'application/pdf', bytes: Buffer.from('%PDF-1.7\nOwned native synthetic evidence\n'),
+      }))
+    const opened = await receive({ ...who }) as Awaited<ReturnType<typeof openFormalCaseDocumentIntake>>
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) throw Error('Actual formal case intake required')
+    return { intakeId: opened.intake.intakeId, title, documentType: 'evidence', privacyLabel }
+  }
+  const newDocument = async (who: Who, grievanceId: string, title: string) => {
+    await grantCaseAssignment(grievanceId, who.userId, who.organizationId)
+    const input = await formalInput(who, grievanceId, title, 'public_internal')
+    const response = await run(upload!.POST, who, { params: { id: grievanceId }, request: request(`/api/grievances/${grievanceId}/documents`, 'POST', input) })
+    expect(response.status).toBe(200)
+    return (await json(response)).data!.documentId as string
   }
   const grievanceRow = async (id: string) => (await admin.query(`SELECT * FROM grievances WHERE id = $1`, [id])).rows[0] as Row | undefined
   const eventsOf = async (id: string) => (await admin.query(`SELECT event_type FROM grievance_events WHERE grievance_id = $1 ORDER BY created_at, id`, [id])).rows.map((row) => row.event_type as string)
@@ -154,47 +181,61 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
   const EXECUTIVES = [`president-${tag}`, `vice-president-${tag}`, `treasurer-${tag}`] as const
   const ASSIGNER = `assigner-${tag}`
   const actor = (userId: string) => ({ userId, organizationId: ORG_A })
-  const party = () => ({ organizationId: ORG_A, executives: EXECUTIVES.map(actor) }) as never
+  const organizationActors = (organizationId: string) => {
+    const executives = organizationId === ORG_A ? EXECUTIVES : EXECUTIVES.map(id => `${id}-foreign`)
+    const assigner = organizationId === ORG_A ? ASSIGNER : `${ASSIGNER}-foreign`
+    return { executives, assigner, actor: (userId: string) => ({ userId, organizationId }) }
+  }
   const within = <T,>(who: { userId: string; organizationId: string }, operation: (tx: never, exec: never) => Promise<T>) =>
     harness.tenant(RUNTIME_ROLE, who.organizationId, who.userId, async (tx) => {
       const { drizzleExecutor } = await import('@/lib/authority/store/route-adapter')
       return operation(tx as never, drizzleExecutor(tx as never) as never)
     })
-  let rulesAdopted: Promise<void> | null = null
-  const adoptRules = () => (rulesAdopted ??= (async () => {
-    const { adoptGuardedIssuanceRule } = await import('../../scripts/bootstrap-v2/runtime-guarded-case-fixtures')
-    const { DEFAULT_ISSUANCE_TEMPLATES } = await import('@/lib/authority/issuance')
-    for (const [domain, operation] of [['supervisory', 'issue'], ['case_assignment', 'issue']] as const) {
-      const template = DEFAULT_ISSUANCE_TEMPLATES.find((entry) => entry.domain === domain && entry.operation === operation)
-      if (!template) throw new Error(`issuance template ${domain}/${operation} required`)
-      const { rationale: _rationale, ...source } = template
-      await adoptGuardedIssuanceRule(within as never, party(), source)
+  const rulesAdopted = new Map<string, Promise<void>>()
+  const adoptRules = (organizationId: string) => {
+    let pending = rulesAdopted.get(organizationId)
+    if (!pending) {
+      pending = (async () => {
+        const { executives, actor: localActor } = organizationActors(organizationId)
+        const { adoptGuardedIssuanceRule } = await import('../../scripts/bootstrap-v2/runtime-guarded-case-fixtures')
+        const { DEFAULT_ISSUANCE_TEMPLATES } = await import('@/lib/authority/issuance')
+        for (const [domain, operation] of [['supervisory', 'issue'], ['case_assignment', 'issue']] as const) {
+          const template = DEFAULT_ISSUANCE_TEMPLATES.find((entry) => entry.domain === domain && entry.operation === operation)
+          if (!template) throw new Error(`issuance template ${domain}/${operation} required`)
+          const { rationale: _rationale, ...source } = template
+          await adoptGuardedIssuanceRule(within as never, { organizationId, executives: executives.map(localActor) } as never, source)
+        }
+      })()
+      rulesAdopted.set(organizationId, pending)
     }
-  })())
+    return pending
+  }
   /** A supervisory mandate over one case (powers read and assign), issued, approved and accepted by its holder. */
-  const grantSupervision = async (caseId: string, holderUserId: string) => {
-    await adoptRules()
+  const grantSupervision = async (caseId: string, holderUserId: string, organizationId = ORG_A) => {
+    const { executives, actor } = organizationActors(organizationId)
+    await adoptRules(organizationId)
     const { activeMembershipSource } = await import('@/lib/authority/store/active-membership-source')
     const { requestIssuanceApproval, issueMandate, acceptInstrument } = await import('@/lib/authority/store/lifecycle')
     const { recordApprovalDecision } = await import('@/lib/authority/store/mutations')
     const deps = { memberships: activeMembershipSource }
     const mandateId = randomUUID()
     const mandate = {
-      id: mandateId, instrumentId: mandateId, organizationId: ORG_A, issuerUserId: EXECUTIVES[0], holderUserId,
+      id: mandateId, instrumentId: mandateId, organizationId, issuerUserId: executives[0], holderUserId,
       kind: 'supervisory' as const, powers: ['read', 'assign'], scope: { resourceIds: [caseId] },
       sourceInstrument: `Native grievance route proof ${mandateId}`, effectiveAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() + 86_400_000),
     }
-    const approval = await within(actor(EXECUTIVES[0]), (_tx, exec) => requestIssuanceApproval(exec, deps as never, { ...mandate, namedApproverIds: [EXECUTIVES[1]] }))
-    await within(actor(EXECUTIVES[1]), (_tx, exec) => recordApprovalDecision(exec, deps as never, { organizationId: ORG_A, approvalRequestId: approval, approverUserId: EXECUTIVES[1], decision: 'approved' }))
-    await within(actor(EXECUTIVES[0]), (_tx, exec) => issueMandate(exec, deps as never, { ...mandate, approvalRequestId: approval }))
-    await within(actor(holderUserId), (_tx, exec) => acceptInstrument(exec, { organizationId: ORG_A, instrumentType: 'mandate', instrumentId: mandateId, holderUserId }))
+    const approval = await within(actor(executives[0]), (_tx, exec) => requestIssuanceApproval(exec, deps as never, { ...mandate, namedApproverIds: [executives[1]] }))
+    await within(actor(executives[1]), (_tx, exec) => recordApprovalDecision(exec, deps as never, { organizationId, approvalRequestId: approval, approverUserId: executives[1], decision: 'approved' }))
+    await within(actor(executives[0]), (_tx, exec) => issueMandate(exec, deps as never, { ...mandate, approvalRequestId: approval }))
+    await within(actor(holderUserId), (_tx, exec) => acceptInstrument(exec, { organizationId, instrumentType: 'mandate', instrumentId: mandateId, holderUserId }))
   }
-  const grantCaseAssignment = async (caseId: string, assigneeUserId: string) => {
-    await grantSupervision(caseId, ASSIGNER)
+  const grantCaseAssignment = async (caseId: string, assigneeUserId: string, organizationId = ORG_A) => {
+    const { assigner, actor } = organizationActors(organizationId)
+    await grantSupervision(caseId, assigner, organizationId)
     const { activeMembershipSource } = await import('@/lib/authority/store/active-membership-source')
     const { assignCase } = await import('@/lib/authority/store/lifecycle')
     const deps = { memberships: activeMembershipSource }
-    await within(actor(ASSIGNER), (_tx, exec) => assignCase(exec, deps as never, { organizationId: ORG_A, issuerUserId: ASSIGNER, caseId, assigneeUserId, effectiveAt: new Date(Date.now() - 60_000) }))
+    await within(actor(assigner), (_tx, exec) => assignCase(exec, deps as never, { organizationId, issuerUserId: assigner, caseId, assigneeUserId, effectiveAt: new Date(Date.now() - 60_000) }))
   }
 
 
@@ -202,13 +243,16 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
     admin = await harness.start(URL!)
     await newOrganization(ORG_A, `Grievances A ${tag}`)
     await newOrganization(ORG_B, `Grievances B ${tag}`)
-    harness.setRole(memberA, ORG_A, 'member')
-    harness.setRole(stewardA, ORG_A, 'steward')
-    harness.setRole(officerA, ORG_A, 'officer')
-    harness.setRole(strangerA, ORG_A, 'member')
-    harness.setRole(officerB, ORG_B, 'officer')
-    for (const [userId, role] of [[EXECUTIVES[0], 'president'], [EXECUTIVES[1], 'vice_president'], [EXECUTIVES[2], 'secretary_treasurer'], [ASSIGNER, 'officer']] as const)
-      harness.setRole(userId, ORG_A, role)
+    await harness.setRole(memberA, ORG_A, 'member')
+    await harness.setRole(stewardA, ORG_A, 'steward')
+    await harness.setRole(officerA, ORG_A, 'officer')
+    await harness.setRole(strangerA, ORG_A, 'member')
+    await harness.setRole(officerB, ORG_B, 'officer')
+    for (const organizationId of [ORG_A, ORG_B]) {
+      const { executives, assigner } = organizationActors(organizationId)
+      for (const [userId, role] of [[executives[0], 'president'], [executives[1], 'vice_president'], [executives[2], 'secretary_treasurer'], [assigner, 'officer']] as const)
+        await harness.setRole(userId, organizationId, role)
+    }
   }, 60_000)
 
   afterAll(async () => {
@@ -223,12 +267,15 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
         'Convert an intake into an official case',
         'Override the generated priority of a grievance',
         'Advance a grievance through the lifecycle',
-        'Attach a document to a grievance',
         'Suggest or link collective-agreement clauses for a grievance',
         'Recommend stewards for a grievance',
         'List import sessions or read one with its records',
       ]
       for (const summary of wanted) expect(harness.configs.find((entry) => entry.openapi?.summary === summary)?.rlsOrgContext, summary).toBe(true)
+      const formal = harness.configs.find(entry => entry.openapi?.summary === 'Accept uploaded evidence for a grievance')
+      expect(formal?.rlsOrgContext, 'formal intake manages short guarded transactions around external scanning').toBe(false)
+      expect(formal?.auth?.minRole).toBe('member')
+      expect(formal?.body, 'the real declared intake schema is retained').toBeTruthy()
     })
 
     it('leaves the transaction to the handler where the work must commit in steps (the assignment, the import)', () => {
@@ -263,17 +310,22 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
     it('returns the grievance, its events and its governed documents to the organization that owns them, and nothing of another organization', async () => {
       const grievance = await newGrievance(ORG_A, memberA)
       await admin.query(`INSERT INTO grievance_events (grievance_id, event_type, actor_user_id, notes) VALUES ($1,'created',$2,'filed')`, [grievance, memberA])
-      const mine = await newDocument(ORG_A, grievance, `Pay stubs ${tag}`)
+      const mine = await newDocument(asOfficerA, grievance, `Pay stubs ${tag}`)
       const otherGrievance = await newGrievance(ORG_B, officerB)
-      await newDocument(ORG_B, otherGrievance, `Foreign ${tag}`)
+      await newDocument(asOfficerB, otherGrievance, `Foreign ${tag}`)
 
-      const response = await run(detail!.GET, asMemberA, { params: { id: grievance } })
+      allowCase(officerA, grievance, { isPrimaryOwner: true, canViewCase: true })
+      const response = await run(detail!.GET, asOfficerA, { params: { id: grievance } })
       expect(response.status).toBe(200)
       const body = await json(response)
       expect(body.data).toMatchObject({ id: grievance, organizationId: ORG_A, createdBy: memberA })
-      expect((body.data?.events as Row[]).map((event) => event.eventType)).toEqual(['created'])
+      expect((body.data?.events as Row[]).map((event) => event.eventType)).toEqual(['document_uploaded', 'created'])
       expect((body.data?.governedDocuments as Row[]).map((doc) => doc.id)).toEqual([mine])
       expect(JSON.stringify(body)).not.toContain(`Foreign ${tag}`)
+      // Formal staff evidence is not a member's own submission. Public-looking labels never release it.
+      const memberView = await json(await run(detail!.GET, asMemberA, { params: { id: grievance } }))
+      expect(memberView.data?.governedDocuments).toEqual([])
+      expect(JSON.stringify(memberView)).not.toContain(mine)
     })
 
     it('answers "not found" for another organization\'s grievance, and 400 for an id that is not a uuid', async () => {
@@ -394,33 +446,52 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
   })
 
   describe('POST /api/grievances/[id]/documents', () => {
-    const body = { fileUrl: `https://storage.test/a/evidence.pdf`, title: 'Schedule', filename: 'schedule.pdf', mimeType: 'application/pdf', documentType: 'evidence', privacyLabel: 'team_confidential' }
+    const legacyCallerUrl = { fileUrl: 'https://storage.test/a/evidence.pdf', title: 'Schedule', documentType: 'evidence', privacyLabel: 'team_confidential' }
 
     it('stores the document, its first version and its link in the caller\'s organization, with the case event and audit', async () => {
       const grievance = await newGrievance(ORG_A, memberA)
+      await grantCaseAssignment(grievance, officerA)
+      expect(await rejection(formalInput(asMemberA, grievance, 'Member formal upload'))).toMatchObject({ code: 'NOT_FOUND' })
+      const body = await formalInput(asOfficerA, grievance, 'Schedule')
       const before = harness.audits.length
-      const response = await run(upload!.POST, asMemberA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) })
+      const response = await run(upload!.POST, asOfficerA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) })
       expect(response.status).toBe(200)
-      const created = (await json(response)).data as Row
-      expect(created).toMatchObject({ organizationId: ORG_A, uploadedBy: memberA, privacyLabel: 'team_confidential' })
+      const receipt = (await json(response)).data as Row
+      const created = (await admin.query('SELECT id::text,organization_id::text,uploaded_by,privacy_label,metadata FROM documents WHERE id=$1', [receipt.documentId])).rows[0]
+      expect(created).toMatchObject({ organization_id: ORG_A, uploaded_by: officerA, privacy_label: 'team_confidential' })
+      expect(created.metadata.caseEvidence).toMatchObject({ intakeId: body.intakeId, versionId: receipt.versionId, scan: { status: 'clean', engine: 'clamav' } })
       const links = (await admin.query(`SELECT organization_id::text, linked_entity_id::text FROM document_links WHERE document_id = $1`, [created.id])).rows
       expect(links).toEqual([{ organization_id: ORG_A, linked_entity_id: grievance }])
       expect((await admin.query(`SELECT organization_id::text, version_no FROM document_versions WHERE document_id = $1`, [created.id])).rows).toEqual([{ organization_id: ORG_A, version_no: 1 }])
       expect(await eventsOf(grievance)).toEqual(['document_uploaded'])
-      expect(harness.audits.slice(before).filter((entry) => entry.resourceId === created.id)).toEqual([expect.objectContaining({ action: 'grievance.document_upload', organizationId: ORG_A, userId: memberA })])
+      expect(harness.audits.slice(before).filter((entry) => entry.resourceId === created.id)).toEqual([expect.objectContaining({ action: 'grievance.document_upload', organizationId: ORG_A, userId: officerA })])
       expect(state.evidence.at(-1)).toMatchObject({ actionType: 'GRIEVANCE_DOCUMENT_UPLOADED', orgId: ORG_A })
+      const tracked = async () => (await admin.query(`SELECT user_id,event_type FROM pilot_events WHERE organization_id=$1 AND metadata->>'documentId'=$2 ORDER BY event_type`, [ORG_A, created.id])).rows
+      expect(await tracked()).toEqual([{ user_id: officerA, event_type: 'document_attached' }, { user_id: officerA, event_type: 'document_uploaded' }])
+      const replay = await run(upload!.POST, asOfficerA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) })
+      expect(replay.status).toBe(200)
+      expect((await json(replay)).data).toMatchObject({ documentId: created.id, replay: true })
+      expect(await tracked()).toHaveLength(2)
     })
 
     it('stores nothing for another organization\'s grievance, for a caller with no right to upload, or when the audit fails', async () => {
       const grievance = await newGrievance(ORG_A, memberA)
+      await grantCaseAssignment(grievance, officerA)
+      expect(await rejection(formalInput(asMemberA, grievance, 'Member formal upload'))).toMatchObject({ code: 'NOT_FOUND' })
+      const body = await formalInput(asOfficerA, grievance, 'Schedule')
       const count = async () => Number((await admin.query(`SELECT count(*)::int AS n FROM documents WHERE organization_id = $1 AND name = $2`, [ORG_A, 'Schedule'])).rows[0].n)
       const before = await count()
-      expect((await run(upload!.POST, asOfficerB, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) })).status).toBe(404)
-      expect((await run(upload!.POST, asStrangerA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) })).status).toBe(403)
+      for (const who of [asOfficerB, asStrangerA, asMemberA]) {
+        const refused = await rejection(run(upload!.POST, who, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) }))
+        expect(refused).toMatchObject({ code: 'NOT_FOUND' }) // Current source hides a case for either principal without standing.
+      }
+      expect((await run(upload!.POST, asOfficerA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', legacyCallerUrl) })).status).toBe(400)
+
       harness.failNextAudit()
-      const error = await rejection(run(upload!.POST, asMemberA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) }))
+      const error = await rejection(run(upload!.POST, asOfficerA, { params: { id: grievance }, request: request(`/api/grievances/${grievance}/documents`, 'POST', body) }))
       expect((error as Error).message).toBe('audit sink unavailable')
       expect(await count()).toBe(before)
+      expect((await admin.query('SELECT status,accepted_document_id FROM document_intakes WHERE id=$1', [body.intakeId])).rows).toEqual([{ status: 'open', accepted_document_id: null }])
     })
   })
 
@@ -469,15 +540,17 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
   })
 
   describe('POST /api/grievances/[id]/recommend-steward and PATCH /api/grievances/[id]/assign', () => {
-    const steward = async (organizationId: string, region: string) => {
-      const { rows } = await admin.query(`INSERT INTO stewards (org_id, user_id, region, max_caseload, current_caseload) VALUES ($1,$2,$3,10,0) RETURNING id::text AS id`, [organizationId, randomUUID(), region])
+    const steward = async (organizationId: string, region: string, canonical = true) => {
+      const userId = randomUUID()
+      if (canonical) await harness.setRole(userId, organizationId, 'steward')
+      const { rows } = await admin.query(`INSERT INTO stewards (org_id, user_id, region, max_caseload, current_caseload) VALUES ($1,$2,$3,10,0) RETURNING id::text AS id`, [organizationId, userId, region])
       return rows[0].id as string
     }
 
     // Matching requires recorded expertise and live membership, not just an
     // unrelated profile UUID. Keep the real eligibility reads in this SQL test.
     const matchingSteward = async (organizationId: string, specialization: string | null, active = true) => {
-      const id = await steward(organizationId, 'Ontario')
+      const id = await steward(organizationId, 'Ontario', false)
       const userId = (await admin.query('SELECT user_id::text FROM stewards WHERE id=$1', [id])).rows[0].user_id as string
       await admin.query('UPDATE stewards SET specialization=$2 WHERE id=$1', [id, specialization])
       await admin.query(`INSERT INTO user_management.users (user_id,email,is_active,lifecycle_state,created_at,updated_at)
@@ -533,7 +606,10 @@ describe.skipIf(!URL)('the grievance routes on the combined schema, as the real 
       const tasks = (await admin.query(`SELECT organization_id::text, status FROM deadline_reassignment_convergence WHERE grievance_id = $1`, [grievance])).rows
       expect(tasks).toEqual([{ organization_id: ORG_A, status: 'converged' }])
       expect(state.assigned.at(-1)?.params).toMatchObject({ organizationId: ORG_A, grievanceId: grievance, issuerUserId: officerA, assigneeUserId: stewardUserId })
-      expect(harness.audits.slice(before).filter((entry) => entry.resourceId === grievance)).toEqual([expect.objectContaining({ action: 'grievance.assign_steward', organizationId: ORG_A, userId: officerA })])
+      expect(harness.audits.slice(before).filter(entry => entry.resourceId === grievance)).toEqual([
+        expect.objectContaining({ action: 'deadline.assignment_convergence.requested', organizationId: ORG_A, userId: officerA }),
+        expect.objectContaining({ action: 'grievance.assign_steward', organizationId: ORG_A, userId: officerA }),
+      ])
     })
 
     it('assigns nothing on another organization\'s grievance, below the officer role, or when the audit fails', async () => {

@@ -1,3 +1,4 @@
+import {projectCurrentCompilerSecurity} from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
 import {expect,it} from 'vitest'
 import {projectFunctionExecutionAttributes} from '../../../../tooling/scripts/lib/union-eyes-function-execution-attributes'
 const scalar=`CREATE FUNCTION public.header_probe(target uuid DEFAULT NULL) RETURNS boolean LANGUAGE sql SET search_path=pg_catalog,public AS $$SELECT true$$;`
@@ -25,4 +26,21 @@ it('keeps fresh additive-only refusal while explicitly forwarding the existing i
  expect(await projectFunctionExecutionAttributes([scalar,replacement],{immutableReferenceOnly:true})).toEqual([
   {signature:'public.header_probe(uuid)',functionKind:'f',parallel:'s',cost:9,rows:0,variadic:null,support:null},
  ])
+})
+
+it('isolates repeated compiler results and binds changed owner, literal headers and immutable-reference mode', async () => {
+ const programs=[scalar],original=await projectFunctionExecutionAttributes(programs)
+ const returned=await projectFunctionExecutionAttributes(programs);returned[0].cost=0
+ expect(await projectFunctionExecutionAttributes(programs)).toEqual(original)
+ programs[0]=scalar.replace('LANGUAGE sql','LANGUAGE sql COST 9')
+ expect((await projectFunctionExecutionAttributes(programs))[0].cost).toBe(9)
+ const first=await projectCurrentCompilerSecurity([scalar],'ue_v2_owner')
+ const second=await projectCurrentCompilerSecurity([scalar],'different_source_owner')
+ expect(first.functions[0].owner).toBe('ue_v2_owner');expect(second.functions[0].owner).toBe('different_source_owner')
+ first.functions.length=0
+ expect((await projectCurrentCompilerSecurity([scalar],'ue_v2_owner')).functions).toHaveLength(1)
+ const replace=scalar.replace('CREATE FUNCTION public.','CREATE OR REPLACE FUNCTION ')
+ expect(await projectFunctionExecutionAttributes([replace],{immutableReferenceOnly:true})).toEqual(original)
+ await expect(projectFunctionExecutionAttributes([replace],{immutableReferenceOnly:false})).rejects.toThrow()
+ expect(await projectFunctionExecutionAttributes([scalar])).toEqual(original)
 })

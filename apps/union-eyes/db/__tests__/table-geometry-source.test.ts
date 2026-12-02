@@ -224,3 +224,16 @@ it('binds declared deferred constraint triggers as geometry and refuses missing 
   const changed=structuredClone(artifact);mutate(changed.tables[0]);await expect(assertTableGeometrySourceBinding(sql,scope,changed)).rejects.toThrow('SOURCE_CONSTRUCTOR_DRIFT')
  }
 })
+
+it('keeps repeated source geometry independent of returned mutations, changed literals, scope and producer multiplicity', async () => {
+  const source = [...programs]
+  const original = await sourceTableShapes(source, ['fixture_table'])
+  const returned = await sourceTableShapes(source, ['fixture_table'])
+  returned.fixture_table.columns.value.default = null
+  expect(await sourceTableShapes(source, ['fixture_table'])).toEqual(original)
+  source[0] = source[0].replace("DEFAULT 'x'", "DEFAULT 'changed'")
+  expect(await sourceTableShapes(source, ['fixture_table'])).not.toEqual(original)
+  expect(await sourceTableShapes(source, ['different_table'])).not.toHaveProperty('fixture_table')
+  await expect(sourceTableShapes([programs[0], programs[0]], ['fixture_table'])).rejects.toThrow('Duplicate source table producer')
+  expect(await sourceTableShapes(programs, ['fixture_table'])).toEqual(original)
+})

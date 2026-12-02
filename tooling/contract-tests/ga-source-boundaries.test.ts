@@ -43,7 +43,7 @@ describe('GA explicit source-closed native default-pool ports (not an authentica
    expect(isClosedNativeCatalogDbPort(NATIVE,native+'\n'+suffix,read),suffix).toBe(false)
  })
  it('requires the actual read-only repeatable-read transaction and runtime role',()=>{
-  for(const [before,after]of [["accessMode:'read only'","accessMode:'read write'"],["isolationLevel:'repeatable read'","isolationLevel:'read committed'"],["SET LOCAL ROLE union_eyes_runtime","SET LOCAL ROLE union_eyes_owner"]]){
+  for(const [before,after]of [["accessMode:'read only'","accessMode:'read write'"],["isolationLevel:'repeatable read'","isolationLevel:'read committed'"],["SET LOCAL ROLE union_eyes_runtime","SET LOCAL ROLE union_eyes_owner"],["SET LOCAL jit=off","SET LOCAL jit=on"],["SET LOCAL jit=off","SET jit=off"],["SET LOCAL jit=off","SET LOCAL ROLE union_eyes_runtime"]]){
    expect(native.includes(before)).toBe(true);expect(isClosedNativeCatalogDbPort(NATIVE,native.replace(before,after),read)).toBe(false)
   }
  })

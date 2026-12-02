@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:6f3745e5-344f-4f23-9fc7-a1a5a8513422",
+  "serialNumber": "urn:uuid:9056915e-8039-43c7-8d5d-40b869b3ac61",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-01T22:35:53Z",
+    "timestamp": "2026-12-02T03:39:37Z",
     "tools": [
       {
         "vendor": "nzila",
@@ -20,11 +20,11 @@
     "properties": [
       {
         "name": "nzila:lockfile-sha256",
-        "value": "780f4253ef0a20b55894bc9bc711094d2ea65efc8031112d38f18745a9e06912"
+        "value": "2fc6b28f60c48914f2812506ee4415f4dcfc6ebfa134c460d554111e456a7dd4"
       },
       {
         "name": "nzila:registry-metadata-sha256",
-        "value": "7478e5b81244eba05297170022cba7e09aa45e20206e87ba9f4009485c9d0d59"
+        "value": "ae1bb13849be56efdd15e44f11af31e0a16b6b2a824111241dd01df164bede67"
       }
     ]
   },
@@ -85362,8 +85362,8 @@
     {
       "type": "library",
       "name": "tar",
-      "version": "8.0.0",
-      "purl": "pkg:npm/tar@8.0.0",
+      "version": "8.0.2",
+      "purl": "pkg:npm/tar@8.0.2",
       "licenses": [
         {
           "license": {
@@ -85374,7 +85374,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b695ca412fe31494431ecad258125fe121424bb4762ff97bc8396e8ea0d532d6ff55a7f1722c7aa5ba4746302c5940b433051f823a3e2d8718c10129c5b195e5"
+          "content": "d6478bfdd0555f0ce58938a756320b795fea6762b734d545a60e093358774443942456a648b666cd56c22574ba985f75fff37049a09b43482a98dc3313e13108"
         }
       ],
       "properties": [
@@ -85384,7 +85384,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/tar/8.0.0"
+          "value": "https://registry.npmjs.org/tar/8.0.2"
         },
         {
           "name": "nzila:license-field",

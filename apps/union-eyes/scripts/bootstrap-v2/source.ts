@@ -783,6 +783,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/scripts/bootstrap-v2/declared-family-projection.ts',
     'apps/union-eyes/scripts/bootstrap-v2/operational-schema-family.ts',
     'apps/union-eyes/scripts/bootstrap-v2/source-schema-shape.ts',
+    'apps/union-eyes/scripts/lib/source-projection-memo.ts',
     'apps/union-eyes/db/schema/domains/infrastructure/alerting.ts',
     'apps/union-eyes/db/schema/domains/infrastructure/operational-controls.ts',
     'apps/union-eyes/backend/auth_core/member_lifecycle_models.py',

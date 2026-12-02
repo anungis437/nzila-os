@@ -88,3 +88,17 @@ it('derives full helper and physical dependencies from source rather than a clos
  expect(result).toEqual(['public.authority_parent','public.declared_scope','public.guarded_parent','public.other_private_parent'])
  expect(currentPolicyDependencyScope(result,[...source.columnGrants,...source.tableGrants],[])).toEqual(result)
 })
+
+it('rechecks changed policy source and column types after repeated projections without trusting returned objects', async () => {
+ const programs=[tenant,companion],types=structuredClone(tables),artifact=await binding()
+ const original=await policySourceInputs(programs,scope,types)
+ const returned=await policySourceInputs(programs,scope,types)
+ returned.policies[0].roles=['PUBLIC'];returned.sourceSha256='0'.repeat(64)
+ expect(await policySourceInputs(programs,scope,types)).toEqual(original)
+ programs[0]=tenant.replace('TO union_eyes_runtime','TO PUBLIC')
+ await expect(assertPolicySourceBinding(programs,scope,types,artifact)).rejects.toThrow('BINDING_DRIFT')
+ programs[0]=tenant;types[0].columns[0].type='text'
+ await expect(assertPolicySourceBinding(programs,scope,types,artifact)).rejects.toThrow('BINDING_DRIFT')
+ for(let attempt=0;attempt<2;attempt++)await expect(policySourceInputs([tenant,tenant],scope,tables)).rejects.toThrow('DUPLICATE_OR_INVALID_IDENTITY')
+ expect(await policySourceInputs([tenant,companion],scope,tables)).toEqual(original)
+})

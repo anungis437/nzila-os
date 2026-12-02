@@ -244,6 +244,8 @@ export async function roleInOrganization(userId: string, organizationId: string)
 }
 
 interface EmulatedConfig {
+  body?: import('zod').ZodType
+  bodyLimitBytes?: number
   auth?: { required?: boolean; minRole?: string; roles?: readonly string[]; cron?: boolean }
   rlsOrgContext?: boolean
   requireOrg?: boolean
@@ -273,6 +275,31 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         const { ApiError } = await import('@/lib/api/errors')
         throw ApiError.forbidden()
       }
+    }
+    // Mirror production's bounded clone read and schema validation. Legacy
+    // handlers retain their original request stream; ctx.body is never a caller URL bypass.
+    const request = ctx.request as Request | undefined
+    const type = request?.headers?.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+    const json = !type || type === 'application/json' || type.endsWith('+json') || type.startsWith('text/')
+    if (config.body || (request && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) && json)) {
+      const { readBoundedJson, RequestBodyTooLargeError } = await import('@/lib/api/bounded-json')
+      const { standardErrorResponse, ErrorCode } = await import('@/lib/api/standardized-responses')
+      let raw = ctx.body
+      try {
+        if (request) raw = await readBoundedJson(request.clone(), config.bodyLimitBytes ?? 2 * 1024 * 1024)
+      } catch (error) {
+        if (error instanceof RequestBodyTooLargeError)
+          return standardErrorResponse(ErrorCode.PAYLOAD_TOO_LARGE, 'Request body exceeds the allowed size')
+        if (config.body) return standardErrorResponse(ErrorCode.INVALID_FORMAT, 'Request body must be valid JSON')
+      }
+      if (config.body) {
+        const parsed = config.body.safeParse(raw)
+        if (!parsed.success) {
+          const fields = parsed.error.issues.map(issue => ({ path: issue.path.map(String).join('.'), message: issue.message }))
+          return standardErrorResponse(ErrorCode.VALIDATION_ERROR, fields[0]?.message ?? 'Validation failed', { fields })
+        }
+        ctx = { ...ctx, body: parsed.data }
+      } else ctx = { ...ctx, body: raw }
     }
     // As lib/api/with-api.ts does in canonical mode (the mode of every native clone): an authenticated, organization-bound route runs in
     // the caller's tenant transaction unless it opts out (rlsOrgContext: false); requireOrg defaults to requiring authentication.
