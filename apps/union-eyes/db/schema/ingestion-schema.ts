@@ -274,6 +274,58 @@ export const ueImportedDocumentEvidence = pgTable('ue_imported_document_evidence
   foreignKey({ name: 'ue_imported_document_evidence_batch_fk', columns: [table.organizationId, table.batchId], foreignColumns: [ueIngestionBatchManifests.organizationId, ueIngestionBatchManifests.batchId] }),
 ]);
 
+// ─── Imported person identity (platform 0098, RLS scoped 0071) ───────────────
+
+export const ueIngestionPersonCrosswalk = pgTable('ue_ingestion_person_crosswalk', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  sourceSystem: varchar('source_system', { length: 100 }).notNull(),
+  externalPersonId: varchar('external_person_id', { length: 255 }).notNull(),
+  userId: varchar('user_id', { length: 255 }).notNull(),
+  declaredBy: text('declared_by').notNull(),
+  declaredAt: timestamp('declared_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('ue_ingestion_person_crosswalk_pair_idx').on(table.organizationId, table.sourceSystem, table.externalPersonId, table.userId),
+  check('ue_ingestion_person_crosswalk_external_check', sql`length(btrim(${table.externalPersonId})) > 0`),
+  check('ue_ingestion_person_crosswalk_user_check', sql`length(btrim(${table.userId})) > 0`),
+]);
+
+export const ueIngestionPersonResolutions = pgTable('ue_ingestion_person_resolutions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  batchId: uuid('batch_id').notNull(),
+  grievanceId: uuid('grievance_id').notNull(),
+  externalCaseId: varchar('external_case_id', { length: 255 }).notNull(),
+  personRole: varchar('person_role', { length: 20 }).notNull(),
+  userId: varchar('user_id', { length: 255 }).notNull(),
+  method: varchar('method', { length: 20 }).notNull(),
+  resolvedAt: timestamp('resolved_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('ue_ingestion_person_resolutions_case_role_idx').on(table.batchId, table.externalCaseId, table.personRole),
+  check('ue_ingestion_person_resolutions_role_check', sql`${table.personRole} IN ('member', 'representative')`),
+  check('ue_ingestion_person_resolutions_method_check', sql`${table.method} IN ('directory', 'crosswalk')`),
+  foreignKey({ name: 'ue_ingestion_person_resolutions_batch_fk', columns: [table.organizationId, table.batchId], foreignColumns: [ueIngestionBatchManifests.organizationId, ueIngestionBatchManifests.batchId] }),
+]);
+
+export const ueIngestionQuarantinedRecords = pgTable('ue_ingestion_quarantined_records', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: uuid('organization_id').notNull(),
+  batchId: uuid('batch_id').notNull(),
+  recordIndex: integer('record_index').notNull(),
+  externalCaseId: varchar('external_case_id', { length: 255 }).notNull(),
+  personRole: varchar('person_role', { length: 20 }).notNull(),
+  reasonCode: varchar('reason_code', { length: 40 }).notNull(),
+  recordFingerprint: varchar('record_fingerprint', { length: 64 }).notNull(),
+  quarantinedAt: timestamp('quarantined_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex('ue_ingestion_quarantined_records_record_idx').on(table.batchId, table.recordIndex, table.personRole),
+  check('ue_ingestion_quarantined_records_role_check', sql`${table.personRole} IN ('member', 'representative')`),
+  check('ue_ingestion_quarantined_records_reason_check', sql`${table.reasonCode} IN (
+    'PERSON_UNRESOLVED', 'PERSON_AMBIGUOUS', 'PERSON_CONFLICT', 'NOT_A_REPRESENTATIVE', 'REPRESENTATIVE_UNGOVERNED')`),
+  check('ue_ingestion_quarantined_records_fingerprint_check', sql`${table.recordFingerprint} ~ '^[0-9a-f]{64}$'`),
+  foreignKey({ name: 'ue_ingestion_quarantined_records_batch_fk', columns: [table.organizationId, table.batchId], foreignColumns: [ueIngestionBatchManifests.organizationId, ueIngestionBatchManifests.batchId] }),
+]);
+
 // ─── Type Exports ────────────────────────────────────────────────────────────
 
 export type IngestionBatch = typeof ingestionBatches.$inferSelect;

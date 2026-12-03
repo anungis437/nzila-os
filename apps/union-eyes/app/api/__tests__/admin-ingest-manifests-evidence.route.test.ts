@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const m = vi.hoisted(() => ({ withApi: vi.fn(), declare: vi.fn(), verify: vi.fn() }))
+const m = vi.hoisted(() => ({ withApi: vi.fn(), declare: vi.fn(), verify: vi.fn(), crosswalk: vi.fn() }))
 
 class TestApiError extends Error {
   constructor(readonly kind: string, message: string) { super(message) }
@@ -18,6 +18,7 @@ vi.mock('@/lib/api/framework', () => ({
 }))
 vi.mock('@/lib/ingestion/source-manifest', () => ({ declareSourceManifest: m.declare }))
 vi.mock('@/lib/ingestion/document-evidence', () => ({ verifyImportedDocumentContent: m.verify }))
+vi.mock('@/lib/ingestion/person-identity', () => ({ declarePersonCrosswalk: m.crosswalk }))
 
 const ORG = '11111111-1111-1111-1111-111111111111'
 const DOC = '33333333-3333-4333-8333-333333333333'
@@ -57,5 +58,15 @@ describe('admin ingestion manifest and document evidence routes', () => {
     await expect(call('aGVsbG8=')).rejects.toMatchObject({ kind: 'conflict', message: 'SOURCE_DIGEST_REQUIRED' })
     m.verify.mockResolvedValueOnce({ status: 'mismatch', state: 'digest_mismatch', digest: 'x', byteSize: 5 })
     expect(await call('aGVsbG8=')).toMatchObject({ status: 'mismatch' })
+  })
+
+  it('declares a person crosswalk as the caller, in the tenant transaction, and requires the organization', async () => {
+    const route = await import('../admin/ingest/person-crosswalk/route')
+    expect((route.POST as unknown as { config: { auth: { minRole: string }; rlsOrgContext: boolean } }).config).toMatchObject({ auth: { minRole: 'admin' }, rlsOrgContext: true })
+    m.crosswalk.mockResolvedValue({ declared: true })
+    const body = { source_system: 'legacy', external_person_id: 'EXT-1', user_id: 'user-1' }
+    expect(await route.POST({ body, organizationId: ORG, userId: 'u1' } as never)).toEqual({ declared: true })
+    expect(m.crosswalk).toHaveBeenCalledWith({ organizationId: ORG, sourceSystem: 'legacy', externalPersonId: 'EXT-1', userId: 'user-1', declaredBy: 'u1' })
+    await expect(route.POST({ body, userId: 'u1' } as never)).rejects.toThrow('Organization context required')
   })
 })

@@ -157,17 +157,25 @@ describe('ingestGrievanceBatch', () => {
 
   // ─── Dry-Run Mode ─────────────────────────────────────────────────────
 
-  it('returns success in dry-run without DB writes', async () => {
+  it('plans a dry run in a read-only transaction and claims nothing persisted (MIG-10)', async () => {
+    mocks.mockExecute.mockReset();
+    mocks.mockExecute.mockResolvedValue([]); // an empty store: no case has this source key yet
     const result = await ingestGrievanceBatch(
       [makeRecord()],
       makeOpts({ dryRun: true }),
     );
 
-    expect(result.status).toBe('completed');
+    expect(result.status).toBe('planned');
     expect(result.dryRun).toBe(true);
-    expect(result.batchId).toBe('dry-run');
-    expect(result.succeeded).toBe(1);
-    // Should only have called verifyOrganization (select), no inserts beyond that
+    expect(result.batchId).toBe('');
+    expect(result.succeeded).toBe(0);
+    expect(result.plan).toMatchObject({ persisted: false, counts: { insert: 1, update: 0, refuse: 0, quarantine: 0 } });
+    // The first statement switches the transaction to read-only, and no INSERT, UPDATE or DELETE is issued.
+    const { PgDialect } = await import('drizzle-orm/pg-core');
+    const statements = mocks.mockExecute.mock.calls.map(([q]: [unknown]) => new PgDialect().sqlToQuery(q as never).sql);
+    expect(statements[0]).toContain('transaction_read_only = on');
+    expect(statements.some((text: string) => /\b(INSERT|UPDATE|DELETE)\b/.test(text))).toBe(false);
+    expect(mocks.mockInsert).not.toHaveBeenCalled();
   });
 
   // ─── §1: Successful Ingestion ─────────────────────────────────────────

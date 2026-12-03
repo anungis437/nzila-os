@@ -61,6 +61,11 @@ export interface IngestionGrievanceRecord {
   }>;
   assigned_to?: string;
   filed_by?: string;
+  /** Governed identity (MIG-06): a directory user id, or a source person id declared in the person crosswalk. */
+  grievant_user_id?: string;
+  grievant_external_id?: string;
+  representative_user_id?: string;
+  representative_external_id?: string;
   source_system?: string;
 }
 
@@ -126,6 +131,10 @@ export function computeRecordFingerprint(record: IngestionGrievanceRecord): stri
     filed: record.filed_date,
     assigned: record.assigned_to,
     filedBy: record.filed_by,
+    grievantUser: record.grievant_user_id,
+    grievantExternal: record.grievant_external_id,
+    representativeUser: record.representative_user_id,
+    representativeExternal: record.representative_external_id,
     timeline: record.timeline,
     documents: record.documents,
   })).digest('hex');

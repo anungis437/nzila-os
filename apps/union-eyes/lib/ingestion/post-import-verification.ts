@@ -46,6 +46,8 @@ export interface VerificationResult {
     sourceManifestId: string | null;
     predecessorBatchId: string | null;
     successorBatchId: string | null;
+    /** Records refused because a member or representative did not resolve through governed identity (MIG-06). */
+    quarantinedRecords: number;
   };
 }
 
@@ -263,6 +265,15 @@ export async function verifyImportBatch(batchId: string): Promise<VerificationRe
     checks.push({ check: 'document_evidence_missing', severity: 'error', message: `${evidence!.without_evidence} document(s) have no content evidence record`, count: evidence!.without_evidence });
   }
 
+  // §12.12: People that did not resolve through governed identity (MIG-06). Their records were not imported.
+  const [quarantine] = await db.execute(sql`
+    SELECT count(DISTINCT record_index)::int AS n FROM ue_ingestion_quarantined_records WHERE batch_id = ${batchId}::uuid
+  `) as Array<{ n: number }>;
+  const quarantinedRecords = quarantine?.n ?? 0;
+  if (quarantinedRecords > 0) {
+    checks.push({ check: 'records_quarantined', severity: 'error', message: `${quarantinedRecords} record(s) were quarantined because a member or representative did not resolve to exactly one active member`, count: quarantinedRecords });
+  }
+
   const passed = !checks.some((c) => c.severity === 'error');
 
   const result: VerificationResult = {
@@ -280,6 +291,7 @@ export async function verifyImportBatch(batchId: string): Promise<VerificationRe
       sourceManifestId: manifest?.source_manifest_id ?? null,
       predecessorBatchId: manifest?.predecessor_batch_id ?? null,
       successorBatchId: manifest?.successor_batch_id ?? null,
+      quarantinedRecords,
     },
   };
 

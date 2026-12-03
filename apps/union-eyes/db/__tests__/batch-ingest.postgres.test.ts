@@ -52,6 +52,7 @@ const ingest = URL ? await import('@/lib/ingestion/batch-ingest') : null
 const verification = URL ? await import('@/lib/ingestion/post-import-verification') : null
 const manifests = URL ? await import('@/lib/ingestion/source-manifest') : null
 const evidence = URL ? await import('@/lib/ingestion/document-evidence') : null
+const identity = URL ? await import('@/lib/ingestion/person-identity') : null
 
 const SOURCE = 'legacy-case-system'
 const IMPORTER = 'importer-1'
@@ -478,5 +479,84 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: 'bound-system', caseIds: ['B-1'], expectedDocumentCount: 0, declaredBy: IMPORTER }))
     await expect(importAs(OTHER, [record(OTHER, 'B-1')], 'bound-system', { sourceManifestId: declared.manifestId })).rejects.toBeDefined()
     expect((await rows(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND external_case_id = 'B-1'`, [OTHER]))[0].n).toBe(0)
+  })
+
+  it('resolves people only through governed identity and quarantines anyone who does not resolve to exactly one active member (MIG-06)', async () => {
+    const ID_SYS = 'identity-system'
+    const STEWARD = `steward-${sfx}`
+    const MEMBER = `member-${sfx}`
+    await seedDeclaredCanonicalActor(admin, STEWARD, ORG, 'steward')
+    await seedDeclaredCanonicalActor(admin, MEMBER, ORG, 'member')
+    const declare = (external: string, user: string) => run(ORG, () => identity!.declarePersonCrosswalk({ organizationId: ORG, sourceSystem: ID_SYS, externalPersonId: external, userId: user, declaredBy: IMPORTER }))
+    expect(await declare('EXT-1', MEMBER)).toEqual({ declared: true })
+    expect(await declare('EXT-1', MEMBER)).toEqual({ declared: false })
+    await declare('EXT-2', MEMBER)
+    await declare('EXT-2', STEWARD)
+    expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.person_crosswalk.declared'`, [ORG]))[0].n).toBe(3)
+
+    const result = await importAs(ORG, [
+      record(ORG, 'ID-1', { grievant_external_id: 'EXT-1' }),
+      record(ORG, 'ID-2', { grievant_external_id: 'EXT-2' }),
+      record(ORG, 'ID-3', { grievant_user_id: `nobody-${sfx}` }),
+      record(ORG, 'ID-4', { assigned_to: 'Steward on the old system' }),
+      record(ORG, 'ID-5', { grievant_user_id: STEWARD, grievant_external_id: 'EXT-1' }),
+      record(ORG, 'ID-6', { grievant_user_id: MEMBER, grievant_external_id: 'EXT-1', representative_user_id: STEWARD }),
+      record(ORG, 'ID-7', { representative_user_id: MEMBER }),
+    ] as never, ID_SYS)
+    expect(result).toMatchObject({ status: 'partial', succeeded: 2, failed: 5 })
+
+    const linked = await rows(`SELECT g.external_case_id, g.represented_member_user_id member, g.grievant_name FROM grievances g WHERE g.organization_id = $1 AND g.source_system = $2 ORDER BY 1`, [ORG, ID_SYS])
+    expect(linked).toEqual([
+      { external_case_id: 'ID-1', member: MEMBER, grievant_name: 'Pat Member' },
+      { external_case_id: 'ID-6', member: MEMBER, grievant_name: 'Pat Member' },
+    ])
+    expect(await rows(`SELECT external_case_id, person_role, user_id, method FROM ue_ingestion_person_resolutions WHERE batch_id = $1 ORDER BY 1, 2`, [result.batchId])).toEqual([
+      { external_case_id: 'ID-1', person_role: 'member', user_id: MEMBER, method: 'crosswalk' },
+      { external_case_id: 'ID-6', person_role: 'member', user_id: MEMBER, method: 'directory' },
+      { external_case_id: 'ID-6', person_role: 'representative', user_id: STEWARD, method: 'directory' },
+    ])
+    // Ambiguous, unknown, conflicting, ungoverned and non-representative people are quarantined with the reason, never guessed.
+    expect(await rows(`SELECT external_case_id, person_role, reason_code FROM ue_ingestion_quarantined_records WHERE batch_id = $1 ORDER BY 1, 2`, [result.batchId])).toEqual([
+      { external_case_id: 'ID-2', person_role: 'member', reason_code: 'PERSON_AMBIGUOUS' },
+      { external_case_id: 'ID-3', person_role: 'member', reason_code: 'PERSON_UNRESOLVED' },
+      { external_case_id: 'ID-4', person_role: 'representative', reason_code: 'REPRESENTATIVE_UNGOVERNED' },
+      { external_case_id: 'ID-5', person_role: 'member', reason_code: 'PERSON_CONFLICT' },
+      { external_case_id: 'ID-7', person_role: 'representative', reason_code: 'NOT_A_REPRESENTATIVE' },
+    ])
+    expect((await rows(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND external_case_id IN ('ID-2','ID-3','ID-4','ID-5','ID-7')`, [ORG]))[0].n).toBe(0)
+    const verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.checks.find((c) => c.check === 'records_quarantined')).toMatchObject({ severity: 'error', count: 5 })
+    await expect(admin.query(`UPDATE ue_ingestion_person_crosswalk SET user_id = 'x' WHERE organization_id = $1`, [ORG])).rejects.toThrow(/UE_INGESTION_RECORD_IMMUTABLE/)
+  })
+
+  it('plans a dry run against what is stored and writes nothing at all (MIG-10)', async () => {
+    const tables = ['grievances', 'grievance_timeline_events', 'documents', 'document_versions', 'document_links', 'ingestion_batches', 'ingestion_records',
+      'ue_ingestion_batch_manifests', 'ue_ingestion_record_provenance', 'ue_imported_document_evidence', 'ue_ingestion_person_resolutions',
+      'ue_ingestion_quarantined_records', 'ue_ingestion_source_manifests', 'public.audit_logs']
+    const snapshot = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await rows(`SELECT count(*)::int n FROM ${t}`))[0].n])))
+    const before = await snapshot()
+    const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: SOURCE, caseIds: ['C-1', 'DRY-NEW'], expectedDocumentCount: 0, declaredBy: IMPORTER }))
+    const afterDeclare = await snapshot()
+    const dry = await importAs(ORG, [
+      record(ORG, 'DRY-NEW'),
+      record(ORG, 'C-1', { title: 'Title only a dry run proposes', documents: [{ external_id: 'D-1', name: 'Grievance form (signed).pdf', file_type: 'pdf', file_url: 'https://files.example.test/form.pdf' }] }),
+      record(ORG, 'E-1'),
+      record(ORG, 'P-1'),
+      record(ORG, 'DRY-Q', { grievant_user_id: `nobody-${sfx}` }),
+    ], SOURCE, { sourceManifestId: declared.manifestId })
+    expect(dry).toMatchObject({ status: 'planned', dryRun: true, batchId: '', succeeded: 0 })
+    expect(dry.plan).toMatchObject({ persisted: false, counts: { insert: 1, update: 1, refuse: 2, quarantine: 1 } })
+    expect(dry.plan!.records.map((r) => [r.externalId, r.operation, r.reasons])).toEqual([
+      ['DRY-NEW', 'insert', []],
+      ['C-1', 'update', []],
+      ['E-1', 'refuse', ['CASE_CHANGED_AFTER_IMPORT']],
+      ['P-1', 'refuse', ['PLATFORM_CASE_WITH_SOURCE_KEY']],
+      ['DRY-Q', 'quarantine', ['member:PERSON_UNRESOLVED']],
+    ])
+    expect(dry.plan!.manifest).toEqual({ manifestId: declared.manifestId, missing: [], unexpected: [] })
+    // Nothing was written by the dry run: every count is what it was after the manifest declaration.
+    expect(await snapshot()).toEqual(afterDeclare)
+    expect(afterDeclare['ue_ingestion_source_manifests']).toBe(before['ue_ingestion_source_manifests'] + 1)
+    expect((await rows(`SELECT title FROM grievances WHERE organization_id = $1 AND external_case_id = 'C-1' AND source_system = $2`, [ORG, SOURCE]))[0].title).not.toBe('Title only a dry run proposes')
   })
 })

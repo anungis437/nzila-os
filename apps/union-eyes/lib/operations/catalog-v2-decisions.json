@@ -7584,6 +7584,36 @@
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction (app/api/admin/ingest/route.ts, admin-only) on the tenant runtime identity. Runtime DML: one manifest per batch (INSERT, chained to its predecessor under a transaction lock; one root and one successor per batch by unique index) and one seal with the outcome (UPDATE); a trigger refuses any other change and DELETE."
     },
     {
+      "table": "ue_ingestion_person_crosswalk",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0098 and protected by scoped 0071 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction on the tenant runtime identity. Runtime DML: an administrator declares a source person id as a directory user (INSERT, audited); imports read it. A trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_ingestion_person_resolutions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0098 and protected by scoped 0071 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction on the tenant runtime identity. Runtime DML: one append-only row per imported case and role naming the directory user the import linked. A trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_ingestion_quarantined_records",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0098 and protected by scoped 0071 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction on the tenant runtime identity. Runtime DML: one append-only row per record refused because its people could not be resolved (reason only, no source values). A trigger refuses UPDATE and DELETE."
+    },
+    {
       "table": "ue_ingestion_record_provenance",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
@@ -8263,7 +8293,7 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "4c3b11366451e36234ad0deacbf0b3642844ca02e84212c081c5f68095303b8c",
+    "sourcePlanDigest": "2e9a3837057e191b3cb384a01edfdf4c0e07a24c498ee24fe7a36e97c43e2981",
     "currentFunctions": [
       {
         "schema": "public",

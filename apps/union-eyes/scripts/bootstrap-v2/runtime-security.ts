@@ -380,6 +380,9 @@ export async function* iterateRuntimeSecurityReports(
     },
     ue_ingestion_batch_manifests: { record_digest: 'a'.repeat(64), mapping_digest: 'b'.repeat(64), record_count: 0 },
     ue_ingestion_record_provenance: { record_fingerprint: 'c'.repeat(64) },
+    // Imported person identity (platform 0098): a member resolved from the directory, a quarantined unresolved member.
+    ue_ingestion_person_resolutions: { person_role: 'member', method: 'directory' },
+    ue_ingestion_quarantined_records: { person_role: 'member', reason_code: 'PERSON_UNRESOLVED', record_fingerprint: 'd'.repeat(64) },
     ue_authority_resource_relationships: { origin: 'explicit' },
     // assign: no source staff, a target staff, through a triage designation.
     message_thread_assignments: {

@@ -36,6 +36,8 @@ import {
   type IngestionGrievanceRecord,
   type ValidationResult,
 } from './validation-pipeline';
+import { resolveRecordPeople, type PersonResolution } from './person-identity';
+import { planIngestion, type DryRunPlan } from './dry-run';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -54,7 +56,7 @@ export interface IngestionOptions {
 
 export interface IngestionResult {
   batchId: string;
-  status: 'completed' | 'partial' | 'failed';
+  status: 'completed' | 'partial' | 'failed' | 'planned';
   validation: ValidationResult;
   totalRecords: number;
   succeeded: number;
@@ -63,6 +65,8 @@ export interface IngestionResult {
   errors: Array<{ index: number; externalId: string; error: string }>;
   dryRun: boolean;
   durationMs: number;
+  /** Present on a dry run only: the planned operation of every record. Nothing was persisted. */
+  plan?: DryRunPlan;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -148,7 +152,21 @@ async function ingestGrievanceRecord(
       };
     }
 
-    const resolvedId = await db.transaction((tx) => writeGrievanceRecord(tx, record, batchId, opts, importTime));
+    // People resolve through governed identity before anything of the record is written (MIG-06). A person who does not
+    // resolve to exactly one active member is quarantined with the reason; the record is not imported.
+    const people = await resolveRecordPeople(opts.organizationId, opts.sourceSystem, record);
+    const held = [people.member, people.representative].filter((p): p is Extract<PersonResolution, { status: 'quarantined' }> => p.status === 'quarantined');
+    if (held.length) {
+      for (const person of held) {
+        await db.execute(sql`
+          INSERT INTO ue_ingestion_quarantined_records (organization_id, batch_id, record_index, external_case_id, person_role, reason_code, record_fingerprint)
+          VALUES (${opts.organizationId}::uuid, ${batchId}::uuid, ${recordIndex}, ${externalId}, ${person.role}, ${person.reason}, ${computeRecordFingerprint(record)})
+        `);
+      }
+      return { status: 'failed', error: `QUARANTINED:${held.map((p) => `${p.role}:${p.reason}`).join(',')}` };
+    }
+
+    const resolvedId = await db.transaction((tx) => writeGrievanceRecord(tx, record, batchId, opts, importTime, people));
     return { status: 'succeeded', resolvedId };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -169,8 +187,10 @@ async function writeGrievanceRecord(
   batchId: string,
   opts: IngestionOptions,
   importTime: Date,
+  people: { member: PersonResolution; representative: PersonResolution },
 ): Promise<string> {
   const externalId = record.external_case_id;
+  const memberUserId = people.member.status === 'resolved' ? people.member.userId : null;
 
   // §1: Compute fingerprint for idempotency
   const fingerprint = computeRecordFingerprint(record);
@@ -204,7 +224,7 @@ async function writeGrievanceRecord(
       grievance_number, external_case_id, import_fingerprint,
       organization_id, type, status, priority, step,
       title, description,
-      grievant_name, grievant_email,
+      grievant_name, grievant_email, represented_member_user_id,
       incident_date, filed_date,
       source_system, imported_at, import_batch_id,
       created_at, updated_at
@@ -213,7 +233,7 @@ async function writeGrievanceRecord(
       ${opts.organizationId}::uuid,
       ${record.type}, ${grievanceStatus}, ${priority}, ${step},
       ${record.title.trim()}, ${record.description.trim()},
-      ${grievantName}, ${grievantEmail ?? null},
+      ${grievantName}, ${grievantEmail ?? null}, ${memberUserId},
       ${incidentDate ? sql`${incidentDate}::timestamptz` : sql`NULL`},
       ${filedDate}::timestamptz,
       ${opts.sourceSystem}, ${importTime.toISOString()}::timestamptz, ${batchId}::uuid,
@@ -292,6 +312,17 @@ async function writeGrievanceRecord(
       ${importTime.toISOString()}::timestamptz
     )
   `);
+
+  // Who the import linked, in which role and how (directory or declared crosswalk). The represented member is written on the
+  // case when it is first imported; a re-import does not move it. A representative is recorded here only: assigning a case
+  // handler is decided by the authority kernel, not by an import.
+  for (const person of [people.member, people.representative]) {
+    if (person.status !== 'resolved') continue;
+    await tx.execute(sql`
+      INSERT INTO ue_ingestion_person_resolutions (organization_id, batch_id, grievance_id, external_case_id, person_role, user_id, method)
+      VALUES (${opts.organizationId}::uuid, ${batchId}::uuid, ${grievanceId}::uuid, ${externalId}, ${person.role}, ${person.userId}, ${person.method})
+    `);
+  }
 
   // §6: Document normalization. A document is the canonical set the upload routes write: the documents row (one per organization, source system and external id,
   // so a re-import finds it again), its first version (the file as the source holds it, unverified), and the document_links row that makes it the case's.
@@ -419,19 +450,22 @@ export async function ingestGrievanceBatch(
     };
   }
 
-  // Dry-run mode: return validation results without DB writes
+  // Dry run (MIG-10): plan every record against what is stored, in a read-only transaction. No batch, no claimed success:
+  // nothing succeeded, because nothing ran.
   if (opts.dryRun) {
+    const plan = await planIngestion(records, opts);
     return {
-      batchId: 'dry-run',
-      status: 'completed',
+      batchId: '',
+      status: 'planned',
       validation,
       totalRecords: records.length,
-      succeeded: records.length,
+      succeeded: 0,
       failed: 0,
       skipped: 0,
       errors: [],
       dryRun: true,
       durationMs: Date.now() - startTime,
+      plan,
     };
   }
 

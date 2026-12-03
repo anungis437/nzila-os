@@ -438,6 +438,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-migration-provenance",
         "note": "Row security for the ingestion provenance relations (platform 0091): FORCE RLS + the direct-org tenant policy on all four. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
+      },
+      {
+        "tag": "0071_import_person_identity_rls_closure",
+        "sha256": "73a5c1ae1a16c17474c69885628bea20df5e7e348276769b01086f8ea6aa3ae6",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-import-dryrun-identity",
+        "note": "Row security for the import person identity relations (platform 0098): FORCE RLS + the direct-org tenant policy on all three. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
       }
     ],
     "platform": [
@@ -965,6 +972,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "feat/ue-migration-provenance",
         "note": "MIG-02/03/05/07/09/11: immutable tenant-bound expected source manifests; one sealed manifest per import batch, chained to its predecessor (one root and one successor per batch); append-only per-record provenance with raw source values, mapped values, the exact record fingerprint and the import observation time; imported document evidence (declared digest, verification state, scan state) verified once. RLS is scoped (cache) 0064."
+      },
+      {
+        "tag": "0098_import_person_identity",
+        "sha256": "0459f4f7aa688d2fd8abfb8ade4424c13d973c972c33ce739e028e0583f5ea91",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-import-dryrun-identity",
+        "note": "MIG-06: an administrator-declared person crosswalk (source person id -> directory user; more than one declaration makes the id ambiguous), append-only per-case person resolutions, and append-only quarantined records (reason only) for people that do not resolve to exactly one active member. Immutable via the 0091 guard. RLS is scoped (cache) 0071."
       }
     ]
   }
