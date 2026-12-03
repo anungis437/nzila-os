@@ -792,6 +792,9 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/scripts/lib/source-projection-memo.ts',
     'apps/union-eyes/db/schema/domains/infrastructure/alerting.ts',
     'apps/union-eyes/db/schema/domains/infrastructure/operational-controls.ts',
+    // Read at runtime by db/auth/operational-controls-authority.ts and support-grant-current-programme.ts.
+    'apps/union-eyes/db/migrations-cache/0080_operational_controls_rls_closure.sql',
+    'apps/union-eyes/db/migrations-platform/0115_support_grant_authority_closure.sql',
     'apps/union-eyes/backend/auth_core/member_lifecycle_models.py',
     'apps/union-eyes/db/schema/tenant-exit-schema.ts',
     'apps/union-eyes/db/auth/tenant-exit-guards.ts',
