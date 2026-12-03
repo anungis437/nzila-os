@@ -105,7 +105,7 @@ id = "sourcegraph-access-token"
   [[rules.allowlists]]
   description = "Git commit and blob IDs pinned by native historical-source fixtures and runners"
   condition = "AND"
-  paths = ['''^(?:apps/union-eyes/db/__tests__/fixtures/p4-round58-published-source-v1\.json|tooling/scripts/ue-native-historical-(?:phases|published-source)\.mjs|tooling/scripts/lib/ue-historical-profile-programmes/[a-z-]+\.mjs)$''']
+  paths = ['''^(?:apps/union-eyes/db/__tests__/fixtures/p4-round58-published-source-v1\.json|tooling/scripts/ue-native-historical-(?:phases|published-source)\.mjs|tooling/scripts/lib/ue-historical-profile-programmes/[a-z-]+\.mjs|tooling/scripts/lib/ue-historical-source-schema-contract\.test\.mjs)$''']
   regexes = ['''^[0-9a-f]{40}$''']
 
 [[rules]]

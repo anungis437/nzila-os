@@ -64,7 +64,7 @@
       "ordinal": 7,
       "fullName": "declared-versus-physical convergence rolls the integrity migrations and then the shape migrations back and applies them again",
       "caseKeySha256": "ba055e70f66da652de35e4179796cccfc753086f3a3bdfe1a195f9f49bb4b666",
-      "profile": "LEGACY_0103_0077_CONVERGENCE_CA194_DECLARATIONS",
+      "profile": "LEGACY_0103_0077_CONVERGENCE_DECLARATIONS",
       "beforePhase": "BASELINE",
       "afterPhase": "BASELINE",
       "requiresReminderDuplicateFixture": false,
@@ -304,7 +304,7 @@
       },
       {
         "path": "apps/union-eyes/db/migrations-platform/0104_case_procedure_sources.sql",
-        "sha256": "90145eb1d5e6a09d22509d40249d02583e3f7e4974a68bc877c4e63b10ee1687"
+        "sha256": "0c062fdce555e45c612660ad4e643e5efcfdedac89426d3aa4c767fff862c0d2"
       }
     ]
   },
@@ -329,7 +329,65 @@
             "C0055_REAPPLY"
           ]
         }
-      ]
+      ],
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": null,
+        "declarationPurpose": null,
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE"
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "catalogue": "SOURCE_PREIMAGE"
+          },
+          "C0055_ROLLBACK": {
+            "programmes": [
+              "C0055_ROLLBACK"
+            ]
+          },
+          "C0055_REAPPLY": {
+            "programmes": [
+              "C0055_ROLLBACK",
+              "C0055_REAPPLY"
+            ]
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
     },
     "LEGACY_0103_0077_P0079": {
       "family": "LEGACY_PROTOCOL",
@@ -351,7 +409,67 @@
             "P0079_REAPPLY"
           ]
         }
-      ]
+      ],
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": null,
+        "declarationPurpose": null,
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE"
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order.",
+          "The reminder duplicate-key fixture is exercised and rolled back in a SOURCE transaction before any phase."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "catalogue": "SOURCE_PREIMAGE",
+            "fixture": "UE_LEGACY_PENDING_KEY_CONFLICT/1 duplicate-key prestate and immutable rollback refusal"
+          },
+          "P0079_ROLLBACK": {
+            "programmes": [
+              "P0079_ROLLBACK"
+            ]
+          },
+          "P0079_REAPPLY": {
+            "programmes": [
+              "P0079_ROLLBACK",
+              "P0079_REAPPLY"
+            ]
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
     },
     "LEGACY_0103_0077_P0061_C0052": {
       "family": "LEGACY_PROTOCOL",
@@ -374,7 +492,67 @@
           ]
         }
       ],
-      "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9"
+      "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+      "declarationPurpose": "declared",
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "declarationPurpose": "declared",
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE"
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "catalogue": "SOURCE_PREIMAGE"
+          },
+          "DECLARED_EMPTY": {
+            "programmes": [
+              "DECLARED_DROP"
+            ]
+          },
+          "DECLARED_REAPPLIED": {
+            "programmes": [
+              "DECLARED_DROP",
+              "DECLARED_REAPPLY"
+            ],
+            "declaredManifest": "every difference is a MISSING union_eyes_runtime/system DML grant; none skipped; more than 60 wanted"
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
     },
     "CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR": {
       "family": "CANONICAL_ACCEPTED_PREDECESSOR",
@@ -396,7 +574,7 @@
         }
       ]
     },
-    "LEGACY_0103_0077_CONVERGENCE_CA194_DECLARATIONS": {
+    "LEGACY_0103_0077_CONVERGENCE_DECLARATIONS": {
       "family": "LEGACY_PROTOCOL",
       "phases": [
         {
@@ -425,7 +603,118 @@
           ]
         }
       ],
-      "declarationPublication": "ca194fc070aee492d96e81b6874f5ac98702b740"
+      "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+      "declarationPurpose": "convergence",
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "declarationPurpose": "convergence",
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE",
+          "residual": {
+            "version": "UE_HISTORICAL_CONVERGENCE_RESIDUAL/1",
+            "rule": "An expected BASELINE finding names an object the declaration publication's ORM declares whose creating DDL the publication holds only outside the prefix (a later platform/scoped migration file or a canonical installer statement), and which no prefix migration, legacy bootstrap input or database-effective Django migration of the candidate creates.",
+            "kinds": [
+              "TABLE_ABSENT",
+              "MISSING_COLUMN",
+              "NULLABLE_DECLARED_BUT_REQUIRED",
+              "UNIQUE_ABSENT",
+              "FK_ABSENT",
+              "INDEX_ABSENT",
+              "CHECK_ABSENT"
+            ],
+            "classes": [
+              "LATER_PUBLICATION_MIGRATION",
+              "PUBLICATION_CANONICAL_INSTALLER"
+            ],
+            "outsideSources": {
+              "laterMigrations": [
+                "apps/union-eyes/db/migrations-platform",
+                "apps/union-eyes/db/migrations-cache"
+              ],
+              "canonicalInstaller": "docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json#statements"
+            },
+            "candidatePrefixSources": [
+              "prefix journal entries",
+              "tooling/sql/union-eyes-qa-baseline.sql",
+              "apps/union-eyes/backend/*/migrations (database-effective operations only)"
+            ],
+            "comparison": "BASELINE residual equals the derived set exactly; an unexpected strict finding or an absent expected finding fails"
+          }
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order.",
+          "The declaration publication's ORM is measured through its own closed published source graph, never current source.",
+          "Integrity and shape phase pins are the original schema-convergence test's pins, applied to findings outside the source-derived residual."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "residual": "EXACT",
+            "protocolStrictFindings": 0
+          },
+          "INTEGRITY_OPEN": {
+            "residual": "EXACT",
+            "protocolStrictFindings": 0,
+            "protocolCounts": {
+              "FK_ABSENT": 293,
+              "INDEX_ABSENT": 792,
+              "CHECK_ABSENT": 36,
+              "NOT_NULL_ABSENT": 294
+            }
+          },
+          "SHAPE_OPEN": {
+            "residual": "SUBSET",
+            "protocolStrictCounts": {
+              "TABLE_ABSENT": 14
+            },
+            "protocolStrictGreaterThan": {
+              "MISSING_COLUMN": 2000,
+              "UNIQUE_ABSENT": 80,
+              "NO_DB_DEFAULT": 700
+            },
+            "protocolStrictAbsent": [
+              "NARROWER_PHYSICAL",
+              "ENUM_MEMBER_ABSENT"
+            ]
+          },
+          "REAPPLIED": {
+            "residual": "EXACT",
+            "protocolStrictFindings": 0,
+            "countsEqual": "BASELINE"
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
     }
   },
   "acceptedDescriptorSource": {

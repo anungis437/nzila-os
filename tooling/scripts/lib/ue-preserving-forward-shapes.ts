@@ -10,7 +10,7 @@ import type {UpgradeObject, UpgradeStatement} from './ue-v2-forward-upgrade'
 
 const pins: Record<string,string> = {
   'apps/union-eyes/db/migrations-platform/0103_member_history_integrity.sql':'04dfaa96b3b870a979e4a886465ee6d36313ff80e28c8da4b7bfce05345bfec2',
-  'apps/union-eyes/db/migrations-platform/0104_case_procedure_sources.sql':'90145eb1d5e6a09d22509d40249d02583e3f7e4974a68bc877c4e63b10ee1687',
+  'apps/union-eyes/db/migrations-platform/0104_case_procedure_sources.sql':'0c062fdce555e45c612660ad4e643e5efcfdedac89426d3aa4c767fff862c0d2',
 }
 const q=(s:string)=>{assert(/^[a-z_][a-z0-9_]{0,62}$/.test(s),'UE_UPGRADE_SHAPE_IDENTIFIER_REFUSED');return '"'+s+'"'}
 const table=(id:string)=>{const [schema,name,column,...extra]=id.split('.');assert(!extra.length&&column,'UE_UPGRADE_SHAPE_IDENTITY_REFUSED');return {name:q(schema)+'.'+q(name),column:q(column)}}

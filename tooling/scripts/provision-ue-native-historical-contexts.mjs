@@ -37,11 +37,13 @@ async function verifyResults() {
   const contexts = boundJson(config.additionalBindings)
   for (const binding of contexts.bindings) {
     const profile = api.readAdditionalSourceProfile(source, programme, fs.readFileSync(binding.sourceProfile.path), binding.sourceProfile.sha256)
-    const client = await connect(boundJson(binding.operatorCredential).connectionString)
+    // A managed canonical predecessor denies its operator the application schema; it is read as the owner through the installer.
+    const managed = Boolean(binding.installerCredential)
+    const client = await connect(boundJson(managed ? binding.installerCredential : binding.operatorCredential).connectionString)
     try {
       const finalCase = source.definition.cases.filter(row => row.profile === binding.profileId).at(-1)
       const expected = profile.artifact.phases.find(row => row.id === finalCase.afterPhase)
-      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;SET LOCAL search_path=pg_catalog,public')
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;' + (managed ? 'SET LOCAL ROLE ue_v2_owner;' : '') + 'SET LOCAL search_path=pg_catalog,public')
       try {
         assert.equal(api.additionalDigest(await preimage.observeHistoricalProtocolCatalogue(client, catalogue)), expected.catalogueDigest)
         assert.deepEqual(api.compareProtocolComments(expected.comments, await api.observeProtocolComments(client, programme)), [])
@@ -91,7 +93,7 @@ async function provision() {
   for (const purpose of ['declared', 'convergence']) {
     const graphOut = path.join(out, 'published-' + purpose)
     await run('published-' + purpose, 'tooling/scripts/ue-native-historical-published-source.mjs', [purpose, graphOut])
-    const referenceFile = reference(path.join(graphOut, 'SOURCE_GRAPH.json')); graphs[boundJson(referenceFile).publication] = referenceFile
+    const referenceFile = reference(path.join(graphOut, 'SOURCE_GRAPH.json')); assert.equal(boundJson(referenceFile).kind, purpose === 'convergence' ? 'DECLARATION_MEASUREMENT_ONLY' : 'DECLARED_MANIFEST_MEASUREMENT_ONLY'); graphs[purpose] = referenceFile
   }
   const minimum = await import('./lib/ue-historical-minimum-installer.mjs'); const minimumSelection = await minimum.loadPublished6aMinimumInstaller(W); boundary()
   if (process.argv.includes('--preflight-only')) { writePrivate(path.join(out, 'PURE_PUBLISHED_PREFLIGHT.json'), { classification: 'EXACT_PUBLISHED_SOURCE_AND_TOOLCHAIN_ONLY', sourceSnapshot: sourceReference, graphs, toolchainAdmission: reference(path.join(out, 'published-toolchain-admission/PUBLISHED_TOOLCHAIN_ADMISSION.json')), minimumSelection: minimumSelection.provenance, historicalResourcesCreated: false, nativeExecuted: false }); return }

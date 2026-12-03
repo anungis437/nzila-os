@@ -495,7 +495,7 @@ export const ENTERPRISE_WORKFLOW_GUARDS: readonly PhysicalGuardContract[] = [
       },
       {
         "path": "apps/union-eyes/db/migrations-platform/0104_case_procedure_sources.sql",
-        "sha256": "90145eb1d5e6a09d22509d40249d02583e3f7e4974a68bc877c4e63b10ee1687"
+        "sha256": "0c062fdce555e45c612660ad4e643e5efcfdedac89426d3aa4c767fff862c0d2"
       }
     ],
     "tables": [

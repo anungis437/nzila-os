@@ -38,7 +38,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-          fetch-depth: 0 # exact fbd/ca194/6a60 source measurements require their ancestor blobs
+          fetch-depth: 0 # exact fbd697/6a60/3c57 source measurements and the historical source-to-schema ancestry check require full history
 
       - name: Verify JavaScript parser accepts runtime entrypoint before any dependencies or Docker
         run: |
@@ -248,7 +248,7 @@ jobs:
 
       - name: Prove independent historical context composition and refusal controls
         if: matrix.pg == '16'
-        run: node --test tooling/scripts/lib/ue-historical-native-bindings.test.mjs tooling/scripts/lib/ue-published-toolchain-config.test.mjs
+        run: node --test tooling/scripts/lib/ue-historical-native-bindings.test.mjs tooling/scripts/lib/ue-published-toolchain-config.test.mjs tooling/scripts/lib/ue-historical-source-schema-contract.test.mjs
 
       - name: Materialize the existing reviewed managed predecessor input
         if: matrix.pg == '16'
