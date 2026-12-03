@@ -19,23 +19,23 @@
   },
   "networkObservations": [
     {
-      "pid": 70514,
+      "pid": 72954,
       "transport": "PIPE",
-      "targetDigest": "db8b5f596008951ad9a4901f1a402b8af125915cad5dc68d660da2a8eb0286e3",
+      "targetDigest": "6cf7f288aa081eeba45f981224526d4c87df9a412c89970579105a2c1d2725de",
       "targetClass": "NON_LOOPBACK",
       "port": null,
       "allowed": false
     },
     {
-      "pid": 70514,
+      "pid": 72954,
       "transport": "TCP",
       "targetDigest": "e68d7e12d9776348d462de5ee22f2686672cf11f6926af7b627ffc0ffa18b73f",
       "targetClass": "LOOPBACK",
-      "port": 60880,
+      "port": 49303,
       "allowed": true
     },
     {
-      "pid": 70514,
+      "pid": 72954,
       "transport": "DNS_LOOKUP",
       "targetDigest": "e68d7e12d9776348d462de5ee22f2686672cf11f6926af7b627ffc0ffa18b73f",
       "targetClass": "LOOPBACK",
