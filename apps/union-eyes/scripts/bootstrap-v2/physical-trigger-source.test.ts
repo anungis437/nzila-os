@@ -7,6 +7,7 @@ import { AUTHORITY_PHYSICAL_GUARDS } from '../../db/auth/authority-physical-guar
 import { REWARD_NOMINATION_GUARDS } from '../../db/auth/reward-nomination-guards'
 import { sourcePhysicalTriggers } from '../../db/auth/physical-guard-catalog'
 import { compileQueuedCaseMailSql, QUEUED_CASE_MAIL_OPERATION } from '../../db/auth/queued-case-mail'
+import { compileDeadlineReminderAuthoritySql, DEADLINE_REMINDER_OPERATION } from '../../db/auth/deadline-reminder-authority'
 import { projectSourcePhysicalTriggers } from './physical-trigger-source'
 import type { V2Plan } from './source'
 import { currentSecurityPrograms, CURRENT_CASE_GUARDS } from '../../../../tooling/scripts/lib/union-eyes-current-security-programs'
@@ -43,6 +44,30 @@ describe('complete current trigger source projection', () => {
       table_owner:'ue_v2_owner',tgtype:5,is_constraint:false,columns:[],old_table:null,new_table:null,
       condition:{kind:'text-equality',row:'new',column:'operation',value:QUEUED_CASE_MAIL_OPERATION},
     })
+  })
+
+  it('projects the complete six deadline capability/source-lock attachments with exact ledger purpose',async()=>{
+    const triggers=await projectSourcePhysicalTriggers([], [compileDeadlineReminderAuthoritySql()],owners)
+    expect(triggers.map(trigger=>`${trigger.table_name}|${trigger.name}`).sort()).toEqual([
+      'claim_deadlines|ue_lock_deadline_mail_source',
+      'deadline_reminders|ue_deadline_intent_guard',
+      'grievance_deadlines|ue_lock_deadline_mail_source',
+      'grievance_procedural_exceptions|ue_lock_deadline_exception_source',
+      'ue_authority_requests|ue_deadline_capability_guard',
+      'ue_authority_requests|ue_record_deadline_capability',
+    ])
+    expect(triggers.find(trigger=>trigger.name==='ue_record_deadline_capability')).toMatchObject({
+      function_name:'ue_authority_record_event',tgtype:5,
+      condition:{kind:'text-equality',row:'new',column:'operation',value:DEADLINE_REMINDER_OPERATION},
+    })
+    expect(triggers.find(trigger=>trigger.name==='ue_lock_deadline_exception_source')).toMatchObject({
+      function_name:'ue_lock_queued_mail_authority',tgtype:31,
+      args_hex:Buffer.from('resource\0claim_id\0grievance_id\0').toString('hex'),
+    })
+    for(const table of ['claim_deadlines','grievance_deadlines'])
+      expect(triggers.find(trigger=>trigger.table_name===table)).toMatchObject({
+        function_name:'ue_lock_deadline_source',tgtype:31,args_hex:'',
+      })
   })
 
   it('projects the actual complete flattened compiler programs, including every external and messaging trigger',async()=>{

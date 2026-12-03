@@ -1,3 +1,6 @@
+import { registeredSecurityCompanions } from '../../../apps/union-eyes/db/auth/security-companions'
+import { assertSecurityCompanionRegistration } from './union-eyes-security-companion-contract'
+import { currentEnterpriseWorkflowGuards } from '../../../apps/union-eyes/db/auth/enterprise-workflow-guards'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { compileAuthBootstrapSql } from '../../../apps/union-eyes/scripts/bootstrap-v2/auth-sql'
@@ -5,11 +8,7 @@ import { compileFrameworkSql } from '../../../apps/union-eyes/scripts/bootstrap-
 import { compileSecurity } from '../../../apps/union-eyes/scripts/bootstrap-v2/security'
 import { assertCurrentSourceCommitments, type V2Plan } from '../../../apps/union-eyes/scripts/bootstrap-v2/source'
 import { compileAuthorityMembershipReaderSql } from '../../../apps/union-eyes/lib/authority/store/platform-identity'
-import { compileMemberAccessProjectionSql } from '../../../apps/union-eyes/db/auth/member-access-projection'
-import { compileCaseAssigneePredicateSql } from '../../../apps/union-eyes/db/auth/case-assignee-predicate'
-import { compileConversationAssigneePredicateSql } from '../../../apps/union-eyes/db/auth/conversation-assignee-predicate'
-import { compileQueuedCaseMailSql } from '../../../apps/union-eyes/db/auth/queued-case-mail'
-import { compileCaseDomainSupportSql, CASE_PRIMARY_DOMAIN_GUARDS } from '../../../apps/union-eyes/db/auth/case-primary-domain-guards'
+import { CASE_PRIMARY_DOMAIN_GUARDS } from '../../../apps/union-eyes/db/auth/case-primary-domain-guards'
 import { AUTHORITY_PHYSICAL_GUARDS } from '../../../apps/union-eyes/db/auth/authority-physical-guards'
 import { CASE_SCOPE_PHYSICAL_GUARDS } from '../../../apps/union-eyes/db/auth/case-scope-physical-guards'
 import { AUTHORITY_ISSUER_GUARDS } from '../../../apps/union-eyes/db/auth/authority-issuer-guards'
@@ -40,8 +39,8 @@ export function currentSecurityPrograms(plan: V2Plan, options: { postgresMajor?:
   return {
     auth: [compileAuthBootstrapSql({ rolesPreprovisioned: true, ...options }), compileAuthorityMembershipReaderSql()],
     framework: compileFrameworkSql(plan, { rolesPreprovisioned: true, ...options }),
-    companions: [compileMemberAccessProjectionSql(), compileCaseAssigneePredicateSql(), compileConversationAssigneePredicateSql(), compileQueuedCaseMailSql(), compileCaseDomainSupportSql()],
-    guardFunctions: CURRENT_CASE_GUARDS.flatMap(contract => contract.functions.flatMap(compileGuardFunction)),
+    companions: registeredSecurityCompanions(plan.tables).map(companion => companion.compile()),
+    guardFunctions: [...CURRENT_CASE_GUARDS, ...currentEnterpriseWorkflowGuards(plan.tables)].flatMap(contract => contract.functions.flatMap(compileGuardFunction)),
     messaging: compileMessagingPhysicalGuards(plan.tables),
     externalRead: {
       prepare: compileExternalReadRolePreparationSql({ rolesPreprovisioned: true }),
@@ -56,6 +55,7 @@ export async function currentSecurityProjection(plan: V2Plan, options: { postgre
   const security = compileSecurity(plan)
   if (security.blockers.length) throw new Error('Unresolved current canonical security authority: ' + JSON.stringify(security.blockers))
   const programs = currentSecurityPrograms(plan, options)
+  await assertSecurityCompanionRegistration(plan.tables, programs.companions, undefined, plan.sourceCommitments)
   const publicTableGrants: string[] = []
   for (const sql of security.statements) {
     const parsed = await parseSql(sql)
@@ -82,7 +82,7 @@ export async function currentSecurityProjection(plan: V2Plan, options: { postgre
     columnGrants: projection.columnGrants,
     tableGrants: projection.tableGrants,
     requiredContainedParentPolicies: security.containedParentPolicies,
-    requiredPhysicalTriggers: await projectSourcePhysicalTriggers(CURRENT_CASE_GUARDS, sourcePrograms, relationOwners),
+    requiredPhysicalTriggers: await projectSourcePhysicalTriggers([...CURRENT_CASE_GUARDS, ...currentEnterpriseWorkflowGuards(plan.tables)], sourcePrograms, relationOwners),
     requiredSessionPolicy: {
       name: BUSINESS_SESSION_POLICY, command: '*', permissive: false,
       roles: ['union_eyes_runtime'], predicate: BUSINESS_SESSION_CATALOG_PREDICATE,

@@ -1,3 +1,4 @@
+import { foreignKeyTuplePredicate, groupedForeignKeys } from './foreign-key-groups'
 import { ENFORCEMENT_GEOMETRY_OVERRIDES } from '../rls-enforcement/enforcement-geometry-overrides'
 import { hash, quote, type SourceTable, type V2Plan } from './source'
 import {
@@ -87,11 +88,11 @@ export function compileSecurity(plan: V2Plan) {
       'fkColumn' in override
     )
       parents = parents.filter((column) => column.column === override.fkColumn)
-    const candidates = parents.flatMap((fk) => {
+    const candidates = groupedForeignKeys(parents).flatMap((fk) => {
       const parent = plan.tables.find((entry) => entry.name === fk.table)
       if (!parent || !geometry(parent, [...visited, table.name])) return []
       return [
-        `EXISTS (SELECT 1 FROM ${ref(parent.name)} AS v2_parent WHERE v2_parent.${quote(fk.referencedColumn)} = ${quote(table.name)}.${quote(fk.column)})`,
+        `EXISTS (SELECT 1 FROM ${ref(parent.name)} AS v2_parent WHERE ${fk.constraintColumns.map(column => `v2_parent.${quote(column.referencedColumn)} = ${quote(table.name)}.${quote(column.column)}`).join(' AND ')})`,
       ]
     })
     return candidates.length === 1 ? candidates[0] : null
@@ -288,21 +289,28 @@ export function compileSecurity(plan: V2Plan) {
       runtimePrivileges.some((privilege) => (privilege === 'SELECT' ? !predicate : !writePredicate))
     )
       complete = false
-    const containedParentChecks = table.foreignKeys.flatMap((foreignKey) => {
+    const containedParentChecks = groupedForeignKeys(table.foreignKeys).flatMap((foreignKey) => {
       const parent = plan.tables.find((entry) => entry.name === foreignKey.table)
       if (parent?.authority?.classification !== 'CONTAINED_NO_AUTHORITY') return []
-      const column = table.columns.find((entry) => entry.name === foreignKey.column)
-      if (!column || typeof column.notNull !== 'boolean')
-        throw new Error(`UE_V2_CONTAINED_PARENT_COLUMN_REQUIRED:${table.name}:${foreignKey.column}`)
-      if (!parent.columns.some((entry) => entry.name === foreignKey.referencedColumn))
-        throw new Error(`UE_V2_CONTAINED_PARENT_KEY_REQUIRED:${parent.name}:${foreignKey.referencedColumn}`)
+      for (const part of foreignKey.constraintColumns) {
+        const column = table.columns.find((entry) => entry.name === part.column)
+        if (!column || typeof column.notNull !== 'boolean')
+          throw new Error(`UE_V2_CONTAINED_PARENT_COLUMN_REQUIRED:${table.name}:${part.column}`)
+        if (!parent.columns.some((entry) => entry.name === part.referencedColumn))
+          throw new Error(`UE_V2_CONTAINED_PARENT_KEY_REQUIRED:${parent.name}:${part.referencedColumn}`)
+      }
       // A contained parent has no ordinary or system visibility. Retaining a
       // physical FK does not authorize associating a new child with that row.
-      return [column.notNull ? 'false' : `(${quote(column.name)} IS NULL)`]
+      return [foreignKey.constraintColumns.every(part => table.columns.find(column => column.name === part.column)?.notNull)
+        ? 'false' : '(' + foreignKey.constraintColumns.filter(part => !table.columns.find(column => column.name === part.column)?.notNull).map(part => `${quote(part.column)} IS NULL`).join(' OR ') + ')']
     })
     let checkPredicate = writePredicate
     if (complete && checkPredicate) {
-      const parentChecks = table.foreignKeys.flatMap((foreignKey) => {
+      const parentChecks = groupedForeignKeys(table.foreignKeys).flatMap((foreignKey) => {
+        if (foreignKey.constraintColumns.length > 1 && (foreignKey.table === 'user_management.users'
+          || (table.name === 'correspondence' && foreignKey.table === 'profiles'))) {
+          throw new Error(`UE_V2_AUTH_PARENT_TUPLE_SEMANTICS_REQUIRED:${table.name}:${foreignKey.table}`)
+        }
         // These are participant attributions, not access to another person's
         // private profile. The FK still requires the contact anchor to exist;
         // canonical membership proves the referenced participant is active in
@@ -341,6 +349,34 @@ export function compileSecurity(plan: V2Plan) {
           )
         )
           return []
+        if (foreignKey.constraintColumns.length > 1) {
+          for (const part of foreignKey.constraintColumns) {
+            if (!table.columns.some(column => column.name === part.column)
+              || !parent.columns.some(column => column.name === part.referencedColumn)) {
+              throw new Error(`UE_V2_FOREIGN_KEY_TUPLE_COLUMN_REQUIRED:${table.name}:${part.column}`)
+            }
+          }
+          if (parent.name === table.name) {
+            const parts = foreignKey.constraintColumns
+            const helper = `ue_v2_visible_parent_${hash(JSON.stringify([parent.name, parts])).slice(0, 16)}`
+            const types = parts.map(part => parent.columns.find(column => column.name === part.referencedColumn)!.type)
+            if (!selfReferenceHelpers.has(helper)) {
+              // Keep the query behind the same invoker boundary as scalar self parents:
+              // an UPDATE policy must not recursively expand its own SELECT scan.
+              const parameters = types.map((type, index) => `parent_key_${index} ${type}`).join(', ')
+              const matching = parts.map((part, index) => `v2_parent.${quote(part.referencedColumn)} = parent_key_${index}`).join(' AND ')
+              statements.push(
+                `CREATE FUNCTION public.${quote(helper)}(${parameters}) RETURNS boolean LANGUAGE plpgsql STABLE STRICT SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $ue_v2$ BEGIN RETURN EXISTS (SELECT 1 FROM ${ref(parent.name)} v2_parent WHERE ${matching}); END $ue_v2$;`,
+                `REVOKE ALL ON FUNCTION public.${quote(helper)}(${types.join(', ')}) FROM PUBLIC, union_eyes_system;`,
+                `GRANT EXECUTE ON FUNCTION public.${quote(helper)}(${types.join(', ')}) TO union_eyes_runtime;`,
+              )
+              selfReferenceHelpers.add(helper)
+            }
+            return ['(' + parts.map(part => `${quote(part.column)} IS NULL`).join(' OR ') +
+              ` OR public.${quote(helper)}(${parts.map(part => quote(part.column)).join(', ')}))`]
+          }
+          return [foreignKeyTuplePredicate(table.name, foreignKey, quote, ref)]
+        }
         if (parent.name === table.name) {
           const helper = `ue_v2_visible_parent_${hash(`${parent.name}:${foreignKey.referencedColumn}`).slice(0, 16)}`
           const key = parent.columns.find((column) => column.name === foreignKey.referencedColumn)

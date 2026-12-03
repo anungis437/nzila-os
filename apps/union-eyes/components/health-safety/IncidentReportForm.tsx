@@ -41,21 +41,23 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/components/ui/use-toast";
 import { Calendar as CalendarIcon, Send } from "lucide-react";
 import { format } from "date-fns";
+import { frCA } from "date-fns/locale";
+import { incidentFormCopy, type IncidentFormCopy } from "./incident-form-copy";
 import { cn } from "@/lib/utils";
 
-const incidentSchema = z.object({
+const createIncidentSchema = (copy: IncidentFormCopy) => z.object({
   incidentDate: z.date({
-    error: "Incident date is required",
+    error: copy.dateRequired,
   }),
-  incidentTime: z.string().min(1, "Incident time is required"),
-  location: z.string().min(1, "Location is required"),
+  incidentTime: z.string().min(1, copy.timeRequired),
+  location: z.string().min(1, copy.locationRequired),
   department: z.string().optional(),
-  incidentType: z.string().min(1, "Incident type is required"),
+  incidentType: z.string().min(1, copy.typeRequired),
   severity: z.enum(["minor", "major", "critical"], {
-    error: "Severity is required",
+    error: copy.severityRequired,
   }),
-  description: z.string().min(50, "Description must be at least 50 characters"),
-  immediateCause: z.string().min(20, "Immediate cause must be at least 20 characters"),
+  description: z.string().min(50, copy.descriptionMinimum),
+  immediateCause: z.string().min(20, copy.causeMinimum),
   rootCause: z.string().optional(),
   injuriesOccurred: z.boolean().default(false),
   injuryDetails: z.string().optional(),
@@ -73,7 +75,7 @@ const incidentSchema = z.object({
   }
   return true;
 }, {
-  message: "Reporter name is required unless reporting anonymously",
+  message: copy.nameRequired,
   path: ["reportedBy"],
 }).refine((data) => {
   if (!data.isAnonymous && (!data.reporterContact || data.reporterContact.length === 0)) {
@@ -81,7 +83,7 @@ const incidentSchema = z.object({
   }
   return true;
 }, {
-  message: "Reporter contact is required unless reporting anonymously",
+  message: copy.contactRequired,
   path: ["reporterContact"],
 }).refine((data) => {
   if (data.injuriesOccurred && !data.injuryDetails) {
@@ -89,7 +91,7 @@ const incidentSchema = z.object({
   }
   return true;
 }, {
-  message: "Injury details are required when injuries occurred",
+  message: copy.injuryRequired,
   path: ["injuryDetails"],
 }).refine((data) => {
   if (data.witnessesPresent && !data.witnessNames) {
@@ -97,13 +99,14 @@ const incidentSchema = z.object({
   }
   return true;
 }, {
-  message: "Witness information is required when witnesses are present",
+  message: copy.witnessRequired,
   path: ["witnessNames"],
 });
 
-export type IncidentFormData = z.infer<typeof incidentSchema>;
+export type IncidentFormData = z.infer<ReturnType<typeof createIncidentSchema>>;
 
 export interface IncidentReportFormProps {
+  locale?: string;
   initialData?: Partial<IncidentFormData>;
   /** Saves the report. It throws when the report is refused, so the form stays open with what was typed and shows the reason. */
   onSubmit: (data: IncidentFormData) => Promise<void>;
@@ -113,9 +116,13 @@ export interface IncidentReportFormProps {
 export function IncidentReportForm({
   initialData,
   onSubmit,
-  onCancel
+  onCancel,
+  locale = 'en-CA'
 }: IncidentReportFormProps) {
   const { toast } = useToast();
+  const copy = incidentFormCopy(locale);
+  const dateLocale = locale.startsWith('fr') ? frCA : undefined;
+  const incidentSchema = React.useMemo(() => createIncidentSchema(copy), [copy]);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const form = useForm<IncidentFormData>({
@@ -142,14 +149,23 @@ export function IncidentReportForm({
     },
   });
 
+  React.useEffect(() => {
+    if (Object.keys(form.formState.errors).length > 0) void form.trigger();
+  }, [copy, form]);
+
+  const fieldAccessibility = (name: keyof IncidentFormData) => ({
+    "aria-invalid": Boolean(form.formState.errors[name]),
+    "aria-describedby": form.formState.errors[name] ? `${name}-error` : undefined,
+  });
+
   async function handleSubmit(data: IncidentFormData) {
     setIsSubmitting(true);
     try {
       await onSubmit(data);
     } catch (error) {
       toast({
-        title: "Error",
-        description: error instanceof Error && error.message !== "" ? error.message : "Failed to submit incident report",
+        title: copy.error,
+        description: error instanceof Error && error.message !== "" ? error.message : copy.failed,
         variant: "destructive"
       });
     } finally {
@@ -166,19 +182,22 @@ export function IncidentReportForm({
       {/* Basic Information */}
       <Card>
         <CardHeader>
-          <CardTitle>Incident Details</CardTitle>
+          <CardTitle>{copy.details}</CardTitle>
           <CardDescription>
-            Provide basic information about the incident
+            {copy.introduction}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             {/* Incident Date */}
             <div className="space-y-2">
-              <Label htmlFor="incidentDate">Incident Date *</Label>
+              <Label htmlFor="incidentDate">{copy.date}</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
+                    id="incidentDate"
+                    {...fieldAccessibility("incidentDate")}
+                    type="button"
                     variant="outline"
                     className={cn(
                       "w-full justify-start text-left font-normal",
@@ -187,13 +206,20 @@ export function IncidentReportForm({
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
                     {form.watch("incidentDate") 
-                      ? format(form.watch("incidentDate"), "PPP")
-                      : "Select date"}
+                      ? format(form.watch("incidentDate"), "PPP", { locale: dateLocale })
+                      : copy.selectDate}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"
+                    locale={dateLocale}
+                    defaultMonth={form.watch("incidentDate")}
+                    labels={dateLocale ? {
+                      labelPrevious: () => copy.previousMonth,
+                      labelNext: () => copy.nextMonth,
+                      labelDayButton: (date, modifiers) => [format(date, "PPPP", { locale: dateLocale }), modifiers.today ? copy.today : "", modifiers.selected ? copy.selected : ""].filter(Boolean).join(", "),
+                    } : undefined}
                     selected={form.watch("incidentDate")}
                     onSelect={(date) => form.setValue("incidentDate", date as Date)}
                     initialFocus
@@ -201,20 +227,21 @@ export function IncidentReportForm({
                 </PopoverContent>
               </Popover>
               {form.formState.errors.incidentDate && (
-                <p className="text-sm text-red-600">{form.formState.errors.incidentDate.message}</p>
+                <p id="incidentDate-error" className="text-sm text-red-600">{form.formState.errors.incidentDate.message}</p>
               )}
             </div>
 
             {/* Incident Time */}
             <div className="space-y-2">
-              <Label htmlFor="incidentTime">Incident Time *</Label>
+              <Label htmlFor="incidentTime">{copy.time}</Label>
               <Input
                 id="incidentTime"
+                {...fieldAccessibility("incidentTime")}
                 type="time"
                 {...form.register("incidentTime")}
               />
               {form.formState.errors.incidentTime && (
-                <p className="text-sm text-red-600">{form.formState.errors.incidentTime.message}</p>
+                <p id="incidentTime-error" className="text-sm text-red-600">{form.formState.errors.incidentTime.message}</p>
               )}
             </div>
           </div>
@@ -222,23 +249,24 @@ export function IncidentReportForm({
           <div className="grid gap-4 md:grid-cols-2">
             {/* Location */}
             <div className="space-y-2">
-              <Label htmlFor="location">Location *</Label>
+              <Label htmlFor="location">{copy.location}</Label>
               <Input
                 id="location"
-                placeholder="e.g., Production Floor A, Section 3"
+                {...fieldAccessibility("location")}
+                placeholder={copy.locationHint}
                 {...form.register("location")}
               />
               {form.formState.errors.location && (
-                <p className="text-sm text-red-600">{form.formState.errors.location.message}</p>
+                <p id="location-error" className="text-sm text-red-600">{form.formState.errors.location.message}</p>
               )}
             </div>
 
             {/* Department */}
             <div className="space-y-2">
-              <Label htmlFor="department">Department</Label>
+              <Label htmlFor="department">{copy.department}</Label>
               <Input
                 id="department"
-                placeholder="e.g., Manufacturing"
+                placeholder={copy.departmentHint}
                 {...form.register("department")}
               />
             </div>
@@ -247,82 +275,84 @@ export function IncidentReportForm({
           <div className="grid gap-4 md:grid-cols-2">
             {/* Incident Type */}
             <div className="space-y-2">
-              <Label htmlFor="incidentType">Incident Type *</Label>
-              <Select onValueChange={(value) => form.setValue("incidentType", value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select incident type" />
+              <Label htmlFor="incidentType">{copy.type}</Label>
+              <Select value={form.watch("incidentType")} onValueChange={(value) => form.setValue("incidentType", value)}>
+                <SelectTrigger id="incidentType" {...fieldAccessibility("incidentType")} >
+                  <SelectValue placeholder={copy.selectType} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="injury">Injury</SelectItem>
-                  <SelectItem value="near_miss">Near Miss</SelectItem>
-                  <SelectItem value="property_damage">Property Damage</SelectItem>
-                  <SelectItem value="equipment_failure">Equipment Failure</SelectItem>
-                  <SelectItem value="chemical_spill">Chemical Spill</SelectItem>
-                  <SelectItem value="fire">Fire</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="injury">{copy.injury}</SelectItem>
+                  <SelectItem value="near_miss">{copy.nearMiss}</SelectItem>
+                  <SelectItem value="property_damage">{copy.propertyDamage}</SelectItem>
+                  <SelectItem value="equipment_failure">{copy.equipmentFailure}</SelectItem>
+                  <SelectItem value="chemical_spill">{copy.chemicalSpill}</SelectItem>
+                  <SelectItem value="fire">{copy.fire}</SelectItem>
+                  <SelectItem value="other">{copy.other}</SelectItem>
                 </SelectContent>
               </Select>
               {form.formState.errors.incidentType && (
-                <p className="text-sm text-red-600">{form.formState.errors.incidentType.message}</p>
+                <p id="incidentType-error" className="text-sm text-red-600">{form.formState.errors.incidentType.message}</p>
               )}
             </div>
 
             {/* Severity */}
             <div className="space-y-2">
-              <Label htmlFor="severity">Severity *</Label>
-              <Select onValueChange={(value) => form.setValue("severity", value as "minor" | "major" | "critical")}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select severity" />
+              <Label htmlFor="severity">{copy.severity}</Label>
+              <Select value={form.watch("severity")} onValueChange={(value) => form.setValue("severity", value as "minor" | "major" | "critical")}>
+                <SelectTrigger id="severity" {...fieldAccessibility("severity")} >
+                  <SelectValue placeholder={copy.selectSeverity} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="minor">Minor</SelectItem>
-                  <SelectItem value="major">Major</SelectItem>
-                  <SelectItem value="critical">Critical</SelectItem>
+                  <SelectItem value="minor">{copy.minor}</SelectItem>
+                  <SelectItem value="major">{copy.major}</SelectItem>
+                  <SelectItem value="critical">{copy.critical}</SelectItem>
                 </SelectContent>
               </Select>
               {form.formState.errors.severity && (
-                <p className="text-sm text-red-600">{form.formState.errors.severity.message}</p>
+                <p id="severity-error" className="text-sm text-red-600">{form.formState.errors.severity.message}</p>
               )}
             </div>
           </div>
 
           {/* Description */}
           <div className="space-y-2">
-            <Label htmlFor="description">Description *</Label>
+            <Label htmlFor="description">{copy.description}</Label>
             <Textarea
               id="description"
-              placeholder="Provide a detailed description of what happened..."
+                {...fieldAccessibility("description")}
+              placeholder={copy.descriptionHint}
               rows={4}
               {...form.register("description")}
             />
             <p className="text-xs text-muted-foreground">
-              Minimum 50 characters
+              {copy.minimum}
             </p>
             {form.formState.errors.description && (
-              <p className="text-sm text-red-600">{form.formState.errors.description.message}</p>
+              <p id="description-error" className="text-sm text-red-600">{form.formState.errors.description.message}</p>
             )}
           </div>
 
           {/* Immediate Cause */}
           <div className="space-y-2">
-            <Label htmlFor="immediateCause">Immediate Cause *</Label>
+            <Label htmlFor="immediateCause">{copy.cause}</Label>
             <Textarea
               id="immediateCause"
-              placeholder="What directly caused the incident?"
+                {...fieldAccessibility("immediateCause")}
+              placeholder={copy.causeHint}
               rows={3}
               {...form.register("immediateCause")}
             />
             {form.formState.errors.immediateCause && (
-              <p className="text-sm text-red-600">{form.formState.errors.immediateCause.message}</p>
+              <p id="immediateCause-error" className="text-sm text-red-600">{form.formState.errors.immediateCause.message}</p>
             )}
           </div>
 
           {/* Root Cause */}
           <div className="space-y-2">
-            <Label htmlFor="rootCause">Root Cause (Optional)</Label>
+            <Label htmlFor="rootCause">{copy.rootCause}</Label>
             <Textarea
               id="rootCause"
-              placeholder="What underlying factors contributed to the incident?"
+              placeholder={copy.rootCauseHint}
               rows={3}
               {...form.register("rootCause")}
             />
@@ -333,7 +363,7 @@ export function IncidentReportForm({
       {/* Injuries & Witnesses */}
       <Card>
         <CardHeader>
-          <CardTitle>Additional Information</CardTitle>
+          <CardTitle>{copy.additional}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Injuries */}
@@ -345,21 +375,22 @@ export function IncidentReportForm({
                 onCheckedChange={(checked) => form.setValue("injuriesOccurred", checked as boolean)}
               />
               <Label htmlFor="injuriesOccurred" className="cursor-pointer">
-                Injuries occurred
+                {copy.injuries}
               </Label>
             </div>
 
             {injuriesOccurred && (
               <div className="space-y-2 ml-6">
-                <Label htmlFor="injuryDetails">Injury Details *</Label>
+                <Label htmlFor="injuryDetails">{copy.injuryDetails}</Label>
                 <Textarea
                   id="injuryDetails"
-                  placeholder="Describe the injuries sustained..."
+                {...fieldAccessibility("injuryDetails")}
+                  placeholder={copy.injuryHint}
                   rows={3}
                   {...form.register("injuryDetails")}
                 />
                 {form.formState.errors.injuryDetails && (
-                  <p className="text-sm text-red-600">{form.formState.errors.injuryDetails.message}</p>
+                  <p id="injuryDetails-error" className="text-sm text-red-600">{form.formState.errors.injuryDetails.message}</p>
                 )}
               </div>
             )}
@@ -374,30 +405,31 @@ export function IncidentReportForm({
                 onCheckedChange={(checked) => form.setValue("witnessesPresent", checked as boolean)}
               />
               <Label htmlFor="witnessesPresent" className="cursor-pointer">
-                Witnesses present
+                {copy.witnesses}
               </Label>
             </div>
 
             {witnessesPresent && (
               <div className="space-y-4 ml-6">
                 <div className="space-y-2">
-                  <Label htmlFor="witnessNames">Witness Names *</Label>
+                  <Label htmlFor="witnessNames">{copy.witnessNames}</Label>
                   <Textarea
                     id="witnessNames"
-                    placeholder="List witness names (one per line)"
+                {...fieldAccessibility("witnessNames")}
+                    placeholder={copy.witnessNamesHint}
                     rows={2}
                     {...form.register("witnessNames")}
                   />
                   {form.formState.errors.witnessNames && (
-                    <p className="text-sm text-red-600">{form.formState.errors.witnessNames.message}</p>
+                    <p id="witnessNames-error" className="text-sm text-red-600">{form.formState.errors.witnessNames.message}</p>
                   )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="witnessContacts">Witness Contacts</Label>
+                  <Label htmlFor="witnessContacts">{copy.witnessContacts}</Label>
                   <Textarea
                     id="witnessContacts"
-                    placeholder="Contact information for witnesses"
+                    placeholder={copy.witnessContactsHint}
                     rows={2}
                     {...form.register("witnessContacts")}
                   />
@@ -411,24 +443,24 @@ export function IncidentReportForm({
       {/* Actions & Prevention */}
       <Card>
         <CardHeader>
-          <CardTitle>Corrective & Preventive Actions</CardTitle>
+          <CardTitle>{copy.actions}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="correctiveActions">Immediate Actions Taken</Label>
+            <Label htmlFor="correctiveActions">{copy.immediateActions}</Label>
             <Textarea
               id="correctiveActions"
-              placeholder="What actions were taken immediately after the incident?"
+              placeholder={copy.immediateActionsHint}
               rows={3}
               {...form.register("correctiveActions")}
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="preventiveMeasures">Preventive Measures Recommended</Label>
+            <Label htmlFor="preventiveMeasures">{copy.prevention}</Label>
             <Textarea
               id="preventiveMeasures"
-              placeholder="What can be done to prevent similar incidents?"
+              placeholder={copy.preventionHint}
               rows={3}
               {...form.register("preventiveMeasures")}
             />
@@ -439,7 +471,7 @@ export function IncidentReportForm({
       {/* Reporter Information */}
       <Card>
         <CardHeader>
-          <CardTitle>Reporter Information</CardTitle>
+          <CardTitle>{copy.reporter}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Anonymous Reporting Toggle */}
@@ -457,12 +489,12 @@ export function IncidentReportForm({
                 }}
               />
               <Label htmlFor="isAnonymous" className="cursor-pointer">
-                Report anonymously
+                {copy.anonymous}
               </Label>
             </div>
             {isAnonymous && (
               <p className="text-sm text-muted-foreground ml-6">
-                Your identity will not be recorded. You can still be contacted if you provide optional contact info below.
+                {copy.anonymousLimits}
               </p>
             )}
           </div>
@@ -470,26 +502,28 @@ export function IncidentReportForm({
           {!isAnonymous && (
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="reportedBy">Your Name *</Label>
+                <Label htmlFor="reportedBy">{copy.name}</Label>
                 <Input
                   id="reportedBy"
-                  placeholder="Full name"
+                {...fieldAccessibility("reportedBy")}
+                  placeholder={copy.nameHint}
                   {...form.register("reportedBy")}
                 />
                 {form.formState.errors.reportedBy && (
-                  <p className="text-sm text-red-600">{form.formState.errors.reportedBy.message}</p>
+                  <p id="reportedBy-error" className="text-sm text-red-600">{form.formState.errors.reportedBy.message}</p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="reporterContact">Your Contact *</Label>
+                <Label htmlFor="reporterContact">{copy.contact}</Label>
                 <Input
                   id="reporterContact"
-                  placeholder="Email or phone"
+                {...fieldAccessibility("reporterContact")}
+                  placeholder={copy.contactHint}
                   {...form.register("reporterContact")}
                 />
                 {form.formState.errors.reporterContact && (
-                  <p className="text-sm text-red-600">{form.formState.errors.reporterContact.message}</p>
+                  <p id="reporterContact-error" className="text-sm text-red-600">{form.formState.errors.reporterContact.message}</p>
                 )}
               </div>
             </div>
@@ -501,12 +535,12 @@ export function IncidentReportForm({
       <div className="flex flex-wrap gap-2 justify-end">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            {copy.cancel}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
           <Send className="h-4 w-4 mr-2" />
-          {isSubmitting ? "Submitting..." : "Submit Report"}
+          {isSubmitting ? copy.submitting : copy.submit}
         </Button>
       </div>
     </form>

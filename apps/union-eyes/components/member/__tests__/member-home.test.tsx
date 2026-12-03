@@ -342,3 +342,13 @@ describe('MemberHome: the greeting', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Welcome$/));
   });
 });
+
+it('keeps pagination beyond 200 and shows an actual active formal continuation without treating referral as settlement',async()=>{
+ const referred={...claimRow({claimId:'formal-case',claimNumber:'FORMAL-LAST',status:'resolved',resolutionOutcome:'escalated_to_grievance'}),formalGrievanceId:'formal-case',formalGrievanceStatus:'filed'}
+ claimPages=[claimPage(Array.from({length:100},(_,i)=>claimRow({claimId:`closed-a-${i}`,status:'resolved'})),1,3),claimPage(Array.from({length:100},(_,i)=>claimRow({claimId:`closed-b-${i}`,status:'closed'})),2,3),claimPage([referred],3,3)]
+ render(<NextIntlClientProvider locale="en-CA" messages={enCA}><MemberHome /></NextIntlClientProvider>)
+ expect(await screen.findByText('FORMAL-LAST')).toBeInTheDocument()
+ expect(screen.getByText('Formal grievance · Filed')).toBeInTheDocument()
+ expect(screen.getByRole('link',{name:'Open formal grievance'})).toHaveAttribute('href','/en-CA/dashboard/grievances/formal-case')
+ expect(calls.some(call=>call.url==='/api/claims?limit=100&page=3')).toBe(true)
+})

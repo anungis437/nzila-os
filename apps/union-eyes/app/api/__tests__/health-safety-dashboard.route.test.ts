@@ -2,19 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   withApi: vi.fn(),
-  db: { execute: vi.fn(async () => [{ cnt: 0, training_due: 0, last_dt: null }]) },
+  db: { execute: vi.fn<(query?:unknown)=>Promise<Array<Record<string,unknown>>>>(async () => [{ cnt: 0, training_due: 0, last_dt: null }]) },
   withRLSContext: vi.fn(),
   sqlCalls: [] as Array<{ strings: TemplateStringsArray; values: unknown[] }>,
 }));
 
-vi.mock('@/lib/api/framework', () => ({
-  withApi: m.withApi,
-  ApiError: {
-    badRequest: (msg: string) => Object.assign(new Error(msg), { status: 400 }),
-    internal: (msg: string) => Object.assign(new Error(msg), { status: 500 }),
-  },
-  z: require('zod'),
-}));
+vi.mock('@/lib/api/framework', async () => ({withApi:m.withApi,ApiError:(await import('@/lib/api/errors')).ApiError,z:await import('zod')}));
+vi.mock('@/lib/authority/store/route-adapter',()=>({decideCase:vi.fn()}));
+vi.mock('@/lib/health-safety/incident-authority',async()=>({...await vi.importActual<typeof import('@/lib/health-safety/incident-authority')>('@/lib/health-safety/incident-authority'),requireIncidentProgram:vi.fn(async()=>undefined)}));
+vi.mock('@/lib/audit/atomic-audit',()=>({persistAtomicAudit:vi.fn(async()=>undefined)}));
 vi.mock('@/db/db', () => ({ db: m.db }));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('drizzle-orm', async (importOriginal) => {
@@ -27,35 +23,28 @@ vi.mock('drizzle-orm', async (importOriginal) => {
 });
 
 async function loadRoute() {
-  return import('../health-safety/dashboard/route');
+  // This unit mock returns the handler transport; actual HTTP/native service proof is separate.
+  return {GET:(await import('../health-safety/dashboard/route')).GET as unknown as (context:{request:{url:string};organizationId:string|null})=>Promise<{metrics:Record<string,unknown>}>};
 }
 
 describe('health-safety/dashboard route (PR #752 round 17)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     m.sqlCalls.length = 0;
-    m.withApi.mockImplementation((_cfg: unknown, handler: (ctx: any) => Promise<unknown>) => (ctx: any) => handler(ctx));
+    m.withApi.mockImplementation((_cfg: unknown, handler: (ctx: any) => Promise<unknown>) => (ctx: any) => handler({...ctx,userId:'hs-reader',request:new Request(ctx.request.url)}));
     m.withRLSContext.mockImplementation(async (_scope: unknown, fn: (tx: typeof m.db) => Promise<unknown>) => fn(m.db));
     m.db.execute.mockImplementation(async () => [{ cnt: 0, training_due: 0, last_dt: null }]);
   });
 
-  it('scopes every query to the auth-resolved organizationId, ignoring a client-supplied ?organizationId= query param', async () => {
-    const { GET } = await loadRoute();
-
-    await GET({
-      request: {
-        url: 'http://localhost/api/health-safety/dashboard?organizationId=org-attacker-supplied&period=30d',
-      },
-      organizationId: 'org-context-resolved',
-    });
-
-    const orgFilterCalls = m.sqlCalls.filter((c) => c.strings[0] === 'organization_id = ');
-    expect(orgFilterCalls.length).toBeGreaterThan(0);
-    for (const call of orgFilterCalls) {
-      expect(call.values).toEqual(['org-context-resolved']);
-    }
-    expect(m.sqlCalls.some((c) => c.values.includes('org-attacker-supplied'))).toBe(false);
-    expect(m.withRLSContext).toHaveBeenCalledWith({ organizationId: 'org-context-resolved' }, expect.any(Function));
+  it('refuses a stale client organization before any query or audit',async()=>{
+    const {GET}=await loadRoute();await expect(GET({request:{url:'http://localhost/api/health-safety/dashboard?organizationId=foreign'},organizationId:'org-authenticated'})).rejects.toMatchObject({code:'CONFLICT'});
+    expect(m.db.execute).not.toHaveBeenCalled();expect(m.withRLSContext).not.toHaveBeenCalled();
+  });
+  it('scopes every incident metric to current restricted-case authority and the verified actor organization',async()=>{
+    const {GET}=await loadRoute();const result=await GET({request:{url:'http://localhost/api/health-safety/dashboard?period=30d'},organizationId:'org-context-resolved'}) as {metrics:Record<string,unknown>};
+    const orgFilters=m.sqlCalls.filter(call=>call.strings[0]==='organization_id = ');expect(orgFilters.length).toBeGreaterThan(0);for(const call of orgFilters)expect(call.values).toEqual(['org-context-resolved']);
+    expect(m.sqlCalls.some(call=>call.strings.join('').includes("public.ue_hs_incident_authorized(organization_id,id,'case:read_third_party_restricted')"))).toBe(true);
+    expect(m.withRLSContext).toHaveBeenCalledWith({organizationId:'org-context-resolved',userId:'hs-reader'},expect.any(Function));expect(result.metrics.incidentScope).toBe('current_restricted_case_authority');
   });
 
   // DEF-0B8-HS-DASHBOARD-TRAINING-COMPLIANCE-IS-A-CONSTANT

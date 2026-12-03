@@ -60,6 +60,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { OrganizationBreadcrumb } from "@/components/organization/organization-breadcrumb";
 import { OrganizationTree } from "@/components/organization/organization-tree";
+import { ProvisioningImport } from "@/components/organization/provisioning-import";
 import { BulkOperations } from "@/components/organization/bulk-operations";
  
 import type { Organization, OrganizationType, OrganizationStatus } from "@/types/organization";
@@ -210,6 +211,8 @@ export default function OrganizationsPage() {
           </div>
         </div>
       </div>
+
+      <ProvisioningImport onSuccess={() => { void mutate(); }} />
 
       {/* Stats Cards: shown only for a list that loaded, so a failed or pending load never reads as zeros */}
       {loaded && (

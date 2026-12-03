@@ -1,5 +1,5 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup';
 import { sql } from 'drizzle-orm';
-import { db } from '@/db/db';
 import { withOrganizationAuth } from '@/lib/organization-middleware';
 import { hasMinRole } from '@/lib/api-auth-guard';
 import { requireEntitlement } from '@/services/platform-economics/entitlement-guard';
@@ -9,9 +9,9 @@ import { withRLSContext } from '@/lib/db/with-rls-context';
 /**
  * GET /api/analytics/operational/derived-case-metrics
  *
- * Case counts read from the claims table of the caller's organization. They used to be pilot telemetry event counts presented as case
+ * Logical primary/formal case counts in the caller's organization. They used to be pilot telemetry event counts presented as case
  * figures (open cases as created minus closed events, overdue cases as breached minus closed events), which no case record backed.
- * Overdue cases and SLA compliance are not returned: a claim carries no recorded deadline or status-change time to measure them from.
+ * This aggregate does not evaluate the recorded deadline stores or calculate SLA compliance.
  */
 export const GET = withOrganizationAuth(async (request, context) => {
   const { organizationId } = context;
@@ -28,21 +28,21 @@ export const GET = withOrganizationAuth(async (request, context) => {
   const [counts] = await withRLSContext({ organizationId }, async (tx) => tx.execute(sql`
     SELECT
       COUNT(*) FILTER (WHERE created_at >= NOW() - (${boundedDays} || ' days')::interval)::int AS opened_in_window,
-      COUNT(*) FILTER (WHERE closed_at >= NOW() - (${boundedDays} || ' days')::interval)::int AS closed_in_window,
-      COUNT(*) FILTER (WHERE status NOT IN ('resolved', 'rejected', 'closed'))::int AS open_now
-    FROM claims
-    WHERE organization_id = ${organizationId}::uuid
+      COUNT(*) FILTER (WHERE phase='resolved' AND resolved_at >= NOW() - (${boundedDays} || ' days')::interval)::int AS closed_in_window,
+      COUNT(*) FILTER (WHERE phase='active')::int AS open_now
+    FROM ${organizationCaseMatterRows(organizationId)}
   `)) as unknown as Array<{ opened_in_window: number; closed_in_window: number; open_now: number }>;
 
   return standardSuccessResponse({
-    source: 'claims',
+    source: 'primary_claims_and_distinct_formal_grievances',
+    calculationVersion:'ue-case-matter-v1',
     windowDays: boundedDays,
     cases: {
       opened_in_window: Number(counts?.opened_in_window ?? 0),
       closed_in_window: Number(counts?.closed_in_window ?? 0),
       open_now: Number(counts?.open_now ?? 0),
     },
-    // No deadline or status-change time is recorded on a claim, so these are absent rather than estimated.
+    // Deadline/SLA evaluation is outside this aggregate; no proxy is inferred.
     overdue_cases: null,
     sla_compliance: null,
   });

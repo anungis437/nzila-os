@@ -21,6 +21,7 @@ import { getCaseActor, findReadableCase, caseAssigneeEligible, denyCaseAction, c
 import { authorizationDenialResponse } from '@/lib/api/authorization-denial';
 import { assignPrimaryRepresentative } from '@/lib/services/case-access-service';
 import { AuthorityStoreError } from '@/lib/authority/store/executor';
+import {prelockProductAssignmentIn} from '@/lib/cases/assignment-capacity';
 import { AssignmentMatchingError, automaticallyAssignRepresentative } from '@/lib/cases/automatic-assignment';
 
 export const dynamic = 'force-dynamic';
@@ -75,13 +76,14 @@ export async function POST(
     let selectedAssigneeId = 'assigneeId' in parsed.data ? parsed.data.assigneeId : null;
 
     const result = await withRLSContext(async (tx) => {
+      await prelockProductAssignmentIn(tx,{organizationId:orgId,userId,caseId,assigneeId:selectedAssigneeId,automatic:'automatic' in parsed.data});
       // The kernel decides the caller may assign this case (a mandate or delegation naming assignment).
       const claim = await findReadableCase(tx,actor,caseId,true,'case:assign');
 
       if (!claim) return null;
       if (claim.memberId === userId) return { denied: true as const, conflict: true as const, claimId: claim.claimId };
       const automatic = 'automatic' in parsed.data
-        ? await automaticallyAssignRepresentative(tx, actor, claim.claimId, claim.claimType) : null;
+        ? await automaticallyAssignRepresentative(tx, {...actor,caseKind:'claim'}, claim.claimId, claim.claimType) : null;
       const assigneeId = automatic?.assigneeId ?? selectedAssigneeId!;
       selectedAssigneeId = assigneeId;
       if (!automatic && !(await caseAssigneeEligible(tx,actor,assigneeId)))
@@ -95,7 +97,7 @@ export async function POST(
       if (claim.memberId === userId || claim.memberId === assigneeId)
         return {denied:true as const,conflict:true as const,claimId:claim.claimId};
 
-      const kernel = automatic?.kernel ?? await assignPrimaryRepresentative(tx, { organizationId: orgId, grievanceId: claim.claimId, issuerUserId: userId, assigneeUserId: assigneeId });
+      const kernel = automatic?.kernel ?? await assignPrimaryRepresentative(tx, { organizationId: orgId, grievanceId: claim.claimId, issuerUserId: userId, assigneeUserId: assigneeId,caseKind:'claim' });
       // The kernel is the record of who holds the case; the mirror may be stale or empty.
       previousAssignee = kernel.previousUserId;
       if (previousAssignee === assigneeId) {

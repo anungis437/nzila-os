@@ -1,4 +1,4 @@
-import { runtimeRequestAs, runtimeRequestAfterSignIn } from '../helpers/runtime-auth'
+import { loginRuntimePage, runtimeRequestAs, runtimeRequestAfterSignIn } from '../helpers/runtime-auth'
 /**
  * Runtime acceptance 01: the real Union Eyes application over HTTP, backed by native PostgreSQL.
  *
@@ -21,7 +21,8 @@ import {
 } from '../../scripts/runtime/db-inspect'
 import { UE_TEST_USERS } from '../../tests/fixtures/test-users'
 import { UE_TEST_ORGS } from '../../tests/fixtures/test-orgs'
-import { gotoDashboardAsRole } from '../helpers/auth'
+import { gotoDashboardAsRole, registerOptionalCookieRejection } from '../helpers/auth'
+import {stakeholderNavigationCase} from '../helpers/selected-runtime-contract'
 import { REQUIRED_VISIBLE_LABELS, STAKEHOLDER_ORDER } from '../helpers/role-fixtures'
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3002'
@@ -96,9 +97,33 @@ test.describe('foundation: health, authentication, entitlement', () => {
 
 test.describe('landing and navigation by stakeholder, at desktop, tablet and mobile', () => {
   for (const role of STAKEHOLDER_ORDER) {
-    test(`${role}: reaches the correct landing, sees its navigation, and the page does not overflow`, async ({
+    const journey=stakeholderNavigationCase(role,process.env.UE_CANONICAL_BOOTSTRAP_V2==='1')
+    test(journey.title, async ({
       page,
     }, testInfo) => {
+      if(journey.refusal){
+        // These exact fixtures have deliberately invalid customer/platform title combinations.
+        // Genuine owner and accepted platform-staff positives are separate source probes.
+        await registerOptionalCookieRejection(page)
+        await loginRuntimePage(page,journey.fixture.userId,journey.fixture.orgId)
+        const before=await page.request.get('/api/auth/me')
+        expect(before.status()).toBe(200)
+        expect((await before.json()).user).toMatchObject({id:journey.fixture.userId,organizationId:null})
+        const selection=await page.request.post('/api/organizations/switch',{data:{organizationId:journey.fixture.orgId}})
+        expect(selection.status(),'the actual customer selection must remain refused').toBe(403)
+        expect((await page.request.get('/api/cases')).status(),'no selected business context').toBe(403)
+        const landing=await page.goto(`/${journey.fixture.locale}/dashboard`,{waitUntil:'domcontentloaded'})
+        expect(landing?.status(),'membership refusal must reach a real clean access-request page, not a 500').toBe(200)
+        await expect(page).toHaveURL(/\/(?:en-CA\/|fr-CA\/)?pilot-request(?:$|[?#])/)
+        await expect(page.locator('main.dashboard-content')).toHaveCount(0)
+        await expect(page.locator('[data-nav-role="legacy-side"]')).toHaveCount(0)
+        const after=await page.request.get('/api/auth/me')
+        expect(after.status()).toBe(200)
+        expect((await after.json()).user).toMatchObject({id:journey.fixture.userId,organizationId:null})
+        expect((await page.request.get('/api/cases')).status()).toBe(403)
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1)
+        return
+      }
       const landing = await gotoDashboardAsRole(page, role)
       expect(page.url()).toContain(landing)
       // Below the desktop breakpoint the navigation lives behind a trigger; opening it is part of the journey.

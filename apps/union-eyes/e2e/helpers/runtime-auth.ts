@@ -2,14 +2,17 @@
 import { request, type APIRequestContext, type Page } from '@playwright/test'
 import { computeTotp } from '@nzila/platform-auth/mfa'
 import { UE_TEST_USERS, UE_TEST_USER_PASSWORD } from '../../tests/fixtures/test-users'
+import { CUSTOMER_TITLE_COUNTEREXAMPLES } from '../../tests/fixtures/title-only-users'
 
 /**
- * Fixture people holding a Nzila platform-tier title (platform_lead, compliance_manager) in a customer organization without
- * platform eligibility. Under V2 such a title never selects a customer organization: sign-in succeeds, selection is refused (403).
+ * Customer title counterexamples whose selection must be refused. Other titles
+ * can select their actual membership for compatibility; their case requests
+ * must still fail. Neither kind is a positive platform-authority journey.
  */
 export const PLATFORM_TITLE_WITHOUT_ELIGIBILITY: ReadonlySet<string> = new Set([
   UE_TEST_USERS.platformOperator.userId,
   UE_TEST_USERS.auditorReadOnly.userId,
+  ...CUSTOMER_TITLE_COUNTEREXAMPLES.filter(person => person.customerSelection === 'refused').map(person => person.userId),
 ])
 import { CANONICAL_ORGANIZATION_AUTHORITY } from '../../lib/auth/organization-authority'
 import { readRuntimeFixtureAuth } from '../../scripts/runtime/fixture-auth'

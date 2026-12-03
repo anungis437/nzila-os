@@ -6,13 +6,15 @@ import '@testing-library/jest-dom/vitest'
 import { NextIntlClientProvider } from 'next-intl'
 import en from '@/messages/en-CA.json'
 import fr from '@/messages/fr-CA.json'
+vi.mock('@nzila/platform-auth/entra/client',()=>({useAuth:()=>({userId:'controlled-provider-subject'})}))
+vi.mock('@/lib/hooks/use-organization',()=>({useOrganizationId:()=> 'deadline-fixture-org',useOrganization:()=>({userMemberships:[{organizationId:'deadline-fixture-org',userId:'canonical-deadline-fixture'}]})}))
 import { CaseDeadlines } from './case-deadlines'
 
 const id='55555555-5555-4555-8555-555555555555'
-const row={id,title:'Submit evidence',dueAt:'2027-03-15T03:59:00.000Z',dueDay:'2027-03-14',status:'pending',version:'2027-01-01 00:00:00.123456+00'}
-const initial={deadlines:[row],canManage:true,timeZone:'America/Toronto',remindersAvailable:false,truncated:false}
+const row={id,title:'Submit evidence',dueAt:'2027-03-15T03:59:00.000Z',dueDay:'2027-03-14',status:'pending',version:'2027-01-01 00:00:00.123456+00',canManage:true,reminderHoldReason:null}
+const initial={caseId:'33333333-3333-4333-8333-333333333333',sourceKind:'claim',deadlines:[row],canManage:true,timeZone:'America/Toronto',remindersAvailable:false,truncated:false}
 const response=(value:unknown,status=200)=>({ok:status>=200&&status<300,status,json:async()=>value})
-function show(locale='en-CA') { return render(<NextIntlClientProvider locale={locale} messages={locale==='fr-CA'?fr:en}><CaseDeadlines caseId="owned-case" /></NextIntlClientProvider>) }
+function show(locale='en-CA', caseKind: 'claim' | 'grievance' = 'claim') { return render(<NextIntlClientProvider locale={locale} messages={locale==='fr-CA'?fr:en}><CaseDeadlines caseId="33333333-3333-4333-8333-333333333333" caseKind={caseKind} /></NextIntlClientProvider>) }
 afterEach(()=>{cleanup();vi.unstubAllGlobals()})
 
 describe('case deadline panel',()=>{
@@ -28,14 +30,14 @@ describe('case deadline panel',()=>{
     let written=false
     vi.stubGlobal('fetch',vi.fn(async(url:string,options?:RequestInit)=>{
       if(options?.method==='POST'){calls.push({url,body:JSON.parse(String(options.body))});written=true;return response({},201)}
-      return response({...initial,deadlines:written?[row,{...row,id:'new',title:'Response deadline',dueDay:'2027-04-02'}]:[row]})
+      return response({...initial,deadlines:written?[row,{...row,id:'77777777-7777-4777-8777-777777777777',title:'Response deadline',dueDay:'2027-04-02'}]:[row]})
     }));show()
     await screen.findByText('Submit evidence')
     await userEvent.type(screen.getByLabelText('Deadline name'),'Response deadline')
     fireEvent.change(screen.getByLabelText('Due date'),{target:{value:'2027-04-02'}})
     await userEvent.click(screen.getByRole('button',{name:'Add deadline'}))
     expect(await screen.findByText('Response deadline')).toBeVisible()
-    expect(calls).toHaveLength(1);expect(calls[0].url).toBe('/api/cases/owned-case/deadlines')
+    expect(calls).toHaveLength(1);expect(calls[0].url).toBe('/api/cases/33333333-3333-4333-8333-333333333333/deadlines')
     expect(calls[0].body).toMatchObject({title:'Response deadline',dueDay:'2027-04-02'})
     expect(calls[0].body.id).toMatch(/^[a-f0-9-]{36}$/)
   })
@@ -85,14 +87,37 @@ describe('case deadline panel',()=>{
     let release:((value:unknown)=>void)|undefined
     vi.stubGlobal('fetch',vi.fn(async(url:string,options?:RequestInit)=>{
       if(options?.method==='PATCH')return new Promise(resolve=>{release=resolve})
-      return response({...initial,deadlines:[{...row,title:url.includes('next-case')?'Next case date':'Submit evidence'}]})
+      return response({...initial,caseId:url.includes('44444444-4444-4444-8444-444444444444')?'44444444-4444-4444-8444-444444444444':initial.caseId,deadlines:[{...row,title:url.includes('44444444-4444-4444-8444-444444444444')?'Next case date':'Submit evidence'}]})
     }))
     const view=show();await screen.findByText('Submit evidence');await userEvent.click(screen.getByRole('button',{name:'Mark complete'}))
-    view.rerender(<NextIntlClientProvider locale="en-CA" messages={en}><CaseDeadlines caseId="next-case" /></NextIntlClientProvider>)
+    view.rerender(<NextIntlClientProvider locale="en-CA" messages={en}><CaseDeadlines caseId="44444444-4444-4444-8444-444444444444" /></NextIntlClientProvider>)
     await screen.findByText('Next case date')
     await act(async()=>{release?.(response({}))})
     expect(screen.getByText('Next case date')).toBeVisible();expect(screen.queryByText('Submit evidence')).not.toBeInTheDocument()
     expect(screen.queryByText(en.caseDeadlines.saved)).not.toBeInTheDocument()
+  })
+  it('distinguishes a paused procedural clock from a separately manageable manual date',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async()=>response({...initial,deadlines:[{...row,canManage:false,reminderHoldReason:'procedural_review_required'},{...row,id:'88888888-8888-4888-8888-888888888888',title:'Operational meeting',canManage:true,reminderHoldReason:null}]})))
+    show();expect(await screen.findByText(en.caseDeadlines.procedural_review_required)).toBeVisible()
+    expect(screen.getAllByRole('button',{name:'Mark complete'})).toHaveLength(1)
+    expect(screen.getAllByRole('button',{name:'Change due date'})).toHaveLength(1)
+  })
+  it('reads and writes the formal namespace when the same public id also has an archived primary phase',async()=>{
+    const calls:Array<{url:string;method:string}> = []
+    vi.stubGlobal('fetch',vi.fn(async(url:string,options?:RequestInit)=>{calls.push({url,method:options?.method??'GET'});return response({...initial,sourceKind:'grievance'})}))
+    show('en-CA','grievance');await screen.findByText('Submit evidence')
+    await userEvent.click(screen.getByRole('button',{name:'Mark complete'}))
+    await waitFor(()=>expect(calls.filter(c=>c.method==='PATCH')).toHaveLength(1))
+    expect(calls.every(c=>c.url==='/api/grievances/33333333-3333-4333-8333-333333333333/deadlines')).toBe(true)
+  })
+  it('discards stale primary state when the same public id switches to its formal namespace',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>response({...initial,sourceKind:url.includes('/grievances/')?'grievance':'claim',deadlines:[{...row,title:url.includes('/grievances/')?'Formal date':'Archived primary date'}],canManage:url.includes('/grievances/')})))
+    const view=show();await screen.findByText('Archived primary date')
+    expect(screen.queryByRole('button',{name:'Mark complete'})).not.toBeInTheDocument()
+    view.rerender(<NextIntlClientProvider locale="en-CA" messages={en}><CaseDeadlines caseId="33333333-3333-4333-8333-333333333333" caseKind="grievance" /></NextIntlClientProvider>)
+    expect(await screen.findByText('Formal date')).toBeVisible()
+    expect(screen.queryByText('Archived primary date')).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Mark complete'})).toBeVisible()
   })
   it('renders the same management controls and date limits in French',async()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>response(initial)));show('fr-CA')

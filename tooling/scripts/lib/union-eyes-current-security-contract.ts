@@ -22,6 +22,9 @@ export interface CurrentFunctionDescriptor {
   config: string[] | null
   executeAcl: { role: string; grantable: boolean }[]
 }
+/** Exact source-created policy geometry for verifier scopes. Policy bodies remain fully bound, not names. */
+export interface CurrentPolicyDescriptor {schema: string; table: string; name: string; command: string; permissive: boolean; roles: readonly string[]; using: string | null; check: string | null}
+
 export interface CurrentColumnGrant {
   schema: string
   table: string

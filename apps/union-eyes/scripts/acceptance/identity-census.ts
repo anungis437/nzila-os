@@ -1,3 +1,4 @@
+import { groupedForeignKeys } from '../bootstrap-v2/foreign-key-groups'
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -22,6 +23,7 @@ export interface Candidate {
   column: string
   v2Type: string
   fk: string | null
+  foreignKeyTuples?: { table: string; columns: { column: string; referencedColumn: string }[] }[]
 }
 
 const IDENTITY_NAME =
@@ -115,6 +117,10 @@ export function identityCandidates(plan: V2Plan): Candidate[] {
           column: column.name,
           v2Type: column.type,
           fk: fk ? `${fk.table}.${fk.referencedColumn}` : null,
+          ...(table.foreignKeys.some(key => key.column === column.name && key.constraintColumns) ? {
+            foreignKeyTuples: groupedForeignKeys(table.foreignKeys).filter(key => key.constraintColumns.some(part => part.column === column.name))
+              .map(key => ({ table: key.table, columns: key.constraintColumns })),
+          } : {}),
         })
       }
   return candidates

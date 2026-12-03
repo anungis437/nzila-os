@@ -62,9 +62,20 @@ describe('IncidentReportForm', () => {
     expect(localStorage.length).toBe(0);
   });
 
+  it('explains the limited anonymous contract and clears reporter name/contact before handing intake to its host', async () => {
+    const user=userEvent.setup(),onSubmit=vi.fn(async(_data:IncidentFormData)=>{});
+    render(<IncidentReportForm initialData={valid} onSubmit={onSubmit}/>);
+    await user.click(screen.getByRole('checkbox',{name:'Report anonymously'}));
+    expect(screen.getByText(/Other text you provide may identify you/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your Name *')).toBeNull();
+    await user.click(screen.getByRole('button',{name:'Submit Report'}));
+    await waitFor(()=>expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({isAnonymous:true,reportedBy:'',reporterContact:''});
+  });
+
   it('hands the typed report to the host, which owns saving it', async () => {
     const user = userEvent.setup();
-    const onSubmit = vi.fn(async () => {});
+    const onSubmit = vi.fn(async (_data:IncidentFormData) => {});
     render(<IncidentReportForm initialData={valid} onSubmit={onSubmit} />);
     await user.click(screen.getByRole('button', { name: 'Submit Report' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
@@ -90,7 +101,7 @@ describe('IncidentReportForm', () => {
 
   it('does not hand over a report that fails its own checks', async () => {
     const user = userEvent.setup();
-    const onSubmit = vi.fn(async () => {});
+    const onSubmit = vi.fn(async (_data:IncidentFormData) => {});
     render(<IncidentReportForm initialData={{ ...valid, description: 'too short' }} onSubmit={onSubmit} />);
     await user.click(screen.getByRole('button', { name: 'Submit Report' }));
     expect(await screen.findByText('Description must be at least 50 characters')).toBeInTheDocument();
@@ -107,5 +118,65 @@ describe('IncidentReportForm', () => {
     render(<IncidentReportForm onSubmit={vi.fn()} onCancel={onCancel} />);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('IncidentReportForm French locale', () => {
+  it('localizes labels, choices and calendar controls while preserving stored codes and the exact selected instant', async () => {
+    const user = userEvent.setup(), onSubmit = vi.fn(async (_data: IncidentFormData) => {});
+    render(<IncidentReportForm locale="fr-CA" initialData={valid} onSubmit={onSubmit} />);
+    expect(screen.getByRole('heading', {name:'Détails de l’incident'})).toBeVisible();
+    expect(screen.getByLabelText('Lieu *')).toHaveValue(valid.location);
+    const date = screen.getByLabelText('Date de l’incident *');
+    expect(date).toHaveTextContent('mars');
+    await user.click(date);
+    expect(screen.getByRole('button', {name:'Mois suivant'})).toBeVisible();
+    expect(screen.getByRole('button', {name:'Mois précédent'})).toBeVisible();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('combobox', {name:'Type d’incident *'}));
+    await user.click(screen.getByRole('option', {name:'Défaillance d’équipement'}));
+    expect(screen.getByRole('combobox', {name:'Gravité *'})).toHaveTextContent('Majeure');
+    await user.click(screen.getByRole('button', {name:'Envoyer le signalement'}));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({incidentType:'equipment_failure',severity:'major'});
+    expect(onSubmit.mock.calls[0][0].incidentDate.getTime()).toBe(valid.incidentDate!.getTime());
+  });
+
+  it('localizes conditional validation and updates existing messages when language changes without losing fields', async () => {
+    const user = userEvent.setup(), onSubmit = vi.fn(async (_data: IncidentFormData) => {});
+    const data = {...valid,description:'too short',injuriesOccurred:true,injuryDetails:'',witnessesPresent:true,witnessNames:''};
+    const view = render(<IncidentReportForm locale="fr-CA" initialData={data} onSubmit={onSubmit} />);
+    await user.click(screen.getByRole('button', {name:'Envoyer le signalement'}));
+    expect(await screen.findByText('La description doit contenir au moins 50 caractères')).toBeVisible();
+    expect(screen.getByLabelText('Description *')).toHaveAttribute('aria-invalid','true');
+    expect(screen.getByLabelText('Description *')).toHaveAttribute('aria-describedby','description-error');
+    expect(screen.getByText('La description doit contenir au moins 50 caractères')).toHaveAttribute('id','description-error');
+    expect(screen.getByText('Les détails des blessures sont obligatoires si des blessures sont survenues')).toBeVisible();
+    expect(screen.getByText('Les renseignements sur les témoins sont obligatoires si des témoins étaient présents')).toBeVisible();
+    expect(onSubmit).not.toHaveBeenCalled();
+    view.rerender(<IncidentReportForm locale="en-CA" initialData={data} onSubmit={onSubmit} />);
+    expect(await screen.findByText('Description must be at least 50 characters')).toBeVisible();
+    expect(screen.getByLabelText('Location *')).toHaveValue(valid.location);
+  });
+
+  it('retains truthful French anonymity limits and omits the same reporter fields', async () => {
+    const user = userEvent.setup(), onSubmit = vi.fn(async (_data: IncidentFormData) => {});
+    render(<IncidentReportForm locale="fr-CA" initialData={valid} onSubmit={onSubmit} />);
+    await user.click(screen.getByRole('checkbox', {name:'Signaler anonymement'}));
+    expect(screen.getByText(/Les autres renseignements fournis peuvent vous identifier/)).toHaveTextContent('Un compte connecté est requis');
+    expect(screen.queryByLabelText('Votre nom *')).toBeNull();
+    await user.click(screen.getByRole('button', {name:'Envoyer le signalement'}));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({isAnonymous:true,reportedBy:'',reporterContact:''});
+  });
+
+  it('localizes an unknown save failure and preserves the editable report', async () => {
+    const user = userEvent.setup();
+    render(<IncidentReportForm locale="fr-CA" initialData={valid} onSubmit={async () => {throw new Error('')}} />);
+    await user.click(screen.getByRole('button', {name:'Envoyer le signalement'}));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith({title:'Erreur',description:'Impossible d’envoyer le signalement',variant:'destructive'}));
+    expect(screen.getByLabelText('Lieu *')).toHaveValue(valid.location);
+    expect(screen.getByRole('button', {name:'Envoyer le signalement'})).toBeEnabled();
   });
 });

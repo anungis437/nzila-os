@@ -2,15 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslations } from 'next-intl'
+import {useCanonicalActorScope,useWorkspaceFetch} from '@/lib/hooks/use-canonical-actor-scope'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import type { CaseDeadlineWire } from '@/lib/cases/case-deadline-contract'
+import {CaseDeadlinesAnswerSchema,type CaseDeadlinesAnswer,type CaseDeadlineWire } from '@/lib/cases/case-deadline-contract'
 
-type Answer = { deadlines: CaseDeadlineWire[]; canManage: boolean; timeZone: string; remindersAvailable: boolean; truncated: boolean }
+type Answer = CaseDeadlinesAnswer
 const inputClass = 'min-h-11 min-w-0 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm'
 const buttonClass = 'min-h-11 rounded border border-gray-300 px-3 py-2 text-sm disabled:opacity-50'
 
 /** A fresh server decision controls each operation; the client only presents the returned capability. */
-export function CaseDeadlines({ caseId }: { caseId: string }) {
+export function CaseDeadlines({ caseId, caseKind = 'claim' }: { caseId: string; caseKind?: 'claim' | 'grievance' }) {
+  const scope=useCanonicalActorScope()
+  if(!scope.actorId)return null
+  return <DeadlineWorkspace key={`${scope.key}:${caseKind}:${caseId}`} caseId={caseId} caseKind={caseKind}/>
+}
+function DeadlineWorkspace({caseId,caseKind}:{caseId:string;caseKind:'claim'|'grievance'}){
+  const {request:scopedFetch,assertCurrent}=useWorkspaceFetch()
   const t = useTranslations('caseDeadlines')
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -20,16 +27,17 @@ export function CaseDeadlines({ caseId }: { caseId: string }) {
   const [edit, setEdit] = useState<{ id: string; day: string } | null>(null)
   const [notice, setNotice] = useState(false)
   const createId = useRef<string | null>(null)
-  const endpoint = `/api/cases/${encodeURIComponent(caseId)}/deadlines`
+  const endpoint = `/api/${caseKind === 'grievance' ? 'grievances' : 'cases'}/${encodeURIComponent(caseId)}/deadlines`
   const currentEndpoint = useRef(endpoint)
   currentEndpoint.current = endpoint
   const load = useCallback(async (signal?: AbortSignal) => {
-    const response = await fetch(endpoint, { signal, cache: 'no-store' })
+    const response = await scopedFetch(endpoint, { signal, cache: 'no-store' })
     if (!response.ok) throw new Error('load')
-    const value: Answer = await response.json()
-    if (!Array.isArray(value.deadlines) || typeof value.canManage !== 'boolean') throw new Error('load')
+    const value=CaseDeadlinesAnswerSchema.parse(await response.json())
+    assertCurrent()
+    if(value.caseId!==caseId||value.sourceKind!==caseKind)throw new Error('source')
     if (!signal?.aborted && currentEndpoint.current === endpoint) setAnswer(value)
-  }, [endpoint])
+  }, [endpoint,caseId,caseKind,scopedFetch,assertCurrent])
   useEffect(() => {
     const controller = new AbortController()
     setAnswer(null); setError(null); setEdit(null); setNotice(false); setBusy(false); setTitle(''); setDueDay(''); createId.current = null
@@ -40,7 +48,7 @@ export function CaseDeadlines({ caseId }: { caseId: string }) {
   async function save(method: 'POST' | 'PATCH', body: object) {
     setBusy(true); setError(null); setNotice(false)
     try {
-      const response = await fetch(endpoint, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const response = await scopedFetch(endpoint, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       if (currentEndpoint.current !== endpoint) return false
       if (!response.ok) {
         if (response.status === 409) { await load(); if (currentEndpoint.current === endpoint) { setEdit(null); setError('conflict') }; return false }
@@ -86,7 +94,8 @@ export function CaseDeadlines({ caseId }: { caseId: string }) {
             {answer.deadlines.map(row => <li key={row.id} className="min-w-0 space-y-2 border-b border-gray-200 pb-3">
               <p className="break-words font-medium">{row.title}</p>
               <p className="text-sm"><time dateTime={row.dueAt}>{row.dueDay}</time> · {t(row.status)}</p>
-              {answer.canManage && row.status === 'pending' && <>
+              {row.reminderHoldReason && <p role="status" className="text-sm text-amber-800">{t(row.reminderHoldReason)}</p>}
+              {answer.canManage && row.canManage !== false && row.status === 'pending' && <>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className={buttonClass} disabled={busy} onClick={() => setEdit({ id: row.id, day: row.dueDay })}>{t('reschedule')}</button>
                   <button type="button" className={buttonClass} disabled={busy} onClick={() => void change(row, 'complete')}>{t('complete')}</button>

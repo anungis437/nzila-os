@@ -236,7 +236,7 @@ export default async function PlatformOverviewPage({
   const copy = PAGE_COPY[locale as keyof typeof PAGE_COPY] ?? PAGE_COPY['en-CA'];
 
   return (
-    <main className="min-h-screen bg-white">
+    <div className="min-h-screen bg-white">
       <MarketingHeroSection
         badge={<span className="text-xs uppercase tracking-wider text-white/80">{copy.badge}</span>}
         heading={copy.heading}
@@ -302,6 +302,6 @@ export default async function PlatformOverviewPage({
           </Link>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

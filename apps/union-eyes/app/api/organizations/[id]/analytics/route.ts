@@ -1,3 +1,4 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@nzila/platform-auth/entra/server'
 import { db } from '@/db/db'
@@ -59,23 +60,20 @@ export async function GET(_req: NextRequest, { params }: Params) {
       await q.execute(
         sql`SELECT
               count(*)::int AS total,
-              count(*) FILTER (WHERE status::text IN ('draft','filed','acknowledged','investigating','response_due','response_received','escalated','mediation','arbitration'))::int AS active,
-              count(*) FILTER (WHERE status::text IN ('settled','closed','withdrawn','denied'))::int AS resolved,
+              count(*) FILTER (WHERE phase='active')::int AS active,
+              count(*) FILTER (WHERE phase='resolved')::int AS resolved,
               count(*) FILTER (WHERE created_at >= date_trunc('month', now()))::int AS this_month
-            FROM grievances
-            WHERE organization_id = ${id}`,
+            FROM ${organizationCaseMatterRows(id)}`,
       ),
     )
     const claims = claimRows[0] ?? { total: 0, active: 0, resolved: 0, this_month: 0 }
 
-    // Average resolution days, over resolved grievances only; null when none has resolved.
+    // Actual matter closure only: primary referral time is never formal resolution.
     const resRows = rowsOf<{ avg_days: number | null }>(
       await q.execute(
-        sql`SELECT avg(EXTRACT(EPOCH FROM (coalesce(resolved_at, closed_at) - created_at)) / 86400)::int AS avg_days
-            FROM grievances
-            WHERE organization_id = ${id}
-              AND demo_seed_id IS NULL
-              AND (resolved_at IS NOT NULL OR closed_at IS NOT NULL)`,
+        sql`SELECT avg(EXTRACT(EPOCH FROM (resolved_at - created_at)) / 86400)::int AS avg_days
+            FROM ${organizationCaseMatterRows(id)}
+              WHERE phase='resolved' AND resolved_at IS NOT NULL`,
       ),
     )
     const avgResolutionDays = resRows[0]?.avg_days ?? null
@@ -83,7 +81,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const statusRows = rowsOf<{ status: string; cnt: number }>(
       await q.execute(
         sql`SELECT status::text AS status, count(*)::int AS cnt
-            FROM grievances WHERE organization_id = ${id} AND demo_seed_id IS NULL
+            FROM ${organizationCaseMatterRows(id)}
             GROUP BY status`,
       ),
     )

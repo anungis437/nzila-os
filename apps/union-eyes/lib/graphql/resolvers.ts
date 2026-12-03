@@ -6,6 +6,7 @@
 
 import { Decimal } from 'decimal.js';
 import { db } from '@/db';
+import { ApiError } from '@/lib/api/errors';
 import { claims, profiles } from '@/db/schema';
 import { 
   externalInsuranceClaims, 
@@ -364,61 +365,16 @@ export const resolvers = {
   },
 
   Mutation: {
-    // Claims
-    createClaim: async (
-      _parent: unknown,
-       
-      { input }: { input: Record<string, unknown> },
-      _context: YogaInitialContext
-    ) => {
-      const result = await db.insert(claims).values({
-        claimNumber: `CLM-${Date.now()}`,
-        organizationId: input.organizationId,
-        memberId: input.memberId,
-        claimType: input.claimType || 'other',
-        status: 'submitted',
-        priority: input.priority || 'medium',
-        incidentDate: input.incidentDate || new Date(),
-        location: input.location || 'Not specified',
-        description: input.description,
-        desiredOutcome: input.desiredOutcome || 'Not specified',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }).returning();
-
-      return result[0];
+    // The public GraphQL endpoint is retired. Keep its old claim mutators contained
+    // independently so reconnecting a resolver cannot reintroduce direct writes.
+    createClaim: async (_parent: unknown, _args: { input: Record<string, unknown> }, _context: YogaInitialContext) => {
+      throw ApiError.notImplemented('Use the governed case intake route. GraphQL claim mutations are retired.');
     },
-
-    updateClaim: async (
-      _parent: unknown,
-       
-      { id, input }: { id: string; input: Record<string, unknown> },
-      context: YogaInitialContext
-    ) => {
-      const organizationId = requireContextOrganization(context);
-      // The owning organization and the row identity are never taken from the client payload.
-      const { organizationId: _ignoredOrganization, claimId: _ignoredClaimId, id: _ignoredId, ...changes } = input;
-      const result = await db
-        .update(claims)
-        .set({
-           
-          ...changes,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(claims.claimId, id), eq(claims.organizationId, organizationId)))
-        .returning();
-
-      return result[0];
+    updateClaim: async (_parent: unknown, _args: { id: string; input: Record<string, unknown> }, _context: YogaInitialContext) => {
+      throw ApiError.notImplemented('Use the governed case commands. GraphQL claim mutations are retired.');
     },
-
-    deleteClaim: async (
-      _parent: unknown,
-      { id }: { id: string },
-      context: YogaInitialContext
-    ) => {
-      const organizationId = requireContextOrganization(context);
-      await db.delete(claims).where(and(eq(claims.claimId, id), eq(claims.organizationId, organizationId)));
-      return true;
+    deleteClaim: async (_parent: unknown, _args: { id: string }, _context: YogaInitialContext) => {
+      throw ApiError.notImplemented('Case records are retained. GraphQL claim mutations are retired.');
     },
 
     // Voting

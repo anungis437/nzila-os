@@ -108,7 +108,8 @@ describe('Gate 0 batch B66/S09: small platform fixes and row integrity', () => {
     expect(() => listFilterConditions(filters, workplaceIncidents, new URLSearchParams('severity=galaxy'))).toThrow(/Invalid severity filter/)
     expect(() => listFilterConditions(filters, workplaceIncidents, new URLSearchParams('search=' + 'x'.repeat(101)))).toThrow(/at most 100/)
     expect(listFilterConditions(undefined, workplaceIncidents, new URLSearchParams('status=reported'))).toEqual([])
-    expect(src('app/api/health-safety/incidents/route.ts')).toContain('listFilters')
+    expect(src('app/api/health-safety/incidents/route.ts')).toContain('return listIncidents(')
+    expect(src('lib/health-safety/incident-records.ts')).toContain('listFilterConditions(incidentListFilters,workplaceIncidents,params)')
     expect(src('app/api/health-safety/hazards/route.ts')).toContain("priority: 'hazardLevel'")
   })
 
@@ -118,9 +119,12 @@ describe('Gate 0 batch B66/S09: small platform fixes and row integrity', () => {
       expect(route, path).toContain('Organization context required')
       expect(route, path).not.toMatch(/organizationId \? sql/)
     }
-    for (const path of ['incidents', 'incidents/[id]', 'hazards', 'hazards/[id]']) {
+    for (const path of ['hazards', 'hazards/[id]']) {
       expect(src('app/api/health-safety/' + path + '/route.ts'), path).toMatch(/readCondition: ne\(\w+\.status, 'archived'\)/)
     }
+    const records = src('lib/health-safety/incident-records.ts')
+    expect(records.match(/ne\(workplaceIncidents.status,'archived'\)/g)).toHaveLength(2)
+    expect(records).toContain('readPredicate')
     expect(src('app/api/health-safety/dashboard/route.ts')).toContain("status NOT IN ('resolved','closed','archived')")
   })
 })

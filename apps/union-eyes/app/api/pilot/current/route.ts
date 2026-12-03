@@ -1,3 +1,4 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup';
 /**
  * GET /api/pilot/current
  *
@@ -74,9 +75,8 @@ export const GET = withOrganizationAuth(async (_request, context) => {
 
       const caseStats = await tx.execute(sql`
         SELECT ${pilotCaseStatsColumns()}
-        FROM grievances
-        WHERE organization_id = ${organizationId}::uuid
-          AND ${pilotCaseStatsWindow()}
+        FROM ${organizationCaseMatterRows(organizationId)}
+        WHERE ${pilotCaseStatsWindow()}
       `);
       const activityStats = await tx.execute(sql`
         WITH eligible AS (

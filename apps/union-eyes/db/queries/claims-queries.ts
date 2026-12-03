@@ -3,6 +3,7 @@ import { claims, claimUpdates } from "../schema/claims-schema";
 import { organizations } from "../schema-organizations";
 import { withRLSContext, type RLSTx } from "@/lib/db/with-rls-context";
 import { logger } from "@/lib/logger";
+import { ApiError } from '@/lib/api/errors';
 import { claimHistoryReference, publicClaimHistory } from '@/lib/cases/claim-history-reference';
 
 // Type for inserting a new claim
@@ -188,99 +189,21 @@ export const getClaimById = async (
   }
 };
 
-/**
- * Update claim status, scoped to organization to prevent cross-org mutation.
+/** Retired low-level mutators have no production caller. Tenant membership and a
+ * user-id string cannot substitute for the canonical transition/assignment commands,
+ * procedural calculation, current authority and mandatory audit transaction.
  */
 export const updateClaimStatus = async (
-  claimId: string, 
-  newStatus: SelectClaim['status'],
-  updatedBy: string,
-  organizationId: string,
-  notes?: string,
-   
-  tx?: RLSTx
-) => {
-   
-  const executeQuery = async (dbOrTx: RLSTx) => {
-    try {
-      // Update the claim, org-scoped to prevent cross-org mutation
-      const [updatedClaim] = await dbOrTx
-        .update(claims)
-        .set({
-          status: newStatus,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(claims.claimId, claimId), eq(claims.organizationId, organizationId)))
-        .returning();
-      
-      // Create an update record
-      await dbOrTx.insert(claimUpdates).values({
-        claimId: claimHistoryReference(claimId),
-        updateType: 'status_change',
-        message: notes || `Status changed to ${newStatus}`,
-        createdBy: updatedBy,
-      });
-      
-      return updatedClaim;
-    } catch (error) {
-      logger.error("Error updating claim status", { error, claimId, newStatus, organizationId });
-      throw new Error("Failed to update claim status");
-    }
-  };
-
-  if (tx) {
-    return executeQuery(tx);
-  } else {
-     
-    return withRLSContext(async (tx: RLSTx) => executeQuery(tx));
-  }
+  _claimId: string, _newStatus: SelectClaim['status'], _updatedBy: string,
+  _organizationId: string, _notes?: string, _tx?: RLSTx,
+): Promise<SelectClaim> => {
+  throw ApiError.notImplemented('Use the governed case transition command. Direct status mutation is unavailable.');
 };
-
-/**
- * Assign claim to a user, scoped to organization to prevent cross-org assignment.
- */
 export const assignClaim = async (
-  claimId: string,
-  assignedTo: string,
-  assignedBy: string,
-  organizationId: string,
-   
-  tx?: RLSTx
-) => {
-   
-  const executeQuery = async (dbOrTx: RLSTx) => {
-    try {
-      const [updatedClaim] = await dbOrTx
-        .update(claims)
-        .set({
-          assignedTo,
-          assignedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(claims.claimId, claimId), eq(claims.organizationId, organizationId)))
-        .returning();
-      
-      // Create an update record
-      await dbOrTx.insert(claimUpdates).values({
-        claimId: claimHistoryReference(claimId),
-        updateType: 'assignment',
-        message: `Claim assigned to user ${assignedTo}`,
-        createdBy: assignedBy,
-      });
-      
-      return updatedClaim;
-    } catch (error) {
-      logger.error("Error assigning claim", { error, claimId, assignedTo, organizationId });
-      throw new Error("Failed to assign claim");
-    }
-  };
-
-  if (tx) {
-    return executeQuery(tx);
-  } else {
-     
-    return withRLSContext(async (tx: RLSTx) => executeQuery(tx));
-  }
+  _claimId: string, _assignedTo: string, _assignedBy: string,
+  _organizationId: string, _tx?: RLSTx,
+): Promise<SelectClaim> => {
+  throw ApiError.notImplemented('Use the governed case assignment command. Direct assignment mutation is unavailable.');
 };
 
 /**
@@ -507,39 +430,7 @@ export const addClaimUpdate = async (
   }
 };
 
-/**
- * Delete a claim (soft delete by setting status to closed)
- */
-export const deleteClaim = async (
-  claimId: string,
-   
-  tx?: RLSTx
-) => {
-   
-  const executeQuery = async (dbOrTx: RLSTx) => {
-    try {
-      const [deletedClaim] = await dbOrTx
-        .update(claims)
-        .set({
-          status: 'closed',
-          closedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(eq(claims.claimId, claimId))
-        .returning();
-      
-      return deletedClaim;
-    } catch (error) {
-      logger.error("Error deleting claim", { error, claimId });
-      throw new Error("Failed to delete claim");
-    }
-  };
-
-  if (tx) {
-    return executeQuery(tx);
-  } else {
-     
-    return withRLSContext(async (tx: RLSTx) => executeQuery(tx));
-  }
+/** Cases and their protected history are retained; closing is a governed transition. */
+export const deleteClaim = async (_claimId: string, _tx?: RLSTx): Promise<SelectClaim> => {
+  throw ApiError.notImplemented('Case records are retained. Use the governed case lifecycle; direct deletion is unavailable.');
 };
-

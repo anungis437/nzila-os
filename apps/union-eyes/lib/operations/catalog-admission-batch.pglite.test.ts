@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import readContract from './__fixtures__/catalog-admission-pg16-read-contract.json'
 import { PGlite } from '@electric-sql/pglite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_EXECUTION_ROLES } from '@nzila/db/auth-storage-authority'
@@ -117,7 +119,7 @@ describe('catalog snapshot PostgreSQL semantics', () => {
     expect((await database.query("SELECT oid FROM pg_namespace WHERE nspname='user_management'")).rows).toEqual([])
   }, 20_000)
 
-  it('compares all 61 source PG16 catalog reads while preserving rejection of the actual unsupported PGlite version', async () => {
+  it('compares the exact reviewed source PG16 read contract while preserving rejection of the actual unsupported PGlite version', async () => {
     database = new PGlite()
     // Disposable local PostgreSQL catalog only; no Azure/live database or auth mock.
     for (const role of [...Object.values(AUTH_EXECUTION_ROLES), 'union_eyes_runtime', 'union_eyes_system']) {
@@ -134,11 +136,15 @@ describe('catalog snapshot PostgreSQL semantics', () => {
     expect([15, 16]).not.toContain(Math.floor(version / 10000))
     await expect(evaluateCatalogAdmission(query)).rejects.toThrow('CANONICAL_POSTGRES_VERSION_UNSUPPORTED')
     const statements = [...admissionQueries.map(query => query.sql), ...canonicalAdmissionQueriesForMajor(16)]
-    // Fourteen core reads, thirty existing canonical reads, seven protected
-    // external reads and the additive contained-parent policy census.
-    // The new physical contract contributes four reads plus the core trigger census; the audit author
-    // guard (db/auth/audit-author-guards.ts) is a further physical contract with its own four reads.
-    expect(statements).toHaveLength(61)
+    // This reviewed fixture is independent of the runtime pack/inspector enumeration.
+    // Pin every exact SQL identity and its multiplicity; a new family is reconciled
+    // explicitly, rather than incrementing a count derived from the same producer.
+    expect(readContract.contractVersion).toBe('UE_PG16_CATALOG_READS/1')
+    expect(readContract.postgresMajor).toBe(16)
+    expect(admissionQueries.map(query => query.name)).toEqual(readContract.coreReadNames)
+    expect(statements.map(statement => createHash('sha256').update(statement).digest('hex')).sort())
+      .toEqual(readContract.reads.map(read => read.sha256).sort())
+    expect(new Set(readContract.reads.map(read => read.identity)).size).toBe(readContract.reads.length)
     const serialRows = new Map<string, CatalogRow[]>(), serialCalls: string[] = []
     const serialReport = await assessFixture(async statement => {
       serialCalls.push(statement)

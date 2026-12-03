@@ -20,18 +20,26 @@ import {
   documents,
   documentVersions,
 } from '@/db/schema/documents-schema';
-import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
+import { createHash } from 'node:crypto';
+import { lockDocumentDownloadIn } from './document-read-lock';
+import { caseDocumentReadAllowedIn } from './case-document-read';
+import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
+import { invalidNonCaseDocumentLinkIds } from './case-document-target';
+import { loadCaseSubmissionSource } from './case-submission-source';
+import { blobIntakeStorage } from './intake-storage';
 import { isDocumentVisibleByPolicy, toGovernanceLabel } from '@/lib/services/document-governance-service';
-import { generateSasUrl } from '@/lib/blob-client';
+import { generateSasUrl, readBlobBounded, computeSha256 } from '@/lib/blob-client';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { logger } from '@/lib/logger';
 import type { RLSTx } from '@/lib/db/with-rls-context';
+import { verifiedAgreementDocumentIdsIn } from './agreement-target';
 import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
 import {
   isBlobPathOwnedByOrganization,
   verifiedLegacyBlobPath,
 } from '@/lib/services/document-blob-integrity-service';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
+import { importedVersionContentAdmitted } from '@/lib/ingestion/document-admission-contract';
 
 const DOCUMENT_BLOB_CONTAINER = process.env.AZURE_BLOB_CONTAINER ?? 'union-eyes';
 
@@ -62,6 +70,7 @@ export interface DownloadIssuanceInput {
 export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceInput): Promise<DownloadOutcome> {
   const { organizationId, userId, documentId, route, isStaff } = input;
   if (!isDocumentId(documentId)) return { kind: 'invalid_id' };
+  await lockDocumentDownloadIn(tx, { organizationId, userId }, documentId);
 
   const row = (
     await tx
@@ -74,6 +83,7 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
         mimeType: documents.mimeType,
         privacyLabel: documents.privacyLabel,
         uploadedBy: documents.uploadedBy,
+        importBatchId: documents.importBatchId,
         linkedEntityType: documentLinks.linkedEntityType,
         linkedEntityId: documentLinks.linkedEntityId,
       })
@@ -112,51 +122,26 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
       .limit(1)
   )[0];
 
-  // Representative-level role: eligibility for organization-level (unlinked) documents only, never case content.
-  let caseAccess = {
-    isPrimaryOwner: false,
-    canViewCase: false,
-    canViewPrivateDocuments: false,
-  };
-
-  if (row.linkedEntityType === 'grievance' && row.linkedEntityId) {
-    const effective = await getEffectiveCaseAccess({
-      organizationId,
-      grievanceId: row.linkedEntityId,
-      userId,
+  const caseBound = row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance';
+  if (!caseBound && row.linkedEntityId && (await invalidNonCaseDocumentLinkIds(drizzleExecutor(tx), organizationId, [documentId])).has(documentId))
+    return { kind: 'denied', reason: 'policy' };
+  const agreementDocuments = row.linkedEntityType === 'collective_agreement' ? await verifiedAgreementDocumentIdsIn(tx, organizationId, [documentId]) : new Set<string>();
+  const allowed = caseBound
+    ? await caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId)
+    : isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
+      isOrgMember: true, isPrimaryOwner: false,
+      hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: Boolean(explicitGrant),
+        linkedEntityId: row.linkedEntityId, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+        privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
+      canViewPrivateDocuments: false, hasExplicitDocumentGrant: Boolean(explicitGrant),
     });
-    caseAccess = {
-      isPrimaryOwner: effective.isPrimaryOwner,
-      canViewCase: effective.canViewCase,
-      canViewPrivateDocuments: effective.canViewPrivateDocuments,
-    };
-  }
-
-  const allowed = isDocumentVisibleByPolicy(
-    toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }),
-    {
-      isOrgMember: true,
-      isPrimaryOwner: caseAccess.isPrimaryOwner,
-      hasCaseAccess: hasDocumentContextAccess({
-        isStaff,
-        canViewCase: caseAccess.canViewCase,
-        hasExplicitGrant: Boolean(explicitGrant),
-        linkedEntityId: row.linkedEntityId,
-        privacyLabel: row.privacyLabel,
-        uploadedBy: row.uploadedBy,
-        userId,
-      }),
-      canViewPrivateDocuments: caseAccess.canViewPrivateDocuments,
-      hasExplicitDocumentGrant: Boolean(explicitGrant),
-    },
-  );
 
   if (!allowed) return { kind: 'denied', reason: 'policy' };
   if (explicitGrant && !explicitGrant.canDownload) return { kind: 'denied', reason: 'download_not_granted' };
 
   const latestVersion = (
     await tx
-      .select({ storageKey: documentVersions.storageKey })
+      .select({ id: documentVersions.id, storageKey: documentVersions.storageKey, contentHash: documentVersions.contentHash, metadata: documentVersions.metadata })
       .from(documentVersions)
       .where(
         and(
@@ -168,6 +153,10 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
       .limit(1)
   )[0];
 
+  if (row.importBatchId && (!latestVersion || !await importedVersionContentAdmitted(tx, {
+    organizationId, documentId: row.id, versionId: latestVersion.id,
+  }))) return { kind: 'storage_unverified' };
+
   // The location is derived, never echoed: a version's key must lie in this organization's storage, and a legacy URL
   // must validate as a reference into it. Anything else is not a location the server can vouch for.
   const blobPath = latestVersion?.storageKey
@@ -176,6 +165,28 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
       : null
     : verifiedLegacyBlobPath(row.fileUrl, organizationId);
   if (!blobPath) return { kind: 'storage_unverified' };
+
+  if (row.importBatchId && latestVersion) {
+    const metadata = latestVersion.metadata as { sizeBytes?: unknown } | null;
+    const size = metadata?.sizeBytes;
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > 50 * 1024 * 1024) return { kind: 'storage_unverified' };
+    try {
+      const bytes = await readBlobBounded(blobPath, size, DOCUMENT_BLOB_CONTAINER);
+      if (bytes.length !== size || computeSha256(bytes) !== latestVersion.contentHash) return { kind: 'storage_unverified' };
+    } catch { return { kind: 'storage_unavailable' }; }
+  }
+
+  if (row.linkedEntityType === 'case') {
+    const source = await loadCaseSubmissionSource(drizzleExecutor(tx), organizationId, documentId);
+    if (source?.proof.mode === 'member_submission') {
+      if (source.storageKey !== blobPath) return { kind: 'storage_unverified' };
+      try {
+        const bytes = await blobIntakeStorage.read(blobPath, source.sizeBytes);
+        if (bytes.length !== source.sizeBytes || createHash('sha256').update(bytes).digest('hex') !== source.contentHash)
+          return { kind: 'storage_unverified' };
+      } catch { return { kind: 'storage_unavailable' }; }
+    }
+  }
 
   let downloadUrl: string;
   try {

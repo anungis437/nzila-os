@@ -19,6 +19,7 @@ const m = vi.hoisted(() => ({
   automaticallyAssignRepresentative: vi.fn(),
 }));
 
+vi.mock('@/lib/cases/assignment-capacity',()=>({prelockProductAssignmentIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/cases/automatic-assignment', async original => ({ ...(await original<typeof import('@/lib/cases/automatic-assignment')>()), automaticallyAssignRepresentative: m.automaticallyAssignRepresentative }));
 vi.mock('@/lib/services/case-access-service', () => ({ assignPrimaryRepresentative: m.assignPrimaryRepresentative }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.persistAtomicAudit }));

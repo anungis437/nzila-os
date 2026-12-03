@@ -101,6 +101,7 @@ export const collectiveAgreements = pgTable("collective_agreements", {
   precedesId: uuid("precedes_id"),
 }, (table) => ({
   // One number per organization, not one across all organizations (platform migration 0042).
+  uqOrgId: uniqueIndex("agreements_org_id_key").on(table.organizationId, table.id),
   uqOrgCbaNumber: uniqueIndex("uq_collective_agreements_org_cba_number").on(table.organizationId, table.cbaNumber),
   organizationIdx: index("cba_organization_idx").on(table.organizationId),
   jurisdictionIdx: index("cba_jurisdiction_idx").on(table.jurisdiction),

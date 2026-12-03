@@ -32,7 +32,7 @@ export interface CaseActor {
 
 export type CaseKernelAction = Extract<
   Action,
-  | 'case:read' | 'case:read_internal' | 'case:comment' | 'case:write_notes' | 'case:draft_action' | 'case:upload_evidence'
+  | 'case:read' | 'case:submit_own_evidence' | 'case:read_internal' | 'case:comment' | 'case:write_notes' | 'case:draft_action' | 'case:upload_evidence'
   | 'case:modify_document' | 'case:disclose_to_member' | 'case:transition' | 'case:close' | 'case:assign' | 'case:export_sealed_evidence'
 >
 
@@ -176,9 +176,12 @@ export async function findReadableCase(
 /** Assessments and cost reserves that only the handlers of a case see; the member sees the case they filed. */
 export const INTERNAL_CASE_FIELDS = ['aiScore', 'aiAnalysis', 'meritConfidence', 'precedentMatch', 'complexityScore', 'legalCosts', 'courtCosts'] as const
 
-export function redactCaseRow<T extends Record<string, unknown>>(row: T, visibility: CaseVisibility): Partial<T> {
+export function redactCaseRow<T extends Record<string, unknown>>(row: T, visibility: CaseVisibility, principalUserId?: string): Partial<T> {
   if (visibility === 'internal') return row
-  return Object.fromEntries(Object.entries(row).filter(([key]) => !(INTERNAL_CASE_FIELDS as readonly string[]).includes(key))) as Partial<T>
+  const safe = Object.fromEntries(Object.entries(row).filter(([key]) => !(INTERNAL_CASE_FIELDS as readonly string[]).includes(key)))
+  if (Array.isArray(safe.attachments)) safe.attachments = safe.attachments.filter(attachment =>
+    principalUserId && attachment && typeof attachment === 'object' && 'uploadedBy' in attachment && attachment.uploadedBy === principalUserId)
+  return safe as Partial<T>
 }
 
 /**
@@ -242,7 +245,7 @@ export function caseAuthorizationResponse(error: unknown): NextResponse | null {
     return NextResponse.json({ error: error.code === 'ROLE_REQUIRED' ? 'FORBIDDEN' : 'AUTH_REQUIRED' },
       { status: error.code === 'ROLE_REQUIRED' ? 403 : 401 })
   if (!(error instanceof ApiError)) return null
-  const statuses: Record<string, number> = { AUTH_REQUIRED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDATION_ERROR: 400 }
+  const statuses: Record<string, number> = { AUTH_REQUIRED: 401, FORBIDDEN: 403, NOT_FOUND: 404, VALIDATION_ERROR: 400, CONFLICT: 409 }
   const status = statuses[error.code]
   return status ? NextResponse.json({ error: error.code, message: error.message }, { status }) : null
 }

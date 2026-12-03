@@ -762,9 +762,9 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     title: 'Staff-entered case and grievance deadline management',
     state: 'LIMITED',
     ownedBy: ['lib/cases/case-deadlines.ts', 'app/api/cases/[caseId]/deadlines/route.ts', 'components/claims/case-deadlines.tsx'],
-    evidence: ['lib/cases/case-deadlines.pglite.test.ts — actual PostgreSQL persistence, optimistic conflict, authority refusals, mandatory-audit rollback and terminal-record retention'],
+    evidence: ['lib/cases/case-deadlines.pglite.test.ts — actual PostgreSQL persistence, optimistic conflict, authority refusals, mandatory-audit rollback and terminal-record retention', 'db/__tests__/case-procedure-sources.postgres.test.ts — bounded owned native primary/formal creation, overdue handlers, current-recipient scheduling, cancellation/concurrency and controlled-provider recovery; no current staging qualification'],
     targetWave: 0,
-    notes: 'Owner-required base capability. Manual due dates, rescheduling, completion and cancellation require handler eligibility plus explicit kernel draft-action/internal-case/member-disclosure authority. Dates use the organization zone; no legal filing-date calculation. Existing formal grievance reminders are scheduled transactionally; intake-case email reminders remain unavailable and the UI says so. Current source/runtime qualification is pending; this entry does not claim deployed acceptance.',
+    notes: 'Owner-required base capability. Manual due dates, rescheduling, completion and cancellation require handler eligibility plus explicit kernel draft-action/internal-case/member-disclosure authority. Dates use the organization zone; no legal filing-date calculation. Current source schedules both primary-case and formal-grievance reminders transactionally, subject to current recipient authority and archived/review/confirmation/delivery holds. Bounded owned native checks exercise the actual services, SQL and workers with controlled storage/provider/framework ports. Fresh current-candidate, scheduled-provider and serving/staging qualification remain pending; this entry does not claim deployed acceptance.',
   },
   {
     id: 'UE-DEADLINE-CORE',
@@ -1179,16 +1179,18 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   {
     id: 'UE-PRIVACY-INCIDENT-WORKFLOW',
     title: 'Privacy incident (breach) management',
-    state: 'NOT_IMPLEMENTED',
-    ownedBy: ['app/api/privacy/breach/route.ts'],
+    state: 'LIMITED',
+    ownedBy: ['app/api/privacy/breach/route.ts', 'lib/operations/incident-control.ts', 'components/operations/operational-controls.tsx'],
     evidence: [
-      'app/api/privacy/breach/route.ts — throws ApiError.notImplemented → HTTP 501 (previously generic CRUD over dataClassificationPolicy)',
-      'app/api/privacy/__tests__/data-classification-policy-writerole.test.ts — asserts the route no longer imports the CRUD factory or the policy table',
+      'lib/operations/__tests__/incident-control.pglite.test.ts — local accountable ownership, containment/remediation, version conflicts, review-required notice decisions, audit rollback and constrained closure',
+      'app/api/privacy/__tests__/data-classification-policy-writerole.test.ts — dedicated incident service, tenant context and administrator boundary; no classification-policy CRUD',
     ],
     targetWave: 9,
     notes:
-      'Platform classification doctrine now lives at app/api/compliance/data-classification-policy/route.ts. A real incident ' +
-      'workflow needs dedicated storage, jurisdiction determination, human legal review and a separate dispatch step.',
+      'Bounded internal privacy-incident intake and accountable owner workflow with a human-recorded applicable-law and notice decision. ' +
+      'Required or undetermined external notices remain unresolved and block closure here. No automated jurisdiction/legal determination, ' +
+      'reporting-period calculation, notice/provider dispatch or compliance certification. Prospective source and local focused tests ' +
+      'do not establish canonical migration activation, CI, deployed authentication, staging acceptance or enterprise readiness.',
   },
   {
     id: 'UE-PRIVACY-DSAR-WORKFLOW',
@@ -1362,13 +1364,15 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   {
     id: 'UE-ACTION-ORG-BULK-IMPORT',
     title: 'Bulk import of organizations',
-    state: 'NOT_IMPLEMENTED',
-    ownedBy: ['app/api/admin/organizations/bulk-import/route.ts'],
+    state: 'LIMITED',
+    ownedBy: ['app/api/admin/organizations/bulk-import/route.ts', 'components/organization/provisioning-import.tsx'],
     evidence: [
-      'app/api/admin/organizations/bulk-import/route.ts answers HTTP 501.',
-      'components/admin/bulk-import-organizations.tsx and its entry in the organizations admin page were removed rather than left offering an import that cannot run.',
+      'The platform.organization.manage authority gates preview and apply of a new hierarchy (maximum 100 organizations). The server binds apply to the reviewed content digest, preserves external codes and refuses existing records outside the unchanged plan.',
+      'lib/organizations/__tests__/provisioning-plan.test.ts, app/api/__tests__/organization-provisioning.route.test.ts and components/organization/__tests__/provisioning-import.test.tsx cover deterministic identity, denied authority, review, error and retry paths with mocked request boundaries.',
+      'db/__tests__/synthetic-institution-provisioning.postgres.test.ts includes native persistence, concurrency and audit rollback assertions; execution evidence is required independently of these assertions.',
     ],
     targetWave: 8,
+    notes: 'Creates inactive tenancy metadata only. Membership, case populations, institutional activation, attachment of existing independent institutions and operational authority are separate workflows; no deployed qualification is asserted.',
   },
   {
     id: 'UE-ORGANIZER-IMPACT',

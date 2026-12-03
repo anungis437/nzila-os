@@ -3611,6 +3611,8 @@
    "exemption_approved_at",
    "exemption_approved_by",
    "exemption_reason",
+   "external_member_id",
+   "external_member_source",
    "hire_date",
    "joined_at",
    "location",

@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render as renderView, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { NextIntlClientProvider } from 'next-intl'
+import enCA from '@/messages/en-CA.json'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 
 const toastMock = vi.hoisted(() => vi.fn())
-vi.mock('next-intl', () => ({ useLocale: () => 'en-CA' }))
 vi.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: toastMock }) }))
 vi.mock('recharts', () => {
   const Box = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>
@@ -25,6 +27,10 @@ vi.mock('recharts', () => {
 })
 
 import { TargetsConsole } from './targets-console'
+
+const render = (ui: ReactNode) => renderView(
+  <NextIntlClientProvider locale="en-CA" messages={enCA} timeZone="UTC">{ui}</NextIntlClientProvider>,
+)
 
 const stamp = '2026-05-31T12:00:00.000Z'
 const success = (data: unknown) => ({ success: true, data, timestamp: stamp })

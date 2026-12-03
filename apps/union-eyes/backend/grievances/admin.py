@@ -18,6 +18,24 @@ class ClaimsAdmin(admin.ModelAdmin):
     search_fields = ['claim_number']
     ordering = ['-created_at']
 
+    # Django staff/superuser status does not establish a canonical business
+    # session or current case authority. The dedicated case commands own
+    # creation/correction/lifecycle/retention; generic admin must not bypass them.
+    def has_module_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return False
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
 
 @admin.register(ClaimUpdates)
 class ClaimUpdatesAdmin(admin.ModelAdmin):

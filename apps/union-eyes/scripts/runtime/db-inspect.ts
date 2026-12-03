@@ -69,6 +69,25 @@ async function withApp<T>(work: (client: pg.Client) => Promise<T>): Promise<T> {
   }
 }
 
+/** Current canonical stack only: inspect committed case ownership and sealed
+ * decision proof through the guarded owned-fixture operator, not a legacy
+ * platform database or an application credential without request context. */
+export async function inspectCanonicalFiling(claimId: string, organizationId: string): Promise<Pick<FilingEvidence, 'claim' | 'canonicalProofs'>> {
+  return withApp(async db => {
+    const claim = (await db.query(
+      'SELECT status,member_id,organization_id FROM public.claims WHERE claim_id=$1 AND organization_id=$2',
+      [claimId, organizationId],
+    )).rows[0]
+    const canonicalProofs = (await db.query(
+      `SELECT details->>'proofStorage' AS proof_storage,details->'narRecord'->'seal'->>'hash' AS seal_hash,
+              details->'narRecord'->'seal'->>'signature' AS signature
+         FROM public.audit_logs WHERE organization_id=$1 AND action='nar.decision.proof' AND details::text LIKE $2`,
+      [organizationId, `%${claimId}%`],
+    )).rows
+    return { claim, canonicalProofs }
+  })
+}
+
 const QA_CASE = /^aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa[12]$/
 
 /** Returns a seeded QA case to its seeded state so a journey is repeatable. Refuses any case that is not a QA fixture. */

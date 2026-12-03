@@ -58,7 +58,23 @@ describe('F06 batch 3 (A4): an outcome is recorded only when the system did it o
     expect(route).not.toContain('currentStateContextEnabled')
     expect(route).toContain("action: 'pilot.overview.read'".replace(/'/g, '"'))
     expect(route).toContain('MAX_PAGE_SIZE')
-    expect(route).not.toContain('Promise.all(')
+    // Metadata is batched; case content is deliberately read through each actual tenant session, bounded by this page.
+    expect(route).toContain('const MAX_PAGE_SIZE = 100;')
+    expect(route).toContain('boundedInteger(params.get("limit"), DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE)')
+    expect(route).toContain('.limit(limit)')
+    expect(route).toContain('.offset(offset)')
+    expect(route.match(/\.where\(scope\)/g)).toHaveLength(2) // count and authorized enrollment page
+    expect(route).toContain('const orgIds = enrollments.map(({ enrollment }) => enrollment.organizationId)')
+    expect(route).toContain('where(inArray(pilotMilestones.organizationId, orgIds))')
+    expect(route.match(/\btx\s*\.\s*select\(/g)).toHaveLength(3) // two page queries and one batched milestone query
+    const tenantReads = route.slice(route.indexOf('const caseStatRows ='), route.indexOf('const caseStatsByOrg ='))
+    expect(tenantReads).toContain('Promise.all(orgIds.map(organizationId=>')
+    expect(tenantReads).toContain('withRLSContext({organizationId,userId:user.userId}')
+    expect(tenantReads).toContain('organizationCaseMatterRows(organizationId)')
+    expect(tenantReads).toContain('WHERE ${pilotCaseStatsWindow()}')
+    expect(tenantReads.match(/tenant\.execute\(/g)).toHaveLength(1)
+    expect(tenantReads).not.toMatch(/\btx\.(?:execute|select)\(/)
+    expect(route.match(/Promise\.all\(/g)).toHaveLength(1)
   })
 
   it('a payroll run is sealed only after its remittance exists', () => {

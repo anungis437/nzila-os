@@ -1,136 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-type SelectStep = {
-  rows: any[];
-};
-
-const selectSteps: SelectStep[] = [];
-
-const dbMock = {
-  select: vi.fn(() => {
-    const step = selectSteps.shift();
-    if (!step) {
-      throw new Error('No mocked select step configured');
-    }
-
-    const builder = {
-      from: () => builder,
-      leftJoin: () => builder,
-      orderBy: () => builder,
-      where: () => builder,
-      limit: async () => step.rows,
-      then: (onFulfilled: (value: any[]) => unknown, onRejected?: (reason: any) => unknown) =>
-        Promise.resolve(step.rows).then(onFulfilled, onRejected),
-    };
-
-    return builder;
-  }),
-};
-
-const getEffectiveCaseAccess = vi.fn();
-
-vi.mock('@/db/db', () => ({
-  db: dbMock,
-}));
-
-vi.mock('@/lib/services/case-access-service', () => ({
-  getEffectiveCaseAccess,
-}));
-
-function queueSelectSteps(steps: SelectStep[]) {
-  selectSteps.length = 0;
-  selectSteps.push(...steps);
-}
-
-describe('document-authorization-service', () => {
-  beforeEach(() => {
-    dbMock.select.mockClear();
-    getEffectiveCaseAccess.mockReset();
+const port = vi.hoisted(() => ({ grants: [] as Array<{documentId:string}>, decisions: new Map<string,{effect:string}>(), read: vi.fn(), tx: {} }));
+vi.mock('@/db/db', () => ({ db: { select: () => { const query = { from: () => query, where: async () => port.grants }; return query } } }));
+vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn(port.tx) }));
+vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadDecisionsIn: port.read }));
+import { authorizeDocumentsForActor, filterAuthorizedDocumentsForActor } from './document-authorization-service';
+const actor = { organizationId: 'org-1', actor: { userId: 'member' } };
+beforeEach(() => { port.grants = []; port.decisions.clear(); port.read.mockReset().mockImplementation(async () => port.decisions) });
+describe('document-authorization-service canonical case boundary', () => {
+  it('does not let a standalone explicit grant bypass a denied privileged case document', async () => {
+    port.grants = [{documentId:'document'}]; port.decisions.set('document',{effect:'deny'});
+    const result = await authorizeDocumentsForActor({...actor,documents:[{id:'document',privacyLabel:'privileged',linkedEntityType:'grievance',linkedEntityId:'case'}]});
+    expect(result[0]).toMatchObject({allowed:false,reason:'document_not_authorized'});
   });
-
-  it('allows privileged docs when explicit grant exists', async () => {
-    queueSelectSteps([{ rows: [{ documentId: 'doc-1' }] }]);
-    getEffectiveCaseAccess.mockResolvedValue({
-      canViewCase: true,
-      canViewPrivateDocuments: false,
-      isPrimaryOwner: false,
-    });
-
-    const { authorizeDocumentsForActor } = await import('./document-authorization-service');
-
-    const result = await authorizeDocumentsForActor({
-      organizationId: 'org-1',
-      actor: {
-        userId: 'user-1',
-      },
-      documents: [
-        {
-          id: 'doc-1',
-          privacyLabel: 'privileged',
-          linkedEntityType: 'grievance',
-          linkedEntityId: 'case-1',
-        },
-      ],
-    });
-
-    expect(result[0]?.allowed).toBe(true);
-    expect(result[0]?.reason).toBe('explicit_grant');
+  it.each(['case','grievance'])('uses the exact canonical document decision for %s-linked records', async kind => {
+    port.decisions.set('own',{effect:'allow'}); port.decisions.set('other',{effect:'deny'});
+    const documents = [{id:'own',linkedEntityType:kind,linkedEntityId:'case'},{id:'other',linkedEntityType:kind,linkedEntityId:'case'}];
+    expect(await filterAuthorizedDocumentsForActor({...actor,documents})).toEqual([documents[0]]);
+    expect(port.read).toHaveBeenCalledWith(port.tx,{organizationId:'org-1',userId:'member'},['own','other']);
   });
-
-  it('filters out case-restricted docs without case access', async () => {
-    queueSelectSteps([{ rows: [] }]);
-    getEffectiveCaseAccess.mockResolvedValue({
-      canViewCase: false,
-      canViewPrivateDocuments: false,
-      isPrimaryOwner: false,
-    });
-
-    const { filterAuthorizedDocumentsForActor } = await import('./document-authorization-service');
-
-    const result = await filterAuthorizedDocumentsForActor({
-      organizationId: 'org-1',
-      actor: {
-        userId: 'user-2',
-      },
-      documents: [
-        {
-          id: 'doc-2',
-          privacyLabel: 'case_restricted',
-          linkedEntityType: 'grievance',
-          linkedEntityId: 'case-2',
-        },
-      ],
-    });
-
-    expect(result).toEqual([]);
-  });
-
-  it('returns case_access reason for authorized collaborators', async () => {
-    queueSelectSteps([{ rows: [] }]);
-    getEffectiveCaseAccess.mockResolvedValue({
-      canViewCase: true,
-      canViewPrivateDocuments: false,
-      isPrimaryOwner: false,
-    });
-
-    const { authorizeDocumentsForActor } = await import('./document-authorization-service');
-
-    const result = await authorizeDocumentsForActor({
-      organizationId: 'org-1',
-      actor: {
-        userId: 'user-3',
-      },
-      documents: [
-        {
-          id: 'doc-3',
-          privacyLabel: 'team_confidential',
-          linkedEntityType: 'grievance',
-          linkedEntityId: 'case-3',
-        },
-      ],
-    });
-
-    expect(result[0]?.allowed).toBe(true);
-    expect(result[0]?.reason).toBe('case_access');
+  it('preserves a legitimate explicit grant for an unlinked organization document', async () => {
+    port.grants = [{documentId:'library'}];
+    const result = await authorizeDocumentsForActor({...actor,documents:[{id:'library',privacyLabel:'privileged'}]});
+    expect(result[0]).toMatchObject({allowed:true,reason:'explicit_grant'});
   });
 });

@@ -1,5 +1,6 @@
 import { AUTH_EXECUTION_ROLES } from './auth-sql'
 import { FRAMEWORK_ROLES } from './framework-contract'
+import {EXTERNAL_PACKET_OWNER} from '../../lib/representation-workflows/external-packet-owner'
 import { EXTERNAL_READ_OWNER } from '../../lib/external-resource-read/source'
 
 export const INSTALLER_FUNCTION_OWNER_ROLES = [
@@ -16,6 +17,7 @@ export const CANONICAL_BOOTSTRAP_ROLES = [
   ...Object.values(AUTH_EXECUTION_ROLES),
   ...Object.values(FRAMEWORK_ROLES),
   EXTERNAL_READ_OWNER,
+  EXTERNAL_PACKET_OWNER,
 ]
 export const canonicalRoleSqlList = CANONICAL_BOOTSTRAP_ROLES.map(
   (role) => `'${role.replaceAll("'", "''")}'`,

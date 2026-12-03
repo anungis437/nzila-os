@@ -12,6 +12,9 @@ const m = vi.hoisted(() => ({
   persistAtomicAudit: vi.fn(),
 }));
 
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({recordIntakeProcedureReviewIn:vi.fn(async()=>undefined)}));
+vi.mock('@/lib/authority/store/route-adapter',()=>({decideCaseCapabilitiesBatch:vi.fn()}));
+
 vi.mock('@/lib/cases/case-authorization', () => ({ requireCaseFilingCapacity: m.requireCaseFilingCapacity }));
 
 vi.mock('@/lib/api/crud-factory', () => ({
@@ -25,7 +28,7 @@ vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: m.withRLSContext,
   withSystemRLSContext: m.withSystemRLSContext,
 }));
-vi.mock('drizzle-orm', () => ({ sql: m.sql }));
+vi.mock('drizzle-orm', async original => ({ ...(await original<typeof import('drizzle-orm')>()),sql: m.sql }));
 
 async function loadRoute() {
   return import('../claims/route');
@@ -60,7 +63,7 @@ describe('claims route', () => {
     const route = await loadRoute();
     expect(typeof route.GET).toBe('function');
     expect(typeof route.POST).toBe('function');
-    expect(m.crudRoutes).toHaveBeenCalledWith(expect.objectContaining({ pk: 'claimId', tags: ['Claims'] }));
+    expect(m.withApi).toHaveBeenCalledWith(expect.objectContaining({auth:expect.objectContaining({required:true,minRole:'member'})}),expect.any(Function));
   });
 
   it('POST returns 400 for invalid payload', async () => {

@@ -1,3 +1,4 @@
+import { recordIntakeProcedureReviewIn } from '@/lib/procedural-rules/grievance-procedure';
 import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 /**
  * Cases collection route — list and create cases (claims).
@@ -20,6 +21,7 @@ import { getCaseActor, caseReadScope, caseTriageQueueScope, requireCaseFilingCap
 import { claimIdentitySelect } from '@/lib/cases/claim-identity';
 import { memberCaseListView, type CaseListRow, type CaseQueueRow } from '@/lib/cases/case-list';
 import { decideCaseCapabilitiesBatch } from '@/lib/authority/store/route-adapter';
+import { formalContinuationReadColumns, formalContinuationReadJoins } from '@/lib/cases/formal-continuation-read';
 
 const caseCreateSchema = z.object({
   claimType: z.enum([
@@ -89,11 +91,13 @@ export const GET = withApi(
                c.complexity_score  AS "complexityScore",
                c.claim_amount      AS "claimAmount",
                c.resolution_outcome AS "resolutionOutcome",
+               ${formalContinuationReadColumns()},
                c.resolved_at       AS "resolvedAt",
                c.progress,
                ${claimIdentitySelect(actor)},
                a.name   AS "assignedToName"
         FROM claims c
+        ${formalContinuationReadJoins()}
         LEFT JOIN organization_members m
           ON m.user_id = c.member_id
          AND m.organization_id::text = c.organization_id::text
@@ -215,6 +219,8 @@ export const POST = withApi(
           sourceIntakeId: sourceIntakeId ?? null,
         },
       });
+      if (!created || typeof created.claimId !== 'string') throw new Error('Case creation identity unavailable');
+      await recordIntakeProcedureReviewIn(tx, { organizationId, userId: userId!, caseKind: 'claim' }, created.claimId);
       // Seal before this mutation transaction can commit.
       await settleUnionEvidencePack(buildUnionEvidencePack({
         actionType: 'CASE_CREATED',

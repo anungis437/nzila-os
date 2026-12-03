@@ -7,15 +7,21 @@ const src = (path: string) => readFileSync(join(process.cwd(), path), 'utf8').re
 describe('Gate 0 batch B90: lifecycle routes and the minimum cohort for satisfaction figures', () => {
   it('sets health-safety close dates only through audited, status-conditional transitions', () => {
     const incident = src('app/api/health-safety/incidents/[id]/close/route.ts')
-    expect(incident).toContain("inArray(workplaceIncidents.status, ['reported', 'investigating'])")
-    expect(incident).toContain('closedDate: sql`now()`')
-    expect(incident.indexOf('.returning(')).toBeLessThan(incident.indexOf("action: 'incident.close'"))
+    expect(incident).toContain("params.id,'close')")
+    const records = src('lib/health-safety/incident-records.ts')
+    expect(records).toContain("operation==='close'&&!['reported','investigating'].includes(existing.status)")
+    expect(records).toContain("operation==='close'?{closedDate:sql`clock_timestamp()`}:{}")
+    const handling = records.slice(records.indexOf('export async function handleIncident'))
+    expect(handling.indexOf('.returning(')).toBeGreaterThan(-1)
+    expect(handling.indexOf('.returning(')).toBeLessThan(handling.indexOf('await persistAtomicAudit('))
     const hazard = src('app/api/health-safety/hazards/[id]/transition/route.ts')
     expect(hazard).toContain('resolutionDate: sql`coalesce(')
     expect(hazard).toContain("action: `hazard.${body.action}`")
-    // The generic PATCH still cannot set a status or a date.
-    // (The list also blocks the server-issued incident number, which precedes them.)
-    expect(src('app/api/health-safety/incidents/[id]/route.ts')).toMatch(/blockedPatchFields: \[[^\]]*'status', 'closedDate'/)
+    // Dedicated correction retains an explicit allowlist; the service engine tests exercise refusals.
+    expect(src('app/api/health-safety/incidents/[id]/route.ts')).toContain("params.id,'correct',body)")
+    const allowed = records.match(/const fields=\[([^\]]+)\]/)?.[1]
+    expect(allowed).toBeDefined()
+    for (const field of ['status', 'closedDate', 'incidentNumber']) expect(allowed).not.toContain(`'${field}'`)
   })
 
   it('returns no satisfaction figure below the minimum number of completed responses', () => {

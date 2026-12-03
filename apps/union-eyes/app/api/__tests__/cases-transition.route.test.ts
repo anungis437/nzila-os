@@ -44,6 +44,8 @@ vi.mock('@/lib/workflow/case-lifecycle', async original => ({
   validateTransition: m.validateTransition,
   getAllowedTransitions: m.getAllowedTransitions,
 }));
+vi.mock('@/lib/procedural-rules/case-source',()=>({loadProcedureParentIn:vi.fn(async()=>({kind:'claim',governedFormalMirror:false}))}));
+vi.mock('@/lib/procedural-rules/case-workflow',()=>({preparePrimaryCaseWorkflowIn:vi.fn(async()=>({allowed:true,exceptions:[]}))}));
 vi.mock('@/lib/schema-error', () => ({ wrapSchemaQuery: m.wrapSchemaQuery }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.persistAtomicAudit }));
 vi.mock('@/lib/audit-logger', () => ({ auditLog: vi.fn().mockResolvedValue(undefined), AuditEventType: { AUTH_FAILED: 'AUTH_FAILED' }, AuditSeverity: { HIGH: 'HIGH' } }));

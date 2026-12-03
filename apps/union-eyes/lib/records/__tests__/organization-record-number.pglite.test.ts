@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {createHash,randomUUID} from 'node:crypto'
+import {healthSafetyIncidentFixture} from '@/db/__tests__/health-safety-incident-testkit'
 import { PGlite } from '@electric-sql/pglite'
+import {appendCanonicalAuditLog} from '@/lib/audit/canonical-audit-chain'
+import type {RLSTx} from '@/lib/db/with-rls-context'
 import { drizzle } from 'drizzle-orm/pglite'
 import { allocateOrganizationRecordNumber, issueOrganizationRecordNumber, RECORD_NUMBER_SERIES, type RecordNumberSeries } from '../organization-record-number'
 
@@ -34,16 +38,40 @@ describe('allocateOrganizationRecordNumber on PGlite', () => {
   }
   const next = (series: RecordNumberSeries, org: string) => allocateOrganizationRecordNumber(db as never, series, org, NOW)
 
-  it('starts each organization at 0001 and continues its own sequence, unaffected by another organization', async () => {
-    expect(await next('incident', A)).toBe('INC-2026-0001')
-    await insert('incident', A, 'INC-2026-0001')
-    await insert('incident', A, 'INC-2026-0002')
-    for (let i = 1; i <= 7; i += 1) await insert('incident', B, `INC-2026-${String(i).padStart(4, '0')}`)
-    expect(await next('incident', A)).toBe('INC-2026-0003')
-    expect(await next('incident', B)).toBe('INC-2026-0008')
-    // B already holds INC-2026-0003; A is issued and stores the same number, because the unique index is per organization.
-    await insert('incident', A, await next('incident', A))
-    await expect(insert('incident', A, 'INC-2026-0003')).rejects.toThrow(/duplicate key/)
+  it('allocates guarded audited intake after hidden retained numbers independently for each organization',async()=>{
+    let prefix=''
+    // Retained source-era rows are created before the new authority programme exists.
+    const fixture=await healthSafetyIncidentFixture({beforeAuthorityInstall:async legacy=>{
+      prefix='INC-'+(await legacy.db.query<{year:string}>("SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY') AS year")).rows[0].year+'-'
+      for(const organizationId of [A,B]){
+        await legacy.db.query('INSERT INTO organizations(id) VALUES($1)',[organizationId])
+        await legacy.db.query("INSERT INTO user_management.organization_users(user_id,organization_id,role,is_active) VALUES($1,$2,'health_safety_rep',true)",[legacy.actor,organizationId])
+        await legacy.db.query("INSERT INTO user_management.user_sessions(user_id,organization_id,session_token_hash,is_active,expires_at) VALUES($1,$2,$3,true,now()+interval '1 hour')",[legacy.actor,organizationId,createHash('sha256').update(legacy.bearer).digest('hex')])
+        for(let i=1;i<=(organizationId===A?2:7);i++)await legacy.db.query(`INSERT INTO workplace_incidents(id,organization_id,incident_number,incident_type,severity,incident_date,reported_date,location_description,description,created_by,status,created_at,updated_at)
+          VALUES($1,$2,$3,'injury','minor',now(),now(),'Retained private location','Retained private narrative','prior-handler','reported',now(),now())`,[randomUUID(),organizationId,prefix+String(i).padStart(4,'0')])
+      }
+    }})
+    try{
+      const real=drizzle(fixture.db as unknown as PGlite)
+      const adapter=new Proxy(real,{get(target,key){if(key==='execute')return async(statement:Parameters<typeof real.execute>[0])=>(await target.execute(statement)).rows;const value=Reflect.get(target,key);return typeof value==='function'?value.bind(target):value}}) as unknown as RLSTx
+      const actualIntake=async(organizationId:string,requestedNumber?:string)=>{
+        await fixture.db.exec('BEGIN;SET LOCAL ROLE union_eyes_runtime')
+        try{
+          await fixture.db.query("SELECT set_config('app.current_user_id',$1,true),set_config('app.current_org_id',$2,true),set_config('app.current_session_token',$3,true)",[fixture.actor,organizationId,fixture.bearer])
+          expect((await fixture.db.query('SELECT id FROM workplace_incidents')).rows).toEqual([])
+          const number=requestedNumber??await allocateOrganizationRecordNumber(real as never,'incident',organizationId),id=randomUUID()
+          await fixture.db.query(`INSERT INTO workplace_incidents(id,organization_id,incident_number,incident_type,severity,incident_date,location_description,description,created_by,is_anonymous,status)
+            VALUES($1,$2,$3,'injury','minor',now(),'Private location','Private narrative','anonymous',true,'reported')`,[id,organizationId,number])
+          await appendCanonicalAuditLog(adapter,{organizationId,userId:null,action:'health_safety.incident.submitted',resourceType:'workplace_incidents',resourceId:id,details:{reportingMode:'anonymous',caseBound:false}})
+          await fixture.db.exec('COMMIT');return number
+        }catch(error){await fixture.db.exec('ROLLBACK');throw error}
+      }
+      expect(await actualIntake(A)).toBe(prefix+'0003')
+      expect(await actualIntake(B)).toBe(prefix+'0008')
+      await expect(actualIntake(A,prefix+'0003')).rejects.toThrow(/SERVER_HS_INCIDENT_NUMBER_REQUIRED/)
+      expect(await actualIntake(A)).toBe(prefix+'0004')
+      expect((await fixture.db.query('SELECT id FROM workplace_incidents WHERE id=$1',[fixture.historical])).rows).toHaveLength(1)
+    }finally{await fixture.db.close()}
   })
 
   it('ignores older random numbers and values of another shape, and steps over a hand-chosen number of the server shape', async () => {

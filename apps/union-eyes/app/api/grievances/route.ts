@@ -30,6 +30,10 @@ import { requireEntitlement } from '@/services/platform-economics/entitlement-gu
 import { buildUnionEvidencePack } from '@/lib/evidence';
 import { settleUnionEvidencePack } from '@/lib/evidence-settlement';
 import { trackPilotEvent } from '@/lib/services/pilot-tracking';
+import { ProcedureBindingInputSchema } from '@/lib/procedural-rules/definition-schema';
+import { recordProcedureBindingIn } from '@/lib/procedural-rules/grievance-procedure';
+import { prepareGrievanceWorkflowIn, type CaseProcedurePreparation } from '@/lib/procedural-rules/case-workflow';
+import { ApiError } from '@/lib/api/errors';
 import { randomBytes } from 'crypto';
 
 // ── Validation ──────────────────────────────────────────────────────────────
@@ -84,7 +88,10 @@ const createGrievanceSchema = z.object({
    * is created until a rep converts it.
    */
   createOfficialCase: z.boolean().optional(),
+  /** Save a staff preparation before collecting procedure facts and required filing approvals. */
+  prepareForFiling: z.boolean().optional(),
   sourceIntakeId: z.guid().optional(),
+  procedureBinding: ProcedureBindingInputSchema.optional(),
 });
 
 // ── POST ────────────────────────────────────────────────────────────────────
@@ -128,7 +135,9 @@ export const POST = withOrganizationAuth(async (request, context) => {
       }
     }
 
-    const initialStatus = isOfficialCase ? "filed" : "draft";
+    if (!isOfficialCase && (data.procedureBinding || data.prepareForFiling)) return standardErrorResponse(ErrorCode.FORBIDDEN, 'Only an authorized case handler records procedural applicability.');
+    // Consent and adopted policy approvals must exist before filing. Staff can create a preparation record first.
+    const initialStatus = isOfficialCase && !data.prepareForFiling && data.type !== 'group' && data.type !== 'policy' ? 'filed' : 'draft';
 
     const grievance = await withRLSContext(async (tx) => {
       // Collision-safe grievance number: timestamp + 6-char random hex
@@ -151,7 +160,7 @@ export const POST = withOrganizationAuth(async (request, context) => {
           cbaId: data.contractId ?? null,
           organizationId,
           createdBy: userId,
-          filedDate: isOfficialCase ? new Date() : null,
+          filedDate: initialStatus === 'filed' ? new Date() : null,
 
           // Member details
           // The authenticated intake submitter is the represented member; never infer this identity from supplied contact details.
@@ -179,6 +188,13 @@ export const POST = withOrganizationAuth(async (request, context) => {
         })
         .returning();
 
+      if (data.procedureBinding) await recordProcedureBindingIn(tx, { userId, organizationId }, g.id, data.procedureBinding);
+      let procedure: CaseProcedurePreparation | undefined;
+      if (initialStatus === 'filed') {
+        procedure = await prepareGrievanceWorkflowIn(tx, { userId, organizationId }, { ...g, status: 'draft' }, initialStatus);
+        if (!procedure.allowed) throw ApiError.conflict('Procedural calculation requires review before filing.', { code: 'procedural_review_required' });
+      }
+
       // Emit lifecycle event
       const eventType = isOfficialCase ? "created" : "intake_submitted";
       const notes = isOfficialCase
@@ -202,18 +218,21 @@ export const POST = withOrganizationAuth(async (request, context) => {
         details: {
           grievanceNumber: g.grievanceNumber,
           type: data.type,
+          status: initialStatus,
           priority: g.priority,
           sourceIntakeId: data.sourceIntakeId,
+          procedure: procedure ? { mode: procedure.mode, ruleSet: procedure.ruleSet ?? null, stages: procedure.stages ?? null } : null,
         },
       });
 
+      const evidenceAction = initialStatus === 'filed' ? 'GRIEVANCE_FILED' : isOfficialCase ? 'GRIEVANCE_PREPARATION_CREATED' : 'INTAKE_SUBMITTED';
       // Evidence failure rolls this mutation back even though the handler translates errors into HTTP responses.
       await settleUnionEvidencePack(buildUnionEvidencePack({
-        actionType: isOfficialCase ? 'GRIEVANCE_FILED' : 'INTAKE_SUBMITTED',
+        actionType: evidenceAction,
         orgId: organizationId,
         actorId: userId,
         artifacts: [{ type: 'grievance', data: { grievanceId: g.id, grievanceNumber: g.grievanceNumber, type: data.type } }],
-      }), isOfficialCase ? 'GRIEVANCE_FILED' : 'INTAKE_SUBMITTED');
+      }), evidenceAction);
 
       return g;
     });
@@ -257,6 +276,7 @@ export const POST = withOrganizationAuth(async (request, context) => {
 
     return standardSuccessResponse(grievance);
   } catch (_error) {
+    if (_error instanceof ApiError) return standardErrorResponse(_error.code, _error.message, _error.details);
     return standardErrorResponse(ErrorCode.INTERNAL_ERROR, "Failed to create grievance");
   }
 });

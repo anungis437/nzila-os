@@ -125,7 +125,7 @@ export default async function DataSourcePage() {
   }
 
   return (
-    <main className="p-6 md:p-10 space-y-8">
+    <div className="p-6 md:p-10 space-y-8">
       {/* ── Header ── */}
       <div>
         <h1 className="text-3xl font-bold flex items-center gap-3">
@@ -372,6 +372,6 @@ export default async function DataSourcePage() {
           )}
         </TabsContent>
       </Tabs>
-    </main>
+    </div>
   );
 } 

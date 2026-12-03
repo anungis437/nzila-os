@@ -33,8 +33,13 @@ import { uniqueIndex,
   pgEnum,
   numeric,
   date,
+  check,
+  foreignKey,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
+import { claims } from '../../claims-schema';
+import { grievances } from '../claims/grievances';
+import { organizations } from '../../../schema-organizations';
 
 // =============================================================================
 // ENUMS
@@ -895,6 +900,23 @@ export const safetyTrainingRecordsRelations = relations(safetyTrainingRecords, (
 // Workplace Incidents
 export type InsertWorkplaceIncident = typeof workplaceIncidents.$inferInsert;
 export type SelectWorkplaceIncident = typeof workplaceIncidents.$inferSelect;
+
+/** New attributed intake only. Existing raw claimId/reporter/investigator fields confer no authority. */
+export const healthSafetyIncidentBindings = pgTable('ue_health_safety_incident_bindings', {
+  incidentId: uuid('incident_id').primaryKey(),
+  organizationId: uuid('organization_id').notNull(),
+  claimId: uuid('claim_id'),
+  grievanceId: uuid('grievance_id'),
+  boundBy: text('bound_by').notNull(),
+  boundAt: timestamp('bound_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, table => ({
+  exactlyOneCase: check('ue_hs_binding_exactly_one_case', sql`num_nonnulls(${table.claimId},${table.grievanceId})=1`),
+  incident: foreignKey({ name: 'ue_health_safety_incident_bindings_incident_id_fkey', columns: [table.incidentId], foreignColumns: [workplaceIncidents.id] }),
+  organization: foreignKey({ name: 'ue_health_safety_incident_bindings_organization_id_fkey', columns: [table.organizationId], foreignColumns: [organizations.id] }),
+  claim: foreignKey({ name: 'ue_health_safety_incident_bindings_claim_id_fkey', columns: [table.claimId], foreignColumns: [claims.claimId] }),
+  grievance: foreignKey({ name: 'ue_health_safety_incident_bindings_grievance_id_fkey', columns: [table.grievanceId], foreignColumns: [grievances.id] }),
+  byOrganization: index('ue_hs_binding_organization').on(table.organizationId),
+}));
 
 // Safety Inspections
 export type InsertSafetyInspection = typeof safetyInspections.$inferInsert;

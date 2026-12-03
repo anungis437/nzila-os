@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
+  prepareWorkflow: vi.fn(), currentBinding: vi.fn(), recordBinding: vi.fn(),
   getCaseActor: vi.fn(), requireKernelCaseAction: vi.fn(), db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() },
   withRLSContext: vi.fn(), persistAtomicAudit: vi.fn(),
   buildUnionEvidencePack: vi.fn(), trackPilotEvent: vi.fn(), inserted: vi.fn(),
 }));
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
 vi.mock('@/lib/cases/case-authorization', () => ({ requireKernelCaseAction: m.requireKernelCaseAction, getCaseActor: m.getCaseActor }));
+vi.mock('@/lib/procedural-rules/case-workflow', () => ({ prepareGrievanceWorkflowIn: m.prepareWorkflow }));
+vi.mock('@/lib/procedural-rules/grievance-procedure', () => ({ currentBinding: m.currentBinding, recordProcedureBindingIn: m.recordBinding }));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.persistAtomicAudit }));
 vi.mock('@/lib/evidence', () => ({ buildUnionEvidencePack: m.buildUnionEvidencePack }));
@@ -32,7 +35,7 @@ function deny(action: string) {
 }
 describe('grievance transition live action authority', () => {
   beforeEach(() => {
-    vi.clearAllMocks(); resetCaller(); caller.params = { id: GRIEVANCE };
+    vi.clearAllMocks(); m.prepareWorkflow.mockResolvedValue({ allowed: true, mode: 'legacy', calculations: [] }); resetCaller(); caller.params = { id: GRIEVANCE };
     m.getCaseActor.mockResolvedValue({ userId: 'u1', organizationId: 'org_1', role: 'steward' }); m.requireKernelCaseAction.mockResolvedValue(undefined);
     m.persistAtomicAudit.mockResolvedValue(undefined);
     m.buildUnionEvidencePack.mockResolvedValue(undefined); m.trackPilotEvent.mockResolvedValue(undefined);
@@ -118,4 +121,18 @@ describe('grievance transition live action authority', () => {
     expect((await PATCH(patch('investigating'))).status).toBeGreaterThanOrEqual(500);
     expect(m.trackPilotEvent).not.toHaveBeenCalled(); expect(m.buildUnionEvidencePack).not.toHaveBeenCalled();
   });
+  it('evaluates the procedure after case authority and stops status/event writes for a review exception', async () => {
+    m.prepareWorkflow.mockResolvedValue({ allowed: false, mode: 'adopted', calculations: [{ status: 'exception', exceptionId: 'review-1' }] });
+    expect((await PATCH(patch('investigating'))).status).toBe(409);
+    expect(m.prepareWorkflow).toHaveBeenCalledWith(m.db, { userId: 'u1', organizationId: 'org_1' }, expect.objectContaining({ id: GRIEVANCE, status: 'acknowledged' }), 'investigating');
+    expect(m.db.update).not.toHaveBeenCalled();
+    expect(m.db.insert).not.toHaveBeenCalled();
+    expect(m.trackPilotEvent).not.toHaveBeenCalled();
+  });
+  it('does not bypass a missing group consent or adopted policy approval in the actual route', async () => {
+    m.prepareWorkflow.mockRejectedValue(ApiError.conflict('Group consent missing', { code: 'group_not_ready_to_file' }));
+    expect((await PATCH(patch('investigating'))).status).toBe(409);
+    expect(m.db.update).not.toHaveBeenCalled();
+  });
+
 });

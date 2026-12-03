@@ -29,6 +29,7 @@ import {
   revokeDelegation as revokeDelegationRow,
   revokeRelationship,
 } from './mutations'
+import {lockCaseAssignmentReadSet} from './read-lock'
 import { loadCase } from './resources'
 
 type Row = Record<string, unknown>
@@ -532,6 +533,7 @@ export async function assignCase(
   },
 ): Promise<string> {
   requireUuids(i.organizationId, i.caseId)
+  await lockCaseAssignmentReadSet(exec,{principalUserId:i.issuerUserId,organizationId:i.organizationId,caseId:i.caseId,relatedPrincipalIds:[i.assigneeUserId]})
   requirePrincipals(i.issuerUserId, i.assigneeUserId)
   const resource = { type: 'case' as const, id: i.caseId, organizationId: i.organizationId }
   const kernel = await enforceAuthority(exec, deps, { principalUserId: i.issuerUserId, organizationId: i.organizationId, action: 'case:assign', resource }, { authenticated: true })
@@ -571,6 +573,7 @@ export async function revokeCaseAssignment(
   i: { organizationId: string; issuerUserId: string; caseId: string; relationshipId: string },
 ): Promise<void> {
   requireUuids(i.organizationId, i.caseId, i.relationshipId)
+  await lockCaseAssignmentReadSet(exec,{principalUserId:i.issuerUserId,organizationId:i.organizationId,caseId:i.caseId,relatedPrincipalIds:[]})
   await bindSessionActor(exec, i.issuerUserId, 'issuer')
   const resource = { type: 'case' as const, id: i.caseId, organizationId: i.organizationId }
   const row = (
@@ -610,6 +613,7 @@ export async function reassignCase(
   },
 ): Promise<{ revoked: string[]; relationshipId: string }> {
   requireUuids(i.organizationId, i.caseId)
+  await lockCaseAssignmentReadSet(exec,{principalUserId:i.issuerUserId,organizationId:i.organizationId,caseId:i.caseId,relatedPrincipalIds:[i.outgoingUserId,i.incomingUserId]})
   requirePrincipals(i.issuerUserId, i.outgoingUserId, i.incomingUserId)
   if (i.outgoingUserId === i.incomingUserId) throw new AuthorityStoreError('PRECONDITION', 'the incoming assignee is the outgoing assignee')
   const live = (

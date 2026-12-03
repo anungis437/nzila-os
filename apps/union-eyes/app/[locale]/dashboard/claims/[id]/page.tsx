@@ -10,6 +10,10 @@ import { ArrowLeft, Calendar, MapPin, FileText, Clock, AlertCircle } from 'lucid
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { FileUpload } from '@/components/file-upload';
 import { Button } from '@/components/ui/button';
+import { CaseIncidentPanel } from '@/components/health-safety/CaseIncidentPanel';
+import { CaseProcedureConsole } from '@/components/procedure/case-procedure-console';
+import { useOrganizationId } from '@/lib/hooks/use-organization';
+import {useCanonicalActorScope,useWorkspaceFetch} from '@/lib/hooks/use-canonical-actor-scope';
 import { CaseDeadlines } from '@/components/claims/case-deadlines';
 import { usePilotTracking } from '@/lib/hooks/use-pilot-tracking';
 import { envelopeRow, envelopeRows, readApiError } from '@/lib/client/api-envelope';
@@ -30,6 +34,8 @@ type Claim = Pick<
   | 'claimNumber'
   | 'claimType'
   | 'status'
+  | 'formalGrievanceId'
+  | 'resolutionOutcome'
   | 'priority'
   | 'incidentDate'
   | 'location'
@@ -43,8 +49,15 @@ type Claim = Pick<
 >;
 
 export default function ClaimDetailPage() {
+  const organizationId=useOrganizationId(),params=useParams(),scope=useCanonicalActorScope(organizationId);
+  if(!scope.actorId)return null;
+  return <ClaimDetailWorkspace key={`${scope.key}:${String(params.id)}`}/>;
+}
+function ClaimDetailWorkspace() {
+  const {request:scopedFetch,assertCurrent}=useWorkspaceFetch();
   const t = useTranslations();
   const locale = useLocale();
+  const organizationId = useOrganizationId();
 
   // A column the schema leaves nullable is blank when nothing was recorded: say so, rather than print an empty value or "Invalid Date".
   const recorded = (value: string | null) => (value?.trim() ? value : t('claims.notRecorded'));
@@ -103,7 +116,7 @@ export default function ClaimDetailPage() {
     const fetchClaim = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/claims/${claimId}`);
+        const response = await scopedFetch(`/api/claims/${claimId}`);
 
         // A missing case and one the user may not read are intentionally indistinguishable.
         if (response.status === 404 || response.status === 403) {
@@ -117,12 +130,13 @@ export default function ClaimDetailPage() {
         
         // The route answers { success, data: { data: <the case> } }: the framework's envelope around the route's own { data }.
         const claimData = envelopeRow(await response.json()) as unknown as Claim;
+        assertCurrent();
         setClaim(claimData);
         trackCaseViewed(claimData.claimId ?? claimId);
         
         // Member-visible case activity from the canonical timeline (visibility-scoped server side)
         try {
-          const timelineResponse = await fetch(`/api/cases/${claimData.claimId ?? claimId}/timeline`);
+          const timelineResponse = await scopedFetch(`/api/cases/${claimData.claimId ?? claimId}/timeline`);
           if (!timelineResponse.ok) throw new Error(`HTTP ${timelineResponse.status}`);
           setActivity(envelopeRows(await timelineResponse.json()) as CaseActivity[]);
         } catch {
@@ -139,7 +153,7 @@ setError(err instanceof Error ? err.message : 'Failed to load claim');
     if (claimId) {
       fetchClaim();
     }
-  }, [claimId, trackCaseViewed]);
+  }, [claimId, trackCaseViewed,scopedFetch,assertCurrent]);
 
   const handleUploadComplete = (attachment: ClaimAttachment) => {
     // Refresh claim data to show new attachment
@@ -193,12 +207,14 @@ setError(err instanceof Error ? err.message : 'Failed to load claim');
     );
   }
 
-  const statusInfo = statusLabels[claim.status] || { label: claim.status, color: 'bg-gray-100 text-gray-800' };
+  const statusInfo = claim.resolutionOutcome === 'escalated_to_grievance' ? { label: locale.startsWith('fr') ? 'Transféré au grief formel' : 'Referred to formal grievance', color: 'bg-blue-100 text-blue-800' } : statusLabels[claim.status] || { label: claim.status, color: 'bg-gray-100 text-gray-800' };
   const priorityInfo = priorityLabels[claim.priority] || { label: claim.priority, color: 'bg-gray-100 text-gray-700' };
 
   return (
     <div className="p-6 md:p-10">
       <div className="max-w-5xl mx-auto">
+        {claim.resolutionOutcome === 'escalated_to_grievance' && !claim.formalGrievanceId && <Card className="mb-6"><CardContent className="pt-6">{locale.startsWith('fr') ? 'Un renvoi au grief formel est consigné. Le lien vérifié n’est pas disponible pour ce dossier ; un responsable doit le rapprocher. Ce renvoi n’est pas un règlement.' : 'A formal referral is recorded. Its verified continuation link is unavailable and needs case-handler reconciliation. This referral is not a settlement.'}</CardContent></Card>}
+        {claim.formalGrievanceId && <Card className="mb-6"><CardContent className="space-y-3 pt-6"><p>{locale.startsWith('fr') ? 'Le traitement se poursuit dans le grief formel. Ce renvoi n’a pas réglé ni fermé ce grief ; consultez son état actuel.' : 'Further case work is recorded in the formal grievance. This referral did not settle or close that matter; open its record for the current status.'}</p><Link className="underline" href={`/${locale}/dashboard/grievances/${claim.formalGrievanceId}`}>{locale.startsWith('fr') ? 'Ouvrir le grief formel' : 'Open formal grievance'}</Link></CardContent></Card>}
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -265,6 +281,9 @@ setError(err instanceof Error ? err.message : 'Failed to load claim');
               </Card>
             </motion.div>
 
+            {organizationId && <CaseProcedureConsole caseId={claim.claimId} caseKind="claim" organizationId={organizationId} initialAccessProbe />}
+            {organizationId && <CaseIncidentPanel organizationId={organizationId} caseId={claim.claimId} caseKind="claim" />}
+
             {/* File Attachments */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -282,6 +301,7 @@ setError(err instanceof Error ? err.message : 'Failed to load claim');
                     onUploadComplete={handleUploadComplete}
                     onDeleteComplete={handleDeleteComplete}
                     maxFiles={10}
+                    disabled={Boolean(claim.formalGrievanceId)}
                   />
                 </CardContent>
               </Card>

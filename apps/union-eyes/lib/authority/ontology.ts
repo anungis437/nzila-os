@@ -236,6 +236,8 @@ export interface CaseFacts {
    * is linked to exactly this case and is not privileged. Absent unless the loader proved all three.
    */
   requestedDocumentIsPrincipalsOwnSubmission?: boolean
+  /** Loader-verified open primary claim, with no formal mirror; absent is a refusal for new subject submissions. */
+  primarySubmissionOpen?: boolean
 }
 
 export interface FinancialTransactionFacts {
@@ -353,6 +355,7 @@ export type ResourceFacts =
 export const ACTIONS = [
   'case:read',
   'case:read_own_submission',
+  'case:submit_own_evidence',
   'case:read_internal',
   'case:read_third_party_restricted',
   'case:read_privileged',

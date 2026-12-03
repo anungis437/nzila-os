@@ -7,6 +7,7 @@ import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api';
 import { describe, expect, it } from 'vitest';
 import * as scopes from '../schema/domains/claims/case-authority-scope';
 import * as authority from '../schema/domains/ml/authority-kernel';
+import { compileFormalPersonIdentitySql } from './formal-person-identity';
 import { CASE_SCOPE_PHYSICAL_GUARDS as contract } from './case-scope-physical-guards';
 import { inspectPhysicalGuards, planPhysicalGuards, applyPhysicalGuards } from './physical-guard-catalog';
 import { applyCaseScope, ensureCaseAuthorityScope, proposeCaseScope, bindCaseGrievanceMirror } from '@/lib/authority/store/case-scope';
@@ -45,14 +46,16 @@ async function fixture() {
   try {
   const org = randomUUID(), foreignOrg = randomUUID(), caseId = randomUUID(), unit = randomUUID(), territory = randomUUID(), rule = randomUUID();
   await pg.exec(`CREATE ROLE ue_v2_owner; CREATE ROLE union_eyes_runtime; CREATE ROLE union_eyes_system;
-    GRANT CREATE ON SCHEMA public TO ue_v2_owner; CREATE SCHEMA user_management; GRANT USAGE ON SCHEMA user_management TO ue_v2_owner,union_eyes_runtime;
+    CREATE ROLE nzila_auth_org_authority_reader NOLOGIN NOINHERIT;
+    GRANT CREATE ON SCHEMA public TO ue_v2_owner; CREATE SCHEMA user_management; GRANT USAGE ON SCHEMA user_management TO ue_v2_owner,union_eyes_runtime,nzila_auth_org_authority_reader;
     SET ROLE ue_v2_owner;
-    CREATE TABLE claims(id uuid PRIMARY KEY,claim_id uuid UNIQUE,organization_id uuid,member_id text,created_at timestamptz DEFAULT now());
-    CREATE TABLE grievances(id uuid PRIMARY KEY,organization_id uuid,created_by text,grievant_id uuid,represented_member_user_id varchar(255),created_at timestamptz DEFAULT now(),is_confidential boolean DEFAULT false,has_legal_implications boolean DEFAULT false);
-    CREATE TABLE bargaining_units(id uuid PRIMARY KEY,organization_id uuid,status text);
+    CREATE TABLE claims(id uuid PRIMARY KEY,claim_id uuid UNIQUE,organization_id uuid,member_id text,metadata jsonb DEFAULT '{}'::jsonb,created_at timestamptz DEFAULT now());
+    CREATE TABLE grievances(id uuid PRIMARY KEY,organization_id uuid,created_by text,grievant_id uuid,represented_member_user_id varchar(255),created_at timestamptz DEFAULT now(),source_system text,external_case_id text,is_confidential boolean DEFAULT false,has_legal_implications boolean DEFAULT false);
+    CREATE TABLE bargaining_units(id uuid PRIMARY KEY,organization_id uuid,status text,archived_at timestamptz);
+    CREATE TABLE organization_members(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid,user_id text,status text,deleted_at timestamptz);
     RESET ROLE; CREATE TABLE user_management.users(user_id varchar(255) PRIMARY KEY,is_active boolean DEFAULT true,lifecycle_state text DEFAULT 'active');
     CREATE TABLE user_management.organization_users(user_id varchar(255),organization_id uuid,role text,is_active boolean DEFAULT true);
-    GRANT SELECT ON ALL TABLES IN SCHEMA user_management TO ue_v2_owner,union_eyes_runtime; GRANT REFERENCES(user_id) ON user_management.users TO ue_v2_owner;
+    GRANT SELECT ON ALL TABLES IN SCHEMA user_management TO ue_v2_owner,union_eyes_runtime,nzila_auth_org_authority_reader; GRANT REFERENCES(user_id) ON user_management.users TO ue_v2_owner;
     CREATE FUNCTION user_management.auth_business_org_authorized(row_org uuid,roles text[]) RETURNS boolean LANGUAGE sql STABLE AS $$
       SELECT row_org=nullif(current_setting('app.current_org_id',true),'')::uuid AND EXISTS(SELECT FROM user_management.users u JOIN user_management.organization_users m USING(user_id)
       WHERE u.user_id=current_setting('app.current_user_id',true) AND u.is_active AND u.lifecycle_state='active' AND m.is_active AND m.organization_id=row_org AND (roles IS NULL OR m.role=ANY(roles))) $$;
@@ -70,6 +73,12 @@ async function fixture() {
   // Other authority relations are needed by the real fact loader, but their issuance/vote state is synthetic fixture input.
   for (const table of Object.values(authority).filter(x => typeof x === 'object')) { void table; }
   await pg.exec('RESET ROLE; GRANT SELECT,INSERT,UPDATE ON ALL TABLES IN SCHEMA public TO union_eyes_runtime; SET ROLE ue_v2_owner;');
+  // Actual source-owned identity projection; identity/session and approval setup remain explicitly component-only.
+  await pg.exec('RESET ROLE;GRANT SELECT ON ALL TABLES IN SCHEMA public TO nzila_auth_org_authority_reader;');
+  for (const table of contract.tables) await pg.exec(`CREATE POLICY fixture_identity_reader ON ${table} TO nzila_auth_org_authority_reader
+    USING(organization_id=nullif(current_setting('app.current_org_id',true),'')::uuid)`);
+  await pg.exec(compileFormalPersonIdentitySql());
+  await pg.exec('SET ROLE ue_v2_owner');
   const execute = async (sql: string) => (await pg.query(sql)).rows as Record<string, unknown>[];
   const plan = planPhysicalGuards(contract, await inspectPhysicalGuards(contract, execute));
   await pg.exec('BEGIN'); await applyPhysicalGuards(contract, execute, plan.fingerprint); await pg.exec('COMMIT;RESET ROLE');
@@ -78,7 +87,7 @@ async function fixture() {
     await pg.query('INSERT INTO user_management.organization_users(user_id,organization_id,role,is_active) VALUES($1,$2,$3,$4)', [user, org, user === 'member' ? 'member' : user.startsWith('approver') ? 'president' : 'officer', user !== 'former']);
   }
   await pg.query('INSERT INTO claims(id,claim_id,organization_id,member_id) VALUES($1,$1,$2,$3)', [caseId, org, 'member']);
-  await pg.query("INSERT INTO bargaining_units VALUES($1,$2,'active')", [unit, org]);
+  await pg.query("INSERT INTO bargaining_units(id,organization_id,status) VALUES($1,$2,'active')", [unit, org]);
   await pg.query('INSERT INTO case_territories(id,organization_id,name,source_instrument,recorded_by,created_at,updated_at) VALUES($1,$2,$3,$4,$5,now(),now())', [territory, org, 'Synthetic territory', 'Synthetic instrument; no live adoption', 'issuer']);
   await pg.query(`INSERT INTO ue_authority_issuance_rules(id,organization_id,domain,operation,issuer_capacities,allowed_powers,version,status,source_instrument,drafted_by,required_independent_approvals)
     VALUES($1,$2,'case_assignment','amend',ARRAY['officer'],ARRAY['scope'],1,'active','SYNTHETIC_TEST_ONLY','approver',1)`, [rule, org]);
@@ -108,6 +117,19 @@ async function fixture() {
 }
 
 describe('governed logical case scope and respondent persistence', () => {
+  it('the real identity projection requires current case standing and the exact primary tenant and canonical person',async()=>{
+    const f=await fixture();try{
+      await f.pg.query(`INSERT INTO ue_authority_resource_relationships(id,organization_id,principal_user_id,resource_type,resource_id,relation,origin,granted_by,status,effective_at,expires_at)
+        VALUES($1,$2,'issuer','case',$3,'assignee','explicit','approver','active',now()-interval '1 hour',now()+interval '1 hour')`,[randomUUID(),f.org,f.caseId]);
+      const identity=(actor='issuer',tenant=f.org)=>f.run(async tx=>(await tx.query<{identity:unknown}>('SELECT public.ue_case_represented_identity_v1($1,$2) AS identity',[tenant,f.caseId])).rows[0].identity,actor,tenant);
+      expect(await identity()).toMatchObject({consistent:true,principalUserId:'member',knownCanonicalUserId:'member',basis:'explicit_canonical',currentCanonicalStanding:true});
+      expect(await identity('outsider')).toBeNull();expect(await identity('issuer',f.foreignOrg)).toBeNull();
+      await f.pg.query("UPDATE ue_authority_resource_relationships SET expires_at=now()-interval '1 second' WHERE principal_user_id='issuer'");
+      await f.pg.query("UPDATE ue_authority_mandates SET expires_at=now()-interval '1 second' WHERE principal_user_id='issuer'");
+      expect(await identity()).toBeNull();
+      expect((await f.pg.query('SELECT * FROM case_authority_scopes')).rows).toHaveLength(0);
+    }finally{await f.pg.close();}
+  });
   it('persists an independently approved scope and exact canonical party, refusing replay and retaining revoked history', async () => {
     const f=await fixture(); try {
       const p=await f.run(tx=>proposeCaseScope(tx,f.deps,f.input));

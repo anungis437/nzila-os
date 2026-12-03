@@ -67,7 +67,7 @@ export default async function TrustPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {/* Philosophy Callout */}
         <CalloutPresets.TransparencyFirst />
 
@@ -310,7 +310,7 @@ export default async function TrustPage() {
             description={t("securityDescriptionContact")}
           />
         </div>
-      </main>
+      </div>
     </div>
   );
 }

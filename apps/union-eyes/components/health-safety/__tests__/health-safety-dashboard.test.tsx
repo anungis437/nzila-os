@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
 
 // Radix tabs measure elements that jsdom does not implement.
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -22,6 +23,7 @@ import { HealthSafetyDashboard } from '../HealthSafetyDashboard';
 import HealthSafetyOverview from '../HealthSafetyOverview';
 
 const metrics = {
+  incidentScope: 'current_restricted_case_authority',
   totalIncidents: 4,
   incidentTrend: 'down',
   incidentChange: -20,
@@ -51,7 +53,7 @@ function answerWith(overrides: Record<string, unknown> = {}) {
 async function renderLoaded(overrides: Record<string, unknown> = {}) {
   const fetchMock = answerWith(overrides);
   render(<HealthSafetyDashboard organizationId="org-1" />);
-  await screen.findByText('Total Incidents');
+  await screen.findByText('Accessible Case-linked Incidents');
   return fetchMock;
 }
 
@@ -66,7 +68,7 @@ describe('HealthSafetyDashboard', () => {
   it('loads its metrics from the dashboard route and shows them', async () => {
     const fetchMock = answerWith();
     render(<HealthSafetyDashboard organizationId="org-1" period="30d" />);
-    expect(await screen.findByText('Total Incidents')).toBeInTheDocument();
+    expect(await screen.findByText('Accessible Case-linked Incidents')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('/api/health-safety/dashboard?organizationId=org-1&period=30d');
     expect(screen.getByText('12')).toBeInTheDocument();
@@ -89,11 +91,11 @@ describe('HealthSafetyDashboard', () => {
       expect(alert).toHaveTextContent('could not be loaded');
       expect(alert).toHaveTextContent('Failed to load health and safety metrics');
       expect(screen.queryByText('No data available')).toBeNull();
-      expect(screen.queryByText('Total Incidents')).toBeNull();
+      expect(screen.queryByText('Accessible Case-linked Incidents')).toBeNull();
 
       answerWith();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
-      expect(await screen.findByText('Total Incidents')).toBeInTheDocument();
+      expect(await screen.findByText('Accessible Case-linked Incidents')).toBeInTheDocument();
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
@@ -105,7 +107,7 @@ describe('HealthSafetyDashboard', () => {
       vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => envelope(body) })));
       render(<HealthSafetyDashboard organizationId="org-1" />);
       expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
-      expect(screen.queryByText('Total Incidents')).toBeNull();
+      expect(screen.queryByText('Accessible Case-linked Incidents')).toBeNull();
     });
 
     it('treats a network failure as an error', async () => {
@@ -145,7 +147,7 @@ describe('HealthSafetyDashboard', () => {
       expect(text).not.toMatch(/null|undefined|NaN/);
       expect(screen.queryByText('%')).toBeNull();
       expect(screen.getByText('No inspections scheduled in this period')).toBeInTheDocument();
-      expect(screen.getByText('No incident on record')).toBeInTheDocument();
+      expect(screen.getByText('No accessible incident on record')).toBeInTheDocument();
       expect(screen.getAllByText('—').length).toBe(2);
     });
 

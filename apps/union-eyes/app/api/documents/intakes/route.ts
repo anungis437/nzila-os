@@ -9,7 +9,11 @@
  */
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { withOrganizationAuth } from '@/lib/organization-middleware';
+import { withApi } from '@/lib/api/with-api';
+import { ApiError } from '@/lib/api/errors';
+import { MAX_CASE_SUBMISSION_BYTES, CASE_SUBMISSION_MIME_TYPES } from '@/lib/documents/case-submission-contract';
+import { openCaseSubmissionIntake } from '@/lib/documents/case-submission';
+import { openFormalCaseDocumentIntake } from '@/lib/documents/formal-case-document';
 import { requireEntitlement } from '@/services/platform-economics/entitlement-guard';
 import { ErrorCode, standardErrorResponse } from '@/lib/api/standardized-responses';
 import { hasMinRole } from '@/lib/api-auth-guard';
@@ -29,8 +33,9 @@ const fieldsSchema = z.object({
   targetDocumentId: z.guid().optional(),
 });
 
-export const POST = withOrganizationAuth(async (request, context) => {
-  const { organizationId, userId } = context;
+export const POST = withApi({ auth: { required: true, minRole: 'member' }, rlsOrgContext: false,
+  openapi: { tags: ['Documents'], summary: 'Stage a scanned, server-owned document intake' } }, async ({ request, organizationId, userId }) => {
+  if (!organizationId || !userId) throw ApiError.forbidden();
   await requireEntitlement(organizationId, 'grievance_case_suite');
   if (!(await hasMinRole('member'))) return standardErrorResponse(ErrorCode.FORBIDDEN, 'Unauthorized');
 
@@ -42,6 +47,14 @@ export const POST = withOrganizationAuth(async (request, context) => {
   const form = await request.formData().catch(() => null);
   const file = form?.get('file');
   if (!form || !(file instanceof File)) return standardErrorResponse(ErrorCode.MISSING_REQUIRED_FIELD, 'File is required');
+  const caseField = form.get('caseId');
+  const grievanceField = form.get('grievanceId');
+  if (caseField !== null && grievanceField !== null) return standardErrorResponse(ErrorCode.VALIDATION_ERROR, 'Select one case namespace');
+  const caseTargetField = caseField ?? grievanceField;
+  const targetFieldName = caseField !== null ? 'caseId' : 'grievanceId';
+  if (caseTargetField !== null && (form.getAll('file').length !== 1 || form.getAll(targetFieldName).length !== 1 || form.getAll('operation').length > 1 || file.size > MAX_CASE_SUBMISSION_BYTES || !(CASE_SUBMISSION_MIME_TYPES as readonly string[]).includes(file.type) || (form.get('operation') ?? 'create_document') !== 'create_document'
+    || [...form.keys()].some(key => !['file', 'operation', targetFieldName].includes(key))))
+    return standardErrorResponse(ErrorCode.VALIDATION_ERROR, 'A case submission accepts only its file and public case identifier');
   const fields = fieldsSchema.safeParse({
     operation: form.get('operation') ?? 'create_document',
     targetDocumentId: form.get('targetDocumentId') || undefined,
@@ -59,6 +72,23 @@ export const POST = withOrganizationAuth(async (request, context) => {
       loadDocumentAuthorityContext(tx, { organizationId, userId, documentId: targetDocumentId }),
     );
     if (!target || !decideTranscriptAccess(target, userId).canWrite) return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
+  }
+
+  if (caseTargetField !== null) {
+    const parsedCase = z.string().uuid().safeParse(caseTargetField);
+    if (!parsedCase.success || fields.data.operation !== 'create_document' || fields.data.targetDocumentId
+      || [...form.keys()].some(key => !['file', 'operation', targetFieldName].includes(key)))
+      return standardErrorResponse(ErrorCode.VALIDATION_ERROR, 'A case submission accepts only a file and its public case identifier');
+    const openCaseIntake = caseField !== null ? openCaseSubmissionIntake : openFormalCaseDocumentIntake;
+    const opened = await openCaseIntake({ organizationId, userId }, parsedCase.data,
+      { filename: file.name, mimeType: file.type, bytes: Buffer.from(await file.arrayBuffer()) });
+    if (!opened.ok) {
+      if (opened.kind === 'upload_failed' && isMalwareScanError(opened.error)) return opened.error.result.status === 'infected'
+        ? standardErrorResponse(ErrorCode.VALIDATION_ERROR, 'File blocked by malware scan')
+        : standardErrorResponse(ErrorCode.SERVICE_UNAVAILABLE, 'Malware scanner unavailable; upload blocked by policy');
+      return standardErrorResponse(ErrorCode.EXTERNAL_SERVICE_ERROR, 'The file could not be staged; no document was accepted');
+    }
+    return NextResponse.json({ success: true, data: opened.intake }, { status: 201 });
   }
 
   const opened = await openIntake(

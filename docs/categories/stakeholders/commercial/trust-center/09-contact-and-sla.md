@@ -1,6 +1,15 @@
 # 09 — Contact and SLA
 
-_Trust Center · Last revised: 2026-04-24_
+_Trust Center · Last revised: 2026-11-29_
+
+> **Status (2026-11-29): non-contractual targets.** There is no contractual SLA for Union Eyes. The figures on this page are internal targets, not commitments, and have not been measured against delivered performance. Binding service levels exist only in a signed agreement. Published documents currently disagree on several figures; until they are reconciled, each item below is pending confirmation:
+>
+> | Item | This page | Other documents |
+> |---|---|---|
+> | First response, most severe incidents | 1 hour | 2 hours (buyers SLA and support model) |
+> | Security-incident notification to the customer | 24 hours | 72 hours (DPA template §6.1) |
+> | Maintenance window | Sunday 02:00–04:00 ET | Saturday 02:00–06:00 ET (buyers SLA and support model) |
+> | Support language | Not stated | No bilingual (English/French) support commitment exists in any document |
 
 ## Channels
 
@@ -34,7 +43,7 @@ PGP key for `security@`: published at
 ## Notification commitments
 
 - Customer-impacting incidents: notification within **2 business hours** of confirmation.
-- Confirmed security incident affecting member data: written notification within **24 hours** of confirmation, with a follow-up post-incident review within 10 business days.
+- Confirmed security incident affecting member data: written notification within **24 hours** of confirmation (target; the DPA template states 72 hours — pending confirmation), with a follow-up post-incident review within 10 business days.
 - Subprocessor changes: minimum **30 days** advance notice for material changes.
 
 ## Escalation

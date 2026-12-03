@@ -155,6 +155,7 @@ export default async function IntegrationsDashboard({
   const activeTab = params.tab ?? 'overview';
   const filterStatus = params.status ?? null;
   const t = await getTranslations({ locale, namespace: 'integrationsDashboardPage' });
+  const inbound = await getTranslations({ locale, namespace: 'inboundIntegrationAdmin' });
 
   const user = await requireUser();
 
@@ -250,6 +251,7 @@ export default async function IntegrationsDashboard({
     <div className="container mx-auto p-6 space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">{t('title')}</h1>
+        <Link href={`/${locale}/dashboard/admin/migrations#inbound-sources`} className="underline">{inbound('title')}</Link>
         <p className="text-muted-foreground mt-1">
           {t('subtitle')}
         </p>

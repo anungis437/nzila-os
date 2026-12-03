@@ -20,10 +20,11 @@
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { classifyDrillEvidence } from './restore-drill-evidence'
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const DB_REPORTS_DIR = path.join(ROOT, 'reports', 'db')
-const DR_REPORTS_DIR = path.join(ROOT, 'reports', 'dr')
+const DR_REPORTS_DIR = path.resolve(parseArg('--output-dir') ?? path.join(ROOT, 'reports', 'dr'))
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -32,9 +33,20 @@ interface DrillEvidence {
   timestamp: string
   mode: string
   environment: string
-  backupSources: Array<{ type: string; location: string; exists: boolean; lastModified?: string; sizeMB?: number }>
+  backupSources: Array<{
+    type: string
+    location: string
+    exists: boolean
+    lastModified?: string
+    sizeMB?: number
+  }>
   checks: Array<{ check: string; status: string; message: string; durationMs?: number }>
-  timing: { totalDurationMs: number; restoreDurationMs: number | null; healthCheckDurationMs: number }
+  timing: {
+    totalDurationMs: number
+    restoreDurationMs: number | null
+    healthCheckDurationMs: number
+    migrationRehearsalDurationMs?: number | null
+  }
   overallStatus: string
   rtoTarget: string
   rtoActual: string | null
@@ -54,7 +66,8 @@ function parseArg(name: string): string | undefined {
 
 function latestDrillFile(): string | null {
   if (!fs.existsSync(DB_REPORTS_DIR)) return null
-  const files = fs.readdirSync(DB_REPORTS_DIR)
+  const files = fs
+    .readdirSync(DB_REPORTS_DIR)
     .filter((f) => f.startsWith('restore-drill-') && f.endsWith('.json'))
     .sort()
     .reverse()
@@ -77,11 +90,14 @@ function main(): void {
   const inputPath = parseArg('--input') ?? latestDrillFile()
 
   if (!inputPath || !fs.existsSync(inputPath)) {
-    process.stderr.write('No restore-drill JSON found. Run pnpm exec tsx scripts/db/restore-drill.ts first.\n')
+    process.stderr.write(
+      'No restore-drill JSON found. Run pnpm exec tsx scripts/db/restore-drill.ts first.\n',
+    )
     process.exit(1)
   }
 
   const raw = JSON.parse(fs.readFileSync(inputPath, 'utf-8')) as DrillEvidence
+  const classification = classifyDrillEvidence(raw)
   const dateStr = toDateString(raw.timestamp)
   const passCount = raw.checks.filter((c) => c.status === 'pass').length
   const failCount = raw.checks.filter((c) => c.status === 'fail').length
@@ -89,7 +105,7 @@ function main(): void {
 
   // ── Markdown report ──────────────────────────────────────────────────────
 
-  const md = `# Union Eyes — DR Restore Drill Evidence Report
+  const md = `# Union Eyes — Recovery Source Checks and Migration Rehearsal
 
 > **Drill ID:** \`${raw.drillId}\`  
 > **Date:** ${dateStr}  
@@ -109,11 +125,14 @@ function main(): void {
 | Failed | ${failCount} |
 | Skipped | ${skipCount} |
 | RTO target | ${raw.rtoTarget} |
-| RTO actual | ${raw.rtoActual ?? '**Not measured** — pending live staging execution'} |
+| RTO actual | **Unmeasured** — this record is source preflight or migration rehearsal |
+| RPO actual | **Unmeasured** |
+| Evidence class | ${classification.evidenceClass} |
+| Backup restored | No |
 | RPO target | ${raw.rpoTarget} |
 | Migration files | ${raw.migrationCount} |
 | Drill duration | ${raw.timing.totalDurationMs}ms |
-| Readiness state | ${raw.rtoActual ? 'Live RTO measured' : 'Ready for live drill'} |
+| Recovery evidence | Unmeasured; an actual qualified backup restore and application reconciliation are required |
 
 ---
 
@@ -138,14 +157,15 @@ ${raw.checks.map((c) => `| \`${c.check}\` | ${statusIcon(c.status)} ${c.status} 
 | Metric | Value |
 |--------|-------|
 | Total drill duration | ${raw.timing.totalDurationMs}ms |
-| Restore duration | ${raw.timing.restoreDurationMs != null ? `${raw.timing.restoreDurationMs}ms` : 'Not executed (requires --execute mode)'} |
+| Backup restore duration | Not executed by this command |
+| Migration rehearsal duration | ${classification.migrationRehearsalDurationMs === null ? 'Not measured' : `${classification.migrationRehearsalDurationMs}ms`} |
 | Health check duration | ${raw.timing.healthCheckDurationMs}ms |
 
 ---
 
 ## 5. Next Steps
 
-${raw.rtoActual == null ? `- **Execute live staging restore** to measure actual RTO: \`pnpm exec tsx scripts/db/restore-drill.ts -- --execute\`\n- Record measured timing in next drill report.` : `- RTO measured: ${raw.rtoActual}. Update maturity.json with actual value.`}
+- Actual recovery remains unmeasured: use the qualified snapshot restore and exact data/security verification flow on an owned disposable target. Source preflight and migration-rehearsal timing cannot close recovery maturity.
 
 ---
 
@@ -176,14 +196,18 @@ _Report generated from: \`${path.relative(ROOT, inputPath)}\`_
     environment: raw.environment,
     operator: raw.operator,
     rtoTarget: raw.rtoTarget,
-    rtoActual: raw.rtoActual,
+    rtoActual: classification.rtoActual,
+    rpoActual: classification.rpoActual,
+    restoreExecuted: classification.restoreExecuted,
+    evidenceClass: classification.evidenceClass,
+    migrationRehearsalDurationMs: classification.migrationRehearsalDurationMs,
     rpoTarget: raw.rpoTarget,
     overallStatus: raw.overallStatus,
     passCount,
     failCount,
     skipCount,
     migrationCount: raw.migrationCount,
-    readinessState: raw.rtoActual ? 'live-rto-measured' : 'ready-for-live-drill',
+    readinessState: classification.readinessState,
     evidenceArtifacts: [
       path.relative(ROOT, inputPath),
       `reports/dr/restore-drill-${dateStr}.md`,
@@ -208,7 +232,9 @@ _Report generated from: \`${path.relative(ROOT, inputPath)}\`_
   process.stdout.write(`  Drill ID:   ${raw.drillId}\n`)
   process.stdout.write(`  Date:       ${dateStr}\n`)
   process.stdout.write(`  Status:     ${raw.overallStatus}\n`)
-  process.stdout.write(`  RTO actual: ${raw.rtoActual ?? 'pending live execution'}\n`)
+  process.stdout.write(
+    `  RTO actual: ${classification.rtoActual ?? 'unmeasured; no backup restored'}\n`,
+  )
   process.stdout.write(`\n  Reports written:\n`)
   process.stdout.write(`    ${path.relative(ROOT, mdPath)}\n`)
   process.stdout.write(`    ${path.relative(ROOT, jsonPath)}\n\n`)

@@ -9,6 +9,7 @@ import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import MigrationsConsole from '@/components/admin/migrations-console';
+import { InboundIntegrationConsole } from '@/components/admin/inbound-integration-console';
 
 type PageProps = {
   params: Promise<{ locale: string }>;
@@ -28,5 +29,5 @@ export default async function AdminMigrationsPage() {
   const isAdmin = await hasMinRole('admin');
   if (!isAdmin) redirect('/dashboard');
 
-  return <MigrationsConsole />;
+  return <div className="space-y-8"><MigrationsConsole /><InboundIntegrationConsole /></div>;
 }
