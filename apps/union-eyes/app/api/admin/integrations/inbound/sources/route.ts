@@ -8,6 +8,14 @@
 import { withApi, z, ApiError } from '@/lib/api/framework';
 import { db } from '@/db/db';
 import { authorizeInboundSource } from '@/lib/integrations/inbound';
+import { listInboundSources } from '@/lib/integrations/inbound/admin-read-model';
+
+export const GET = withApi({ rlsOrgContext: true, auth: { minRole: 'admin' },
+  query: z.object({ after: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/).optional(), limit: z.coerce.number().int().min(1).max(50).default(20) }),
+}, async ({ query, organizationId }) => {
+  if (!organizationId) throw ApiError.badRequest('Organization context required');
+  return listInboundSources(db, { organizationId, after: query.after, limit: query.limit });
+});
 
 const bodySchema = z.object({
   source_key: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/),

@@ -9,7 +9,7 @@ import { resolveQuarantine } from '@/lib/integrations/inbound'
 
 const bodySchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('rejected'), reason: z.string().trim().min(1).max(1000) }),
-  z.object({ decision: z.literal('approved'), reason: z.string().trim().min(1).max(1000), target_case_id: zUUID }),
+  z.object({ decision: z.literal('approved'), reason: z.string().trim().min(1).max(1000), target_case_id: zUUID, source_record: z.record(z.string(), z.unknown()).optional() }),
 ])
 
 export const POST = withApi(
@@ -24,7 +24,7 @@ export const POST = withApi(
     const receiptId = String(params.receiptId ?? '')
     if (!zUUID.safeParse(receiptId).success) throw ApiError.badRequest('receiptId must be a UUID')
     const result = await resolveQuarantine(db, body.decision === 'approved'
-      ? { organizationId, receiptId, reviewerId: userId, decision: 'approved', reason: body.reason, targetCaseId: body.target_case_id }
+      ? { organizationId, receiptId, reviewerId: userId, decision: 'approved', reason: body.reason, targetCaseId: body.target_case_id, sourceRecord: body.source_record }
       : { organizationId, receiptId, reviewerId: userId, decision: 'rejected', reason: body.reason })
     if (!result.resolved) {
       if (result.code === 'NOT_QUARANTINED') throw ApiError.notFound('Quarantined receipt')

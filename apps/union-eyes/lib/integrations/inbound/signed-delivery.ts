@@ -183,11 +183,11 @@ export async function recordVerifiedDelivery(
       ON CONFLICT (organization_id, source_id, idempotency_key) DO NOTHING
       RETURNING id::text`))
     if (inserted) return { accepted: true, status: 202, deliveryId: inserted.id, duplicate: false } as const
-    const [existing] = rowsOf<{ id: string; payload_digest: string }>(await tx.execute(sql`
-      SELECT id::text, payload_digest FROM ue_integration_inbound_deliveries
+    const [existing] = rowsOf<{ id: string; payload_digest: string; source_schema_version: string }>(await tx.execute(sql`
+      SELECT id::text, payload_digest, source_schema_version FROM ue_integration_inbound_deliveries
       WHERE organization_id = ${connection.organizationId}::uuid AND source_id = ${connection.sourceId}::uuid
         AND idempotency_key = ${key}`))
-    if (!existing || existing.payload_digest !== digest) return refuse('IDEMPOTENCY_KEY_REUSED')
+    if (!existing || existing.payload_digest !== digest || existing.source_schema_version !== schema) return refuse('IDEMPOTENCY_KEY_REUSED')
     return { accepted: true, status: 200, deliveryId: existing.id, duplicate: true } as const
   })
 }
@@ -201,11 +201,11 @@ export interface DrainResult {
 /**
  * Executes an organization's pending inbox through the durable executor, in the operator's own tenant session. A
  * delivery is marked executed (with its receipt and the mandatory audit, in one transaction) only when its receipt has
- * settled; one still claimed elsewhere, or refused, stays pending and is reported.
+ * settled; one still claimed elsewhere, retryable after a persistence failure, or refused, stays pending and is reported.
  */
 export async function executePendingDeliveries(
   inTenantTx: InTenantTx,
-  input: { organizationId: string; operatorId: string; limit?: number },
+  input: { organizationId: string; operatorId: string; limit?: number; sourceKey?: string },
 ): Promise<DrainResult> {
   const pending = await inTenantTx(input.organizationId, async (tx) => rowsOf<{
     id: string; source_key: string; idempotency_key: string; source_schema_version: string; payload: Record<string, unknown>
@@ -214,6 +214,7 @@ export async function executePendingDeliveries(
     FROM ue_integration_inbound_deliveries d
     JOIN ue_integration_sources s ON s.organization_id = d.organization_id AND s.id = d.source_id
     WHERE d.organization_id = ${input.organizationId}::uuid AND d.status = 'pending'
+      ${input.sourceKey ? sql`AND s.source_key = ${input.sourceKey}` : sql``}
     ORDER BY d.received_at, d.id LIMIT ${Math.min(Math.max(input.limit ?? 50, 1), 200)}`)))
   const executor = new DurableInboundCaseExecutor({ inTenantTx })
   const outcomes: Array<{ deliveryId: string; outcome: InboundOutcome }> = []
@@ -224,7 +225,7 @@ export async function executePendingDeliveries(
       sourceSchemaVersion: delivery.source_schema_version, payload: delivery.payload,
     })
     outcomes.push({ deliveryId: delivery.id, outcome })
-    if (outcome.kind !== 'receipt' || outcome.status === 'claimed') continue
+    if (outcome.kind !== 'receipt' || outcome.status === 'claimed' || (outcome.status === 'failed' && outcome.retryable)) continue
     const marked = await inTenantTx(input.organizationId, async (tx) => {
       const [row] = rowsOf<{ id: string }>(await tx.execute(sql`
         UPDATE ue_integration_inbound_deliveries

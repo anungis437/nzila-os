@@ -17,7 +17,7 @@
  *
  * Every statement runs through `inTenantTx`, which opens one transaction bound to the organization (row-level security
  * on the tenant runtime role in production: withRLSContext). The organization therefore never comes from the payload.
- * Nothing here is reachable from an HTTP route yet.
+ * The signed webhook records a tenant-bound inbox; an authorized operator drains it through this executor.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -42,17 +42,20 @@ export interface InboundDelivery {
   readonly idempotencyKey: string
   readonly sourceSchemaVersion: string
   readonly payload: Record<string, unknown>
+  /** Operator preview/adoption pin. Existing receipts still replay their own immutable mapping. */
+  readonly expectedMappingVersion?: number
 }
 
 export type ReceiptStatus = 'claimed' | 'completed' | 'rejected' | 'quarantined' | 'failed'
 
 /** What the caller is told. `persisted` is true only when it reads a receipt row that exists. */
 export type InboundOutcome =
-  | { readonly kind: 'denied'; readonly code: 'SOURCE_NOT_AUTHORIZED' | 'SOURCE_REVOKED' | 'MAPPING_NOT_ADOPTED' | 'INVALID_DELIVERY'; readonly persisted: false }
+  | { readonly kind: 'denied'; readonly code: 'SOURCE_NOT_AUTHORIZED' | 'SOURCE_REVOKED' | 'MAPPING_NOT_ADOPTED' | 'MAPPING_VERSION_CHANGED' | 'INVALID_DELIVERY'; readonly persisted: false }
   | { readonly kind: 'conflict'; readonly code: 'IDEMPOTENCY_KEY_REUSED'; readonly receiptId: string; readonly persisted: true }
   | {
       readonly kind: 'receipt'
       readonly receiptId: string
+      readonly mappingVersion: number
       readonly status: ReceiptStatus
       readonly replayed: boolean
       readonly caseId: string | null
@@ -190,6 +193,7 @@ export class DurableInboundCaseExecutor {
         ORDER BY m.version DESC LIMIT 1`))
       // Only a version an administrator adopted runs: publishing alone changes nothing (platform 0092).
       if (!mapping) return { kind: 'denied', code: 'MAPPING_NOT_ADOPTED', persisted: false } as const
+      if (delivery.expectedMappingVersion !== undefined && delivery.expectedMappingVersion !== mapping.version) return { kind: 'denied', code: 'MAPPING_VERSION_CHANGED', persisted: false } as const
 
       const token = randomUUID()
       const [inserted] = rowsOf<ReceiptRow>(await tx.execute(sql`
@@ -259,7 +263,7 @@ export class DurableInboundCaseExecutor {
       const settlement = await this.inTenantTx(delivery.organizationId, (tx) =>
         'failure' in prepared ? this.settleUnsuccessful(tx, owned, 'rejected', prepared.failure) : this.write(tx, delivery, owned, prepared.value))
       return {
-        kind: 'receipt', receiptId: owned.receipt.id, status: settlement.status, replayed: false,
+        kind: 'receipt', receiptId: owned.receipt.id, mappingVersion: owned.mapping.version, status: settlement.status, replayed: false,
         caseId: settlement.status === 'completed' ? settlement.caseId : null,
         effect: settlement.status === 'completed' ? settlement.effect : null,
         reasonCode: settlement.status === 'completed' ? null : settlement.failure.code,
@@ -283,7 +287,7 @@ export class DurableInboundCaseExecutor {
         return this.current(delivery, owned)
       }
       return {
-        kind: 'receipt', receiptId: owned.receipt.id, status: 'failed', replayed: false, caseId: null, effect: null,
+        kind: 'receipt', receiptId: owned.receipt.id, mappingVersion: owned.mapping.version, status: 'failed', replayed: false, caseId: null, effect: null,
         reasonCode: failure.code, retryable, persisted: true,
       }
     }
@@ -426,7 +430,7 @@ async function step<T>(code: string, work: () => Promise<T>): Promise<T> {
 
 function replay(receipt: ReceiptRow): InboundOutcome {
   return {
-    kind: 'receipt', receiptId: receipt.id, status: receipt.status, replayed: true, caseId: receipt.case_id,
+    kind: 'receipt', receiptId: receipt.id, mappingVersion: receipt.mapping_version, status: receipt.status, replayed: true, caseId: receipt.case_id,
     effect: receipt.effect, reasonCode: receipt.reason_code, retryable: receipt.status === 'failed' && receipt.retryable, persisted: true,
   }
 }

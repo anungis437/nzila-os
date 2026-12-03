@@ -17,6 +17,7 @@ const bodySchema = z.object({
   idempotency_key: z.string().trim().min(1).max(255),
   source_schema_version: z.string().trim().min(1).max(50),
   payload: z.record(z.string(), z.unknown()),
+  expected_mapping_version: z.number().int().positive().optional(),
 });
 
 export const POST = withApi(
@@ -42,6 +43,7 @@ export const POST = withApi(
       idempotencyKey: body.idempotency_key,
       sourceSchemaVersion: body.source_schema_version,
       payload: body.payload,
+      ...(body.expected_mapping_version === undefined ? {} : { expectedMappingVersion: body.expected_mapping_version }),
     });
     if (outcome.kind === 'denied') {
       if (outcome.code === 'INVALID_DELIVERY') throw ApiError.badRequest(outcome.code);

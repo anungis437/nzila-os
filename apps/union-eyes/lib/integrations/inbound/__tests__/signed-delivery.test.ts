@@ -26,7 +26,7 @@ const SECRET = Buffer.from('k'.repeat(40))
 const NOW = new Date('2026-11-29T12:00:00Z')
 const TS = String(Math.floor(NOW.getTime() / 1000))
 
-function fakeSystemTx(credential: Record<string, unknown> | undefined, existing?: { id: string; payload_digest: string }) {
+function fakeSystemTx(credential: Record<string, unknown> | undefined, existing?: { id: string; payload_digest: string; source_schema_version?: string }) {
   const statements: string[] = []
   const tx = {
     execute: async (query: unknown) => {
@@ -34,7 +34,7 @@ function fakeSystemTx(credential: Record<string, unknown> | undefined, existing?
       statements.push(text)
       if (text.includes('FROM ue_integration_source_credentials')) return credential ? [credential] : []
       if (text.startsWith('\n      INSERT') || text.includes('INSERT INTO ue_integration_inbound_deliveries')) return existing ? [] : [{ id: 'delivery-1' }]
-      if (text.includes('SELECT id::text, payload_digest')) return existing ? [existing] : []
+      if (text.includes('SELECT id::text, payload_digest')) return existing ? [{ source_schema_version: 'v1', ...existing }] : []
       return []
     },
   }
@@ -47,7 +47,7 @@ const credential = (extra: Record<string, unknown> = {}) => ({
 })
 const body = { source_key: 'legacy', idempotency_key: 'evt-1', source_schema_version: 'v1', payload: { id: 'C-1' } }
 
-async function send(options: { cred?: Record<string, unknown> | undefined; rawBody?: string; headers?: Record<string, string>; secret?: Buffer; existing?: { id: string; payload_digest: string } } = {}) {
+async function send(options: { cred?: Record<string, unknown> | undefined; rawBody?: string; headers?: Record<string, string>; secret?: Buffer; existing?: { id: string; payload_digest: string; source_schema_version?: string } } = {}) {
   const rawBody = options.rawBody ?? JSON.stringify(body)
   const headers = options.headers ?? { 'x-ue-key-id': 'key-0001', 'x-ue-timestamp': TS, 'x-ue-signature': signInboundDelivery(options.secret ?? SECRET, TS, rawBody) }
   const fake = fakeSystemTx('cred' in options ? options.cred : credential(), options.existing)
@@ -113,4 +113,11 @@ describe('signed delivery acceptance', () => {
     expect((await send({ existing: { id: 'delivery-0', payload_digest: digest } })).result).toEqual({ accepted: true, status: 200, deliveryId: 'delivery-0', duplicate: true })
     expect((await send({ existing: { id: 'delivery-0', payload_digest: 'f'.repeat(64) } })).result).toEqual({ accepted: false, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' })
   })
+})
+
+it('refuses a repeated key with the same payload interpreted under another source schema', async () => {
+  const { createHash } = await import('node:crypto')
+  const digest = createHash('sha256').update('{"id":"C-1"}').digest('hex')
+  const result = await send({ existing: { id: 'delivery-0', payload_digest: digest, source_schema_version: 'v2' } })
+  expect(result.result).toEqual({ accepted: false, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' })
 })

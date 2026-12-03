@@ -238,6 +238,32 @@ await identityLinker.markStale(linkId, orgId, actorId)
 
 ## 10. Troubleshooting
 
+### Durable inbound outbox publication
+
+The durable inbound executor commits its event with the receipt and case. An organization administrator can
+publish or retry that source's committed events with
+`POST /api/admin/integrations/inbound/sources/[sourceKey]/events/publish` and an optional `limit` (1–20).
+The request accepts no destination, organization override, credential, or event payload.
+
+Publication requires one deployment-approved `UE_INBOUND_OUTBOX_TARGETS` entry for the exact
+`organizationId` and `sourceKey`, containing `url`, `keyId`, and a managed `secretRef`
+(`env://UE_INTEGRATION_<NAME>`). The dedicated signing secret must contain at least 32 bytes.
+No destination is provisioned by default. An unavailable binding refuses publication; a revoked source
+cannot publish. Source authorization is locked through acknowledgement and the mandatory audit write.
+
+The receiver must use HTTPS on port 443 and a public address. DNS answers are checked and the connection
+is pinned to a checked address while TLS validates the original hostname. Redirects are refused.
+Each request carries `Idempotency-Key` and `X-Nzila-Event-Id` equal to the stable outbox event ID,
+`X-Nzila-Key-Id`, `X-Nzila-Timestamp` (Unix seconds), and `X-Nzila-Signature`:
+`sha256=<HMAC-SHA256(secret, timestamp + '.' + exact_body)>`. The receiver should verify the signature
+and freshness before accepting, durably deduplicate by event ID, and then return a 2xx acknowledgement.
+
+This is an operator-triggered, single-receiver path, using the existing outbox's one acknowledgement.
+It does not provide a scheduled dispatcher or a per-subscriber delivery ledger. Delivery is at least once:
+if external acceptance succeeds but the sender's acknowledgement or audit cannot commit, the row stays
+pending and a retry sends the same event ID. The response reports `published`, `failed`, and `uncertain`
+(a subset of failed attempts where transmission was invoked). No external exactly-once guarantee is made.
+
 ### Inbound Webhook Returns 401
 
 - Check that the `X-Nzila-Signature` header is present

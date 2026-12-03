@@ -67,7 +67,8 @@ function apply(input: Record<string, unknown>, field: FieldMapping): { value?: u
 
 export function applyInboundMapping(input: Record<string, unknown>, rule: MappingRuleDefinition): InboundMappingResult {
   const errors: Array<{ field: string; code: string }> = []
-  const output: Record<string, unknown> = {}
+  // A stored target named __proto__ is data, never an object-prototype mutation or an inherited case field.
+  const output: Record<string, unknown> = Object.create(null)
   if (!rule || !Array.isArray(rule.fields) || rule.fields.length === 0) return { success: false, data: null, errors: [{ field: 'rule', code: 'RULE_INVALID' }] }
   for (const field of rule.fields) {
     const result = apply(input, field)

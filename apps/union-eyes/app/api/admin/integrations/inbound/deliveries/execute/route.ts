@@ -9,7 +9,7 @@ import { withApi, z, ApiError } from '@/lib/api/framework'
 import { withRLSContext } from '@/lib/db/with-rls-context'
 import { executePendingDeliveries, type InTenantTx } from '@/lib/integrations/inbound'
 
-const bodySchema = z.object({ limit: z.number().int().min(1).max(200).optional() })
+const bodySchema = z.object({ limit: z.number().int().min(1).max(200).optional(), source_key: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/).optional() }).strict()
 
 export const POST = withApi(
   {
@@ -23,6 +23,6 @@ export const POST = withApi(
       if (org !== organizationId) throw ApiError.forbidden('Deliveries execute only in the caller\'s organization')
       return withRLSContext({ organizationId: org }, work)
     }
-    return executePendingDeliveries(inTenantTx, { organizationId, operatorId: userId, limit: body.limit })
+    return executePendingDeliveries(inTenantTx, { organizationId, operatorId: userId, limit: body.limit, ...(body.source_key ? { sourceKey: body.source_key } : {}) })
   },
 )

@@ -8,6 +8,15 @@ const NOW = new Date('2026-11-28T12:00:00Z')
 const valid = { externalCaseId: 'C-1', title: 'Title', description: 'Body', type: 'contract', priority: 'high', filedDate: '2026-01-10' }
 
 describe('the inbound case contract', () => {
+  it('never interprets a target field as an object-prototype mutation or inherited case data', () => {
+    const result = applyInboundMapping({ injected: valid }, { name: 'unsafe stored target', sourceEntityType: 'case', targetEntityType: 'case', fields: [
+      { sourceField: 'injected', targetField: '__proto__', operation: 'rename', config: {}, required: true },
+    ] })
+    expect(result.success).toBe(true)
+    expect(result.data && Object.getPrototypeOf(result.data)).toBeNull()
+    expect(result.data && validateInboundCase(result.data, NOW)).toMatchObject({ ok: false })
+    expect(({} as Record<string, unknown>).externalCaseId).toBeUndefined()
+  })
   it('accepts a complete case and normalizes its filed date', () => {
     expect(validateInboundCase(valid, NOW)).toEqual({ ok: true, value: { ...valid, filedDate: '2026-01-10T00:00:00.000Z', memberExternalId: null } })
   })

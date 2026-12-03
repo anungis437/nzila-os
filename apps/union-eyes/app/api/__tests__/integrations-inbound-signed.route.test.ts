@@ -153,9 +153,9 @@ describe('the inbound administration routes', () => {
   it('resolves a quarantine as the reviewer and maps each refusal', async () => {
     const [, , , , resolve] = await load()
     m.resolve.mockResolvedValueOnce({ resolved: true, resolutionId: 'r1', decision: 'approved', identityLinkId: 'l1' })
-    expect(await resolve.POST(ctx({ params: { receiptId: RECEIPT }, body: { decision: 'approved', reason: 'same case', target_case_id: CASE } })))
+    expect(await resolve.POST(ctx({ params: { receiptId: RECEIPT }, body: { decision: 'approved', reason: 'same case', target_case_id: CASE, source_record: { id: 'original' } } })))
       .toMatchObject({ resolved: true })
-    expect(m.resolve).toHaveBeenCalledWith({ ambient: true }, { organizationId: ORG, receiptId: RECEIPT, reviewerId: 'u1', decision: 'approved', reason: 'same case', targetCaseId: CASE })
+    expect(m.resolve).toHaveBeenCalledWith({ ambient: true }, { organizationId: ORG, receiptId: RECEIPT, reviewerId: 'u1', decision: 'approved', reason: 'same case', targetCaseId: CASE, sourceRecord: { id: 'original' } })
     for (const [code, kind] of [['NOT_QUARANTINED', 'notFound'], ['AUTHORITY_DENIED', 'forbidden'], ['ALREADY_RESOLVED', 'conflict'], ['APPROVAL_NOT_SUPPORTED', 'conflict']] as const) {
       m.resolve.mockResolvedValueOnce({ resolved: false, code })
       await expect(resolve.POST(ctx({ params: { receiptId: RECEIPT }, body: { decision: 'rejected', reason: 'no' } }))).rejects.toMatchObject({ kind })

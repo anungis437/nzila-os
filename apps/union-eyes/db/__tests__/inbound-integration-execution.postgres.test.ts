@@ -18,13 +18,14 @@
  * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
  */
 import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import pg from 'pg'
 import postgres from 'postgres'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { serializeRawDates } from '@/db/driver-dates'
-import { installNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
+import { installNativeBusinessContext, withNativeCanonicalActor, nativeActionUrl } from '../../scripts/runtime/native-canonical-fixture'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
@@ -69,6 +70,7 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
   const ADMIN = `inbound-admin-${sfx}`
   let admin: pg.Client
   let client: ReturnType<typeof postgres>
+  let systemClient: ReturnType<typeof postgres>
   let inTenantTx: import('@/lib/integrations/inbound').InTenantTx
   // The signed route's system principal: one transaction as union_eyes_system, as withSystemContext opens it.
   let drizzleTx: <T>(work: (tx: never) => Promise<T>) => Promise<T>
@@ -96,9 +98,12 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
-    client = postgres(URL!, { max: 10, onnotice: () => undefined })
+    client = postgres(nativeActionUrl('union_eyes_runtime'), { max: 10, onnotice: () => undefined })
+    systemClient = postgres(nativeActionUrl('union_eyes_system'), { max: 3, onnotice: () => undefined })
     const db = drizzle(client)
+    const systemDb = drizzle(systemClient)
     serializeRawDates(client)
+    serializeRawDates(systemClient)
     inTenantTx = (organizationId, work) =>
       withNativeCanonicalActor(ADMIN, organizationId, (binding) => db.transaction(async (tx) => {
         await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_runtime'))
@@ -106,7 +111,7 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
         await installNativeBusinessContext((statement) => tx.execute(statement), binding)
         return work(tx as never)
       }))
-    drizzleTx = (work) => db.transaction(async (tx) => {
+    drizzleTx = (work) => systemDb.transaction(async (tx) => {
       await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_system'))
       return work(tx as never)
     })
@@ -123,6 +128,7 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
   afterAll(async () => {
     await admin?.query('DROP TRIGGER IF EXISTS ue_fault_inbound_audit ON public.audit_logs').catch(() => undefined)
     await client?.end({ timeout: 5 }).catch(() => undefined)
+    await systemClient?.end({ timeout: 5 }).catch(() => undefined)
     await admin?.end().catch(() => undefined)
   })
 
@@ -360,7 +366,8 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     const member = await receiptOf('evt-member')
     const native = (await one(`SELECT id::text FROM grievances WHERE organization_id = $1 AND external_case_id = 'C-NATIVE'`, [ORG])).id as string
     const resolve = (input: Record<string, unknown>, authority?: import('@/lib/integrations/inbound').CaseAuthority) =>
-      inTenantTx(ORG, (tx) => inbound!.resolveQuarantine(tx, { organizationId: ORG, reviewerId: ADMIN, ...input } as never, authority))
+      inTenantTx(ORG, (tx) => inbound!.resolveQuarantine(tx, { organizationId: ORG, reviewerId: ADMIN,
+        ...(input.decision === 'approved' ? { sourceRecord: payload('C-NATIVE') } : {}), ...input } as never, authority))
     const resolutions = (receipt: string) => count(`SELECT count(*)::int n FROM ue_integration_quarantine_resolutions WHERE receipt_id = $1`, [receipt])
 
     // Only an unlinked existing case can be approved; a member that never resolved cannot be linked by a reviewer.
@@ -375,6 +382,8 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     // A case of another organization, or one the source never named, is not an eligible target.
     const elsewhere = (await one(`SELECT id::text FROM grievances WHERE organization_id = $1 LIMIT 1`, [OTHER])).id as string
     const allow: import('@/lib/integrations/inbound').CaseAuthority = async () => true
+    expect(await resolve({ receiptId: unlinked, decision: 'approved', reason: 'wrong record', targetCaseId: native, sourceRecord: payload('C-1') }, allow)).toEqual({ resolved: false, code: 'SOURCE_RECORD_MISMATCH' })
+    expect(await resolve({ receiptId: unlinked, decision: 'approved', reason: 'wrong case in same source', targetCaseId: firstCase }, allow)).toEqual({ resolved: false, code: 'TARGET_NOT_ELIGIBLE' })
     expect(await resolve({ receiptId: unlinked, decision: 'approved', reason: 'same case', targetCaseId: elsewhere }, allow)).toEqual({ resolved: false, code: 'TARGET_NOT_ELIGIBLE' })
     expect(await resolutions(unlinked)).toBe(0)
     expect(await count(`SELECT count(*)::int n FROM ue_integration_identity_links WHERE organization_id = $1 AND external_id = 'C-NATIVE'`, [ORG])).toBe(0)
@@ -408,18 +417,61 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     await expect(admin.query(`DELETE FROM ue_integration_sources WHERE id = $1`, [source.id])).rejects.toThrow(/UE_INTEGRATION_SOURCE_RETAINED/)
   })
 
+  it('redelivers after an external HTTP receiver accepts but acknowledgement persistence fails (INT-08)', async () => {
+    await admin.query(`CREATE TEMP TABLE ue_test_external_receiver (event_id uuid PRIMARY KEY, attempts integer NOT NULL DEFAULT 1)`)
+    const server = createServer(async (request, response) => {
+      try {
+        let body = ''
+        for await (const chunk of request) body += chunk
+        const event = JSON.parse(body) as { id: string }
+        if (request.headers['idempotency-key'] !== event.id) { response.writeHead(400).end(); return }
+        // Independent, autocommitted receiver transaction: sender rollback cannot undo its acceptance.
+        await admin.query(`INSERT INTO ue_test_external_receiver (event_id) VALUES ($1)
+          ON CONFLICT (event_id) DO UPDATE SET attempts = ue_test_external_receiver.attempts + 1`, [event.id])
+        response.writeHead(200).end()
+      } catch { response.writeHead(500).end() }
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('receiver address missing')
+    const receive = async (event: import('@/lib/integrations/inbound').InboundEvent) => {
+      const response = await fetch(`http://127.0.0.1:${address.port}/events`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': event.id }, body: JSON.stringify(event),
+      })
+      if (!response.ok) throw new Error('receiver did not acknowledge')
+    }
+    try {
+      await admin.query(`CREATE OR REPLACE FUNCTION public.ue_fault_outbox_ack() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN RAISE EXCEPTION 'ack unavailable'; END $$`)
+      await admin.query(`CREATE TRIGGER ue_fault_outbox_ack BEFORE UPDATE OF published_at ON ue_integration_outbox
+        FOR EACH ROW EXECUTE FUNCTION public.ue_fault_outbox_ack()`)
+      expect(await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, receive, 1)).toEqual({ published: 0, failed: 1, uncertain: 1 })
+      const accepted = await one(`SELECT event_id::text, attempts FROM ue_test_external_receiver`)
+      expect(accepted).toMatchObject({ attempts: 1 })
+      expect((await one(`SELECT published_at FROM ue_integration_outbox WHERE id = $1`, [accepted.event_id])).published_at).toBeNull()
+      await admin.query('DROP TRIGGER ue_fault_outbox_ack ON ue_integration_outbox')
+      expect(await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, receive, 1)).toEqual({ published: 1, failed: 0, uncertain: 0 })
+      expect(await one(`SELECT event_id::text, attempts FROM ue_test_external_receiver`)).toEqual({ event_id: accepted.event_id, attempts: 2 })
+      expect(await count(`SELECT count(*)::int n FROM ue_test_external_receiver`)).toBe(1)
+      expect((await one(`SELECT published_at FROM ue_integration_outbox WHERE id = $1`, [accepted.event_id])).published_at).not.toBeNull()
+    } finally {
+      await admin.query('DROP TRIGGER IF EXISTS ue_fault_outbox_ack ON ue_integration_outbox')
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+    }
+  })
+
   it('publishes only committed events, per organization, once, and keeps a failed publication pending (INT-08, INT-15)', async () => {
     const pendingBefore = await count(`SELECT count(*)::int n FROM ue_integration_outbox WHERE organization_id = $1 AND published_at IS NULL`, [ORG])
     expect(pendingBefore).toBeGreaterThan(0)
     const failing = await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, async () => { throw new Error('subscriber down') })
-    expect(failing).toEqual({ published: 0, failed: pendingBefore })
+    expect(failing).toEqual({ published: 0, failed: pendingBefore, uncertain: pendingBefore })
     expect(await count(`SELECT count(*)::int n FROM ue_integration_outbox WHERE organization_id = $1 AND published_at IS NULL`, [ORG])).toBe(pendingBefore)
     const seen: Array<{ organizationId: string; payload: Record<string, unknown> }> = []
     const result = await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, async (event) => { seen.push(event) })
-    expect(result).toEqual({ published: pendingBefore, failed: 0 })
+    expect(result).toEqual({ published: pendingBefore, failed: 0, uncertain: 0 })
     expect(seen.every((e) => e.organizationId === ORG)).toBe(true)
     for (const event of seen) expect(Object.keys(event.payload).sort()).toEqual(['caseId', 'effect', 'receiptId', 'sourceId'])
-    expect(await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, async () => undefined)).toEqual({ published: 0, failed: 0 })
+    expect(await inbound!.publishCommittedInboundEvents(inTenantTx, ORG, async () => undefined)).toEqual({ published: 0, failed: 0, uncertain: 0 })
     expect(await count(`SELECT count(*)::int n FROM ue_integration_outbox WHERE organization_id = $1 AND published_at IS NULL`, [OTHER])).toBe(1)
     await expect(admin.query(`UPDATE ue_integration_outbox SET payload = '{}'::jsonb WHERE organization_id = $1`, [ORG])).rejects.toThrow(/UE_INTEGRATION_OUTBOX_IMMUTABLE/)
   })
@@ -465,6 +517,7 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     const accepted = await send(good)
     expect(accepted).toMatchObject({ accepted: true, status: 202, duplicate: false })
     expect(await send(good)).toMatchObject({ accepted: true, status: 200, duplicate: true })
+    expect(await send({ ...good, source_schema_version: 'v2' })).toMatchObject({ accepted: false, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' })
     expect(await send({ ...good, payload: payload('S-1', { body: 'changed' }) })).toMatchObject({ accepted: false, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' })
     expect(await deliveries()).toBe(1)
     const stored = await one(`SELECT organization_id::text org, status, receipt_id FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)
@@ -485,12 +538,107 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     expect(await inbound!.executePendingDeliveries(inTenantTx, { organizationId: ORG, operatorId: ADMIN })).toMatchObject({ executed: 0, pending: 0 })
     await expect(admin.query(`UPDATE ue_integration_inbound_deliveries SET payload = '{}'::jsonb WHERE idempotency_key = 'sig-1'`)).rejects.toThrow(/UE_INTEGRATION_DELIVERY_IMMUTABLE/)
 
+    // A transient audit fault must not retire the inbox delivery before its durable receipt can retry.
+    const recoverable = await send({ ...good, idempotency_key: 'sig-recovery', payload: payload('S-RECOVERY') })
+    expect(recoverable).toMatchObject({ accepted: true, status: 202 })
+    await admin.query(`CREATE TRIGGER ue_fault_inbound_audit BEFORE INSERT ON public.audit_logs FOR EACH ROW
+      WHEN (NEW.action = 'integration.inbound.case_created') EXECUTE FUNCTION public.ue_fault_inbound_audit()`)
+    let failed: import('@/lib/integrations/inbound').DrainResult | undefined
+    try { failed = await inbound!.executePendingDeliveries(inTenantTx, { organizationId: ORG, operatorId: ADMIN }) }
+    finally { await admin.query('DROP TRIGGER ue_fault_inbound_audit ON public.audit_logs') }
+    expect(failed!).toMatchObject({ executed: 0, pending: 1 })
+    const failedReceipt = expectReceipt(failed!.outcomes[0].outcome)
+    expect(failedReceipt).toMatchObject({ status: 'failed', retryable: true, reasonCode: 'AUDIT_WRITE_FAILED' })
+    expect(await one(`SELECT status, receipt_id FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-recovery'`))
+      .toEqual({ status: 'pending', receipt_id: null })
+    expect(await count(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND external_case_id = 'S-RECOVERY'`, [ORG])).toBe(0)
+    const recovered = await inbound!.executePendingDeliveries(inTenantTx, { organizationId: ORG, operatorId: ADMIN })
+    expect(recovered).toMatchObject({ executed: 1, pending: 0 })
+    expect(expectReceipt(recovered.outcomes[0].outcome)).toMatchObject({ receiptId: failedReceipt.receiptId, status: 'completed', retryable: false })
+    expect(await receipt(failedReceipt.receiptId)).toMatchObject({ attempts: 2, status: 'completed' })
+    expect(await outbox(failedReceipt.receiptId)).toBe(1)
+    expect(await audits(ORG, 'integration.inbound.case_created', failedReceipt.receiptId)).toBe(1)
+
     // A revoked credential and a revoked source are refused, still before any write.
     expect(await inTenantTx(ORG, (tx) => inbound!.revokeSourceCredential(tx, { organizationId: ORG, keyId: KEY, actorId: ADMIN }))).toEqual({ revoked: true })
     expect(await send({ ...good, idempotency_key: 'sig-2' })).toMatchObject({ accepted: false, code: 'SIGNATURE_INVALID' })
     await inTenantTx(ORG, (tx) => inbound!.revokeInboundSource(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN, reason: 'feed retired' }))
     expect(await send({ ...good, idempotency_key: 'sig-3' }, { key: KEY2 })).toMatchObject({ accepted: false, status: 403, code: 'SOURCE_REVOKED' })
-    expect(await deliveries()).toBe(1)
+    expect(await deliveries()).toBe(2)
     await expect(admin.query(`UPDATE ue_integration_source_credentials SET status = 'active', revoked_at = NULL, revoked_by = NULL WHERE key_id = $1`, [KEY])).rejects.toThrow(/UE_INTEGRATION_CREDENTIAL_IMMUTABLE/)
+  })
+
+  it('publishes one authorized source with atomic acknowledgement/audit and refuses publication after source revocation', async () => {
+    const PUB = 'operator-publication'
+    const { sourceId } = await inTenantTx(ORG, (tx) => inbound!.authorizeInboundSource(tx, { organizationId: ORG, sourceKey: PUB, actorId: ADMIN }))
+    await inTenantTx(ORG, (tx) => inbound!.publishMappingVersion(tx, { organizationId: ORG, sourceKey: PUB, actorId: ADMIN, sourceSchemaVersion: SCHEMA, rule: RULE as never }))
+    await inTenantTx(ORG, (tx) => inbound!.adoptMappingVersion(tx, { organizationId: ORG, sourceKey: PUB, version: 1, actorId: ADMIN }))
+    const first = expectReceipt(await executor().execute({ ...delivery(ORG, 'pub-1', payload('PUB-1')), sourceKey: PUB }))
+    expect(first.status).toBe('completed')
+    const eventId = (await one(`SELECT id::text FROM ue_integration_outbox WHERE receipt_id = $1`, [first.receiptId])).id as string
+    const source = { id: sourceId, actorId: ADMIN, targetKeyId: 'synthetic-publication-v1' }
+    const accepted: string[] = []
+    const receive = async (event: import('@/lib/integrations/inbound').InboundEvent) => { accepted.push(event.id) }
+    const publish = () => inbound!.publishCommittedInboundEvents(inTenantTx, ORG, receive, 20, source)
+    await admin.query(`CREATE TRIGGER ue_fault_inbound_publication_audit BEFORE INSERT ON public.audit_logs FOR EACH ROW
+      WHEN (NEW.action = 'integration.event.published') EXECUTE FUNCTION public.ue_fault_inbound_audit()`)
+    try {
+      expect(await publish()).toEqual({ published: 0, failed: 1, uncertain: 1 })
+      expect(accepted).toEqual([eventId])
+      expect((await one(`SELECT published_at FROM ue_integration_outbox WHERE id = $1`, [eventId])).published_at).toBeNull()
+      expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE action = 'integration.event.published' AND resource_id = $1`, [eventId])).toBe(0)
+    } finally { await admin.query('DROP TRIGGER ue_fault_inbound_publication_audit ON public.audit_logs') }
+    expect(await publish()).toEqual({ published: 1, failed: 0, uncertain: 0 })
+    expect(accepted).toEqual([eventId, eventId])
+    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE action = 'integration.event.published' AND resource_id = $1
+      AND user_id = $2 AND details->>'targetKeyId' = $3`, [eventId, ADMIN, source.targetKeyId])).toBe(1)
+    expect(await publish()).toEqual({ published: 0, failed: 0, uncertain: 0 })
+    expect(await inbound!.publishCommittedInboundEvents(inTenantTx, OTHER, receive, 20, source)).toEqual({ published: 0, failed: 0, uncertain: 0 })
+
+    const pending = expectReceipt(await executor().execute({ ...delivery(ORG, 'pub-2', payload('PUB-2')), sourceKey: PUB }))
+    expect(pending.status).toBe('completed')
+    // The operator's initial lookup may race revocation; the publisher rechecks under the source lock before transmission.
+    await inTenantTx(ORG, (tx) => inbound!.revokeInboundSource(tx, { organizationId: ORG, sourceKey: PUB, actorId: ADMIN, reason: 'receiver authorization withdrawn' }))
+    expect(await publish()).toEqual({ published: 0, failed: 1, uncertain: 0 })
+    expect(accepted).toEqual([eventId, eventId])
+    expect((await one(`SELECT published_at FROM ue_integration_outbox WHERE receipt_id = $1`, [pending.receiptId])).published_at).toBeNull()
+  })
+
+  it('refuses an unreviewed mapping change before a new receipt and reports the actual immutable mapping on replay', async () => {
+    const key = 'reviewed-mapping-pin'
+    await inTenantTx(ORG, (tx) => inbound!.authorizeInboundSource(tx, { organizationId: ORG, sourceKey: key, actorId: ADMIN }))
+    for (const version of [1, 2]) {
+      await inTenantTx(ORG, (tx) => inbound!.publishMappingVersion(tx, { organizationId: ORG, sourceKey: key, actorId: ADMIN, sourceSchemaVersion: SCHEMA, rule: RULE as never }))
+      await inTenantTx(ORG, (tx) => inbound!.adoptMappingVersion(tx, { organizationId: ORG, sourceKey: key, actorId: ADMIN, version }))
+    }
+    const input = { ...delivery(ORG, 'review-pin-1', payload('REVIEW-PIN')), sourceKey: key }
+    expect(await executor().execute({ ...input, expectedMappingVersion: 1 })).toEqual({ kind: 'denied', code: 'MAPPING_VERSION_CHANGED', persisted: false })
+    expect(await count(`SELECT count(*)::int n FROM ue_integration_inbound_receipts WHERE organization_id=$1 AND idempotency_key='review-pin-1'`, [ORG])).toBe(0)
+    const first = expectReceipt(await executor().execute({ ...input, expectedMappingVersion: 2 }))
+    expect(first).toMatchObject({ status: 'completed', mappingVersion: 2 })
+    expect(await executor().execute({ ...input, expectedMappingVersion: 1 })).toMatchObject({ receiptId: first.receiptId, mappingVersion: 2, replayed: true })
+  })
+
+  it('reads bounded source observations and exact reconciliation counts without exposing another tenant or raw event references', async () => {
+    const runtimePrincipal = await inTenantTx(ORG, async (tx) => inbound!.rowsOf<{ role: string; login: string }>(await tx.execute(sql`SELECT current_user AS role, session_user AS login`)))
+    expect(runtimePrincipal[0].role).toBe('union_eyes_runtime'); expect(runtimePrincipal[0].login).toMatch(/^ue_native_.*_runtime$/)
+    const systemPrincipal = await drizzleTx(async (tx) => inbound!.rowsOf<{ role: string; login: string }>(await (tx as import('@/lib/db/with-rls-context').RLSTx).execute(sql`SELECT current_user AS role, session_user AS login`)))
+    expect(systemPrincipal[0].role).toBe('union_eyes_system'); expect(systemPrincipal[0].login).toMatch(/^ue_native_.*_system$/)
+    const reads = await import('@/lib/integrations/inbound/admin-read-model')
+    expectReceipt(await executor().execute({ ...delivery(ORG, 'review-pin-2', payload('REVIEW-PIN-2')), sourceKey: 'reviewed-mapping-pin', expectedMappingVersion: 2 }))
+    const page = await inTenantTx(ORG, (tx) => reads.listInboundSources(tx, { organizationId: ORG, limit: 1 }))
+    expect(page.sources).toHaveLength(1); expect(page.hasMore).toBe(true)
+    const next = await inTenantTx(ORG, (tx) => reads.listInboundSources(tx, { organizationId: ORG, limit: 1, after: page.nextAfter! }))
+    expect(next.sources[0].sourceKey).not.toBe(page.sources[0].sourceKey)
+    const observed = await inTenantTx(ORG, (tx) => reads.readInboundSource(tx, { organizationId: ORG, sourceKey: 'reviewed-mapping-pin', limit: 1 }))
+    expect(observed?.summary).toMatchObject({ receipts: 2, completed: 2, rejected: 0, quarantined: 0, failed: 0, claimed: 0, pendingDeliveries: 0, pendingEvents: 2 })
+    expect(observed?.receipts[0]).toMatchObject({ mappingVersion: 2, status: 'completed' })
+    expect(observed?.receiptNextCursor).toEqual(expect.any(String))
+    const older = await inTenantTx(ORG, (tx) => reads.readInboundSource(tx, { organizationId: ORG, sourceKey: 'reviewed-mapping-pin', limit: 1, receiptCursor: observed!.receiptNextCursor!, receiptStatus: 'completed' }))
+    expect(older?.receipts).toHaveLength(1)
+    expect(older?.receipts[0].id).not.toBe(observed?.receipts[0].id)
+    expect(older?.receiptNextCursor).toBeNull()
+    expect(JSON.stringify(observed)).not.toContain('review-pin-1')
+    expect(await inTenantTx(OTHER, (tx) => reads.readInboundSource(tx, { organizationId: OTHER, sourceKey: 'reviewed-mapping-pin', limit: 20 }))).toBeNull()
   })
 })

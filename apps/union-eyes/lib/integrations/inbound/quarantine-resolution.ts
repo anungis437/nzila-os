@@ -14,15 +14,57 @@ import { sql } from 'drizzle-orm'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import { decideCase } from '@/lib/authority/store/route-adapter'
-import { CASE_ENTITY, rowsOf } from './durable-inbound-executor'
+import { CASE_ENTITY, rowsOf, canonicalJson, sha256 } from './durable-inbound-executor'
+import { applyInboundMapping, type MappingRuleDefinition } from './inbound-mapping'
+import { validateInboundCase } from './inbound-case-contract'
 
 export type QuarantineDecision =
   | { decision: 'rejected'; reason: string }
-  | { decision: 'approved'; reason: string; targetCaseId: string }
+  | { decision: 'approved'; reason: string; targetCaseId: string; sourceRecord?: Record<string, unknown> }
 
 export type QuarantineResolutionResult =
   | { resolved: true; resolutionId: string; decision: 'approved' | 'rejected'; identityLinkId: string | null }
-  | { resolved: false; code: 'NOT_QUARANTINED' | 'ALREADY_RESOLVED' | 'APPROVAL_NOT_SUPPORTED' | 'TARGET_NOT_ELIGIBLE' | 'AUTHORITY_DENIED' | 'ALREADY_LINKED' | 'REASON_REQUIRED' }
+  | { resolved: false; code: 'NOT_QUARANTINED' | 'ALREADY_RESOLVED' | 'APPROVAL_NOT_SUPPORTED' | 'TARGET_NOT_ELIGIBLE' | 'AUTHORITY_DENIED' | 'ALREADY_LINKED' | 'REASON_REQUIRED' | 'SOURCE_RECORD_REQUIRED' | 'SOURCE_RECORD_MISMATCH' }
+
+async function matchQuarantineSourceRecord(tx: RLSTx, input: {
+  organizationId: string; receiptId: string; reviewerId: string; sourceRecord?: Record<string, unknown>;
+}): Promise<{ candidate: { id: string; title: string } | null; code?: 'SOURCE_RECORD_MISMATCH' | 'SOURCE_RECORD_REQUIRED' }> {
+  const [receipt] = rowsOf<{ payload_digest: string; source_key: string; rule: MappingRuleDefinition }>(await tx.execute(sql`
+    SELECT r.payload_digest, s.source_key, m.rule FROM ue_integration_inbound_receipts r
+    JOIN ue_integration_sources s ON s.organization_id=r.organization_id AND s.id=r.source_id
+    JOIN ue_integration_mapping_versions m ON m.organization_id=r.organization_id AND m.source_id=r.source_id AND m.version=r.mapping_version
+    WHERE r.organization_id=${input.organizationId}::uuid AND r.id=${input.receiptId}::uuid
+      AND r.status='quarantined' AND r.reason_code='UNLINKED_ENTITY_EXISTS'`))
+  if (!receipt) return { candidate: null }
+  let sourceRecord = input.sourceRecord
+  if (!sourceRecord) {
+    // A signed inbox already retains the original bytes behind its immutable payload/digest contract. Never return them.
+    const [stored] = rowsOf<{ payload: Record<string, unknown> }>(await tx.execute(sql`
+      SELECT payload FROM ue_integration_inbound_deliveries WHERE organization_id=${input.organizationId}::uuid AND receipt_id=${input.receiptId}::uuid LIMIT 1`))
+    sourceRecord = stored?.payload
+  }
+  if (!sourceRecord || typeof sourceRecord !== 'object' || Array.isArray(sourceRecord)) return { candidate: null, code: 'SOURCE_RECORD_REQUIRED' }
+  if (sha256(canonicalJson(sourceRecord)) !== receipt.payload_digest) return { candidate: null, code: 'SOURCE_RECORD_MISMATCH' }
+  const mapped = applyInboundMapping(sourceRecord, receipt.rule)
+  const validated = mapped.success && mapped.data ? validateInboundCase(mapped.data, new Date()) : null
+  if (!validated?.ok) return { candidate: null, code: 'SOURCE_RECORD_MISMATCH' }
+  const [target] = rowsOf<{ id: string; title: string }>(await tx.execute(sql`
+    SELECT id::text, title FROM grievances WHERE organization_id=${input.organizationId}::uuid
+      AND source_system=${receipt.source_key} AND external_case_id=${validated.value.externalCaseId}`))
+  return { candidate: target ?? null }
+}
+
+export async function findQuarantineCandidate(tx: RLSTx, input: {
+  organizationId: string; receiptId: string; reviewerId: string; sourceRecord?: Record<string, unknown>;
+}, authority: CaseAuthority = kernelCaseAuthority) {
+  const result = await matchQuarantineSourceRecord(tx, input)
+  if (result.candidate && !(await authority(tx, { organizationId: input.organizationId, userId: input.reviewerId, caseId: result.candidate.id }))) return { candidate: null }
+  if (result.candidate) await persistAtomicAudit(tx, {
+    organizationId: input.organizationId, action: 'integration.quarantine.candidate_read', resourceType: 'integration_inbound_receipt',
+    resourceId: input.receiptId, userId: input.reviewerId, details: { candidateCaseId: result.candidate.id },
+  })
+  return result
+}
 
 /** The authority question, as a port so a test can answer it; production asks the kernel. */
 export type CaseAuthority = (tx: RLSTx, input: { userId: string; organizationId: string; caseId: string }) => Promise<boolean>
@@ -50,6 +92,9 @@ export async function resolveQuarantine(
   let linkId: string | null = null
   if (input.decision === 'approved') {
     if (receipt.reason_code !== 'UNLINKED_ENTITY_EXISTS') return { resolved: false, code: 'APPROVAL_NOT_SUPPORTED' }
+    const match = await matchQuarantineSourceRecord(tx, input)
+    if (match.code) return { resolved: false, code: match.code }
+    if (!match.candidate || match.candidate.id !== input.targetCaseId) return { resolved: false, code: 'TARGET_NOT_ELIGIBLE' }
     const [target] = rowsOf<{ id: string; external_case_id: string }>(await tx.execute(sql`
       SELECT id::text, external_case_id FROM grievances
       WHERE id = ${input.targetCaseId}::uuid AND organization_id = ${input.organizationId}::uuid
