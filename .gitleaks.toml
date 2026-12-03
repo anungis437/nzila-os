@@ -76,6 +76,8 @@ regexes = [
   '''\.replace\(.*whsec_''',          # Code that strips whsec_ prefix (not a secret)
   '''\.startswith\(.*whsec_''',       # Code that checks whsec_ prefix (not a secret)
   '''YOUR_API_KEY''',                 # Placeholder API key in documentation examples
+  # The Azurite emulator's fixed devstoreaccount1 key, published by Microsoft for local emulation only. Exact value only.
+  '''^Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==$''',
 ]
 
 # ──────────────────────────────────────
