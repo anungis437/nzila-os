@@ -22,6 +22,7 @@ export const maxDuration = 60
 
 interface OverdueRow {
   id: string
+  source_table: 'claim_deadlines' | 'grievance_deadlines'
   grievance_id: string
   organization_id: string
   due_date: string
@@ -46,28 +47,24 @@ export const POST = withApi(
     // reminder in flight (pending or sent within the last 24h).
     const overdueRows = (await withSystemContext((tx) =>
       tx.execute(sql`
-      select
-        gd.id                            as id,
-        gd.grievance_id                  as grievance_id,
-        g.organization_id                as organization_id,
-        gd.due_date                      as due_date,
-        o.settings                       as org_settings,
-        o.province_territory             as org_province_territory,
-        o.address                        as org_address
-      from grievance_deadlines gd
-      join grievances g on g.id = gd.grievance_id
-      left join organizations o on o.id = g.organization_id
-      where gd.due_date < now()
-        and gd.status not in ('completed', 'cancelled')
-        and not exists (
-          select 1
-            from deadline_reminders r
-           where r.source_deadline_id = gd.id
-             and r.reminder_kind = 'overdue'
-             and (r.status = 'pending'
-                  or (r.status = 'sent' and r.sent_at > now() - interval '24 hours'))
-        )
-      limit 200
+      WITH sources AS (
+        SELECT gd.id, 'grievance_deadlines'::text AS source_table, gd.grievance_id AS grievance_id, g.organization_id, gd.due_date, gd.deadline_type, 'grievance'::text AS case_kind
+        FROM grievance_deadlines gd JOIN grievances g ON g.id=gd.grievance_id
+        WHERE gd.due_date<now() AND gd.status NOT IN('completed','cancelled','met','waived','superseded') AND gd.superseded_at IS NULL
+        UNION ALL
+        SELECT cd.id, 'claim_deadlines'::text, cd.claim_id, cd.organization_id, cd.due_date, cd.deadline_type, 'claim'::text
+        FROM claim_deadlines cd JOIN claims c ON c.claim_id=cd.claim_id AND c.organization_id=cd.organization_id
+        WHERE cd.due_date<now() AND cd.status NOT IN('completed','cancelled','met','waived','superseded') AND cd.superseded_at IS NULL
+          AND cd.confirmation_status IN('SYSTEM_CALCULATED','HUMAN_CONFIRMED','OVERRIDDEN')
+          -- Conservative archival suppression only; the bounded source capability verifies the exact governed phase before admission.
+          AND coalesce(c.metadata->>'escalatedGrievanceId','')='' AND coalesce(c.metadata->>'escalationKernelIdentity','')=''
+      )
+      SELECT s.id,s.source_table,s.grievance_id,s.organization_id,s.due_date,
+        o.settings AS org_settings,o.province_territory AS org_province_territory,o.address AS org_address
+      FROM sources s LEFT JOIN organizations o ON o.id=s.organization_id
+      WHERE NOT EXISTS(SELECT 1 FROM deadline_reminders r WHERE r.organization_id=s.organization_id AND r.source_table=s.source_table AND r.source_deadline_id=s.id
+        AND r.reminder_kind='overdue' AND (r.status IN('pending','claimed') OR (r.status='sent' AND r.sent_at>now()-interval '24 hours') OR (r.status IN('failed','dead_letter') AND (coalesce(r.delivery_intent->>'dueAt','')='' OR r.delivery_intent->>'dueAt'=to_char(s.due_date AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')))))
+      ORDER BY s.due_date,s.source_table,s.id LIMIT 200
     `),
     )) as unknown as OverdueRow[]
 
@@ -82,6 +79,8 @@ export const POST = withApi(
           const scheduledReminders = await scheduleGrievanceDeadlineReminders({
             sourceDeadlineId: row.id,
             grievanceId: row.grievance_id,
+            sourceTable: row.source_table,
+            organizationId: row.organization_id,
             dueDate: new Date(row.due_date),
             reminderOffsetsInDays: [0],
             reminderKind: 'overdue',
@@ -93,12 +92,12 @@ export const POST = withApi(
             }).timeZone,
             actor: { type: 'system', id: 'cron:deadline-overdue' },
             correlationId: runId,
-          })
+          }, tx)
 
           await writeDeadlineAuditEvent(
             {
               organizationId: row.organization_id,
-              sourceTable: 'grievance_deadlines',
+              sourceTable: row.source_table,
               sourceDeadlineId: row.id,
               eventType: 'overdue.detected',
               actorType: 'system',

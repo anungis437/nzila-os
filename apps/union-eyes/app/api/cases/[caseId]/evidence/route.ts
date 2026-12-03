@@ -4,12 +4,15 @@
 import { withApi } from '@/lib/api/with-api';
 import { ApiError } from '@/lib/api/errors';
 import { sql } from 'drizzle-orm';
-import { getCaseActor, findReadableCase, type CaseKernelAction } from '@/lib/cases/case-authorization';
+import { getCaseActor, findReadableCase, requireKernelCaseAction, type CaseKernelAction } from '@/lib/cases/case-authorization';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { putBlob, deleteBlob } from '@/lib/blob-client';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import type { CanonicalAuditEntry } from '@/lib/audit/canonical-audit-chain';
 import { isMalwareScanError } from '@/lib/security/clamav';
+import { AcceptCaseSubmission } from '@/lib/documents/case-submission-contract';
+import { acceptCaseSubmissionIntake } from '@/lib/documents/case-submission';
+import { loadProcedureParentIn } from '@/lib/procedural-rules/case-source';
 import { getDocumentMutabilityBlockReason } from '@/lib/services/document-retention-guard';
 
 interface AttachmentMetadata {
@@ -89,21 +92,40 @@ async function resolveCaseRecord(caseId: string, organizationId: string | null, 
   return row;
 }
 
-// The attachment list and its audit record commit together.
-async function persistAttachments(
-  claimId: string,
-  attachments: AttachmentMetadata[],
-  audit: CanonicalAuditEntry,
-): Promise<void> {
-  const serialized = JSON.stringify(attachments);
-  await withRLSContext(async (tx) => {
-    await tx.execute(sql`
-      UPDATE claims
-      SET attachments = ${serialized}::jsonb,
-          updated_at = NOW()
-      WHERE claim_id = ${claimId}::uuid
-    `);
-    await persistAtomicAudit(tx, audit);
+type AttachmentChange = { kind: 'append'; attachment: AttachmentMetadata } | { kind: 'remove'; url: string };
+
+/** Reauthorize after external upload and mutate the current locked array. A stale pre-upload
+ * snapshot grants no permission and cannot overwrite a concurrent append or retention decision.
+ */
+async function persistAttachmentChange(claimId: string, change: AttachmentChange, audit: CanonicalAuditEntry): Promise<AttachmentMetadata> {
+  const actor = await getCaseActor();
+  if (actor.userId !== audit.userId || actor.organizationId !== audit.organizationId) throw ApiError.forbidden();
+  return withRLSContext(async tx => {
+    const action = change.kind === 'append' ? 'case:upload_evidence' : 'case:modify_document';
+    // Take the existing principal/case authority locks before the physical claim row lock.
+    await requireKernelCaseAction(tx, actor, claimId, action);
+    const readable = await findReadableCase(tx, actor, claimId, true, action);
+    if (!readable || readable.claimId !== claimId) throw ApiError.notFound('Case');
+    const parent = await loadProcedureParentIn(tx, actor.organizationId, claimId, 'claim', true);
+    if (parent.governedFormalMirror) throw ApiError.conflict('This primary phase continues in a formal grievance and its evidence is retained as recorded.');
+    const rows = await tx.execute(sql`SELECT attachments,metadata FROM claims
+      WHERE claim_id=${claimId}::uuid AND organization_id=${actor.organizationId}::uuid FOR UPDATE`);
+    const current = rows[0] as { attachments: unknown; metadata: unknown } | undefined;
+    if (!current) throw ApiError.notFound('Case');
+    const attachments = normalizeAttachments(current.attachments);
+    const attachment = change.kind === 'append' ? change.attachment : attachments.find(item => item.url === change.url);
+    if (!attachment) throw ApiError.notFound('Attachment');
+    if (change.kind === 'remove') {
+      if ('documentId' in attachment) throw ApiError.conflict('Admitted document originals are retained; use the governed document workflow.');
+      const reason = getDocumentMutabilityBlockReason({ metadata: current.metadata })
+        ?? getDocumentMutabilityBlockReason({ metadata: attachment.metadata });
+      if (reason) throw ApiError.badRequest(reason);
+    }
+    const next = change.kind === 'append' ? [...attachments, attachment] : attachments.filter(item => item.url !== change.url);
+    await tx.execute(sql`UPDATE claims SET attachments=${JSON.stringify(next)}::jsonb,updated_at=NOW()
+      WHERE claim_id=${claimId}::uuid AND organization_id=${actor.organizationId}::uuid`);
+    await persistAtomicAudit(tx, { ...audit, details: { ...audit.details, fileName: attachment.fileName } });
+    return attachment;
   });
 }
 
@@ -139,6 +161,14 @@ export const POST = withApi(
       throw ApiError.unauthorized();
     }
 
+    if ((request.headers.get('content-type') ?? '').toLowerCase().startsWith('application/json')) {
+      const parsed = AcceptCaseSubmission.safeParse(await request.json());
+      if (!parsed.success) throw ApiError.badRequest('Only a server-issued intake identifier may be accepted');
+      const actor = await getCaseActor();
+      if (actor.userId !== userId || actor.organizationId !== organizationId) throw ApiError.forbidden();
+      return acceptCaseSubmissionIntake(actor, params.caseId, parsed.data.intakeId);
+    }
+
     // Decided before the upload body is read.
     const claim = await resolveCaseRecord(params.caseId, organizationId, userId, 'case:upload_evidence');
     const fileForm = await request.formData();
@@ -155,8 +185,6 @@ export const POST = withApi(
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
       throw ApiError.badRequest(`File type ${file.type || 'unknown'} is not allowed`);
     }
-
-    const attachments = normalizeAttachments(claim.attachments);
 
     let blob;
     try {
@@ -190,8 +218,7 @@ export const POST = withApi(
       malwareScan: blob.malwareScan,
     };
 
-    const nextAttachments = [...attachments, attachment];
-    await persistAttachments(claim.claimId, nextAttachments, {
+    await persistAttachmentChange(claim.claimId, { kind: 'append', attachment }, {
       organizationId: organizationId ?? '',
       userId,
       action: 'case.attachment_uploaded',
@@ -231,34 +258,13 @@ export const DELETE = withApi(
       throw ApiError.badRequest('fileUrl query parameter is required');
     }
 
-    const attachments = normalizeAttachments(claim.attachments);
-    const attachment = attachments.find((item) => item.url === fileUrl);
-
-    if (!attachment) {
-      throw ApiError.notFound('Attachment');
-    }
-
-    const mutabilityBlockReason = getDocumentMutabilityBlockReason({ metadata: claim.metadata })
-      ?? getDocumentMutabilityBlockReason({ metadata: attachment.metadata });
-    if (mutabilityBlockReason) {
-      throw ApiError.badRequest(mutabilityBlockReason, {
-        caseId: claim.claimId,
-        attachmentUrl: attachment.url,
-      });
-    }
-
-    const nextAttachments = attachments.filter((item) => item.url !== fileUrl);
-    await persistAttachments(claim.claimId, nextAttachments, {
-      organizationId: organizationId ?? '',
-      userId,
-      action: 'case.attachment_deleted',
-      resourceType: 'claims',
-      resourceId: claim.claimId,
-      details: { fileName: attachment.fileName, attachmentUrl: attachment.url },
+    const removed = await persistAttachmentChange(claim.claimId, { kind: 'remove', url: fileUrl }, {
+      organizationId: organizationId ?? '', userId, action: 'case.attachment_deleted',
+      resourceType: 'claims', resourceId: claim.claimId, details: { attachmentUrl: fileUrl },
     });
 
     // The stored object goes only after the record and its audit have committed.
-    await deleteBlob(attachment.pathname || attachment.url);
+    await deleteBlob(removed.pathname || removed.url);
 
     return { deleted: true };
   },

@@ -82,7 +82,9 @@ BEGIN
      OR NOT ue_case_scope_draft_authorized(OLD.organization_id,OLD.case_id)
      OR NOT EXISTS(SELECT FROM claims c JOIN grievances g ON g.organization_id=c.organization_id AND g.id=c.claim_id
        WHERE c.organization_id=OLD.organization_id AND c.claim_id=OLD.claim_id AND g.created_by=actor
-         AND g.represented_member_user_id=c.member_id AND (g.grievant_id IS NULL OR g.grievant_id::text=c.member_id)) THEN
+         AND g.represented_member_user_id=c.member_id
+         AND public.ue_case_represented_identity_v1(c.organization_id,c.claim_id)->>'consistent'='true'
+         AND public.ue_case_represented_identity_v1(c.organization_id,c.claim_id)->>'knownCanonicalUserId'=c.member_id) THEN
      RAISE EXCEPTION 'CANONICAL_GRIEVANCE_MIRROR_REQUIRED' USING ERRCODE='42501'; END IF;
    RETURN NEW;
   END IF;
@@ -233,7 +235,8 @@ BEGIN
        IF NOT EXISTS(SELECT FROM case_authority_scopes s JOIN claims c ON c.organization_id=s.organization_id AND c.claim_id=s.claim_id
          WHERE s.organization_id=NEW.organization_id AND s.case_id=NEW.id AND s.claim_id=NEW.id AND s.grievance_id IS NULL
            AND s.grievance_mirror_id IS NULL AND c.member_id=NEW.represented_member_user_id
-           AND (NEW.grievant_id IS NULL OR NEW.grievant_id::text=c.member_id)
+           AND public.ue_case_represented_identity_v1(c.organization_id,c.claim_id,NEW.grievant_id)->>'consistent'='true'
+           AND public.ue_case_represented_identity_v1(c.organization_id,c.claim_id,NEW.grievant_id)->>'knownCanonicalUserId'=c.member_id
            AND NEW.created_by=current_setting('app.current_user_id',true) AND ue_case_scope_draft_authorized(s.organization_id,s.case_id)) THEN
          RAISE EXCEPTION 'PROTECTED_CLAIM_ESCALATION_PROVENANCE_REQUIRED' USING ERRCODE='42501'; END IF;
      END IF;

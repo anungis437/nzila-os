@@ -540,6 +540,8 @@ html {
 .ue-contextual-guidance { position: relative; max-width: 40rem; margin: 1rem var(--ue-page-gap) 2rem auto; }
 .ue-navigation-drawer { padding-top: max(1.5rem, env(safe-area-inset-top)); padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 .ue-app-shell :where(a, button, input, select, textarea):focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+/* Preserve visible focus while a native date/time subcontrol owns keyboard focus. */
+.ue-app-shell :where(input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"], input[type="week"]):focus-within { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
 @media (max-width: 767px) {
   .ue-header-context { flex-basis: calc(100% - 4rem); font-size: .8125rem; }
   .ue-header-controls { width: 100%; }

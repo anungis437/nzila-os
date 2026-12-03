@@ -3732,6 +3732,70 @@
       "decision": "11 non-test reference(s) to 'grievanceEvents' found (round-7 scope-expansion scan). At least one reference is under an app/api/**/route.ts, actions/, cron, or webhook path (RUNTIME-REACHABLE HINT — prioritize this table for manual review). RESOLVED (round 11): app/api/grievances/route.ts and its [id]/** sub-routes execute via withRLSContext (requireEntitlement + org-scoped) — tenant-scoped, no withSystemContext site found for this table."
     },
     {
+      "table": "grievance_group_participants",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). One row per member of a group grievance with the member consent (form, evidence) and employer portion. UPDATE only records a withdrawal once (trigger); DELETE refused; same-organization trigger. Reached only through lib/representation-workflows on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "grievance_handoff_packets",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0097 and protected by scoped 0070 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only final-level handoff packets (manifest with SHA-256 digests, redacted content for a named recipient); UPDATE and DELETE refused by trigger; same-organization and same-grievance handoff trigger. Reached only through lib/representation-workflows/handoff-packet.ts on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "grievance_procedural_exceptions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reviewable exceptions raised instead of a deadline when rule applicability is uncertain. UPDATE only records a resolution once, from open (trigger); DELETE refused; same-organization trigger. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "grievance_procedural_facts",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Recorded trigger events, pauses, extensions, level hearings and level waivers. UPDATE only voids a fact once (trigger); DELETE refused; same-organization trigger. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "grievance_procedure_bindings",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). The facts a grievance records for procedural rule selection; one current row per grievance (partial unique index). UPDATE only sets superseded_by/superseded_at once (trigger); DELETE refused. A same-organization trigger refuses a row whose grievance is in another organization. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "grievance_representation_records",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only typed representation records (employer-initiated and policy filings, approvals, final-level handoff and receipt, abandonment and beyond-control findings); UPDATE and DELETE refused by trigger; same-organization and same-grievance parent trigger. Reached only through lib/representation-workflows on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
       "table": "grievance_responses",
       "classification": "LATENT_UNREACHABLE",
       "runtime": [],
@@ -4543,12 +4607,10 @@
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
         "SELECT",
-        "INSERT",
-        "UPDATE",
-        "DELETE"
+        "INSERT"
       ],
       "system": [],
-      "decision": "Verified 2026-09-01 (round 6, Phase-3A priority tranche): direct NOT NULL organization_id column, reachable via live HTTP route(s) app/api/members/[id]/history/route.ts. org-scoped member history endpoint; SELECT+UPDATE+DELETE confirmed (event correction/removal). Minimum runtime privilege set from confirmed DML verbs (crudRoutes handler destructuring and/or direct .insert/.update/.delete/.select call-site evidence), not defaulted to FULL_DML."
+      "decision": "Member history integrity: canonical-session own reads and live direct-administrator record/correction commands. SELECT+INSERT only; source-owned database guard refuses all UPDATE/DELETE and unresolved new identities. Corrections append a successor and preserve the original. Generic Django/admin ingress has no records authority and is contained. Local implementation, deployment unqualified."
     },
     {
       "table": "member_jurisdiction_preferences",
@@ -5961,6 +6023,48 @@
       "runtime": [],
       "system": [],
       "decision": "CLOSED round 52 (NON_FINANCE_SCOPE_EXCEPTION_REMEDIATION, PRIVACY_AND_JURISDICTION family): db/schema/provincial-privacy-schema.ts's privacyBreaches has no organizationId column (reportedBy is a user id, affectedProvince is province-wide, not tenant-scoped) — this is a platform-wide breach registry by design, not per-tenant state. However, its ONLY TypeScript writers/readers — services/provincial-privacy-service.ts's reportBreach, markBreachNotificationSent, getBreachesApproachingDeadline, and the private triggerUrgentBreachNotification — have ZERO production callers anywhere in app/, actions/, lib/, services/ outside their own test file (git-grep confirmed); a separate module of DB-free helpers once cited here (lib/services/provincial-privacy-service.ts's getPrivacyRules/assessBreachNotification/generateComplianceReport) had no importer either and was deleted in the 2026-11-03 mismatch census. Dead TS code. Django: backend/compliance/views.py PrivacyBreachesViewSet was a separate unscoped IsAuthenticated-only surface with no legitimate consumer — contained via DenyAllPermission. Satisfies CONTAINED_NO_AUTHORITY: reachable-but-denied Django, dead TS, no legitimate consumer."
+    },
+    {
+      "table": "procedural_holiday_calendars",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Versioned holiday calendars with a source and a coverage span; same lifecycle guard trigger as procedural_rule_sets. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "procedural_rule_lifecycle_events",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only record (trigger) of every rule set and holiday calendar lifecycle step. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "procedural_rule_sets",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Versioned procedural rule sets. UPDATE is limited by the procedural_versioned_rule_guard trigger to lifecycle columns (status, reviewer, adopter, closer) once a version leaves draft; DELETE is refused by trigger. Independent review/adoption are CHECK constraints. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
+    },
+    {
+      "table": "procedural_rule_sources",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Rule sources (the instrument a rule is read from: edition, language, effective/supersession dates, reference). Append-only by trigger; corrections are a new source that supersedes the old one. Reached only through lib/procedural-rules on the tenant runtime identity inside withRLSContext; no schema authority."
     },
     {
       "table": "procurement_bids",
@@ -7523,6 +7627,17 @@
       "decision": "Current external read storage is accessible only through the independently inspected private consent/qualification functions. Retain the existing representation records without conferring membership or raw ordinary/system grant, mutation or discovery authority."
     },
     {
+      "table": "ue_governance_instrument_versions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0093 and protected by scoped 0066 (FORCE RLS, ue_create_direct_org_rls_policy). Append-only versions of an organization's representation protocol, policies and interpretations. INSERT must be the next version and unapproved; UPDATE only records one approval by someone other than the author and refuses approving a version older than an approved one; DELETE refused (triggers). Reached only through lib/authority/store/governance-instruments.ts."
+    },
+    {
       "table": "ue_governance_job_cancellation_audit_event",
       "classification": "CONTAINED_NO_AUTHORITY",
       "runtime": [],
@@ -7551,6 +7666,17 @@
       "decision": "Known historical storage object has no current source authority; preserve rows and deny application grants."
     },
     {
+      "table": "ue_governance_trusteeships",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0099 and protected by scoped 0072 (FORCE RLS, ue_create_direct_org_rls_policy). Trusteeships: temporary authority over an organization with an effective period, the officer mandates it suspends and their explicit restoration or revocation at its end. UPDATE is limited by trigger to the pending->active and active->ended transitions; one pending or active trusteeship per organization; DELETE refused. Reached only through lib/authority/store/trusteeship.ts."
+    },
+    {
       "table": "ue_graph_node_alias",
       "classification": "TENANT_RLS_REQUIRED",
       "runtime": [
@@ -7560,6 +7686,184 @@
       ],
       "system": [],
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0086 and protected by scoped 0060 (FORCE RLS, same ue_create_direct_org_rls_policy helper as the ue_verified_dependency_evidence family). Reached only through lib/knowledge-transfer/propagation/node-alias-store.ts and the authenticated route under app/api/exit-interviews/node-aliases/, which run every statement inside inOrganization/withRLSContext on the tenant runtime identity. Runtime DML is SELECT, INSERT and UPDATE (creating a new alias conditionally supersedes a prior active one in the same transaction; there is no DELETE path - history is preserved, never removed - and no schema authority)."
+    },
+    {
+      "table": "ue_imported_document_evidence",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction (app/api/admin/ingest/route.ts, admin-only) on the tenant runtime identity. Runtime DML: one row per imported document with its declared digest (INSERT) and one byte-digest verification (UPDATE from reference_only); a trigger refuses any other change and DELETE."
+    },
+    {
+      "table": "ue_ingestion_batch_manifests",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction (app/api/admin/ingest/route.ts, admin-only) on the tenant runtime identity. Runtime DML: one manifest per batch (INSERT, chained to its predecessor under a transaction lock; one root and one successor per batch by unique index) and one seal with the outcome (UPDATE); a trigger refuses any other change and DELETE."
+    },
+    {
+      "table": "ue_ingestion_person_crosswalk",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0098 and protected by scoped 0071 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction on the tenant runtime identity. Runtime DML: an administrator declares a source person id as a directory user (INSERT, audited); imports read it. A trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_ingestion_person_resolutions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0098 and protected by scoped 0071 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction on the tenant runtime identity. Runtime DML: one append-only row per imported case and role naming the directory user the import linked. A trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_ingestion_quarantined_records",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0098 and protected by scoped 0071 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction on the tenant runtime identity. Runtime DML: one append-only row per record refused because its people could not be resolved (reason only, no source values). A trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_ingestion_record_provenance",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction (app/api/admin/ingest/route.ts, admin-only) on the tenant runtime identity. Runtime DML: one append-only row per imported case and batch (raw source values, mapped values, record fingerprint, import observation time); a trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_ingestion_source_manifests",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0091 and protected by scoped 0064 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/ingestion inside the importing administrator's tenant transaction (app/api/admin/ingest/route.ts, admin-only) on the tenant runtime identity. Runtime DML: declare an expected source manifest (INSERT ... ON CONFLICT DO NOTHING on its digest) and read it during verification; a trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_integration_identity_links",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: a link is written in the receipt's transaction (INSERT) and can only be marked stale (UPDATE); a trigger refuses retargeting and DELETE."
+    },
+    {
+      "table": "ue_integration_inbound_deliveries",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT",
+        "INSERT"
+      ],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). The signed route records a verified delivery as the system principal (INSERT, only after the signature, source, credential and adopted mapping are checked); an authorized operator executes it in the tenant transaction and marks it executed with its receipt (UPDATE). A trigger keeps the content immutable and refuses DELETE."
+    },
+    {
+      "table": "ue_integration_inbound_receipts",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: the claim is INSERT ... ON CONFLICT DO NOTHING on the unique (organization, source, idempotency key); settling, retry and fenced lease takeover are conditional UPDATEs. A trigger refuses a claim on a revoked source, any change to a terminal receipt and DELETE."
+    },
+    {
+      "table": "ue_integration_mapping_adoptions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). An administrator adopts a published mapping version (INSERT, audited); the executor runs only the newest adopted version and the signed route refuses a source with none. A trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_integration_mapping_versions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "The signed inbound route (app/api/integrations/inbound/webhooks, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: publish a new mapping version (INSERT) and read the pinned one; a trigger refuses UPDATE and DELETE."
+    },
+    {
+      "table": "ue_integration_outbox",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: the event is written in the receipt's transaction (INSERT) and marked published after commit (UPDATE of published_at only, once); a trigger refuses any other change and DELETE."
+    },
+    {
+      "table": "ue_integration_quarantine_resolutions",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT"
+      ],
+      "system": [],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). A reviewer records one decision per quarantined receipt (INSERT, with the identity link it creates and the audit in the same tenant transaction); a trigger refuses any change and DELETE."
+    },
+    {
+      "table": "ue_integration_source_credentials",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0092 and protected by scoped 0065 (FORCE RLS, ue_create_direct_org_rls_policy). An administrator registers and revokes a source's signing credential (a key id and an env:// managed secret reference, never the secret) in the tenant transaction; the signed route reads it as the system principal to bind a request to its organization and source before any write. A trigger keeps the binding immutable, revocation terminal and refuses DELETE."
+    },
+    {
+      "table": "ue_integration_sources",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "The signed inbound route (app/api/integrations/inbound/webhooks, platform 0092) reads it as the system principal, before any write, to check the source and its adopted mapping. Direct organization_id uuid NOT NULL, created by platform migration 0090 and protected by scoped 0063 (FORCE RLS, ue_create_direct_org_rls_policy). Reached only through lib/integrations/inbound, which runs every statement inside the caller's tenant transaction on the tenant runtime identity; the source is bound by a composite (organization_id, source_id) key. Runtime DML: an administrator authorizes a source (INSERT) and revokes it (UPDATE; a trigger makes revocation terminal and refuses DELETE)."
     },
     {
       "table": "ue_policy_bindings",
@@ -7578,6 +7882,19 @@
       ],
       "system": [],
       "decision": "Direct organization_id uuid NOT NULL, created by platform migration 0012 and protected by scoped 0018 (FORCE RLS). Reached only through lib/knowledge-transfer/reasoning-sessions/session-manager.ts, which runs every statement inside withRLSContext({ organizationId }) on the tenant runtime identity. Runtime DML is SELECT, INSERT and UPDATE. No DELETE and no schema authority: the previous application-time CREATE TABLE was removed."
+    },
+    {
+      "table": "ue_support_access_grants",
+      "classification": "TENANT_RLS_REQUIRED",
+      "runtime": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+      ],
+      "system": [
+        "SELECT"
+      ],
+      "decision": "Support (break-glass) access lifecycle (OPS-02): direct organization_id uuid NOT NULL, created by platform migration 0100 and protected by scoped 0073 (FORCE RLS, ue_create_direct_org_rls_policy). Every write is a tenant write: the organization's administrators request access for a named platform staff grantee, a second administrator decides, and either revokes, in the organization's own context. The system role only reads whether a grantee holds a live grant (platform support route, after the grantee's live platform mandate is verified). Rows are never deleted."
     },
     {
       "table": "ue_v2_bootstrap_receipt",
@@ -8221,8 +8538,120 @@
   ],
   "currentSecurity": {
     "contractVersion": "1",
-    "sourcePlanDigest": "211ec1f8dfcfaef367231576611379245356e9b93255789bb7ef2cfa0834c9fb",
+    "sourcePlanDigest": "69f413d0be779b19b3897a796f6885ccf385bfc8c497db5d7fbb236246cf0c94",
     "currentFunctions": [
+      {
+        "schema": "public",
+        "name": "document_intakes_matter_immutable_v2",
+        "signature": "public.document_intakes_matter_immutable_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "9aff4f7401763d8f1d3b2a69c32741fb845b1cfd63f76c6b9e6f75023d0ba5c0",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "document_intakes_matter_immutable",
+        "signature": "public.document_intakes_matter_immutable()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "9aff4f7401763d8f1d3b2a69c32741fb845b1cfd63f76c6b9e6f75023d0ba5c0",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "grievance_handoff_packet_append_only",
+        "signature": "public.grievance_handoff_packet_append_only()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "c3477eab65b173a8f166dcddabff58aba47403ac8edaa1445de45b999a872b7c",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "grievance_handoff_packet_guard",
+        "signature": "public.grievance_handoff_packet_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "b406c709d8aeb88617a06512b2e14a634e036461c3853476a3c3a8f2a02615e0",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
       {
         "schema": "public",
         "name": "message_assignment_guard",
@@ -8425,6 +8854,426 @@
         "signature": "public.message_threads_lifecycle_requires_history()",
         "owner": "ue_v2_owner",
         "bodyDigest": "2a6f7dd7f72db16ecc61c2a34ef951ca8e57acc9aaf112fa440bbc017b7e40ec",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "notification_delivery_log_provider_owner_v2",
+        "signature": "public.notification_delivery_log_provider_owner_v2()",
+        "owner": "nzila_auth_org_authority_reader",
+        "bodyDigest": "ceadb3cfb041d17b1b243169187c4f142c57dbff964079e11fb3bceef783719e",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": true,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "nzila_auth_org_authority_reader",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "notification_delivery_log_provider_owner",
+        "signature": "public.notification_delivery_log_provider_owner()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "293b49544632f8641336d51b4de92ededd90490967ebd52824253da0c42386c8",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedural_append_only",
+        "signature": "public.procedural_append_only()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "9a4f1f3b47f9b357b350c71c3d61599941788cf70bb6cd4a8515eee66dbc84d4",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedural_exception_guard",
+        "signature": "public.procedural_exception_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "385c6b540cff02f4acce46572cdd100059181e0442940b8fd507cfea19f950c7",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedural_grievance_same_org",
+        "signature": "public.procedural_grievance_same_org()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "df99f9b4d8fd36e23446c4d00a5a28f8359dec43f2ae6fe92aa70f97558f402f",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedural_versioned_rule_guard",
+        "signature": "public.procedural_versioned_rule_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "fd7de0221df78b3dc9ec1ef08b5758a5742ffd1d775b0f4a9d1653dd724fb538",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedural_void_only",
+        "signature": "public.procedural_void_only()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "1ca4c34658444f38d48a746a33a72b187618048d9037fb4f8021a89dbacd6e1b",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedure_case_parent_guard_v2",
+        "signature": "public.procedure_case_parent_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "34544617002220b8c27a5d275079055f1f8c4572b3a23c974c5d6e4c6b76463d",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedure_deadline_guard_v2",
+        "signature": "public.procedure_deadline_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "14d84efa4ac02d18a15130b1b3587b2de7294e558c6703b92f9292bbc3d5e0b9",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedure_reassignment_guard_v2",
+        "signature": "public.procedure_reassignment_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "1bc8927889f72792dc9edd04ff6c51276d92e373cccdd97c20e2a5b210cd03eb",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "procedure_reminder_source_guard_v2",
+        "signature": "public.procedure_reminder_source_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "91b55106853464ed73cf64f840adca82f5b1ce047e82347003613f8d691f9705",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "rbac_audit_log_append_only",
+        "signature": "public.rbac_audit_log_append_only()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "d53ed7ea4906a07f7ff8e9f78a9f1e3089efc99443c421722767377059cff8f8",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "representation_append_only",
+        "signature": "public.representation_append_only()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "9a4f1f3b47f9b357b350c71c3d61599941788cf70bb6cd4a8515eee66dbc84d4",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "representation_grievance_same_org",
+        "signature": "public.representation_grievance_same_org()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "917ff513af2a8a89be7150de0dd40d55123942852a361ac7b0b93552e9969c87",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "representation_participant_withdraw_only",
+        "signature": "public.representation_participant_withdraw_only()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "edfbf5dbd2c4d0ca1c9bf30d9bf6238e0eaaa8307260d188955f469fe91baf97",
         "language": "plpgsql",
         "volatility": "v",
         "definer": false,
@@ -9731,6 +10580,280 @@
       },
       {
         "schema": "public",
+        "name": "ue_deadline_recipient_candidates",
+        "signature": "public.ue_deadline_recipient_candidates(uuid,text,uuid)",
+        "owner": "nzila_auth_org_authority_reader",
+        "bodyDigest": "cc8a850ed7ed27bcdc6f4f18b37836da4a7b69a95c6235d4f0579d023cb5d44e",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": true,
+        "strict": false,
+        "leakproof": false,
+        "returns": "jsonb",
+        "returnsSet": false,
+        "argumentNames": [
+          "target_org",
+          "source_kind",
+          "source_id"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid",
+          "text",
+          "uuid"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "nzila_auth_org_authority_reader",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_system",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_deadline_reminder_context",
+        "signature": "public.ue_deadline_reminder_context(uuid,text)",
+        "owner": "nzila_auth_org_authority_reader",
+        "bodyDigest": "2bab34148411103c0b15d926ca6f2e12b1e240c3e109977cbfd7e5b9d4a070b2",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": true,
+        "strict": false,
+        "leakproof": false,
+        "returns": "jsonb",
+        "returnsSet": false,
+        "argumentNames": [
+          "reminder_id",
+          "capability"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid",
+          "text"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "nzila_auth_org_authority_reader",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_system",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_demo_seed_provenance_immutable",
+        "signature": "public.ue_demo_seed_provenance_immutable()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "740f08827dd13b5910b84f36700c15fa310c032f303cf26c03ba2c9d9d1fa9a0",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_document_intakes_guard_v2",
+        "signature": "public.ue_document_intakes_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "4e999f7523051ca235a3e8d1ff7c0b955123091ca11d59fc77fb4b9fc449162e",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_document_intakes_guard",
+        "signature": "public.ue_document_intakes_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "4e999f7523051ca235a3e8d1ff7c0b955123091ca11d59fc77fb4b9fc449162e",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_document_transcript_publications_guard_v2",
+        "signature": "public.ue_document_transcript_publications_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "90f56831ac778969b65f8ffc42723d76d9b47e8bfd4f796903b2ee08b9491f34",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_document_transcript_publications_guard",
+        "signature": "public.ue_document_transcript_publications_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "90f56831ac778969b65f8ffc42723d76d9b47e8bfd4f796903b2ee08b9491f34",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_document_transcript_revisions_guard_v2",
+        "signature": "public.ue_document_transcript_revisions_guard_v2()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "6ef65a0fbc27f34601ee7364af5db7909da9f5d772eefe2caf655bcac7cbd6ef",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_document_transcript_revisions_guard",
+        "signature": "public.ue_document_transcript_revisions_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "6ef65a0fbc27f34601ee7364af5db7909da9f5d772eefe2caf655bcac7cbd6ef",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
         "name": "ue_external_append_audit",
         "signature": "public.ue_external_append_audit(uuid,text,uuid,jsonb)",
         "owner": "ue_external_read_reader",
@@ -10423,6 +11546,90 @@
       },
       {
         "schema": "public",
+        "name": "ue_governance_instrument_version_approve_once",
+        "signature": "public.ue_governance_instrument_version_approve_once()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "d6bcab5915cd351ee61d649fd8ce2b169baee7b685b2ee6bfc2407cb8f2cd2a6",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_governance_instrument_version_insert",
+        "signature": "public.ue_governance_instrument_version_insert()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "0fdd20d79789006eba79d17986fee839ddcea08b9e490f100c2e9882ffc10a0f",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_governance_trusteeship_transition",
+        "signature": "public.ue_governance_trusteeship_transition()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "0596e9cf1c8ac847a292a07b964e6c78c4e3bb0b1eeda0725e43a0057418438a",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
         "name": "ue_guard_case_closure_write",
         "signature": "public.ue_guard_case_closure_write()",
         "owner": "ue_v2_owner",
@@ -10507,6 +11714,34 @@
       },
       {
         "schema": "public",
+        "name": "ue_guard_deadline_reminder_capability",
+        "signature": "public.ue_guard_deadline_reminder_capability()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "aa166eeebe6846f8f8e32184c89fa60debc4bac1b8e0ba3e7b83d246d71bfe74",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
         "name": "ue_guard_queued_mail_capability",
         "signature": "public.ue_guard_queued_mail_capability()",
         "owner": "ue_v2_owner",
@@ -10529,6 +11764,382 @@
         "executeAcl": [
           {
             "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_imported_document_evidence_guard",
+        "signature": "public.ue_imported_document_evidence_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "56a7161260ed68c3f84313bf3a37eae09fd71d329b4f4da61d83fe086056430c",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_ingestion_batch_manifest_guard",
+        "signature": "public.ue_ingestion_batch_manifest_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "f43e9aad4a24f872547a516753f49ffd4de7dd42338dd2f8ebee45ddcf386473",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_ingestion_immutable_guard",
+        "signature": "public.ue_ingestion_immutable_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "733280c2900a8fc7d15bf155808f01e38d340e5ffd2ca18e59becbde01af3258",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_credential_guard",
+        "signature": "public.ue_integration_credential_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "1c0a025c1dc2d7c81464e5a9677fb9d0627e98e1867ca315adf6c1cf352608b5",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_decision_guard",
+        "signature": "public.ue_integration_decision_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "9f06821821e77fb33289effa84145ba9923184a0f3a3ab4785e93cb0950b74ac",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_delivery_guard",
+        "signature": "public.ue_integration_delivery_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "f988ae7229b6327a4e2be1e898dacd1b35cd534cf1ddbdf314140352ca012fea",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_identity_link_guard",
+        "signature": "public.ue_integration_identity_link_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "55cfb442c11614b86b644ea0f9e808efed99a55b5316723058e7d42e875efbec",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_immutable_guard",
+        "signature": "public.ue_integration_immutable_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "bbafec28add63bc9846512760de7b55a3989c40993f6f4b6ce6e8eb76c109cb5",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_outbox_guard",
+        "signature": "public.ue_integration_outbox_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "7c79a4e7bc3e2ccf8e3087deb3ec212e42fa7b066ac239824ffbc7c76049eda1",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_quarantine_resolution_insert_guard",
+        "signature": "public.ue_integration_quarantine_resolution_insert_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "3c703bbc8edbb48c13c3fdb5656a53f81c64412f004ee705458877e0259532fb",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_receipt_guard",
+        "signature": "public.ue_integration_receipt_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "5a51359292d87b123d8115b2601a767cffd260cb92ae929d90fee2b8ea326567",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_integration_source_guard",
+        "signature": "public.ue_integration_source_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "f2f65ed34bc52ee006f263589962574adb49ae6fdc51676df68b66db0dcf0849",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_issue_deadline_reminder",
+        "signature": "public.ue_issue_deadline_reminder(uuid)",
+        "owner": "nzila_auth_org_authority_reader",
+        "bodyDigest": "8c463816a934e99a114a110e325522cf10c604e8dfaf867333dd6d7532185006",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": true,
+        "strict": false,
+        "leakproof": false,
+        "returns": "jsonb",
+        "returnsSet": false,
+        "argumentNames": [
+          "reminder_id"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "nzila_auth_org_authority_reader",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_runtime",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_system",
             "grantable": false
           }
         ]
@@ -10571,6 +12182,42 @@
       },
       {
         "schema": "public",
+        "name": "ue_load_deadline_reminder",
+        "signature": "public.ue_load_deadline_reminder(uuid,jsonb,boolean)",
+        "owner": "nzila_auth_org_authority_reader",
+        "bodyDigest": "d44ad871484ff3dfa578b3bd2af42cfa8f34ef322ef9c9699064e30a4bbcc22b",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": true,
+        "strict": false,
+        "leakproof": false,
+        "returns": "jsonb",
+        "returnsSet": false,
+        "argumentNames": [
+          "reminder_id",
+          "candidate",
+          "dispatch_lock"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid",
+          "jsonb",
+          "boolean"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "nzila_auth_org_authority_reader",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
         "name": "ue_load_queued_case_mail",
         "signature": "public.ue_load_queued_case_mail(jsonb)",
         "owner": "nzila_auth_org_authority_reader",
@@ -10603,6 +12250,34 @@
       },
       {
         "schema": "public",
+        "name": "ue_lock_deadline_source",
+        "signature": "public.ue_lock_deadline_source()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "ade8b10995ac31c4c9517b885209e0378cf261a12352bbcb801d3a055a53e996",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
         "name": "ue_lock_queued_mail_authority",
         "signature": "public.ue_lock_queued_mail_authority()",
         "owner": "ue_v2_owner",
@@ -10621,6 +12296,90 @@
         "defaults": null,
         "config": [
           "search_path=pg_catalog"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_member_history_integrity_guard",
+        "signature": "public.ue_member_history_integrity_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "84ab104424e53b81cbaede41acfc7926694fbf0c52709064bd1c0308352d55cc",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_member_submission_genesis_guard",
+        "signature": "public.ue_member_submission_genesis_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "d7b04a24063764a41cca484d868249da9c36e933bb4680d72be47a62da7f9cc0",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_member_submission_retention_guard",
+        "signature": "public.ue_member_submission_retention_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "74cf37fb2f8f12cce2d84c62750ad2681fd364331cd982744549e69ae01ebf87",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
         ],
         "executeAcl": [
           {
@@ -10691,6 +12450,72 @@
         "executeAcl": [
           {
             "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_signature_documents_ack_guard",
+        "signature": "public.ue_signature_documents_ack_guard()",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "75cb21a79bd4cffdc49becbcc5b483ff3c9cf7ad6fa41d0c8c4f97495a282341",
+        "language": "plpgsql",
+        "volatility": "v",
+        "definer": false,
+        "strict": false,
+        "leakproof": false,
+        "returns": "trigger",
+        "returnsSet": false,
+        "argumentNames": null,
+        "argumentModes": null,
+        "allArgumentTypes": [],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, public"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_v2_visible_parent_20b5d78534b3b88a",
+        "signature": "public.ue_v2_visible_parent_20b5d78534b3b88a(uuid,uuid)",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "3a107127bbd57b694d35e733bc807fbcf19bcaed1f6e0443ac2e1c0e7d4afa7a",
+        "language": "plpgsql",
+        "volatility": "s",
+        "definer": false,
+        "strict": true,
+        "leakproof": false,
+        "returns": "boolean",
+        "returnsSet": false,
+        "argumentNames": [
+          "parent_key_0",
+          "parent_key_1"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid",
+          "uuid"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, pg_temp"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_runtime",
             "grantable": false
           }
         ]
@@ -10841,10 +12666,118 @@
       },
       {
         "schema": "public",
+        "name": "ue_v2_visible_parent_c00ec4c182831ebd",
+        "signature": "public.ue_v2_visible_parent_c00ec4c182831ebd(uuid)",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "86a41361d65cac2163c63ab13cea5884a02399e8ee1dbd92f7cbe8b7b0836afe",
+        "language": "plpgsql",
+        "volatility": "s",
+        "definer": false,
+        "strict": true,
+        "leakproof": false,
+        "returns": "boolean",
+        "returnsSet": false,
+        "argumentNames": [
+          "parent_key"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, pg_temp"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_runtime",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
         "name": "ue_v2_visible_parent_c0a0cb0d527dcf1f",
         "signature": "public.ue_v2_visible_parent_c0a0cb0d527dcf1f(uuid)",
         "owner": "ue_v2_owner",
         "bodyDigest": "961fe066a8367622aeff401b33a672b35d28c80159ddaab3df892ecae8662291",
+        "language": "plpgsql",
+        "volatility": "s",
+        "definer": false,
+        "strict": true,
+        "leakproof": false,
+        "returns": "boolean",
+        "returnsSet": false,
+        "argumentNames": [
+          "parent_key"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, pg_temp"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_runtime",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_v2_visible_parent_ca5df57ff0afd7e4",
+        "signature": "public.ue_v2_visible_parent_ca5df57ff0afd7e4(uuid)",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "b777233a12204f01c0a51abf5fceafcb5732ccbcd7eaffe971b0ded9a2b69871",
+        "language": "plpgsql",
+        "volatility": "s",
+        "definer": false,
+        "strict": true,
+        "leakproof": false,
+        "returns": "boolean",
+        "returnsSet": false,
+        "argumentNames": [
+          "parent_key"
+        ],
+        "argumentModes": null,
+        "allArgumentTypes": [
+          "uuid"
+        ],
+        "defaultCount": 0,
+        "defaults": null,
+        "config": [
+          "search_path=pg_catalog, pg_temp"
+        ],
+        "executeAcl": [
+          {
+            "role": "ue_v2_owner",
+            "grantable": false
+          },
+          {
+            "role": "union_eyes_runtime",
+            "grantable": false
+          }
+        ]
+      },
+      {
+        "schema": "public",
+        "name": "ue_v2_visible_parent_f1cdb707155ad670",
+        "signature": "public.ue_v2_visible_parent_f1cdb707155ad670(uuid)",
+        "owner": "ue_v2_owner",
+        "bodyDigest": "25325db6300fe0a686d7f2984b36f37725cf0fad7f94503078cc535cfdaaa3ee",
         "language": "plpgsql",
         "volatility": "s",
         "definer": false,
@@ -11606,6 +13539,29 @@
       },
       {
         "schema": "public",
+        "table": "claim_deadlines",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "SELECT",
+        "columns": [
+          "calculated_due_date",
+          "calculation_provenance",
+          "claim_id",
+          "confirmation_status",
+          "confirmed_at",
+          "confirmed_by",
+          "deadline_type",
+          "due_date",
+          "id",
+          "organization_id",
+          "override_due_date",
+          "reminder_days",
+          "status",
+          "superseded_at"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
         "table": "claim_status_transitions",
         "role": "nzila_auth_org_authority_reader",
         "privilege": "INSERT",
@@ -11649,8 +13605,10 @@
         "privilege": "SELECT",
         "columns": [
           "claim_id",
+          "created_at",
           "id",
           "member_id",
+          "metadata",
           "organization_id",
           "status"
         ],
@@ -11729,6 +13687,46 @@
           "signed_by",
           "status",
           "subject"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
+        "table": "deadline_reminders",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "SELECT",
+        "columns": [
+          "authority_capability",
+          "created_at",
+          "delivery_intent",
+          "first_dispatch_at",
+          "id",
+          "lease_expires_at",
+          "lease_owner",
+          "message_subject",
+          "message_template",
+          "offset_days",
+          "organization_id",
+          "recipient_email",
+          "recipient_email_hash",
+          "recipient_role",
+          "recipient_user_id",
+          "reminder_kind",
+          "scheduled_for",
+          "source_deadline_id",
+          "source_table",
+          "status",
+          "timezone"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
+        "table": "deadline_reminders",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "UPDATE",
+        "columns": [
+          "authority_capability"
         ],
         "grantable": false
       },
@@ -11861,6 +13859,28 @@
       },
       {
         "schema": "public",
+        "table": "grievance_deadlines",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "SELECT",
+        "columns": [
+          "calculated_due_date",
+          "calculation_provenance",
+          "confirmation_status",
+          "confirmed_at",
+          "confirmed_by",
+          "deadline_type",
+          "due_date",
+          "grievance_id",
+          "id",
+          "override_due_date",
+          "reminder_days",
+          "status",
+          "superseded_at"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
         "table": "grievance_events",
         "role": "nzila_auth_org_authority_reader",
         "privilege": "SELECT",
@@ -11875,10 +13895,26 @@
       },
       {
         "schema": "public",
+        "table": "grievance_procedural_exceptions",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "SELECT",
+        "columns": [
+          "case_kind",
+          "claim_id",
+          "clock_key",
+          "grievance_id",
+          "organization_id",
+          "status"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
         "table": "grievances",
         "role": "nzila_auth_org_authority_reader",
         "privilege": "SELECT",
         "columns": [
+          "created_at",
           "created_by",
           "grievant_id",
           "has_legal_implications",
@@ -11906,6 +13942,18 @@
           "status",
           "step",
           "title"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
+        "table": "notification_delivery_log",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "SELECT",
+        "columns": [
+          "external_event_id",
+          "id",
+          "organization_id"
         ],
         "grantable": false
       },
@@ -12204,6 +14252,22 @@
           "row_before",
           "source_id",
           "source_table"
+        ],
+        "grantable": false
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_events",
+        "role": "nzila_auth_org_authority_reader",
+        "privilege": "SELECT",
+        "columns": [
+          "event_seq",
+          "id",
+          "organization_id",
+          "row_after",
+          "source_id",
+          "source_table",
+          "txid"
         ],
         "grantable": false
       },
@@ -14830,6 +16894,42 @@
       },
       {
         "schema": "public",
+        "table_name": "claim_deadlines",
+        "table_owner": "ue_v2_owner",
+        "name": "claim_deadlines_case_source_guard",
+        "function_schema": "public",
+        "function_name": "procedure_deadline_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "claim_deadlines",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_lock_deadline_mail_source",
+        "function_schema": "public",
+        "function_name": "ue_lock_deadline_source",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
         "table_name": "claim_status_transitions",
         "table_owner": "ue_v2_owner",
         "name": "ue_claim_journal_audit",
@@ -15028,12 +17128,192 @@
       },
       {
         "schema": "public",
+        "table_name": "deadline_reassignment_convergence",
+        "table_owner": "ue_v2_owner",
+        "name": "deadline_reassignment_convergence_case_source_guard",
+        "function_schema": "public",
+        "function_name": "procedure_reassignment_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "deadline_reminders",
+        "table_owner": "ue_v2_owner",
+        "name": "deadline_reminders_case_source_guard",
+        "function_schema": "public",
+        "function_name": "procedure_reminder_source_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "deadline_reminders",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_deadline_intent_guard",
+        "function_schema": "public",
+        "function_name": "ue_guard_deadline_reminder_capability",
+        "tgtype": 23,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_intakes",
+        "table_owner": "ue_v2_owner",
+        "name": "document_intakes_guard",
+        "function_schema": "public",
+        "function_name": "ue_document_intakes_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_intakes",
+        "table_owner": "ue_v2_owner",
+        "name": "document_intakes_matter_immutable",
+        "function_schema": "public",
+        "function_name": "document_intakes_matter_immutable_v2",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_intakes",
+        "table_owner": "ue_v2_owner",
+        "name": "member_submission_intake_genesis",
+        "function_schema": "public",
+        "function_name": "ue_member_submission_genesis_guard",
+        "tgtype": 17,
+        "tgdeferrable": true,
+        "tginitdeferred": true,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": true,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_links",
+        "table_owner": "ue_v2_owner",
+        "name": "member_submission_retention",
+        "function_schema": "public",
+        "function_name": "ue_member_submission_retention_guard",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
         "table_name": "document_links",
         "table_owner": "ue_v2_owner",
         "name": "ue_external_source_lock",
         "function_schema": "public",
         "function_name": "ue_external_lock_source",
         "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_transcript_publications",
+        "table_owner": "ue_v2_owner",
+        "name": "document_transcript_publications_guard",
+        "function_schema": "public",
+        "function_name": "ue_document_transcript_publications_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_transcript_revisions",
+        "table_owner": "ue_v2_owner",
+        "name": "document_transcript_revisions_guard",
+        "function_schema": "public",
+        "function_name": "ue_document_transcript_revisions_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "document_versions",
+        "table_owner": "ue_v2_owner",
+        "name": "member_submission_retention",
+        "function_schema": "public",
+        "function_name": "ue_member_submission_retention_guard",
+        "tgtype": 31,
         "tgdeferrable": false,
         "tginitdeferred": false,
         "args_hex": "",
@@ -15066,10 +17346,64 @@
         "schema": "public",
         "table_name": "documents",
         "table_owner": "ue_v2_owner",
+        "name": "member_submission_document_genesis",
+        "function_schema": "public",
+        "function_name": "ue_member_submission_genesis_guard",
+        "tgtype": 5,
+        "tgdeferrable": true,
+        "tginitdeferred": true,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": true,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "documents",
+        "table_owner": "ue_v2_owner",
+        "name": "member_submission_retention",
+        "function_schema": "public",
+        "function_name": "ue_member_submission_retention_guard",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "documents",
+        "table_owner": "ue_v2_owner",
         "name": "ue_external_source_lock",
         "function_schema": "public",
         "function_name": "ue_external_lock_source",
         "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "employers",
+        "table_owner": "ue_v2_owner",
+        "name": "employers_demo_seed_immutable",
+        "function_schema": "public",
+        "function_name": "ue_demo_seed_provenance_immutable",
+        "tgtype": 19,
         "tgdeferrable": false,
         "tginitdeferred": false,
         "args_hex": "",
@@ -15118,12 +17452,372 @@
       },
       {
         "schema": "public",
+        "table_name": "grievance_deadlines",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_deadlines_case_source_guard",
+        "function_schema": "public",
+        "function_name": "procedure_deadline_guard_v2",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_deadlines",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_lock_deadline_mail_source",
+        "function_schema": "public",
+        "function_name": "ue_lock_deadline_source",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_group_participants",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_group_participants_no_delete",
+        "function_schema": "public",
+        "function_name": "representation_append_only",
+        "tgtype": 11,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_group_participants",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_group_participants_same_org",
+        "function_schema": "public",
+        "function_name": "procedure_case_parent_guard_v2",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_group_participants",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_group_participants_withdraw_only",
+        "function_schema": "public",
+        "function_name": "representation_participant_withdraw_only",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_handoff_packets",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_handoff_packets_append_only",
+        "function_schema": "public",
+        "function_name": "grievance_handoff_packet_append_only",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_handoff_packets",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_handoff_packets_guard",
+        "function_schema": "public",
+        "function_name": "procedure_case_parent_guard_v2",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_exceptions",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedural_exceptions_guard",
+        "function_schema": "public",
+        "function_name": "procedural_exception_guard",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_exceptions",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedural_exceptions_no_delete",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 11,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_exceptions",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedural_exceptions_same_org",
+        "function_schema": "public",
+        "function_name": "procedure_case_parent_guard_v2",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_exceptions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_lock_deadline_exception_source",
+        "function_schema": "public",
+        "function_name": "ue_lock_queued_mail_authority",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "7265736f7572636500636c61696d5f6964006772696576616e63655f696400",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_facts",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedural_facts_no_delete",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 11,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_facts",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedural_facts_same_org",
+        "function_schema": "public",
+        "function_name": "procedure_case_parent_guard_v2",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedural_facts",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedural_facts_void_only",
+        "function_schema": "public",
+        "function_name": "procedural_void_only",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedure_bindings",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedure_bindings_no_delete",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 11,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedure_bindings",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedure_bindings_same_org",
+        "function_schema": "public",
+        "function_name": "procedure_case_parent_guard_v2",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_procedure_bindings",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_procedure_bindings_void_only",
+        "function_schema": "public",
+        "function_name": "procedural_void_only",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_representation_records",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_representation_records_append_only",
+        "function_schema": "public",
+        "function_name": "representation_append_only",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievance_representation_records",
+        "table_owner": "ue_v2_owner",
+        "name": "grievance_representation_records_same_org",
+        "function_schema": "public",
+        "function_name": "procedure_case_parent_guard_v2",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
         "table_name": "grievances",
         "table_owner": "ue_v2_owner",
         "name": "grievances_canonical_subject_guard",
         "function_schema": "public",
         "function_name": "ue_case_scope_parent_subject_guard",
         "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "grievances",
+        "table_owner": "ue_v2_owner",
+        "name": "grievances_demo_seed_immutable",
+        "function_schema": "public",
+        "function_name": "ue_demo_seed_provenance_immutable",
+        "tgtype": 19,
         "tgdeferrable": false,
         "tginitdeferred": false,
         "args_hex": "",
@@ -15199,6 +17893,24 @@
         "tgdeferrable": false,
         "tginitdeferred": false,
         "args_hex": "7265736f7572636500696400",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "member_history_events",
+        "table_owner": "ue_v2_owner",
+        "name": "member_history_integrity",
+        "function_schema": "public",
+        "function_name": "ue_member_history_integrity_guard",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
         "exclusive": false,
         "is_constraint": false,
         "columns": [],
@@ -15388,6 +18100,189 @@
       },
       {
         "schema": "public",
+        "table_name": "notification_delivery_log",
+        "table_owner": "ue_v2_owner",
+        "name": "notification_delivery_log_provider_owner",
+        "function_schema": "public",
+        "function_name": "notification_delivery_log_provider_owner_v2",
+        "tgtype": 23,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [
+          "external_event_id",
+          "organization_id"
+        ],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "organization_members",
+        "table_owner": "ue_v2_owner",
+        "name": "organization_members_demo_seed_immutable",
+        "function_schema": "public",
+        "function_name": "ue_demo_seed_provenance_immutable",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "procedural_holiday_calendars",
+        "table_owner": "ue_v2_owner",
+        "name": "procedural_holiday_calendars_guard",
+        "function_schema": "public",
+        "function_name": "procedural_versioned_rule_guard",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "procedural_holiday_calendars",
+        "table_owner": "ue_v2_owner",
+        "name": "procedural_holiday_calendars_no_delete",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 11,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "procedural_rule_lifecycle_events",
+        "table_owner": "ue_v2_owner",
+        "name": "procedural_rule_lifecycle_events_append_only",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "procedural_rule_sets",
+        "table_owner": "ue_v2_owner",
+        "name": "procedural_rule_sets_guard",
+        "function_schema": "public",
+        "function_name": "procedural_versioned_rule_guard",
+        "tgtype": 19,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "procedural_rule_sets",
+        "table_owner": "ue_v2_owner",
+        "name": "procedural_rule_sets_no_delete",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 11,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "procedural_rule_sources",
+        "table_owner": "ue_v2_owner",
+        "name": "procedural_rule_sources_append_only",
+        "function_schema": "public",
+        "function_name": "procedural_append_only",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "rbac_audit_log",
+        "table_owner": "ue_v2_owner",
+        "name": "rbac_audit_log_append_only",
+        "function_schema": "public",
+        "function_name": "rbac_audit_log_append_only",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "rbac_audit_log",
+        "table_owner": "ue_v2_owner",
+        "name": "rbac_audit_log_no_truncate",
+        "function_schema": "public",
+        "function_name": "rbac_audit_log_append_only",
+        "tgtype": 34,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
         "table_name": "recognition_awards",
         "table_owner": "ue_v2_owner",
         "name": "ue_reward_nomination_guard",
@@ -15412,6 +18307,24 @@
         "function_schema": "public",
         "function_name": "ue_external_guard_legacy",
         "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "signature_documents",
+        "table_owner": "ue_v2_owner",
+        "name": "signature_documents_ack_guard",
+        "function_schema": "public",
+        "function_name": "ue_signature_documents_ack_guard",
+        "tgtype": 19,
         "tgdeferrable": false,
         "tginitdeferred": false,
         "args_hex": "",
@@ -17028,6 +19941,24 @@
         "schema": "public",
         "table_name": "ue_authority_requests",
         "table_owner": "ue_v2_owner",
+        "name": "ue_deadline_capability_guard",
+        "function_schema": "public",
+        "function_name": "ue_guard_deadline_reminder_capability",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_authority_requests",
+        "table_owner": "ue_v2_owner",
         "name": "ue_guard_queued_mail_capability",
         "function_schema": "public",
         "function_name": "ue_guard_queued_mail_capability",
@@ -17041,6 +19972,29 @@
         "old_table": null,
         "new_table": null,
         "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_authority_requests",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_record_deadline_capability",
+        "function_schema": "public",
+        "function_name": "ue_authority_record_event",
+        "tgtype": 5,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": {
+          "kind": "text-equality",
+          "row": "new",
+          "column": "operation",
+          "value": "ue.deadline-reminder.intent/1"
+        }
       },
       {
         "schema": "public",
@@ -18027,6 +20981,366 @@
         "function_schema": "public",
         "function_name": "ue_external_guard_record",
         "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_governance_instrument_versions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_governance_instrument_versions_approve_once",
+        "function_schema": "public",
+        "function_name": "ue_governance_instrument_version_approve_once",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_governance_instrument_versions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_governance_instrument_versions_insert",
+        "function_schema": "public",
+        "function_name": "ue_governance_instrument_version_insert",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_governance_trusteeships",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_governance_trusteeships_transition",
+        "function_schema": "public",
+        "function_name": "ue_governance_trusteeship_transition",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_imported_document_evidence",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_imported_document_evidence_guard",
+        "function_schema": "public",
+        "function_name": "ue_imported_document_evidence_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_ingestion_batch_manifests",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_ingestion_batch_manifest_guard",
+        "function_schema": "public",
+        "function_name": "ue_ingestion_batch_manifest_guard",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_ingestion_person_crosswalk",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_ingestion_person_crosswalk_immutable",
+        "function_schema": "public",
+        "function_name": "ue_ingestion_immutable_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_ingestion_person_resolutions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_ingestion_person_resolutions_immutable",
+        "function_schema": "public",
+        "function_name": "ue_ingestion_immutable_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_ingestion_quarantined_records",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_ingestion_quarantined_records_immutable",
+        "function_schema": "public",
+        "function_name": "ue_ingestion_immutable_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_ingestion_record_provenance",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_ingestion_record_provenance_immutable",
+        "function_schema": "public",
+        "function_name": "ue_ingestion_immutable_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_ingestion_source_manifests",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_ingestion_source_manifests_immutable",
+        "function_schema": "public",
+        "function_name": "ue_ingestion_immutable_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_identity_links",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_identity_link_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_identity_link_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_inbound_deliveries",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_delivery_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_delivery_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_inbound_receipts",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_receipt_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_receipt_guard",
+        "tgtype": 31,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_mapping_adoptions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_mapping_adoptions_immutable",
+        "function_schema": "public",
+        "function_name": "ue_integration_decision_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_mapping_versions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_mapping_versions_immutable",
+        "function_schema": "public",
+        "function_name": "ue_integration_immutable_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_outbox",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_outbox_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_outbox_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_quarantine_resolutions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_quarantine_resolution_insert_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_quarantine_resolution_insert_guard",
+        "tgtype": 7,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_quarantine_resolutions",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_quarantine_resolutions_immutable",
+        "function_schema": "public",
+        "function_name": "ue_integration_decision_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_source_credentials",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_credential_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_credential_guard",
+        "tgtype": 27,
+        "tgdeferrable": false,
+        "tginitdeferred": false,
+        "args_hex": "",
+        "exclusive": false,
+        "is_constraint": false,
+        "columns": [],
+        "old_table": null,
+        "new_table": null,
+        "condition": null
+      },
+      {
+        "schema": "public",
+        "table_name": "ue_integration_sources",
+        "table_owner": "ue_v2_owner",
+        "name": "ue_integration_source_guard",
+        "function_schema": "public",
+        "function_name": "ue_integration_source_guard",
+        "tgtype": 27,
         "tgdeferrable": false,
         "tginitdeferred": false,
         "args_hex": "",

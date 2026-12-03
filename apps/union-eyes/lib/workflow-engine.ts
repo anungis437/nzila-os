@@ -1,3 +1,5 @@
+import { loadProcedureParentIn } from '@/lib/procedural-rules/case-source';
+import { preparePrimaryCaseWorkflowIn } from '@/lib/procedural-rules/case-workflow';
 import { decideCaseCapabilitiesBatch } from '@/lib/authority/store/route-adapter';
 /**
  * Workflow Engine for Claims Management
@@ -224,7 +226,8 @@ export async function updateClaimStatus(
 
     // Both live claim mutation entrypoints use the same stored facts and policy.
     // Normalize accepted aliases once; state, history, audit and the durable notice use the same persisted target.
-    const validation = validateClaimCaseTransition(claim, userRole, target, notes);
+    const parent = await loadProcedureParentIn(tx,actor.organizationId,claim.claimId,'claim');
+    const validation = validateClaimCaseTransition({...claim,formalized:parent.governedFormalMirror}, userRole, target, notes);
 
     if (!validation.allowed) {
       return {
@@ -232,6 +235,9 @@ export async function updateClaimStatus(
         error: validation.reason || 'Transition not allowed',
       };
     }
+
+    const procedure = await preparePrimaryCaseWorkflowIn(tx, actor, claim, target);
+    if (!procedure.allowed) return { success: false, error: procedure.refusal ?? 'Procedural calculation requires review before this case proceeds.' };
 
     // Update claim status and timestamps
     const updateData: Record<string, unknown> = {

@@ -177,7 +177,7 @@ export default async function MarkdownWhitepaperPage({ params }: Params) {
         </div>
       </section>
 
-      <main className="mx-auto w-full max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8">
         <section className="grid gap-8 xl:grid-cols-12">
           <aside className="space-y-4 xl:col-span-3 xl:sticky xl:top-24 xl:self-start">
             <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -237,7 +237,7 @@ export default async function MarkdownWhitepaperPage({ params }: Params) {
             {articleCopy.backToWhitepapers}
           </Link>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

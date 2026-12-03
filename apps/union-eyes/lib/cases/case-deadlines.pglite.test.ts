@@ -17,6 +17,7 @@ vi.mock('@/lib/cases/case-authorization', () => ({
 vi.mock('@/lib/authority/store/route-adapter', () => ({ decideCase: async (_tx: unknown, request: { userId: string; caseId: string; action: string }) => ({ effect: state.permissions.has(request.userId+':'+request.caseId+':'+request.action) ? 'allow' : 'deny', scope: { visibility: state.memberVisible.has(request.userId) ? 'member_visible' : 'internal' } }) }))
 vi.mock('@/lib/authority/store/executor', () => ({ isUuid: (value: string) => /^[a-f0-9-]{36}$/.test(value) }))
 vi.mock('@/lib/deadline-engine/organization-time-zone', () => ({ loadOrganizationTimeZone: async () => ({ timeZone: 'America/Toronto' }) }))
+vi.mock('@/lib/audit/atomic-audit',()=>({persistAtomicAudit:async(valueTx:RLSTx,value:unknown)=>{if(state.failAudit)throw new Error('audit unavailable');const {sql}=await import('drizzle-orm');await valueTx.execute(sql`INSERT INTO audit_log(payload) VALUES(${JSON.stringify(value)}::jsonb)`)}}));
 vi.mock('@/lib/deadline-engine/audit', () => ({ writeDeadlineAuditEvent: async (value: unknown, tx: RLSTx) => {
   if (state.failAudit) throw new Error('audit unavailable')
   const { sql } = await import('drizzle-orm'); await tx.execute(sql`INSERT INTO audit_log(payload) VALUES(${JSON.stringify(value)}::jsonb)`)
@@ -46,14 +47,14 @@ const mutate = (version: string, action: 'complete' | 'cancel' | 'reschedule', d
 beforeEach(async () => {
   state.permissions.clear(); state.memberVisible.clear(); state.handlers.clear(); state.failAudit=false; state.failSchedule=false; vi.clearAllMocks()
   pg = new PGlite()
-  await pg.exec(`CREATE TABLE claims(id uuid,claim_id uuid PRIMARY KEY,organization_id uuid);
-    CREATE TABLE grievances(id uuid PRIMARY KEY,organization_id uuid);
-    CREATE TABLE claim_deadlines(id uuid PRIMARY KEY,claim_id uuid NOT NULL,organization_id uuid NOT NULL,deadline_name text NOT NULL,deadline_type text,event_date timestamptz,original_deadline timestamptz,due_date timestamptz,status text DEFAULT 'pending',completed_at timestamptz,completed_by text,updated_at timestamptz DEFAULT now());
-    CREATE TABLE grievance_deadlines(id uuid PRIMARY KEY,grievance_id uuid NOT NULL,deadline_type text,description text,due_date timestamptz,status text DEFAULT 'pending',completed_at timestamptz,updated_at timestamptz DEFAULT now(),confirmation_status text,confirmed_at timestamptz,confirmed_by text,reminder_days int[],override_due_date timestamptz,CHECK(override_due_date IS NULL OR override_due_date=due_date));
+  await pg.exec(`CREATE TABLE claims(id uuid,claim_id uuid PRIMARY KEY,organization_id uuid,status text DEFAULT 'submitted',metadata jsonb DEFAULT '{}');
+    CREATE TABLE grievances(id uuid PRIMARY KEY,organization_id uuid,status text DEFAULT 'draft',cba_id uuid,employer_id uuid);
+    CREATE TABLE claim_deadlines(id uuid PRIMARY KEY,claim_id uuid NOT NULL,organization_id uuid NOT NULL,deadline_name text NOT NULL,deadline_type text,event_date timestamptz,original_deadline timestamptz,due_date timestamptz,status text NOT NULL,calculation_provenance jsonb NOT NULL,calculated_due_date timestamptz,completed_at timestamptz,completed_by text,updated_at timestamptz DEFAULT now(),confirmation_status text DEFAULT 'LEGACY_RECORDED',confirmed_at timestamptz,confirmed_by text,reminder_days int[],override_due_date timestamptz,override_reason text,override_at timestamptz,override_by text);
+    CREATE TABLE grievance_deadlines(id uuid PRIMARY KEY,grievance_id uuid NOT NULL,deadline_type text,description text,due_date timestamptz,status text NOT NULL,calculation_provenance jsonb NOT NULL,calculated_due_date timestamptz,completed_at timestamptz,updated_at timestamptz DEFAULT now(),confirmation_status text,confirmed_at timestamptz,confirmed_by text,reminder_days int[],override_due_date timestamptz,override_reason text,override_at timestamptz,override_by text,CHECK(override_due_date IS NULL OR override_due_date=due_date));
     CREATE TABLE deadline_reminders(id uuid PRIMARY KEY,organization_id uuid,source_table text,source_deadline_id uuid,status text,cancelled_reason text,lease_owner text,lease_expires_at timestamptz);
     CREATE TABLE audit_log(payload jsonb);`)
-  await pg.query('INSERT INTO claims VALUES($1,$1,$2),($3,$3,$4)',[claim,org,other,foreign])
-  await pg.query('INSERT INTO grievances VALUES($1,$2)',[grievance,org]); allow('handler')
+  await pg.query('INSERT INTO claims(id,claim_id,organization_id) VALUES($1,$1,$2),($3,$3,$4)',[claim,org,other,foreign])
+  await pg.query('INSERT INTO grievances(id,organization_id) VALUES($1,$2)',[grievance,org]); allow('handler')
 })
 afterEach(async () => { await pg.close() })
 
@@ -62,13 +63,14 @@ describe('authorized manual case deadlines with real PostgreSQL transactions', (
     const result=await create(); expect(result.created).toBe(true); expect(result.deadline.dueAt).toBe('2027-03-15T03:59:00.000Z'); expect(result.deadline.dueDay).toBe('2027-03-14')
     expect((await create()).created).toBe(false)
     expect((await pg.query('SELECT * FROM claim_deadlines')).rows).toHaveLength(1)
+    expect((await pg.query('SELECT status,confirmation_status,calculation_provenance,calculated_due_date FROM claim_deadlines')).rows[0]).toMatchObject({status:'pending',confirmation_status:'HUMAN_CONFIRMED',calculation_provenance:{},calculated_due_date:null})
     expect((await pg.query('SELECT * FROM audit_log')).rows).toHaveLength(1)
-    expect(scheduleGrievanceDeadlineReminders).not.toHaveBeenCalled()
-    expect((await list()).remindersAvailable).toBe(false)
+    expect(scheduleGrievanceDeadlineReminders).toHaveBeenCalledWith(expect.objectContaining({sourceTable:'claim_deadlines',organizationId:org,grievanceId:claim}),expect.anything())
+    expect((await list()).remindersAvailable).toBe(true)
   })
   it('shows a member only explicitly disclosed manual deadlines and hides historical internal descriptions',async()=>{
     await create();allow('represented-member',claim,false);state.memberVisible.add('represented-member')
-    await pg.query("INSERT INTO claim_deadlines(id,claim_id,organization_id,deadline_name,deadline_type,due_date) VALUES($1,$2,$3,'Legacy internal task','internal',$4)",[other,claim,org,new Date('2027-04-01')])
+    await pg.query("INSERT INTO claim_deadlines(id,claim_id,organization_id,deadline_name,deadline_type,due_date,status,calculation_provenance) VALUES($1,$2,$3,'Legacy internal task','internal',$4,'pending','{}'::jsonb)",[other,claim,org,new Date('2027-04-01')])
     const result=await transaction(tx=>listCaseDeadlines(tx,{...actor,userId:'represented-member'},claim))
     expect(result.deadlines.map(x=>x.id)).toEqual([deadline]);expect(result.canManage).toBe(false)
     expect((await list()).deadlines).toHaveLength(2)
@@ -98,7 +100,7 @@ describe('authorized manual case deadlines with real PostgreSQL transactions', (
     const first=await create(); await mutate(first.deadline.version,'reschedule')
     const after=(await list()).deadlines[0];expect(after.dueDay).toBe('2027-03-15')
     await expect(mutate(first.deadline.version,'complete')).rejects.toMatchObject({code:'CONFLICT'})
-    expect((await list()).deadlines[0].status).toBe('pending');expect((await pg.query('SELECT * FROM audit_log')).rows).toHaveLength(2)
+    expect((await list()).deadlines[0].status).toBe('pending');expect((await pg.query('SELECT * FROM audit_log')).rows).toHaveLength(3)
   })
   it.each(['complete','cancel'] as const)('retains a %s record, retires pending/claimed reminders and cannot reopen it',async action=>{
     const first=await create()
@@ -121,18 +123,24 @@ describe('authorized manual case deadlines with real PostgreSQL transactions', (
   it('uses the existing formal grievance scheduler and preserves override-date consistency',async()=>{
     allow('handler',grievance)
     const first=await transaction(tx=>createCaseDeadline(tx,actor,grievance,{id:deadline,title:'Formal date',dueDay:'2027-03-14'}))
-    expect(scheduleGrievanceDeadlineReminders).toHaveBeenCalledWith(expect.objectContaining({grievanceId:grievance,sourceDeadlineId:deadline}))
+    expect((await pg.query('SELECT status,confirmation_status,calculation_provenance,calculated_due_date FROM grievance_deadlines')).rows[0]).toMatchObject({status:'pending',confirmation_status:'HUMAN_CONFIRMED',calculation_provenance:{},calculated_due_date:null})
+    expect(scheduleGrievanceDeadlineReminders).toHaveBeenCalledWith(expect.objectContaining({grievanceId:grievance,sourceDeadlineId:deadline}),expect.anything())
     await pg.query('UPDATE grievance_deadlines SET override_due_date=due_date WHERE id=$1',[deadline])
     const version=(await transaction(tx=>listCaseDeadlines(tx,actor,grievance))).deadlines[0].version
     await transaction(tx=>changeCaseDeadline(tx,actor,grievance,{id:deadline,version,action:'reschedule',dueDay:'2027-03-16'}))
     const row=(await pg.query<{due_date:Date;override_due_date:Date;confirmation_status:string}>('SELECT due_date,override_due_date,confirmation_status FROM grievance_deadlines')).rows[0]
-    expect(row.override_due_date).toEqual(row.due_date);expect(row.confirmation_status).toBe('HUMAN_CONFIRMED');expect(first.created).toBe(true)
+    expect(row.override_due_date).toBeNull();expect(row.confirmation_status).toBe('HUMAN_CONFIRMED');expect(first.created).toBe(true)
   })
   it('rolls back formal creation and its audit if scheduling fails',async()=>{
     allow('handler',grievance);state.failSchedule=true
     await expect(transaction(tx=>createCaseDeadline(tx,actor,grievance,{id:deadline,title:'Formal date',dueDay:'2027-03-14'}))).rejects.toThrow('scheduler unavailable')
     expect((await pg.query('SELECT * FROM grievance_deadlines')).rows).toHaveLength(0)
     expect((await pg.query('SELECT * FROM audit_log')).rows).toHaveLength(0)
+  })
+  it('requires the procedural confirmation workflow instead of silently recertifying a calculated date through manual PATCH',async()=>{
+    const first=await create();await pg.query("UPDATE claim_deadlines SET deadline_type='procedural:reply',confirmation_status='SYSTEM_CALCULATED' WHERE id=$1",[deadline])
+    await expect(mutate(first.deadline.version,'reschedule')).rejects.toMatchObject({code:'CONFLICT'})
+    expect((await pg.query('SELECT due_date,confirmation_status FROM claim_deadlines WHERE id=$1',[deadline])).rows[0]).toMatchObject({confirmation_status:'SYSTEM_CALCULATED'})
   })
   it('rejects invalid dates and mass assignment before accepting a mutation',()=>{
     expect(CreateCaseDeadline.safeParse({id:deadline,title:'Date',dueDay:'2027-02-30'}).success).toBe(false)

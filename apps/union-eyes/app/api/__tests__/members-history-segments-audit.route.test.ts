@@ -52,60 +52,7 @@ const req = (body: unknown, url = 'http://localhost/api/members/m1/history') => 
   json: async () => body,
 });
 
-describe('members/[id]/history', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    m.ops.length = 0;
-    m.returned = [{ id: 'e1', eventType: 'status_change', eventCategory: 'membership', eventDate: '2026-01-01', eventTitle: 'Joined' }];
-    m.selected = [{ id: 'e1' }];
-    m.persistAtomicAudit.mockResolvedValue(undefined);
-  });
-
-  it('GET returns a member\u2019s history only to that member', async () => {
-    const { GET } = await import('../members/[id]/history/route');
-
-    await expect(GET({ ...steward, params: { id: 'someone_else' }, request: req(null) })).rejects.toMatchObject({ status: 403 });
-    expect(m.ops).toEqual([]);
-
-    const own = await GET({ organizationId: 'org_1', userId: 'm1', params: { id: 'm1' }, request: req(null) });
-    expect(own).toEqual(m.selected);
-  });
-
-  it('PATCH changes visibility within the organization and audits it on the same transaction', async () => {
-    const { PATCH } = await import('../members/[id]/history/route');
-    await PATCH({ ...steward, params: { id: 'm1' }, request: req({ eventId: 'e1', visibleToMember: true }) });
-
-    expect(m.persistAtomicAudit).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({ organizationId: 'org_1', userId: 'steward_1', action: 'member.history_event.update', resourceId: 'e1' }),
-    );
-  });
-
-  it('PATCH and DELETE answer 404 with no audit for an event of another member or organization', async () => {
-    const { PATCH, DELETE } = await import('../members/[id]/history/route');
-    m.returned = [];
-
-    await expect(PATCH({ ...steward, params: { id: 'm1' }, request: req({ eventId: 'e-other', isPublic: true }) })).rejects.toMatchObject({ status: 404 });
-    await expect(DELETE({ ...steward, params: { id: 'm1' }, request: req({ eventId: 'e-other' }) })).rejects.toMatchObject({ status: 404 });
-    expect(m.persistAtomicAudit).not.toHaveBeenCalled();
-  });
-
-  it('DELETE preserves what was removed in the audit record and fails if the audit fails', async () => {
-    const { DELETE } = await import('../members/[id]/history/route');
-    await DELETE({ ...steward, params: { id: 'm1' }, request: req({ eventId: 'e1' }) });
-
-    expect(m.persistAtomicAudit).toHaveBeenCalledWith(
-      tx,
-      expect.objectContaining({
-        action: 'member.history_event.delete',
-        details: expect.objectContaining({ memberId: 'm1', eventType: 'status_change', eventTitle: 'Joined' }),
-      }),
-    );
-
-    m.persistAtomicAudit.mockRejectedValueOnce(new Error('audit unavailable'));
-    await expect(DELETE({ ...steward, params: { id: 'm1' }, request: req({ eventId: 'e1' }) })).rejects.toThrow('audit unavailable');
-  });
-});
+// Immutable member-history commands are covered by member-history-integrity.route.test.ts.
 
 describe('members/segments/[id]', () => {
   beforeEach(() => {

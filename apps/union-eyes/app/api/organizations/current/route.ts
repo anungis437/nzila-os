@@ -1,3 +1,4 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup'
 import { NextResponse } from 'next/server';
 import { auth } from '@nzila/platform-auth/entra/server';
 import { db } from '@/db/db';
@@ -42,14 +43,14 @@ export async function GET() {
       .limit(1);
     if (!row) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-    const claimRows = Array.from(
+    const claimRows = administrative ? Array.from(
       await db.execute(
         sql`SELECT
               count(*)::int AS total,
-              count(*) FILTER (WHERE status::text IN ('draft','filed','acknowledged','investigating','response_due','response_received','escalated','mediation','arbitration'))::int AS active
-            FROM grievances WHERE organization_id = ${organizationId}`,
+              count(*) FILTER (WHERE phase='active')::int AS active
+            FROM ${organizationCaseMatterRows(organizationId)}`,
       ),
-    ) as Array<{ total: number; active: number }>;
+    ) as Array<{ total: number; active: number }> : [];
     const claims = claimRows[0] ?? { total: 0, active: 0 };
 
     const childRows = Array.from(
@@ -88,8 +89,7 @@ export async function GET() {
         updated_at: row.updatedAt,
         ...(administrative ? { created_by: row.createdBy, legacy_org_id: row.legacyOrgId } : {}),
         memberCount: row.memberCount ?? 0,
-        activeClaims: claims.active,
-        totalClaims: claims.total,
+        ...(administrative ? {activeClaims:claims.active,totalClaims:claims.total} : {}),
         childCount: childRows[0]?.cnt ?? 0,
       },
     });

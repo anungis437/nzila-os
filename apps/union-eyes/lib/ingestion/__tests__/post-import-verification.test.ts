@@ -32,6 +32,50 @@ vi.mock('@/db/db', () => ({
 // ─── Import under test ──────────────────────────────────────────────────────
 
 import { verifyImportBatch } from '../post-import-verification';
+import { PgDialect } from 'drizzle-orm/pg-core';
+
+const dialect = new PgDialect();
+const textOf = (query: unknown) => dialect.sqlToQuery(query as never).sql;
+
+/**
+ * The eight transport checks get their responses in order from each test. The manifest and content checks that follow
+ * (§12.9–§12.11) are answered here, consistently with that test's own batch record and document count, as a clean
+ * import would leave them; `manifestState` lets a test break one of them.
+ */
+const manifestState = vi.hoisted(() => ({ manifest: 'clean' as 'clean' | 'absent' | 'unsealed' | 'no-source', missingCase: false, evidence: 'verified' as 'verified' | 'reference' | 'mismatch' | 'digest-only' }));
+
+async function settled(index: number): Promise<any> {
+  const result = mocks.mockExecute.mock.results[index];
+  return result ? await result.value : undefined;
+}
+
+async function manifestResponder(query: unknown): Promise<unknown[]> {
+  const text = textOf(query);
+  const meta = (await settled(7))?.[0];
+  const documents = (await settled(4))?.[0]?.cnt ?? 0;
+  if (text.includes('FROM ue_ingestion_batch_manifests m')) {
+    if (manifestState.manifest === 'absent' || !meta) return [];
+    return [{
+      source_system: 'legacy', source_manifest_id: manifestState.manifest === 'no-source' ? null : 'manifest-1', predecessor_batch_id: null,
+      record_count: meta.total_records, succeeded: manifestState.manifest === 'unsealed' ? null : meta.succeeded,
+      failed: manifestState.manifest === 'unsealed' ? null : meta.failed, sealed: manifestState.manifest !== 'unsealed', successor_batch_id: null,
+    }];
+  }
+  if (text.includes('FROM ue_ingestion_source_manifests')) {
+    return [{ source_system: 'legacy', expected_case_ids: manifestState.missingCase ? ['C-1', 'C-2'] : ['C-1'], expected_document_count: documents }];
+  }
+  if (text.includes('FROM ue_ingestion_record_provenance')) return [{ external_case_id: 'C-1' }];
+  if (text.includes('ue_imported_document_evidence')) {
+    return [{
+      verified: manifestState.evidence === 'verified' ? documents : 0,
+      not_admitted: manifestState.evidence === 'digest-only' ? documents : 0,
+      reference_only: manifestState.evidence === 'reference' ? documents : 0,
+      mismatched: manifestState.evidence === 'mismatch' ? documents : 0,
+      without_evidence: 0,
+    }];
+  }
+  return [];
+}
 
 // ─── Default Mock Responses ─────────────────────────────────────────────────
 
@@ -63,6 +107,7 @@ function setCleanMocks() {
       succeeded: 5,
       failed: 0,
       skipped: 0,
+      status: 'completed',
     }]);
 }
 
@@ -71,6 +116,9 @@ function setCleanMocks() {
 describe('verifyImportBatch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.mockExecute.mockReset();
+    mocks.mockExecute.mockImplementation(manifestResponder);
+    Object.assign(manifestState, { manifest: 'clean', missingCase: false, evidence: 'verified' });
   });
 
   it('passes when all checks are clean', async () => {
@@ -110,7 +158,7 @@ describe('verifyImportBatch', () => {
     expect(nullCheck!.count).toBe(1);
   });
 
-  it('reports orphan documents as warning', async () => {
+  it('fails a batch with an orphan document', async () => {
     mocks.mockExecute
       .mockResolvedValueOnce([{ cnt: 3 }])
       .mockResolvedValueOnce([])                     // null critical (clean)
@@ -125,14 +173,14 @@ describe('verifyImportBatch', () => {
 
     const result = await verifyImportBatch(BATCH_ID);
 
-    expect(result.passed).toBe(true); // warnings don't fail
+    expect(result.passed).toBe(false); // every finding blocks
     const orphanCheck = result.checks.find(c => c.check === 'orphan_documents');
     expect(orphanCheck).toBeDefined();
-    expect(orphanCheck!.severity).toBe('warning');
+    expect(orphanCheck!.severity).toBe('error');
     expect(result.summary.orphanDocuments).toBe(1);
   });
 
-  it('reports stuck records as warning', async () => {
+  it('fails a batch with a record stuck in processing', async () => {
     mocks.mockExecute
       .mockResolvedValueOnce([{ cnt: 10 }])
       .mockResolvedValueOnce([])
@@ -145,7 +193,7 @@ describe('verifyImportBatch', () => {
 
     const result = await verifyImportBatch(BATCH_ID);
 
-    expect(result.passed).toBe(true); // warnings don't fail
+    expect(result.passed).toBe(false); // every finding blocks
     const stuckCheck = result.checks.find(c => c.check === 'stuck_records');
     expect(stuckCheck).toBeDefined();
     expect(stuckCheck!.count).toBe(2);
@@ -173,7 +221,7 @@ describe('verifyImportBatch', () => {
     expect(orgCheck!.severity).toBe('error');
   });
 
-  it('warns on batch count mismatch', async () => {
+  it('fails a batch whose counts do not reconcile', async () => {
     mocks.mockExecute
       .mockResolvedValueOnce([{ cnt: 5 }])
       .mockResolvedValueOnce([])
@@ -187,14 +235,15 @@ describe('verifyImportBatch', () => {
         succeeded: 5,
         failed: 2,
         skipped: 1,   // sum = 8, but total = 10 → mismatch
+        status: 'completed',
       }]);
 
     const result = await verifyImportBatch(BATCH_ID);
 
-    expect(result.passed).toBe(true); // mismatch is a warning
+    expect(result.passed).toBe(false); // unreconciled counts block
     const mismatchCheck = result.checks.find(c => c.check === 'batch_count_mismatch');
     expect(mismatchCheck).toBeDefined();
-    expect(mismatchCheck!.severity).toBe('warning');
+    expect(mismatchCheck!.severity).toBe('error');
   });
 
   it('handles empty batch gracefully', async () => {
@@ -206,7 +255,7 @@ describe('verifyImportBatch', () => {
       .mockResolvedValueOnce([{ cnt: 0 }])           // no documents
       .mockResolvedValueOnce([{ cnt: 0 }])
       .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ total_records: 0, succeeded: 0, failed: 0, skipped: 0 }]);
+      .mockResolvedValueOnce([{ total_records: 0, succeeded: 0, failed: 0, skipped: 0, status: 'completed' }]);
 
     const result = await verifyImportBatch(BATCH_ID);
 
@@ -216,7 +265,7 @@ describe('verifyImportBatch', () => {
     expect(result.summary.documentsLinked).toBe(0);
   });
 
-  it('handles missing batch meta record', async () => {
+  it('fails when the batch record is missing or out of scope', async () => {
     mocks.mockExecute
       .mockResolvedValueOnce([{ cnt: 3 }])
       .mockResolvedValueOnce([])
@@ -229,8 +278,9 @@ describe('verifyImportBatch', () => {
 
     const result = await verifyImportBatch(BATCH_ID);
 
-    // Should still pass — missing meta just skips that check
-    expect(result.passed).toBe(true);
+    // A batch id with no batch record in scope (unknown, or another organization's under RLS) fails
+    expect(result.passed).toBe(false);
+    expect(result.checks.find(c => c.check === 'batch_not_found')?.severity).toBe('error');
     expect(result.summary.grievancesImported).toBe(3);
   });
 
@@ -249,15 +299,65 @@ describe('verifyImportBatch', () => {
       .mockResolvedValueOnce([                       // broken org
         { id: 'g2', organization_id: 'bad-org' },
       ])
-      .mockResolvedValueOnce([{ total_records: 5, succeeded: 3, failed: 1, skipped: 0 }]); // mismatch
+      .mockResolvedValueOnce([{ total_records: 5, succeeded: 3, failed: 1, skipped: 0, status: 'partial' }]); // mismatch
 
     const result = await verifyImportBatch(BATCH_ID);
 
     expect(result.passed).toBe(false); // has errors
-    expect(result.checks.length).toBe(5); // null_critical + orphan + stuck + broken_org + mismatch
-    const errors = result.checks.filter(c => c.severity === 'error');
-    const warnings = result.checks.filter(c => c.severity === 'warning');
-    expect(errors.length).toBe(2);   // null_critical + broken_org
-    expect(warnings.length).toBe(3); // orphan + stuck + mismatch
+    // null_critical + orphan + stuck + broken_org + mismatch + incomplete
+    expect(result.checks.map(c => c.check).sort()).toEqual([
+      'batch_count_mismatch', 'batch_incomplete', 'broken_org_reference', 'null_critical_fields', 'orphan_documents', 'stuck_records',
+    ]);
+    expect(result.checks.every(c => c.severity === 'error')).toBe(true);
+  });
+
+  it('fails a batch that did not complete, even when its counts reconcile', async () => {
+    mocks.mockExecute
+      .mockResolvedValueOnce([{ cnt: 4 }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ cnt: 8 }])
+      .mockResolvedValueOnce([{ cnt: 0 }])
+      .mockResolvedValueOnce([{ cnt: 0 }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ total_records: 5, succeeded: 4, failed: 1, skipped: 0, status: 'partial' }]);
+
+    const result = await verifyImportBatch(BATCH_ID);
+
+    expect(result.passed).toBe(false);
+    expect(result.checks.map(c => c.check)).toEqual(['batch_incomplete']);
+  });
+
+  it('fails a batch with no manifest, an unsealed manifest or no expected source manifest (MIG-07, MIG-11)', async () => {
+    for (const [state, check] of [['absent', 'batch_manifest_missing'], ['unsealed', 'batch_manifest_unsealed'], ['no-source', 'source_manifest_missing']] as const) {
+      mocks.mockExecute.mockReset();
+      mocks.mockExecute.mockImplementation(manifestResponder);
+      manifestState.manifest = state;
+      setCleanMocks();
+      const result = await verifyImportBatch(BATCH_ID);
+      expect(result.passed, state).toBe(false);
+      expect(result.checks.map((c) => c.check), state).toContain(check);
+    }
+  });
+
+  it('fails a batch that does not reconcile with its source manifest (MIG-07)', async () => {
+    manifestState.missingCase = true;
+    setCleanMocks();
+    const result = await verifyImportBatch(BATCH_ID);
+    expect(result.passed).toBe(false);
+    expect(result.checks.find((c) => c.check === 'source_manifest_missing_cases')).toMatchObject({ count: 1, details: ['C-2'] });
+  });
+
+  it('never passes a reference, digest mismatch, or digest-only document without scan and admission (MIG-05)', async () => {
+    for (const [state, check] of [['reference', 'document_content_unverified'], ['mismatch', 'document_digest_mismatch'], ['digest-only', 'document_content_not_admitted']] as const) {
+      mocks.mockExecute.mockReset();
+      mocks.mockExecute.mockImplementation(manifestResponder);
+      manifestState.evidence = state;
+      setCleanMocks();
+      const result = await verifyImportBatch(BATCH_ID);
+      expect(result.passed, state).toBe(false);
+      expect(result.checks.find((c) => c.check === check), state).toMatchObject({ severity: 'error', count: 3 });
+      expect(result.summary.documentsContentVerified).toBe(0);
+    }
   });
 });

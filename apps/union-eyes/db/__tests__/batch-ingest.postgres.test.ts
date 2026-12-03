@@ -12,12 +12,14 @@
  *   - the same external id from another source system, or from another organization, is another case, and one organization never sees the other's;
  *   - a record that fails leaves nothing behind and the records after it still import (each record runs in a savepoint: one failed statement would otherwise abort
  *     the whole tenant transaction);
- *   - the post-import verification counts the batch and finds a document no case owns;
+ *   - the post-import verification counts the batch, and fails it for a document no case owns, a partial outcome, or a batch outside the organization's scope;
+ *   - a re-import never overwrites a case changed in the platform after its last import, nor takes over a platform case with the same key: the record fails with a conflict;
+ *   - a record without its historical filed date, with an undated timeline event, or with an unknown procedural stage is refused before anything is written;
  *   - the database refuses what the writer relies on being true: an external id with no source system, a second case with the same key.
  *
  * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import postgres from 'postgres'
 import { drizzle } from 'drizzle-orm/postgres-js'
@@ -26,9 +28,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { serializeRawDates } from '@/db/driver-dates'
 import { installNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
+import type { RLSTx } from '@/lib/db/with-rls-context'
+import type { IntakeStorage } from '@/lib/documents/intake-lifecycle'
+import { documentVersions } from '@/db/schema/documents-schema'
+import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
-const state = vi.hoisted(() => ({ tx: null as unknown }))
+const state = vi.hoisted(() => ({ tx: null as unknown,
+  run: null as null | ((organizationId: string, work: (tx: unknown) => Promise<unknown>) => Promise<unknown>),
+  blobs: new Map<string, Buffer>(), scan: vi.fn(),
+}))
 
 // The ingestion modules use the ambient `db`: inside a tenant request that is the request's own transaction, which is what this binds it to.
 vi.mock('@/db/db', () => ({
@@ -45,9 +54,28 @@ vi.mock('@/db/db', () => ({
   ),
 }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
+// Database-scope admission proof: transaction binding remains the real canonical actor;
+// scanner and object storage are controlled ports. Real ClamAV and route/case decisions have separate qualification.
+vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: async (
+  context: { organizationId: string }, work: (tx: unknown) => Promise<unknown>,
+) => {
+  if (!state.run) throw new Error('No native transaction runner')
+  return state.run(context.organizationId, work)
+} }))
+vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: state.scan }))
 
 const ingest = URL ? await import('@/lib/ingestion/batch-ingest') : null
 const verification = URL ? await import('@/lib/ingestion/post-import-verification') : null
+const manifests = URL ? await import('@/lib/ingestion/source-manifest') : null
+const evidence = URL ? await import('@/lib/ingestion/document-evidence') : null
+const identity = URL ? await import('@/lib/ingestion/person-identity') : null
+const intakeLifecycle = URL ? await import('@/lib/documents/intake-lifecycle') : null
+const admission = URL ? await import('@/lib/ingestion/document-admission') : null
+const storage: IntakeStorage = {
+  put: async (key, bytes) => { if (state.blobs.has(key)) throw new Error('Immutable object key exists'); state.blobs.set(key, Buffer.from(bytes)) },
+  read: async (key, max) => { const bytes = state.blobs.get(key); if (!bytes || bytes.length > max) throw new Error('Bounded storage read refused'); return Buffer.from(bytes) },
+  remove: async key => { state.blobs.delete(key) },
+}
 
 const SOURCE = 'legacy-case-system'
 const IMPORTER = 'importer-1'
@@ -80,9 +108,11 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     filed_date: '2026-01-10',
     ...extra,
   })
-  const options = (organizationId: string, sourceSystem = SOURCE) => ({ organizationId, sourceSystem, createdBy: IMPORTER, continueOnError: true })
-  const importAs = (organizationId: string, records: Array<ReturnType<typeof record>>, sourceSystem = SOURCE) =>
-    run(organizationId, () => ingest!.ingestGrievanceBatch(records as never, options(organizationId, sourceSystem)))
+  type Extra = { dryRun?: boolean; sourceManifestId?: string; valueMapping?: { priority?: Record<string, string>; step?: Record<string, string> } }
+  const options = (organizationId: string, sourceSystem = SOURCE, extra: Extra = {}) => ({ organizationId, sourceSystem, createdBy: IMPORTER, continueOnError: true, ...extra })
+  const importAs = (organizationId: string, records: Array<ReturnType<typeof record>>, sourceSystem = SOURCE, extra: Extra = {}) =>
+    run(organizationId, () => ingest!.ingestGrievanceBatch(records as never, options(organizationId, sourceSystem, extra)))
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
   const rows = async (query: string, params: unknown[] = []) => (await admin.query(query, params)).rows
 
   beforeAll(async () => {
@@ -105,6 +135,8 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
           state.tx = null
         }
       }))
+    state.run = (organizationId, work) => run(organizationId, () => work(state.tx))
+    state.scan.mockResolvedValue({ status: 'clean', engine: 'clamav', scannedAt: '2026-11-29T20:00:00.000Z' })
     for (const [id, name] of [
       [ORG, 'Ingest Fixture Local'],
       [OTHER, 'Another Local'],
@@ -146,10 +178,8 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     expect(cases[0].grievance_number).toMatch(/^IMP-[0-9a-f]{10}-C-1$/)
 
     const events = await rows(`SELECT event_type, count(*)::int n FROM grievance_timeline_events WHERE organization_id = $1 AND import_batch_id = $2 GROUP BY event_type ORDER BY event_type`, [ORG, firstBatch])
-    expect(events).toEqual([
-      { event_type: 'acknowledged', n: 1 },
-      { event_type: 'imported', n: 2 },
-    ])
+    // Only the source's own history: the import writes no synthetic event into it (MIG-03).
+    expect(events).toEqual([{ event_type: 'acknowledged', n: 1 }])
 
     const docs = await rows(`SELECT id::text id, name, file_type, document_type, source_system, external_document_id, import_batch_id::text batch, imported_at IS NOT NULL imported, uploaded_by, privacy_label FROM documents WHERE organization_id = $1 AND import_batch_id = $2 ORDER BY name`, [ORG, firstBatch])
     expect(docs.map((d) => d.name)).toEqual(['Grievance form.pdf', 'Phone note'])
@@ -171,11 +201,33 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     expect((await rows(`SELECT status, succeeded, failed FROM ingestion_batches WHERE id = $1`, [firstBatch]))[0]).toEqual({ status: 'completed', succeeded: 2, failed: 0 })
   })
 
-  it('verifies the batch it wrote, as the same runtime role', async () => {
+  it('verifies the batch it wrote, as the same runtime role, and does not pass it without a source manifest or verified document content', async () => {
     const verified = await run(ORG, () => verification!.verifyImportBatch(firstBatch))
-    expect(verified.passed).toBe(true)
-    expect(verified.checks).toEqual([])
-    expect(verified.summary).toEqual({ grievancesImported: 2, timelineEventsCreated: 3, documentsLinked: 2, orphanDocuments: 0, stuckRecords: 0 })
+    expect(verified.passed).toBe(false)
+    expect(verified.checks.map((c) => c.check)).toEqual(['source_manifest_missing', 'document_content_unverified'])
+    expect(verified.summary).toEqual({
+      grievancesImported: 2, timelineEventsCreated: 1, documentsLinked: 2, orphanDocuments: 0, stuckRecords: 0,
+      documentsContentVerified: 0, documentsReferenceOnly: 2, quarantinedRecords: 0, sourceManifestId: null, predecessorBatchId: null, successorBatchId: null,
+    })
+  })
+
+  it('keeps the raw source values, their mapping and the import observation apart from the case history (MIG-02, MIG-03)', async () => {
+    const provenance = await rows(`SELECT p.external_case_id, p.source_status_raw, p.source_priority_raw, p.source_step_raw, p.mapped_status, p.mapped_priority, p.mapped_step,
+        p.observed_at = g.imported_at observed_at_import, length(p.record_fingerprint) fp, p.record_fingerprint = g.import_fingerprint same_fp
+      FROM ue_ingestion_record_provenance p JOIN grievances g ON g.id = p.grievance_id WHERE p.batch_id = $1 ORDER BY 1`, [firstBatch])
+    expect(provenance).toEqual([
+      { external_case_id: 'C-1', source_status_raw: 'filed', source_priority_raw: null, source_step_raw: null, mapped_status: 'filed', mapped_priority: 'medium', mapped_step: null, observed_at_import: true, fp: 64, same_fp: true },
+      { external_case_id: 'C-2', source_status_raw: 'filed', source_priority_raw: null, source_step_raw: null, mapped_status: 'filed', mapped_priority: 'medium', mapped_step: null, observed_at_import: true, fp: 64, same_fp: true },
+    ])
+    expect((await rows(`SELECT count(*)::int n FROM grievance_timeline_events WHERE organization_id = $1 AND event_type = 'imported'`, [ORG]))[0].n).toBe(0)
+    // An unknown priority is refused before anything is written; an explicitly mapped one is stored with its raw value.
+    expect(await importAs(ORG, [record(ORG, 'M-0', { priority: 'P1' })])).toMatchObject({ status: 'failed', batchId: '' })
+    const mapped = await importAs(ORG, [record(ORG, 'M-1', { priority: 'P1', step: 'stage-two' })], SOURCE, { valueMapping: { priority: { P1: 'urgent' }, step: { 'stage-two': 'step_2' } } })
+    expect(mapped).toMatchObject({ status: 'completed', succeeded: 1 })
+    expect((await rows(`SELECT g.priority, g.step, p.source_priority_raw, p.source_step_raw FROM grievances g JOIN ue_ingestion_record_provenance p ON p.grievance_id = g.id WHERE g.organization_id = $1 AND g.external_case_id = 'M-1'`, [ORG]))[0])
+      .toEqual({ priority: 'urgent', step: 'step_2', source_priority_raw: 'P1', source_step_raw: 'stage-two' })
+    expect((await rows(`SELECT mapping_digest <> (SELECT mapping_digest FROM ue_ingestion_batch_manifests WHERE batch_id = $2) differs FROM ue_ingestion_batch_manifests WHERE batch_id = $1`, [mapped.batchId, firstBatch]))[0].differs).toBe(true)
+    await expect(admin.query(`UPDATE ue_ingestion_record_provenance SET source_status_raw = 'x' WHERE batch_id = $1`, [firstBatch])).rejects.toThrow(/UE_INGESTION_RECORD_IMMUTABLE/)
   })
 
   it('is idempotent: the same records again change the same rows and add no copy', async () => {
@@ -212,11 +264,22 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     expect((await rows(`SELECT name FROM documents WHERE organization_id = $1 AND external_document_id = 'D-1'`, [ORG]))[0].name).toBe('Grievance form (signed).pdf')
     expect((await rows(`SELECT count(*)::int n FROM document_versions WHERE organization_id = $1`, [ORG]))[0].n).toBe(1)
     expect((await rows(`SELECT count(*)::int n FROM document_links WHERE organization_id = $1`, [ORG]))[0].n).toBe(2)
-    // The acknowledged event is unchanged, and the imported event names the same status as before, so neither is copied.
+    // The acknowledged event is unchanged, so it is not copied.
     expect(await rows(`SELECT event_type, count(*)::int n FROM grievance_timeline_events WHERE grievance_id = $1 GROUP BY event_type ORDER BY event_type`, [before[0].id])).toEqual([
       { event_type: 'acknowledged', n: 1 },
-      { event_type: 'imported', n: 1 },
     ])
+    // Each batch is the successor of the one before it from this source: one chain, sealed and immutable (MIG-11).
+    const chain = await rows(`SELECT batch_id::text batch, predecessor_batch_id::text predecessor, outcome, sealed_at IS NOT NULL sealed FROM ue_ingestion_batch_manifests WHERE batch_id = ANY($1::uuid[])`, [[moved.batchId, second.batchId]])
+    expect(chain).toEqual(expect.arrayContaining([
+      expect.objectContaining({ batch: second.batchId, predecessor: moved.batchId, outcome: 'completed', sealed: true }),
+      expect.objectContaining({ batch: moved.batchId, outcome: 'partial', sealed: true }),
+    ]))
+    await expect(admin.query(`UPDATE ue_ingestion_batch_manifests SET outcome = 'completed' WHERE batch_id = $1`, [moved.batchId])).rejects.toThrow(/UE_INGESTION_BATCH_MANIFEST_IMMUTABLE/)
+    await expect(admin.query(`DELETE FROM ue_ingestion_batch_manifests WHERE batch_id = $1`, [moved.batchId])).rejects.toThrow(/UE_INGESTION_BATCH_MANIFEST_RETAINED/)
+    // A second successor of the same batch (a fork) is refused by the database.
+    const forkBatch = (await admin.query(`INSERT INTO ingestion_batches (organization_id, source_system, status) VALUES ($1, $2, 'processing') RETURNING id::text`, [ORG, SOURCE])).rows[0].id
+    await expect(admin.query(`INSERT INTO ue_ingestion_batch_manifests (batch_id, organization_id, source_system, predecessor_batch_id, record_count, record_digest, mapping_digest)
+      VALUES ($1, $2, $3, $4, 0, $5, $5)`, [forkBatch, ORG, SOURCE, moved.batchId, sha('x')])).rejects.toSatisfy((error) => codeOf(error) === '23505')
   })
 
   it('treats the same external id from another source system, or another organization, as another case', async () => {
@@ -277,9 +340,67 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     await admin.query(`DELETE FROM document_links WHERE document_id = $1`, [orphan])
     const latest = (await rows(`SELECT import_batch_id::text batch FROM documents WHERE id = $1`, [orphan]))[0].batch as string
     const verified = await run(ORG, () => verification!.verifyImportBatch(latest))
-    expect(verified.passed).toBe(true)
-    expect(verified.checks).toMatchObject([{ check: 'orphan_documents', severity: 'warning', count: 1 }])
+    // An orphan document blocks: the batch does not pass verification.
+    expect(verified.passed).toBe(false)
+    expect(verified.checks).toEqual(expect.arrayContaining([expect.objectContaining({ check: 'orphan_documents', severity: 'error', count: 1 })]))
     expect(verified.summary.orphanDocuments).toBe(1)
+  })
+
+  it('does not overwrite a case changed in the platform after its last import: the record fails with a conflict and the change stays', async () => {
+    const first = await importAs(ORG, [record(ORG, 'E-1')])
+    expect(first).toMatchObject({ status: 'completed', succeeded: 1 })
+    const stamped = (await rows(`SELECT updated_at = imported_at same FROM grievances WHERE organization_id = $1 AND external_case_id = 'E-1'`, [ORG]))[0]
+    expect(stamped.same).toBe(true)
+
+    // A platform write after the import (a handler's correction) moves updated_at past imported_at.
+    await admin.query(`UPDATE grievances SET title = 'Corrected by the handler', updated_at = imported_at + interval '1 minute' WHERE organization_id = $1 AND external_case_id = 'E-1'`, [ORG])
+
+    const again = await importAs(ORG, [record(ORG, 'E-1', { title: 'Source title' }), record(ORG, 'E-2')])
+    expect(again).toMatchObject({ status: 'partial', succeeded: 1, failed: 1 })
+    expect(again.errors[0]).toMatchObject({ externalId: 'E-1' })
+    expect(again.errors[0].error).toMatch(/changed after its last import/)
+    const kept = await rows(`SELECT title, import_batch_id::text batch FROM grievances WHERE organization_id = $1 AND external_case_id = 'E-1'`, [ORG])
+    expect(kept).toEqual([{ title: 'Corrected by the handler', batch: first.batchId }])
+    expect((await rows(`SELECT count(*)::int n FROM grievance_timeline_events WHERE import_batch_id = $1 AND grievance_id = (SELECT id FROM grievances WHERE organization_id = $2 AND external_case_id = 'E-1')`, [again.batchId, ORG]))[0].n).toBe(0)
+
+    // The partial batch does not pass verification.
+    const verified = await run(ORG, () => verification!.verifyImportBatch(again.batchId))
+    expect(verified.passed).toBe(false)
+    expect(verified.checks.map((c) => c.check)).toContain('batch_incomplete')
+  })
+
+  it('a case created in the platform with the same external key is never taken over by an import', async () => {
+    await admin.query(
+      `INSERT INTO grievances (id, created_at, updated_at, grievance_number, description, organization_id, title, type, status, priority, has_legal_implications, is_arbitration_eligible, is_confidential, is_group_grievance, external_case_id, source_system)
+       VALUES (gen_random_uuid(), now(), now(), $1, 'd', $2, 'Platform case', 'individual', 'filed', 'medium', false, false, false, false, 'P-1', $3)`,
+      [`KEY-${randomUUID().slice(0, 8)}`, ORG, SOURCE],
+    )
+    const result = await importAs(ORG, [record(ORG, 'P-1')])
+    expect(result).toMatchObject({ status: 'failed', succeeded: 0, failed: 1 })
+    expect(result.errors[0].error).toMatch(/changed after its last import/)
+    expect((await rows(`SELECT title, import_batch_id FROM grievances WHERE organization_id = $1 AND external_case_id = 'P-1'`, [ORG]))).toEqual([{ title: 'Platform case', import_batch_id: null }])
+  })
+
+  it('refuses a record without a historical filed date, or with an undated or unknown-stage history, before it writes anything', async () => {
+    for (const bad of [
+      record(ORG, 'H-1', { filed_date: undefined }),
+      record(ORG, 'H-2', { timeline: [{ date: '', action: 'acknowledged', actor: 'Steward' }] }),
+      record(ORG, 'H-3', { step: 'second_level_hearing' }),
+    ]) {
+      const result = await importAs(ORG, [bad])
+      expect(result).toMatchObject({ status: 'failed', succeeded: 0, batchId: '' })
+    }
+    expect((await rows(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND external_case_id LIKE 'H-%'`, [ORG]))[0].n).toBe(0)
+  })
+
+  it('verification fails for a batch the organization cannot see (another organization\'s, or none)', async () => {
+    const theirs = (await rows(`SELECT id::text id FROM ingestion_batches WHERE organization_id = $1 LIMIT 1`, [OTHER]))[0].id as string
+    for (const batchId of [theirs, randomUUID()]) {
+      const verified = await run(ORG, () => verification!.verifyImportBatch(batchId))
+      expect(verified.passed).toBe(false)
+      expect(verified.checks.map((c) => c.check)).toContain('batch_not_found')
+      expect(verified.summary.grievancesImported).toBe(0)
+    }
   })
 
   it('the database refuses an external id with no source system, and a second case with the same key', async () => {
@@ -303,5 +424,206 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
         [ORG, SOURCE],
       ),
     ).rejects.toSatisfy((error) => codeOf(error) === '23505')
+  })
+
+  it('does not overwrite a document changed in the platform, or swap the content a source declared for it (MIG-04, MIG-05)', async () => {
+    const doc = { external_id: 'DD-1', name: 'Original.pdf', file_type: 'pdf', file_url: 'https://files.example.test/dd1.pdf', sha256: sha('dd1') }
+    expect(await importAs(ORG, [record(ORG, 'DOC-1', { documents: [doc] })])).toMatchObject({ status: 'completed' })
+    expect((await rows(`SELECT updated_at = imported_at same FROM documents WHERE organization_id = $1 AND external_document_id = 'DD-1'`, [ORG]))[0].same).toBe(true)
+    // The same declaration again is a no-op re-import.
+    expect(await importAs(ORG, [record(ORG, 'DOC-1', { documents: [doc] })])).toMatchObject({ status: 'completed' })
+    const swapped = await importAs(ORG, [record(ORG, 'DOC-1', { documents: [{ ...doc, sha256: sha('other bytes') }] })])
+    expect(swapped).toMatchObject({ status: 'failed', failed: 1 })
+    expect(swapped.errors[0].error).toMatch(/different declared digest/)
+    await admin.query(`UPDATE documents SET name = 'Renamed by a handler', updated_at = imported_at + interval '1 minute' WHERE organization_id = $1 AND external_document_id = 'DD-1'`, [ORG])
+    const overwrite = await importAs(ORG, [record(ORG, 'DOC-1', { documents: [doc] })])
+    expect(overwrite).toMatchObject({ status: 'failed', failed: 1 })
+    expect(overwrite.errors[0].error).toMatch(/changed after its last import/)
+    expect((await rows(`SELECT name FROM documents WHERE organization_id = $1 AND external_document_id = 'DD-1'`, [ORG]))[0].name).toBe('Renamed by a handler')
+  })
+
+  it('keeps digest-only documents unaccepted, then passes only after actual intake/version admission transactions (MIG-05, MIG-07)', async () => {
+    const VERIFIED = 'verified-system'
+    const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: VERIFIED, caseIds: ['V-1'], expectedDocumentCount: 2, declaredBy: IMPORTER }))
+    // The same declaration is the same manifest.
+    expect((await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: VERIFIED, caseIds: ['V-1'], expectedDocumentCount: 2, declaredBy: IMPORTER }))).manifestId).toBe(declared.manifestId)
+    await expect(admin.query(`UPDATE ue_ingestion_source_manifests SET expected_document_count = 0 WHERE id = $1`, [declared.manifestId])).rejects.toThrow(/UE_INGESTION_RECORD_IMMUTABLE/)
+    // The declaration is audited once, in its own transaction; repeating it records nothing new.
+    expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.source_manifest.declared' AND resource_id = $2`, [ORG, declared.manifestId]))[0].n).toBe(1)
+    const result = await importAs(ORG, [record(ORG, 'V-1', { documents: [
+      { external_id: 'VD-1', name: 'Form.pdf', file_type: 'pdf', file_url: 'https://files.example.test/v1.pdf', sha256: sha('form bytes') },
+      { external_id: 'VD-2', name: 'Letter.pdf', file_type: 'pdf', file_url: 'https://files.example.test/v2.pdf', sha256: sha('letter bytes') },
+    ] })], VERIFIED, { sourceManifestId: declared.manifestId })
+    expect(result).toMatchObject({ status: 'completed', succeeded: 1 })
+    const docIds = Object.fromEntries((await rows(`SELECT external_document_id, id::text id FROM documents WHERE organization_id = $1 AND source_system = $2`, [ORG, VERIFIED])).map((r) => [r.external_document_id, r.id]))
+
+    let verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.checks.map((c) => c.check)).toEqual(['document_content_unverified'])
+    expect(verified.summary).toMatchObject({ sourceManifestId: declared.manifestId, documentsReferenceOnly: 2, documentsContentVerified: 0 })
+
+    const bytes = (text: string) => new TextEncoder().encode(text)
+    expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-1'], bytes: bytes('form bytes'), verifiedBy: IMPORTER })))
+      .toMatchObject({ status: 'verified', state: 'digest_verified', byteSize: 10 })
+    expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.document_content.verified' AND resource_id = $2`, [ORG, docIds['VD-1']]))[0].n).toBe(1)
+    verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.checks.map((c) => c.check)).toEqual(['document_content_unverified', 'document_content_not_admitted'])
+    expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-2'], bytes: bytes('letter bytes'), verifiedBy: IMPORTER })))
+      .toMatchObject({ status: 'verified' })
+    verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.passed).toBe(false)
+    expect(verified.checks.map((c) => c.check)).toEqual(['document_content_not_admitted'])
+    expect(verified.summary).toMatchObject({ documentsContentVerified: 0, documentsReferenceOnly: 0 })
+
+    // Verified once: a second verification is refused, and the evidence cannot be rewritten. No scanner has passed it, so it is not available content.
+    expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-1'], bytes: bytes('other'), verifiedBy: IMPORTER })))
+      .toEqual({ status: 'refused', reason: 'ALREADY_DECIDED', state: 'digest_verified' })
+    await expect(admin.query(`UPDATE ue_imported_document_evidence SET verification_state = 'reference_only', verified_digest = NULL, verified_at = NULL, byte_size = NULL WHERE document_id = $1`, [docIds['VD-1']])).rejects.toThrow(/UE_IMPORTED_DOCUMENT_EVIDENCE_IMMUTABLE/)
+    expect(await run(ORG, () => evidence!.isImportedDocumentContentAvailable(ORG, docIds['VD-1']))).toBe(false)
+
+    // Use the actual intake and admission primitives under the same verified actor and native RLS.
+    // No scan-state or accepted-version metadata is fabricated in setup; the scanner/storage ports above are explicit limits.
+    const admit = async (documentId: string, content: string) => {
+      const opened = await intakeLifecycle!.openIntake({ organizationId: ORG, userId: IMPORTER, operation: 'append_version',
+        targetDocumentId: documentId, filename: 'synthetic-source.pdf', mimeType: 'application/pdf', bytes: Buffer.from(content) }, storage)
+      if (!opened.ok) throw new Error('Native intake was refused')
+      const checked = await intakeLifecycle!.checkIntakeForAcceptance({ organizationId: ORG, userId: IMPORTER,
+        intakeId: opened.intake.intakeId, operation: 'append_version', targetDocumentId: documentId }, storage)
+      if (!checked.ok || checked.replay) throw new Error('Native intake did not remain open')
+      const plan = await admission!.prepareImportedVersionAdmission({ organizationId: ORG, documentId, actorId: IMPORTER, intake: checked.intake }, storage)
+      return run(ORG, async () => {
+        const tx = state.tx as RLSTx
+        await tx.execute(sql`SELECT id FROM documents WHERE id=${documentId}::uuid AND organization_id=${ORG}::uuid FOR UPDATE`)
+        const latest = await tx.execute(sql`SELECT coalesce(max(version_no),0)::int AS n FROM document_versions
+          WHERE document_id=${documentId}::uuid AND organization_id=${ORG}::uuid`)
+        const versionNo = Number(Array.from(latest as unknown as Iterable<{ n: number }>)[0].n) + 1
+        const [version] = await tx.insert(documentVersions).values({ organizationId: ORG, documentId, versionNo,
+          storageKey: checked.intake.storageKey, contentHash: plan.contentHash, uploadedBy: IMPORTER,
+          metadata: admission!.importedVersionMetadata(plan) }).returning({ id: documentVersions.id })
+        await tx.execute(sql`UPDATE documents SET file_url=${`https://storage.example.test/${checked.intake.storageKey}`},updated_at=now()
+          WHERE id=${documentId}::uuid AND organization_id=${ORG}::uuid`)
+        await intakeLifecycle!.bindIntakeInTx(tx, { organizationId: ORG, userId: IMPORTER, intakeId: checked.intake.id,
+          documentId, versionId: version.id })
+        await admission!.commitImportedVersionAdmission(tx, plan, version.id)
+        await persistAtomicAudit(tx, { organizationId: ORG, userId: IMPORTER, action: 'document.version_append',
+          resourceType: 'documents', resourceId: documentId, details: { versionNo, contentHash: plan.contentHash } })
+        return version.id
+      })
+    }
+    await admit(docIds['VD-1'], 'form bytes')
+    verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.passed).toBe(false)
+    expect(verified.summary.documentsContentVerified).toBe(1)
+    await admit(docIds['VD-2'], 'letter bytes')
+    verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.passed).toBe(true)
+    expect(verified.summary.documentsContentVerified).toBe(2)
+    expect(state.scan).toHaveBeenCalledTimes(2)
+    expect(await run(ORG, () => evidence!.isImportedDocumentContentAvailable(ORG, docIds['VD-1']))).toBe(true)
+    expect((await rows(`SELECT count(*)::int AS n FROM public.audit_logs
+      WHERE organization_id=$1 AND action='ingestion.document_content.admitted'`, [ORG]))[0].n).toBe(2)
+  })
+
+  it('fails a batch that does not reconcile with its manifest, and records mismatched bytes as a mismatch (MIG-05, MIG-07)', async () => {
+    const SYS = 'reconcile-system'
+    const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: SYS, caseIds: ['R-1', 'R-2'], expectedDocumentCount: 1, declaredBy: IMPORTER }))
+    const result = await importAs(ORG, [record(ORG, 'R-1', { documents: [{ external_id: 'RD-1', name: 'R.pdf', file_type: 'pdf', file_url: 'https://files.example.test/r.pdf', sha256: sha('r bytes') }] }), record(ORG, 'R-3')], SYS, { sourceManifestId: declared.manifestId })
+    expect(result).toMatchObject({ status: 'completed', succeeded: 2 })
+    const doc = (await rows(`SELECT id::text id FROM documents WHERE organization_id = $1 AND external_document_id = 'RD-1'`, [ORG]))[0].id
+    expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: doc, bytes: new TextEncoder().encode('tampered'), verifiedBy: IMPORTER })))
+      .toMatchObject({ status: 'mismatch', state: 'digest_mismatch' })
+    const verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.passed).toBe(false)
+    expect(verified.checks.map((c) => c.check).sort()).toEqual(['document_digest_mismatch', 'source_manifest_missing_cases', 'source_manifest_unexpected_cases'])
+    expect(verified.checks.find((c) => c.check === 'source_manifest_missing_cases')?.details).toEqual(['R-2'])
+    expect(verified.checks.find((c) => c.check === 'source_manifest_unexpected_cases')?.details).toEqual(['R-3'])
+    // A document without a declared digest can never be verified.
+    const plain = (await rows(`SELECT id::text id FROM documents WHERE organization_id = $1 AND name = 'Phone note' LIMIT 1`, [ORG]))[0].id
+    expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: plain, bytes: new Uint8Array(), verifiedBy: IMPORTER })))
+      .toMatchObject({ status: 'refused', reason: 'SOURCE_DIGEST_REQUIRED' })
+  })
+
+  it('binds a source manifest to its organization: another organization cannot import against it', async () => {
+    const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: 'bound-system', caseIds: ['B-1'], expectedDocumentCount: 0, declaredBy: IMPORTER }))
+    await expect(importAs(OTHER, [record(OTHER, 'B-1')], 'bound-system', { sourceManifestId: declared.manifestId })).rejects.toBeDefined()
+    expect((await rows(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND external_case_id = 'B-1'`, [OTHER]))[0].n).toBe(0)
+  })
+
+  it('resolves people only through governed identity and quarantines anyone who does not resolve to exactly one active member (MIG-06)', async () => {
+    const ID_SYS = 'identity-system'
+    const STEWARD = `steward-${sfx}`
+    const MEMBER = `member-${sfx}`
+    await seedDeclaredCanonicalActor(admin, STEWARD, ORG, 'steward')
+    await seedDeclaredCanonicalActor(admin, MEMBER, ORG, 'member')
+    const declare = (external: string, user: string) => run(ORG, () => identity!.declarePersonCrosswalk({ organizationId: ORG, sourceSystem: ID_SYS, externalPersonId: external, userId: user, declaredBy: IMPORTER }))
+    expect(await declare('EXT-1', MEMBER)).toEqual({ declared: true })
+    expect(await declare('EXT-1', MEMBER)).toEqual({ declared: false })
+    await declare('EXT-2', MEMBER)
+    await declare('EXT-2', STEWARD)
+    expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.person_crosswalk.declared'`, [ORG]))[0].n).toBe(3)
+
+    const result = await importAs(ORG, [
+      record(ORG, 'ID-1', { grievant_external_id: 'EXT-1' }),
+      record(ORG, 'ID-2', { grievant_external_id: 'EXT-2' }),
+      record(ORG, 'ID-3', { grievant_user_id: `nobody-${sfx}` }),
+      record(ORG, 'ID-4', { assigned_to: 'Steward on the old system' }),
+      record(ORG, 'ID-5', { grievant_user_id: STEWARD, grievant_external_id: 'EXT-1' }),
+      record(ORG, 'ID-6', { grievant_user_id: MEMBER, grievant_external_id: 'EXT-1', representative_user_id: STEWARD }),
+      record(ORG, 'ID-7', { representative_user_id: MEMBER }),
+    ] as never, ID_SYS)
+    expect(result).toMatchObject({ status: 'partial', succeeded: 2, failed: 5 })
+
+    const linked = await rows(`SELECT g.external_case_id, g.represented_member_user_id member, g.grievant_name FROM grievances g WHERE g.organization_id = $1 AND g.source_system = $2 ORDER BY 1`, [ORG, ID_SYS])
+    expect(linked).toEqual([
+      { external_case_id: 'ID-1', member: MEMBER, grievant_name: 'Pat Member' },
+      { external_case_id: 'ID-6', member: MEMBER, grievant_name: 'Pat Member' },
+    ])
+    expect(await rows(`SELECT external_case_id, person_role, user_id, method FROM ue_ingestion_person_resolutions WHERE batch_id = $1 ORDER BY 1, 2`, [result.batchId])).toEqual([
+      { external_case_id: 'ID-1', person_role: 'member', user_id: MEMBER, method: 'crosswalk' },
+      { external_case_id: 'ID-6', person_role: 'member', user_id: MEMBER, method: 'directory' },
+      { external_case_id: 'ID-6', person_role: 'representative', user_id: STEWARD, method: 'directory' },
+    ])
+    // Ambiguous, unknown, conflicting, ungoverned and non-representative people are quarantined with the reason, never guessed.
+    expect(await rows(`SELECT external_case_id, person_role, reason_code FROM ue_ingestion_quarantined_records WHERE batch_id = $1 ORDER BY 1, 2`, [result.batchId])).toEqual([
+      { external_case_id: 'ID-2', person_role: 'member', reason_code: 'PERSON_AMBIGUOUS' },
+      { external_case_id: 'ID-3', person_role: 'member', reason_code: 'PERSON_UNRESOLVED' },
+      { external_case_id: 'ID-4', person_role: 'representative', reason_code: 'REPRESENTATIVE_UNGOVERNED' },
+      { external_case_id: 'ID-5', person_role: 'member', reason_code: 'PERSON_CONFLICT' },
+      { external_case_id: 'ID-7', person_role: 'representative', reason_code: 'NOT_A_REPRESENTATIVE' },
+    ])
+    expect((await rows(`SELECT count(*)::int n FROM grievances WHERE organization_id = $1 AND external_case_id IN ('ID-2','ID-3','ID-4','ID-5','ID-7')`, [ORG]))[0].n).toBe(0)
+    const verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
+    expect(verified.checks.find((c) => c.check === 'records_quarantined')).toMatchObject({ severity: 'error', count: 5 })
+    await expect(admin.query(`UPDATE ue_ingestion_person_crosswalk SET user_id = 'x' WHERE organization_id = $1`, [ORG])).rejects.toThrow(/UE_INGESTION_RECORD_IMMUTABLE/)
+  })
+
+  it('plans a dry run against what is stored and writes nothing at all (MIG-10)', async () => {
+    const tables = ['grievances', 'grievance_timeline_events', 'documents', 'document_versions', 'document_links', 'ingestion_batches', 'ingestion_records',
+      'ue_ingestion_batch_manifests', 'ue_ingestion_record_provenance', 'ue_imported_document_evidence', 'ue_ingestion_person_resolutions',
+      'ue_ingestion_quarantined_records', 'ue_ingestion_source_manifests', 'public.audit_logs']
+    const snapshot = async () => Object.fromEntries(await Promise.all(tables.map(async (t) => [t, (await rows(`SELECT count(*)::int n FROM ${t}`))[0].n])))
+    const before = await snapshot()
+    const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: SOURCE, caseIds: ['C-1', 'DRY-NEW'], expectedDocumentCount: 0, declaredBy: IMPORTER }))
+    const afterDeclare = await snapshot()
+    const dry = await importAs(ORG, [
+      record(ORG, 'DRY-NEW'),
+      record(ORG, 'C-1', { title: 'Title only a dry run proposes', documents: [{ external_id: 'D-1', name: 'Grievance form (signed).pdf', file_type: 'pdf', file_url: 'https://files.example.test/form.pdf' }] }),
+      record(ORG, 'E-1'),
+      record(ORG, 'P-1'),
+      record(ORG, 'DRY-Q', { grievant_user_id: `nobody-${sfx}` }),
+    ], SOURCE, { sourceManifestId: declared.manifestId, dryRun: true })
+    expect(dry).toMatchObject({ status: 'planned', dryRun: true, batchId: '', succeeded: 0 })
+    expect(dry.plan).toMatchObject({ persisted: false, counts: { insert: 1, update: 1, refuse: 2, quarantine: 1 } })
+    expect(dry.plan!.records.map((r) => [r.externalId, r.operation, r.reasons])).toEqual([
+      ['DRY-NEW', 'insert', []],
+      ['C-1', 'update', []],
+      ['E-1', 'refuse', ['CASE_CHANGED_AFTER_IMPORT']],
+      ['P-1', 'refuse', ['PLATFORM_CASE_WITH_SOURCE_KEY']],
+      ['DRY-Q', 'quarantine', ['member:PERSON_UNRESOLVED']],
+    ])
+    expect(dry.plan!.manifest).toEqual({ manifestId: declared.manifestId, missing: [], unexpected: [] })
+    // Nothing was written by the dry run: every count is what it was after the manifest declaration.
+    expect(await snapshot()).toEqual(afterDeclare)
+    expect(afterDeclare['ue_ingestion_source_manifests']).toBe(before['ue_ingestion_source_manifests'] + 1)
+    expect((await rows(`SELECT title FROM grievances WHERE organization_id = $1 AND external_case_id = 'C-1' AND source_system = $2`, [ORG, SOURCE]))[0].title).not.toBe('Title only a dry run proposes')
   })
 })

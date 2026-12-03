@@ -2105,6 +2105,11 @@ class Employers(BaseModel):
     class Meta:
         db_table = "employers"
         verbose_name = "Employers"
+        constraints = [
+            models.UniqueConstraint(fields=['organization_id', 'id'], name='employers_org_id_uq'),
+            models.CheckConstraint(name='employers_parent_not_self_ck', condition=models.expressions.RawSQL(
+                'parent_company_id IS NULL OR parent_company_id <> id', (), output_field=models.BooleanField())),
+        ]
 
 
 class Worksites(BaseModel):

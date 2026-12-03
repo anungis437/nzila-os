@@ -1,7 +1,7 @@
 /**
  * Advanced Data Table Component
  * 
- * Production-ready table with:
+ * Shared table with:
  * - Sorting (multi-column)
  * - Filtering (column-specific)
  * - Pagination
@@ -18,6 +18,8 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
+import { generateCSV } from "@/lib/csv-export";
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -68,6 +70,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 export interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
@@ -88,7 +91,7 @@ export function DataTableAdvanced<TData, TValue>({
   columns,
   data,
   searchKey,
-  searchPlaceholder = "Search...",
+  searchPlaceholder,
   onRowClick,
   onExport,
   enableRowSelection = true,
@@ -98,6 +101,11 @@ export function DataTableAdvanced<TData, TValue>({
   pageSize = 10,
   className,
 }: DataTableProps<TData, TValue>) {
+  const t = useTranslations('common.dataTable');
+  const columnLabel = (column: Column<TData, unknown>) => {
+    const label = (column.columnDef.meta as { label?: string } | undefined)?.label;
+    return label ?? (typeof column.columnDef.header === 'string' ? column.columnDef.header : column.id);
+  };
   const [sorting, setSorting] = React.useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({});
@@ -141,22 +149,16 @@ export function DataTableAdvanced<TData, TValue>({
 
     // Default CSV export
     if (format === "csv") {
-      const headers = table
-        .getAllColumns()
-        .filter((col) => col.getIsVisible())
-        .map((col) => col.id);
-      
-      const rows = table.getFilteredRowModel().rows.map((row) =>
-        headers.map((header) => {
-          const value = row.getValue(header);
-          return typeof value === "string" ? `"${value}"` : value;
-        })
-      );
-
-      const csv = [
-        headers.join(","),
-        ...rows.map((row) => row.join(",")),
-      ].join("\n");
+      const dataColumns = table.getVisibleLeafColumns().filter(column => typeof column.accessorFn === 'function');
+      const csv = generateCSV(table.getFilteredRowModel().rows, dataColumns.map(column => ({
+        header: columnLabel(column),
+        accessor: (row: Row<TData>) => {
+          const value = row.getValue<unknown>(column.id);
+          if (value == null) return null;
+          if (typeof value === 'string' || typeof value === 'number') return value;
+          return value instanceof Date ? value.toISOString() : JSON.stringify(value);
+        },
+      })));
 
       const blob = new Blob([csv], { type: "text/csv" });
       const url = window.URL.createObjectURL(blob);
@@ -171,19 +173,21 @@ export function DataTableAdvanced<TData, TValue>({
   return (
     <div className={cn("space-y-4", className)}>
       {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex flex-1 items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4">
           {/* Global Search */}
           {searchKey && (
             <div className="relative flex-1 max-w-sm">
               <Input
-                placeholder={searchPlaceholder}
+                placeholder={searchPlaceholder ?? t('searchPlaceholder')}
+                aria-label={searchPlaceholder ?? t('searchPlaceholder')}
                 value={globalFilter ?? ""}
                 onChange={(event) => setGlobalFilter(event.target.value)}
                 className="w-full"
               />
               {globalFilter && (
                 <button
+                  aria-label={t('clearSearch')}
                   onClick={() => setGlobalFilter("")}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
@@ -195,16 +199,16 @@ export function DataTableAdvanced<TData, TValue>({
 
           {/* Column Filters */}
           {enableColumnFilters && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            <Popover>
+              <PopoverTrigger asChild>
                 <Button variant="outline" size="sm">
                   <Filter className="mr-2 h-4 w-4" />
-                  Filters
+                  {t('filters')}
                 </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-[200px]">
-                <DropdownMenuLabel>Filter Columns</DropdownMenuLabel>
-                <DropdownMenuSeparator />
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[200px]" aria-label={t('filters')}>
+                <h3 className="mb-2 font-medium">{t('filterColumns')}</h3>
+                <hr className="mb-2" />
                 {table
                   .getAllColumns()
                   .filter((column) => column.getCanFilter())
@@ -212,7 +216,8 @@ export function DataTableAdvanced<TData, TValue>({
                     return (
                       <div key={column.id} className="px-2 py-1">
                         <Input
-                          placeholder={`Filter ${column.id}...`}
+                          placeholder={t('filterColumn', { column: columnLabel(column) })}
+                          aria-label={t('filterColumn', { column: columnLabel(column) })}
                           value={(column.getFilterValue() as string) ?? ""}
                           onChange={(event) =>
                             column.setFilterValue(event.target.value)
@@ -222,8 +227,8 @@ export function DataTableAdvanced<TData, TValue>({
                       </div>
                     );
                   })}
-              </DropdownMenuContent>
-            </DropdownMenu>
+              </PopoverContent>
+            </Popover>
           )}
         </div>
 
@@ -234,16 +239,16 @@ export function DataTableAdvanced<TData, TValue>({
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">
                 <Download className="mr-2 h-4 w-4" />
-                Export
+                {t('export')}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={() => exportData("csv")}>
-                Export as CSV
+                {t('exportCsv')}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => exportData("excel")}>
-                Export as Excel
-              </DropdownMenuItem>
+              {onExport && <DropdownMenuItem onClick={() => exportData("excel")}>
+                {t('exportExcel')}
+              </DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -252,12 +257,12 @@ export function DataTableAdvanced<TData, TValue>({
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">
                 <Settings2 className="mr-2 h-4 w-4" />
-                Columns
+                {t('columns')}
                 <ChevronDown className="ml-2 h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[200px]">
-              <DropdownMenuLabel>Toggle columns</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('toggleColumns')}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {table
                 .getAllColumns()
@@ -265,12 +270,12 @@ export function DataTableAdvanced<TData, TValue>({
                 .map((column) => {
                   return (
                     <DropdownMenuCheckboxItem
-                      key={column.id}
+                      key={columnLabel(column)}
                       className="capitalize"
                       checked={column.getIsVisible()}
                       onCheckedChange={(value) => column.toggleVisibility(!!value)}
                     >
-                      {column.id}
+                      {columnLabel(column)}
                     </DropdownMenuCheckboxItem>
                   );
                 })}
@@ -283,8 +288,7 @@ export function DataTableAdvanced<TData, TValue>({
       {enableRowSelection && table.getFilteredSelectedRowModel().rows.length > 0 && (
         <div className="flex items-center justify-between rounded-md bg-blue-50 px-4 py-2 text-sm text-blue-900">
           <span>
-            {table.getFilteredSelectedRowModel().rows.length} of{" "}
-            {table.getFilteredRowModel().rows.length} row(s) selected
+            {t('selection', { selected: table.getFilteredSelectedRowModel().rows.length, total: table.getFilteredRowModel().rows.length })}
           </span>
           <Button
             variant="ghost"
@@ -292,7 +296,7 @@ export function DataTableAdvanced<TData, TValue>({
             onClick={() => table.resetRowSelection()}
             className="h-8 text-blue-700 hover:text-blue-900"
           >
-            Clear selection
+            {t('clearSelection')}
           </Button>
         </div>
       )}
@@ -345,7 +349,7 @@ export function DataTableAdvanced<TData, TValue>({
                   colSpan={columns.length}
                   className="h-24 text-center"
                 >
-                  No results found.
+                  {t('noResults')}
                 </TableCell>
               </TableRow>
             )}
@@ -355,25 +359,24 @@ export function DataTableAdvanced<TData, TValue>({
 
       {/* Pagination */}
       {enablePagination && (
-        <div className="flex items-center justify-between px-2">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-2">
           <div className="flex-1 text-sm text-muted-foreground">
             {table.getFilteredSelectedRowModel().rows.length > 0 && (
               <span>
-                {table.getFilteredSelectedRowModel().rows.length} of{" "}
-                {table.getFilteredRowModel().rows.length} row(s) selected.
+                {t('selection', { selected: table.getFilteredSelectedRowModel().rows.length, total: table.getFilteredRowModel().rows.length })}
               </span>
             )}
           </div>
-          <div className="flex items-center space-x-6 lg:space-x-8">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-6 lg:gap-8">
             <div className="flex items-center space-x-2">
-              <p className="text-sm font-medium">Rows per page</p>
+              <p className="text-sm font-medium">{t('rowsPerPage')}</p>
               <Select
                 value={`${table.getState().pagination.pageSize}`}
                 onValueChange={(value) => {
                   table.setPageSize(Number(value));
                 }}
               >
-                <SelectTrigger className="h-8 w-[70px]">
+                <SelectTrigger className="h-8 w-[70px]" aria-label={t('rowsPerPage')}>
                   <SelectValue placeholder={table.getState().pagination.pageSize} />
                 </SelectTrigger>
                 <SelectContent side="top">
@@ -386,8 +389,7 @@ export function DataTableAdvanced<TData, TValue>({
               </Select>
             </div>
             <div className="flex w-[100px] items-center justify-center text-sm font-medium">
-              Page {table.getState().pagination.pageIndex + 1} of{" "}
-              {table.getPageCount()}
+              {t('page', { page: table.getState().pagination.pageIndex + 1, total: Math.max(1, table.getPageCount()) })}
             </div>
             <div className="flex items-center space-x-2">
               <Button
@@ -396,7 +398,7 @@ export function DataTableAdvanced<TData, TValue>({
                 onClick={() => table.setPageIndex(0)}
                 disabled={!table.getCanPreviousPage()}
               >
-                <span className="sr-only">Go to first page</span>
+                <span className="sr-only">{t('firstPage')}</span>
                 &lt;&lt;
               </Button>
               <Button
@@ -405,7 +407,7 @@ export function DataTableAdvanced<TData, TValue>({
                 onClick={() => table.previousPage()}
                 disabled={!table.getCanPreviousPage()}
               >
-                <span className="sr-only">Go to previous page</span>
+                <span className="sr-only">{t('previousPage')}</span>
                 &lt;
               </Button>
               <Button
@@ -414,7 +416,7 @@ export function DataTableAdvanced<TData, TValue>({
                 onClick={() => table.nextPage()}
                 disabled={!table.getCanNextPage()}
               >
-                <span className="sr-only">Go to next page</span>
+                <span className="sr-only">{t('nextPage')}</span>
                 &gt;
               </Button>
               <Button
@@ -423,7 +425,7 @@ export function DataTableAdvanced<TData, TValue>({
                 onClick={() => table.setPageIndex(table.getPageCount() - 1)}
                 disabled={!table.getCanNextPage()}
               >
-                <span className="sr-only">Go to last page</span>
+                <span className="sr-only">{t('lastPage')}</span>
                 &gt;&gt;
               </Button>
             </div>

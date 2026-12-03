@@ -151,7 +151,7 @@
 **Step 14**: Share the DPA  
 
 - "The Data Processing Agreement is ready for your legal team to redline. One round of edits is typical."
-- Hand off `docs/procurement/dpa.md`
+- Hand off `docs/categories/platform-and-operations/procurement/dpa.md` (unsigned template; not yet reviewed by legal counsel)
 
 ---
 
@@ -165,7 +165,7 @@
 
 | Objection | Response |
 |---|---|
-| "We already use [competitor]" | "What does their data residency look like? Most labour software hosts in the U.S. Canadian data stays in Azure Canada Central here." |
+| "We already use [competitor]" | "What does their data residency look like? Most labour software hosts in the U.S. Primary hosting here is Azure Canada Central; the region used for AI processing is being confirmed." |
 | "We can't afford to change systems" | "The 90-day pilot is designed to fit alongside your current process. You don't have to commit to replacing anything on day one." |
 | "Our stewards aren't tech-savvy" | "Alex's persona is based on real feedback. The mobile-first design was built for people who track grievances on their phone, not a laptop." |
 | "We need to get board approval" | "Diane's board report export is designed exactly for that. You'll have data to bring to the board before the pilot ends." |
@@ -176,8 +176,8 @@
 
 1. Send the demo follow-up package:
    - `docs/commercial/pilot-offer-cupe.md` — pilot terms
-   - `docs/procurement/vendor-questionnaire.md` — security questionnaire
-   - `docs/procurement/dpa.md` — data processing agreement template
+   - `docs/categories/platform-and-operations/procurement/vendor-questionnaire.md` — security questionnaire
+   - `docs/categories/platform-and-operations/procurement/dpa.md` — data processing agreement template (unsigned; not yet reviewed by legal counsel)
    - `docs/buyers/union-eyes-buyer-pack.md` — buyer pack
 
 2. Schedule: IT security review session (James persona)

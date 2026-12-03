@@ -15,7 +15,9 @@
 "use client";
 
 import * as React from "react";
-import { format } from "date-fns";
+import Link from "next/link";
+import { caseContinuationLabel,isFormalReferral,verifiedContinuationId } from "@/lib/cases/case-matter-state";
+import { useLocale, useTranslations } from "next-intl";
 import { ColumnDef, FilterFn } from "@tanstack/react-table";
 import {
   MoreHorizontal,
@@ -66,9 +68,6 @@ const priorityColor: Record<string, string> = {
   critical: "text-red-700 bg-red-100",
 };
 
-/** A faceted filter holds the chosen values; a row passes when its value is one of them. */
-const facetFilter: FilterFn<ClaimRow> = (row, id, value: unknown) => Array.isArray(value) && value.includes(row.getValue(id));
-
 export function ClaimListTable({
   data,
   onView,
@@ -78,6 +77,18 @@ export function ClaimListTable({
   loading: _loading = false,
 }: ClaimListTableProps) {
   const { typeLabel, statusLabel, priorityLabel } = useClaimLabels();
+  const locale = useLocale();
+  const t = useTranslations('claims.table');
+  const dateFormat = React.useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }), [locale]);
+  const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase(locale);
+  // The shared filter UI supplies text, while an external faceted caller may supply canonical values.
+  const facetFilter: FilterFn<ClaimRow> = (row, id, value: unknown) => {
+    const raw = String(row.getValue(id) ?? '');
+    if (Array.isArray(value)) return value.includes(raw);
+    if (typeof value !== 'string') return true;
+    const label = id === 'status' ? (caseContinuationLabel(row.original,locale) ?? statusLabel(raw)) : id === 'priority' ? priorityLabel(raw) : typeLabel(raw);
+    return normalize(`${raw} ${label}`).includes(normalize(value.trim()));
+  };
   const columns: ColumnDef<ClaimRow>[] = [
     {
       id: "select",
@@ -85,14 +96,14 @@ export function ClaimListTable({
         <Checkbox
           checked={table.getIsAllPageRowsSelected()}
           onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-          aria-label="Select all"
+          aria-label={t('selectAll')}
         />
       ),
       cell: ({ row }) => (
         <Checkbox
           checked={row.getIsSelected()}
           onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="Select row"
+          aria-label={t('selectRow')}
         />
       ),
       enableSorting: false,
@@ -100,8 +111,9 @@ export function ClaimListTable({
     },
     {
       accessorKey: "claimNumber",
+      meta: { label: t('claimNumber') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Claim #" />
+        <DataTableColumnHeader column={column} title={t('claimNumber')} />
       ),
       cell: ({ row }) => (
         <div className="font-medium">{row.original.claimNumber ?? "—"}</div>
@@ -109,22 +121,24 @@ export function ClaimListTable({
     },
     {
       accessorKey: "memberName",
+      meta: { label: t('member') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Member" />
+        <DataTableColumnHeader column={column} title={t('member')} />
       ),
       cell: ({ row }) => {
         const claim = row.original;
         if (claim.memberName !== null) return <span className="truncate">{claim.memberName}</span>;
         // The triage queue shows what a case is, never whose: the absence is the design, not a missing value.
         return (
-          <span className="text-sm text-gray-400">{claim.triageOnly ? "Triage queue" : claim.memberWithheld ? "Anonymous" : "—"}</span>
+          <span className="text-sm text-gray-600">{claim.triageOnly ? t('triageQueue') : claim.memberWithheld ? t('anonymous') : '—'}</span>
         );
       },
     },
     {
       accessorKey: "claimType",
+      meta: { label: t('type') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Type" />
+        <DataTableColumnHeader column={column} title={t('type')} />
       ),
       cell: ({ row }) => (
         <span>{row.original.claimType === null ? "—" : typeLabel(row.original.claimType)}</span>
@@ -132,20 +146,23 @@ export function ClaimListTable({
       filterFn: facetFilter,
     },
     {
-      accessorKey: "status",
+      id: "status",
+      accessorFn: claim => isFormalReferral(claim) ? claim.formalGrievanceStatus ?? "continuation_unavailable" : claim.status,
+      meta: { label: t('status') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Status" />
+        <DataTableColumnHeader column={column} title={t('status')} />
       ),
       cell: ({ row }) => {
-        const status = row.original.status;
-        return <Badge variant={statusVariant(status)}>{statusLabel(status)}</Badge>;
+        const status = isFormalReferral(row.original) ? row.original.formalGrievanceStatus ?? "continuation_unavailable" : row.original.status;
+        return <Badge variant={statusVariant(status)}>{caseContinuationLabel(row.original,locale) ?? statusLabel(status)}</Badge>;
       },
       filterFn: facetFilter,
     },
     {
       accessorKey: "priority",
+      meta: { label: t('priority') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Priority" />
+        <DataTableColumnHeader column={column} title={t('priority')} />
       ),
       cell: ({ row }) => {
         const priority = row.original.priority;
@@ -155,35 +172,38 @@ export function ClaimListTable({
     },
     {
       accessorKey: "incidentDate",
+      meta: { label: t('incidentDate') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Incident Date" />
+        <DataTableColumnHeader column={column} title={t('incidentDate')} />
       ),
       cell: ({ row }) => {
         const date = row.original.incidentDate;
-        return date === null ? "—" : format(date, "MMM d, yyyy");
+        return date === null ? "—" : dateFormat.format(date);
       },
     },
     {
       accessorKey: "assignedToName",
-      header: "Assigned To",
+      meta: { label: t('assignedTo') },
+      header: t('assignedTo'),
       cell: ({ row }) => {
         const claim = row.original;
-        if (!claim.assigned) return <span className="text-sm text-gray-400">Unassigned</span>;
+        if (!claim.assigned) return <span className="text-sm text-gray-600">{t('unassigned')}</span>;
         return (
           <div className="flex items-center gap-1">
             <User className="h-3 w-3 text-gray-400" />
-            <span className="text-sm">{claim.assignedToName ?? "Assigned"}</span>
+            <span className="text-sm">{claim.assignedToName ?? t('assigned')}</span>
           </div>
         );
       },
     },
     {
       accessorKey: "createdAt",
+      meta: { label: t('created') },
       header: ({ column }) => (
-        <DataTableColumnHeader column={column} title="Created" />
+        <DataTableColumnHeader column={column} title={t('created')} />
       ),
       cell: ({ row }) => {
-        return format(row.original.createdAt, "MMM d, yyyy");
+        return dateFormat.format(row.original.createdAt);
       },
     },
     {
@@ -195,43 +215,44 @@ export function ClaimListTable({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Open menu</span>
+                <span className="sr-only">{t('openMenu')}</span>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+              <DropdownMenuLabel>{t('actions')}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               {onView && (
                 <DropdownMenuItem onClick={() => onView(claim)}>
                   <Eye className="mr-2 h-4 w-4" />
-                  View Details
+                  {t('viewDetails')}
                 </DropdownMenuItem>
               )}
-              {onEdit && (
+              {!claim.triageOnly && verifiedContinuationId(claim) && <DropdownMenuItem asChild><Link href={`/${locale}/dashboard/grievances/${encodeURIComponent(verifiedContinuationId(claim)!)}`}>{locale.startsWith('fr') ? 'Ouvrir le grief formel' : 'Open formal grievance'}</Link></DropdownMenuItem>}
+              {onEdit && !isFormalReferral(claim) && (
                 <DropdownMenuItem onClick={() => onEdit(claim)}>
                   <Edit className="mr-2 h-4 w-4" />
-                  Edit
+                  {t('edit')}
                 </DropdownMenuItem>
               )}
-              {onStatusChange && (
+              {onStatusChange && !isFormalReferral(claim) && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={() => onStatusChange(claim.claimId, "under_review")}
                   >
                     <Clock className="mr-2 h-4 w-4" />
-                    Mark In Review
+                    {t('markReview')}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => onStatusChange(claim.claimId, "resolved")}
                   >
                     <CheckCircle className="mr-2 h-4 w-4" />
-                    Mark Resolved
+                    {t('markResolved')}
                   </DropdownMenuItem>
                 </>
               )}
-              {onDelete && (
+              {onDelete && !isFormalReferral(claim) && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -239,7 +260,7 @@ export function ClaimListTable({
                     className="text-red-600"
                   >
                     <Trash className="mr-2 h-4 w-4" />
-                    Delete
+                    {t('delete')}
                   </DropdownMenuItem>
                 </>
               )}
@@ -255,7 +276,7 @@ export function ClaimListTable({
       columns={columns}
       data={data}
       searchKey="memberName"
-      searchPlaceholder="Search by member name..."
+      searchPlaceholder={t('searchMembers')}
       enableRowSelection
       enableColumnFilters
       enablePagination

@@ -10,6 +10,7 @@ import { grievances } from "@/db/schema/domains/claims/grievances";
 import { grievanceEvents } from "@/db/schema/domains/claims/grievance-lifecycle";
 import { withApi, ApiError, zUUID } from '@/lib/api/framework';
 import { getCaseActor, requireKernelCaseAction } from '@/lib/cases/case-authorization';
+import { prepareGrievanceWorkflowIn } from '@/lib/procedural-rules/case-workflow';
 import { persistAtomicAudit } from "@/lib/audit/atomic-audit";
 import { buildUnionEvidencePack } from '@/lib/evidence';
 import { settleUnionEvidencePack } from '@/lib/evidence-settlement';
@@ -95,7 +96,11 @@ export const PATCH = withApi(
       const result = validateTransition(context);
       if (!result.allowed) return { response: standardErrorResponse(ErrorCode.VALIDATION_ERROR, result.reason ?? "Invalid transition") };
 
+      const procedure = await prepareGrievanceWorkflowIn(tx, { userId, organizationId }, grievance, newStatus);
+      if (!procedure.allowed) return { response: standardErrorResponse(ErrorCode.CONFLICT, 'Procedural calculation requires review before this transition.', { calculations: procedure.calculations }) };
+
       const rows = await tx.update(grievances).set({ status: newStatus, updatedAt: new Date(),
+        ...(newStatus === 'filed' && !grievance.filedDate ? { filedDate: new Date() } : {}),
         ...(unifiedTarget === 'resolved' ? { resolvedAt: new Date() } : {}),
         ...(unifiedTarget === 'closed' ? { closedAt: new Date() } : {}),
       }).where(and(eq(grievances.id, grievanceId), eq(grievances.organizationId, organizationId),
@@ -109,7 +114,7 @@ export const PATCH = withApi(
       await persistAtomicAudit(tx, { organizationId, userId, action: 'grievance.status_change',
         resourceType: 'grievances', resourceId: grievanceId,
         details: { previousState: { status: currentStatus }, newState: { status: newStatus },
-          reason: notes ?? null, ...(intakeAction ? { intakeAction } : {}) } });
+          reason: notes ?? null, procedure: { mode: procedure.mode, ruleSet: procedure.ruleSet ?? null, stages: procedure.stages ?? null }, ...(intakeAction ? { intakeAction } : {}) } });
       return { updated: rows[0], currentStatus };
     });
     if ('response' in outcome) return outcome.response;

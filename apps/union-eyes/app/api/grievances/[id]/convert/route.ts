@@ -26,6 +26,8 @@ import {
   standardSuccessResponse,
 } from "@/lib/api/standardized-responses";
 import { eq, and } from "drizzle-orm";
+import { prepareGrievanceWorkflowIn } from '@/lib/procedural-rules/case-workflow';
+import { currentBinding } from '@/lib/procedural-rules/grievance-procedure';
 import { randomBytes } from 'crypto';
 
 const convertSchema = z.object({
@@ -103,8 +105,18 @@ export const POST = withApi(
     let result;
     try {
       result = await withRLSContext({ organizationId }, async (tx) => {
+        const [locked] = await tx.select().from(grievances).where(and(eq(grievances.id, intakeId), eq(grievances.organizationId, organizationId))).for('update');
+        if (!locked) throw ApiError.notFound('Intake');
+        if (locked.status !== intake.status) throw ApiError.conflict('The intake changed while it was being converted');
         // The kernel decides this actor may move this intake: a live assignment or mandate, never a role rank.
         await requireKernelCaseAction(tx, { userId, organizationId }, intakeId, 'case:transition');
+        // Representation and procedural evidence belongs to the existing case identifier. Never clone a governed
+        // intake into an immediately filed case that loses those records; its authorized status route files in place.
+        const binding = await currentBinding(tx, { userId, organizationId }, intakeId);
+        if (binding || locked.type === 'group' || locked.type === 'policy' || locked.isGroupGrievance) {
+          throw ApiError.conflict('File this prepared grievance in place so its procedural and representation evidence is retained.', { code: 'file_prepared_grievance_in_place' });
+        }
+        await prepareGrievanceWorkflowIn(tx, { userId, organizationId }, locked, 'filed');
         // Mark the intake as converted, but only from the status that was validated: a second conversion that raced this one finds it already moved.
         const converted = await tx
           .update(grievances)

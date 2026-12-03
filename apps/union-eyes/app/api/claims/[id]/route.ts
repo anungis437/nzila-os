@@ -2,10 +2,8 @@
  * CRUD item route for claims
  * Custom GET to include member contact info via JOIN.
  */
-import { crudRoutes } from '@/lib/api/crud-factory';
 import { withApi } from '@/lib/api/with-api';
 import { ApiError } from '@/lib/api/errors';
-import { claims } from '@/db/schema';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { getCaseActor, findReadableCase, redactCaseRow } from '@/lib/cases/case-authorization';
 import { claimDetailQuery } from '@/lib/cases/claim-detail-query';
@@ -38,21 +36,20 @@ const GET = withApi(
       return rows[0] ? { row: rows[0] as unknown as ClaimDetailWire, visibility: readable.visibility } : null;
     });
     if (!found) throw ApiError.notFound('Claim not found');
-    return { data: redactCaseRow(found.row, found.visibility) };
+    return { data: redactCaseRow(found.row, found.visibility, actor.userId) };
   },
 );
 
-// PATCH and DELETE from CRUD factory — status is FSM-governed, block direct mutation
-const { PATCH, DELETE } = crudRoutes({
-  table: claims,
-  pk: 'claimNumber',
-  tags: ["Claims"],
-  orgScoped: true,
-  itemRoute: true,
-  readRole: 'member',
-  writeRole: 'steward',
-  writableFields: ['claimType', 'description', 'incidentDate', 'location', 'desiredOutcome', 'witnessesPresent', 'witnessDetails', 'previouslyReported', 'previousReportDetails', 'priority', 'isAnonymous', 'claimAmount'],
-  blockedPatchFields: ['status'],
-}) as any as { PATCH: typeof GET; DELETE: typeof GET };
+// This alias executes the exact canonical case handler, including its current case authority,
+// strict field contract and atomic audit. The handler resolves this route's server-owned `id`
+// parameter as the same public UUID; claim numbers and internal primary keys are not aliases.
+export { PATCH } from '../../cases/[caseId]/route';
 
-export { GET, PATCH, DELETE };
+// A case and its history are retained. Closure/withdrawal must use the governed lifecycle;
+// neither an administrator title nor a generic CRUD request grants a destructive operation.
+export const DELETE = withApi(
+  { auth: { required: true, minRole: 'member' }, openapi: { tags: ['Claims'], summary: 'Case records are retained' } },
+  async () => { throw ApiError.conflict('Case records are retained and cannot be deleted. Use the governed case lifecycle.'); },
+);
+
+export { GET };

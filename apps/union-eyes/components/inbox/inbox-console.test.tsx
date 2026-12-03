@@ -19,8 +19,8 @@ const stamp = '2026-05-31T12:00:00.000Z'
 const success = (data: unknown) => ({ success: true, data, timestamp: stamp })
 const failure = (code: string, message: string) => ({ code, message, timestamp: stamp, traceId: 't-1' })
 
-// GET /api/claims: the crud factory's list, { data: rows, pagination } inside the withApi body.
-const claimsList = (rows: unknown[]) => success({ data: rows, pagination: { page: 1, limit: 100, total: rows.length, totalPages: 1 } })
+// Canonical /api/cases collection: scoped full-read rows plus fixed triage metadata.
+const claimsList = (rows: unknown[]) => success({ data: rows })
 const claim = (overrides: Record<string, unknown> = {}) => ({
   claimId: '3f2d9c1e-7b6a-4d5e-8c9f-0a1b2c3d4e5f',
   claimNumber: 'CLM-20260530-0001',
@@ -80,7 +80,7 @@ afterEach(() => {
 
 describe('inbox console', () => {
   it('lists new claim submissions and notifications read from the shapes the routes answer, and opens each where it belongs', async () => {
-    stubFetch((url) => (url.pathname === '/api/claims' ? { body: claimsList([claim()]) } : { body: notificationsBody([notification()]) }))
+    stubFetch((url) => (url.pathname === '/api/cases' ? { body: claimsList([claim()]) } : { body: notificationsBody([notification()]) }))
     const user = userEvent.setup()
     renderInbox()
     expect(await screen.findByText(/grievance discipline: Suspended without notice/)).toBeInTheDocument()
@@ -94,7 +94,7 @@ describe('inbox console', () => {
   })
 
   it('does not offer a "Convert" that only opens a blank claim form', async () => {
-    stubFetch((url) => (url.pathname === '/api/claims' ? { body: claimsList([claim()]) } : { body: notificationsBody([]) }))
+    stubFetch((url) => (url.pathname === '/api/cases' ? { body: claimsList([claim()]) } : { body: notificationsBody([]) }))
     renderInbox()
     await screen.findByText(/grievance discipline: Suspended without notice/)
     expect(screen.queryByRole('button', { name: 'Convert' })).not.toBeInTheDocument()
@@ -102,7 +102,7 @@ describe('inbox console', () => {
 
   it('lists only claims that are new submissions (the route does not filter by status), at the urgency the claim states', async () => {
     stubFetch((url) =>
-      url.pathname === '/api/claims'
+      url.pathname === '/api/cases'
         ? { body: claimsList([claim({ priority: 'critical' }), claim({ claimId: 'c-closed', status: 'closed', description: 'An old closed matter' })]) }
         : { body: notificationsBody([]) },
     )
@@ -117,7 +117,7 @@ describe('inbox console', () => {
   it('says one source could not be read, and keeps what the other returned', async () => {
     let claimReads = 0
     stubFetch((url) => {
-      if (url.pathname === '/api/claims') {
+      if (url.pathname === '/api/cases') {
         claimReads += 1
         return claimReads === 1 ? { status: 500, body: failure('INTERNAL_ERROR', 'The claims register is unavailable') } : { body: claimsList([claim()]) }
       }
@@ -133,7 +133,7 @@ describe('inbox console', () => {
   })
 
   it('does not call an unreadable inbox "no signals yet"', async () => {
-    stubFetch((url) => (url.pathname === '/api/claims' ? 'network' : { status: 500, body: failure('INTERNAL_ERROR', 'Notifications are unavailable') }))
+    stubFetch((url) => (url.pathname === '/api/cases' ? 'network' : { status: 500, body: failure('INTERNAL_ERROR', 'Notifications are unavailable') }))
     renderInbox()
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Notifications are unavailable')
@@ -142,9 +142,18 @@ describe('inbox console', () => {
   })
 
   it('says "no signals" only when both sources answered and neither had anything', async () => {
-    stubFetch((url) => (url.pathname === '/api/claims' ? { body: claimsList([]) } : { body: notificationsBody([]) }))
+    stubFetch((url) => (url.pathname === '/api/cases' ? { body: claimsList([]) } : { body: notificationsBody([]) }))
     renderInbox()
     expect(await screen.findByText(enCA.inboxConsole.empty.noSignalsTitle)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+})
+
+it('uses the canonical case read and keeps triage metadata free of narrative and case links',async()=>{
+ const request=stubFetch(url=>url.pathname==='/api/cases'?{body:claimsList([claim({triageOnly:true,description:'PRIVATE TRIAGE NARRATIVE',formalGrievanceId:'private-formal',memberName:'PRIVATE MEMBER'})])}:{body:notificationsBody([])})
+ renderInbox()
+ expect(await screen.findByText(/grievance discipline:/)).toBeInTheDocument()
+ expect(screen.queryByText(/PRIVATE/)).not.toBeInTheDocument()
+ expect(screen.queryByRole('button',{name:/Review case/})).not.toBeInTheDocument()
+ expect(request).toHaveBeenCalledWith('/api/cases?status=submitted')
 })

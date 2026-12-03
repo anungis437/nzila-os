@@ -28,6 +28,8 @@ const callers = {
   organization_members: 'lib/services/member-access-revocation-service.ts',
   organizations: 'app/api/organizations/route.ts',
   pilot_applications: 'app/api/pilot/apply/[id]/commercial-transition/route.ts',
+  // The signed inbound route records a verified delivery as the system principal (platform 0092).
+  ue_integration_inbound_deliveries: 'lib/integrations/inbound/signed-delivery.ts',
   reserved_matter_votes: 'app/api/governance/reserved-matters/[id]/class-b-vote/route.ts',
   union_density: 'lib/services/external-data/wage-enrichment-service.ts',
   user_notification_preferences: 'app/api/notifications/preferences/route.ts',

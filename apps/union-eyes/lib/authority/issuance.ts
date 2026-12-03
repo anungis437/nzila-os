@@ -144,7 +144,7 @@ export interface IssuanceDecision {
   policyVersion: string
 }
 
-const HOLDER_CAPACITIES: Readonly<Record<IssuanceDomain, readonly Capacity[]>> = {
+export const HOLDER_CAPACITIES: Readonly<Record<IssuanceDomain, readonly Capacity[]>> = {
   supervisory: ['chief_steward', 'officer', 'executive'],
   financial: ['financial_officer', 'executive', 'trustee', 'auditor'],
   governance_review: ['member'],

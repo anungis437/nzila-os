@@ -13,7 +13,6 @@
  */
 import { NextResponse } from 'next/server'
 import { withApi } from '@/lib/api/framework'
-import { withSystemContext } from '@/lib/db/with-rls-context'
 import { runDeadlineReminderWorker } from '@/lib/deadline-engine'
 
 export const dynamic = 'force-dynamic'
@@ -29,7 +28,7 @@ export const POST = withApi(
   },
   async () => {
     // The worker's queue, execution and convergence tables are SYSTEM-scoped work state.
-    const result = await withSystemContext(() => runDeadlineReminderWorker())
+    const result = await runDeadlineReminderWorker()
     return NextResponse.json(result)
   },
 )

@@ -5,8 +5,8 @@
  * consent tracking, and document storage
  */
 
-import { pgTable, uuid, text, timestamp, jsonb, boolean, integer } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { pgTable, uuid, text, timestamp, jsonb, boolean, integer, check, uniqueIndex, index } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
 
 // Contact Preferences
 export const memberContactPreferences = pgTable('member_contact_preferences', {
@@ -237,8 +237,13 @@ export const memberHistoryEvents = pgTable('member_history_events', {
   id: uuid('id').primaryKey().defaultRandom(),
   
   // Member Reference
-  userId: uuid('user_id').notNull(),
+  // Historical UUID values are retained as text, but are not assumed to identify a canonical account.
+  userId: text('user_id').notNull(),
   organizationId: uuid('organization_id').notNull(),
+  identityState: text('identity_state').notNull().default('legacy_unresolved'),
+  operationId: uuid('operation_id'),
+  supersedesEventId: uuid('supersedes_event_id'),
+  correctionReason: text('correction_reason'),
   
   // Event Details
   eventType: text('event_type').notNull(), // status_change, profile_update, case_filed, document_added, payment, election
@@ -273,7 +278,16 @@ export const memberHistoryEvents = pgTable('member_history_events', {
   // Audit
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: text('created_by'),
-});
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+}, (t) => [
+  check('member_history_identity_state_check', sql`${t.identityState} IN ('legacy_unresolved', 'canonical')`),
+  check('member_history_canonical_record_check', sql`${t.identityState} <> 'canonical' OR (${t.operationId} IS NOT NULL AND ${t.actorId} IS NOT NULL AND btrim(${t.actorId}) <> '' AND ${t.createdBy} IS NOT NULL AND ${t.createdBy} = ${t.actorId} AND btrim(${t.userId}) <> '' AND ${t.isPublic} = false AND ${t.isPublic} IS NOT NULL AND ${t.visibleToMember} IS NOT NULL)`),
+  check('member_history_correction_check', sql`${t.supersedesEventId} IS NULL OR (${t.identityState} = 'canonical' AND ${t.correctionReason} IS NOT NULL AND btrim(${t.correctionReason}) <> '' AND ${t.supersedesEventId} <> ${t.id})`),
+  check('member_history_legacy_unresolved_check', sql`${t.identityState} <> 'legacy_unresolved' OR (${t.operationId} IS NULL AND ${t.supersedesEventId} IS NULL AND ${t.correctionReason} IS NULL)`),
+  uniqueIndex('member_history_operation_idx').on(t.organizationId, t.operationId).where(sql`${t.operationId} IS NOT NULL`),
+  uniqueIndex('member_history_successor_idx').on(t.supersedesEventId).where(sql`${t.supersedesEventId} IS NOT NULL`),
+  index('member_history_order_idx').on(t.organizationId, t.userId, t.eventDate, t.id),
+]);
 
 // Relations
 export const memberContactPreferencesRelations = relations(memberContactPreferences, () => ({

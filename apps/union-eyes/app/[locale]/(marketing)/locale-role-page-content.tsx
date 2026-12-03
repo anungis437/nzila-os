@@ -52,7 +52,7 @@ export default async function LocaleRolePageContent({
   }));
 
   return (
-    <main className="min-h-screen">
+    <div className="min-h-screen">
       {/* Hero */}
       <section className="pt-32 pb-20 bg-navy text-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
@@ -137,6 +137,6 @@ export default async function LocaleRolePageContent({
           </ScrollReveal>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

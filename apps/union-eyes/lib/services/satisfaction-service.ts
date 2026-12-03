@@ -15,6 +15,7 @@ import { satisfactionSurveys, satisfactionSurveyResponded } from '@/db/schema';
 import { eq, and, avg, count, desc, sql, inArray } from 'drizzle-orm';
 import { logger } from '@/lib/logger';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { ApiError } from '@/lib/api/errors';
 import type { RLSTx } from '@/lib/db/with-rls-context';
 import type { NewSatisfactionSurvey, SatisfactionSurvey } from '@/db/schema';
 
@@ -205,12 +206,18 @@ export async function submitSatisfactionRatings(
   ratings: SatisfactionRatings,
   organizationId?: string
 ): Promise<SatisfactionSurvey> {
+  if (ratings.isAnonymous === true) {
+    throw ApiError.capabilityUnavailable('Anonymous responses are currently unavailable. You may decline the survey or explicitly submit a named response.');
+  }
   try {
     // Verify ownership
     const survey = await getSatisfactionSurvey(surveyId);
     if (!survey || (organizationId && survey.organizationId !== organizationId)) throw new Error('Survey not found');
     if (survey.memberId !== memberId) throw new Error('Not authorized to submit this survey');
     if (survey.status === 'completed') throw new Error('Survey already completed');
+    if (survey.isAnonymous === true && ratings.isAnonymous !== false) {
+      throw ApiError.capabilityUnavailable('Anonymous responses are currently unavailable. A named response requires an explicit choice.');
+    }
 
     // Calculate overall score
     const ratingValues = [

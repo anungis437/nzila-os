@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {PgDialect} from 'drizzle-orm/pg-core';
+import type {SQL} from 'drizzle-orm';
 
 const m = vi.hoisted(() => ({
   auth: vi.fn(),
+  execute: vi.fn(async (_query:unknown)=>[{total:1,active:1,cnt:0}]),
   access: vi.fn(),
   canRead: vi.fn(),
   canAdminister: vi.fn(),
@@ -20,7 +23,7 @@ vi.mock('@/db/schema-organizations', () => ({ organizations: { id: 'id' } }));
 vi.mock('@/db/db', () => ({
   db: {
     select: () => ({ from: () => ({ where: () => ({ limit: () => Promise.resolve([m.row]) }) }) }),
-    execute: vi.fn(async () => [{ total: 1, active: 1, cnt: 0 }]),
+    execute: m.execute,
   },
 }));
 
@@ -44,7 +47,8 @@ describe('organizations/current', () => {
     const { GET } = await import('../organizations/current/route');
     const body = await (await GET()).json();
     expect(body.data.name).toBe('Local 1');
-    for (const key of ['settings', 'billing_contact_id', 'subscription_tier', 'created_by', 'legacy_org_id']) expect(body.data).not.toHaveProperty(key);
+    expect(m.execute.mock.calls.map(([query])=>new PgDialect().sqlToQuery(query as SQL).sql).join(' ')).not.toMatch(/FROM claims|FROM grievances/);
+    for (const key of ['settings', 'billing_contact_id', 'subscription_tier', 'created_by', 'legacy_org_id','activeClaims','totalClaims']) expect(body.data).not.toHaveProperty(key);
   });
 
   it('returns them to an administrator of the organization', async () => {
@@ -53,6 +57,8 @@ describe('organizations/current', () => {
     const body = await (await GET()).json();
     expect(body.data.billing_contact_id).toBe('billing-user');
     expect(body.data.settings).toEqual({ secret: 'x' });
+    expect(body.data).toMatchObject({activeClaims:1,totalClaims:1});
+    expect(m.execute.mock.calls.map(([query])=>new PgDialect().sqlToQuery(query as SQL).sql).join(' ')).toContain('FROM claims c');
   });
 
   it('answers 404 to someone who holds no membership in the organization', async () => {

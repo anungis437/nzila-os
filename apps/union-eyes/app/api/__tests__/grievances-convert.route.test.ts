@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
+  prepareWorkflow: vi.fn(), currentBinding: vi.fn(), recordBinding: vi.fn(),
   requireKernelCaseAction: vi.fn(),
   db: { select: vi.fn(), update: vi.fn(), insert: vi.fn() },
   withRLSContext: vi.fn(),
@@ -15,6 +16,8 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
 vi.mock('@/lib/cases/case-authorization', () => ({ requireKernelCaseAction: m.requireKernelCaseAction }));
 vi.mock('@/db/db', () => ({ db: m.db }));
+vi.mock('@/lib/procedural-rules/case-workflow', () => ({ prepareGrievanceWorkflowIn: m.prepareWorkflow }));
+vi.mock('@/lib/procedural-rules/grievance-procedure', () => ({ currentBinding: m.currentBinding, recordProcedureBindingIn: m.recordBinding }));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.persistAtomicAudit }));
 vi.mock('@/lib/audit-logger', () => ({
@@ -51,14 +54,15 @@ function convertRequest(body: unknown) {
 describe('grievances/[id]/convert route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    m.prepareWorkflow.mockResolvedValue({ allowed: true, mode: 'legacy', calculations: [] });
+    m.currentBinding.mockResolvedValue(null);
+    m.recordBinding.mockResolvedValue(undefined);
     resetCaller();
     caller.params = { id: INTAKE };
 
     m.requireKernelCaseAction.mockResolvedValue(undefined);
 
-    m.db.select = vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: vi.fn(async () => [{
+    const intakeRows = [{
           id: INTAKE,
           grievanceNumber: 'INT-1',
           status: 'draft',
@@ -72,9 +76,9 @@ describe('grievances/[id]/convert route', () => {
           representedMemberUserId: '44444444-4444-4444-8444-444444444444',
           isConfidential: true,
           hasLegalImplications: true,
-        }]),
-      })),
-    }));
+
+    }];
+    m.db.select = vi.fn(() => ({ from: vi.fn(() => ({ where: vi.fn(() => Object.assign(Promise.resolve(intakeRows), { for: vi.fn(async () => intakeRows) })) })) }));
 
     m.db.update = vi.fn(() => ({ set: vi.fn(() => ({ where: vi.fn(() => ({ returning: vi.fn(async () => [{ id: INTAKE }]) })) })) }));
     m.db.insert = vi.fn(() => ({
@@ -170,4 +174,12 @@ describe('grievances/[id]/convert route', () => {
     const response = await POST(convertRequest({ priority: 'urgent' }));
     expect(response.status).toBe(500);
   });
+  it('does not clone a prepared governed case and lose its evidence', async () => {
+    m.currentBinding.mockResolvedValue({ id: 'binding-1' });
+    const { POST } = await loadRoute();
+    expect((await POST(convertRequest({}))).status).toBe(409);
+    expect(m.db.update).not.toHaveBeenCalled();
+    expect(m.db.insert).not.toHaveBeenCalled();
+  });
+
 });

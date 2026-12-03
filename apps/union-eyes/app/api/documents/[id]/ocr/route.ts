@@ -21,6 +21,7 @@ import { extractTextFromBytes } from '@/lib/documents/ocr-extract';
 import { recordMachineExtraction } from '@/lib/documents/transcripts';
 import { logger } from '@/lib/logger';
 import { isBlobPathOwnedByOrganization } from '@/lib/services/document-blob-integrity-service';
+import { importedVersionContentAdmitted } from '@/lib/ingestion/document-admission-contract';
 
 const DOCUMENT_BLOB_CONTAINER = process.env.AZURE_BLOB_CONTAINER ?? 'union-eyes';
 
@@ -47,19 +48,21 @@ export const POST = withApi(
       if (!authority.decision.allowed) return { kind: 'denied' as const };
 
       const [document] = await tx
-        .select({ mimeType: documents.mimeType, fileType: documents.fileType })
+        .select({ mimeType: documents.mimeType, fileType: documents.fileType, importBatchId: documents.importBatchId })
         .from(documents)
         .where(and(eq(documents.id, authority.documentId), eq(documents.organizationId, organizationId)))
         .limit(1);
       const [version] = await tx
-        .select({ storageKey: documentVersions.storageKey, contentHash: documentVersions.contentHash })
+        .select({ id: documentVersions.id, storageKey: documentVersions.storageKey, contentHash: documentVersions.contentHash })
         .from(documentVersions)
         .where(and(eq(documentVersions.organizationId, organizationId), eq(documentVersions.documentId, authority.documentId)))
         .orderBy(desc(documentVersions.versionNo))
         .limit(1);
+      if (document?.importBatchId && (!version || !await importedVersionContentAdmitted(tx, { organizationId, documentId, versionId: version.id }))) return { kind: 'unadmitted' as const };
       return { kind: 'ready' as const, authority, document, version };
     });
     if (prepared.kind === 'not_found') return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
+    if (prepared.kind === 'unadmitted') return standardErrorResponse(ErrorCode.CONFLICT, 'Imported document content has not been admitted');
     // The reason is deliberately not returned: it would tell a caller which relationship or grant they lack.
     if (prepared.kind === 'denied') return standardErrorResponse(ErrorCode.FORBIDDEN, 'You are not authorized to process this document');
 

@@ -1,3 +1,4 @@
+import { recordIntakeProcedureReviewIn } from '@/lib/procedural-rules/grievance-procedure'
 import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 /**
  * CRUD collection route for claims
@@ -7,14 +8,19 @@ import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
  * timeline, transition, notes, export). This endpoint remains for
  * portal and mobile backward compatibility.
  */
-import { crudRoutes } from '@/lib/api/crud-factory'
+import { getTableColumns,inArray, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { parseCrudPagination } from '@/lib/api/pagination'
+import { formalContinuationReadColumns, formalContinuationReadJoins } from '@/lib/cases/formal-continuation-read'
 import { withApi } from '@/lib/api/with-api'
 import { ApiError } from '@/lib/api/errors'
 import { claims } from '@/db/schema'
 import { withRLSContext } from '@/lib/db/with-rls-context'
 import { allocateClaimNumber } from '@/lib/claims/claim-number'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
-import { requireCaseFilingCapacity } from '@/lib/cases/case-authorization'
+import { requireCaseFilingCapacity,getCaseActor,caseReadScope } from '@/lib/cases/case-authorization'
+import { decideCaseCapabilitiesBatch } from '@/lib/authority/store/route-adapter'
+import {memberCaseListView,type CaseListRow}from '@/lib/cases/case-list'
 import { z } from 'zod'
 
 const claimCreateSchema = z
@@ -72,17 +78,30 @@ const claimCreateSchema = z
 
 export const dynamic = 'force-dynamic'
 
-const { GET } = crudRoutes({
-  table: claims,
-  pk: 'claimId',
-  tags: ['Claims'],
-  orgScoped: true,
-  ownerColumn: 'memberId',
-  readRole: 'member',
-  writeRole: 'steward',
+/** Preserve the legacy complete pagination contract with an authorized, fixed member projection. */
+export const GET = withApi({
+  auth: { required: true, minRole: 'member' },
+  openapi: { tags: ['Claims'], summary: 'List the caller’s claims' },
+}, async ({ request, organizationId, userId }) => {
+  if (!organizationId || !userId) throw ApiError.forbidden()
+  const { page, limit, offset } = parseCrudPagination(new URL(request.url).searchParams, 50)
+  const actor=await getCaseActor()
+  if(actor.organizationId!==organizationId||actor.userId!==userId)throw ApiError.forbidden()
+  return withRLSContext({ organizationId }, async tx => {
+    const c = alias(claims, 'c')
+    const columns = sql.join(Object.entries(getTableColumns(c)).map(([name,column]) => sql`${column} AS ${sql.identifier(name)}`), sql`, `)
+    const scope = sql`c.organization_id=${organizationId}::uuid AND c.member_id=${userId} AND ${caseReadScope(actor,'c')}`
+    // Authorise the whole scoped identity set before pagination: unreadable rows never inflate page totals.
+    const candidates=Array.from(await tx.execute(sql`SELECT c.claim_id::text AS id FROM claims c WHERE ${scope} ORDER BY c.created_at DESC,c.claim_id DESC`)) as Array<{id:string}>
+    const decisions=await decideCaseCapabilitiesBatch(tx,{...actor,caseIds:candidates.map(row=>row.id)})
+    const readable=candidates.filter(row=>decisions.get(row.id)?.['case:read'].effect==='allow')
+    const total=readable.length, ids=readable.slice(offset,offset+limit).map(row=>row.id)
+    const rows=ids.length ? await tx.execute(sql`SELECT ${columns},${formalContinuationReadColumns()} FROM claims c
+      ${formalContinuationReadJoins()} WHERE ${scope} AND ${inArray(c.claimId,ids)}
+      ORDER BY c.created_at DESC,c.claim_id DESC`) : []
+    return { data: Array.from(rows).map(row=>memberCaseListView(row as unknown as CaseListRow)), pagination: {page,limit,total,totalPages:Math.ceil(total/limit)} }
+  })
 })
-
-export { GET }
 
 /**
  * Custom POST: auto-generates claimNumber (CLM-YYYYMMDD-XXXX)
@@ -147,6 +166,7 @@ export const POST = withApi(
           route: '/api/claims',
         },
       })
+      await recordIntakeProcedureReviewIn(tx, { organizationId, userId: userId!, caseKind: 'claim' }, row.claimId)
       return { data: row }
     })
   },

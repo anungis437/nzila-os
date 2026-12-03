@@ -58,14 +58,15 @@ class ServerMessage extends Error {}
 
 const humanize = (code: string) => code.replace(/_/g, " ");
 
-// A row of GET /api/claims (the crud factory's list): claimId, claimType, description, priority, status, createdAt.
+// Canonical /api/cases rows are either authorized case reads or the fixed metadata-only triage projection.
 function claimToSignal(value: unknown, defaults: { newSubmission: string; defaultType: string }): Signal | null {
   const c = asRecord(value, "claim");
   // The route does not filter by status; a claim that is not a new submission is not an intake signal.
   if (c.status !== "submitted") return null;
   const claimId = requiredString(c, "claimId");
   const claimType = optionalString(c, "claimType");
-  const description = optionalString(c, "description");
+  const triageOnly = c.triageOnly === true;
+  const description = triageOnly ? null : optionalString(c, "description");
   return {
     id: `intake-${claimId}`,
     type: "intake",
@@ -74,8 +75,7 @@ function claimToSignal(value: unknown, defaults: { newSubmission: string; defaul
     status: "unread",
     urgency: c.priority === "critical" ? "critical" : c.priority === "high" ? "high" : "normal",
     createdAt: requiredString(c, "createdAt"),
-    relatedEntityId: claimId,
-    relatedEntityType: "case",
+    ...(triageOnly ? {} : {relatedEntityId:claimId,relatedEntityType:"case" as const}),
   };
 }
 
@@ -139,7 +139,7 @@ export function InboxConsole() {
     setError(null);
     // Fetch from multiple sources in parallel
     const [claimsRes, notifRes] = await Promise.allSettled([
-      fetch("/api/claims?status=submitted&limit=100"),
+      fetch("/api/cases?status=submitted"),
       fetch("/api/notifications?limit=30"),
     ]);
 
@@ -149,7 +149,7 @@ export function InboxConsole() {
     };
     const notificationDefaults = { defaultNotification: tInbox("signalNotificationDefault") };
     const results = await Promise.allSettled([
-      readSource(claimsRes, envelopeRows, (row) => claimToSignal(row, claimDefaults)),
+      readSource(claimsRes, body=>envelopeRows(body).slice(0,100), (row) => claimToSignal(row, claimDefaults)),
       readSource(notifRes, notificationRows, (row) => notificationToSignal(row, notificationDefaults)),
     ]);
 

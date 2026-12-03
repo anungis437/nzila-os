@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, pgEnum, decimal, index, bigint } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, pgEnum, decimal, index, bigint, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organizations } from '../schema-organizations';
 
@@ -126,6 +126,7 @@ export const claims = pgTable("claims", {
   // When the status last changed (platform 0049). NULL means the history is unknown; it is not the last edit (updatedAt).
   statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
 }, (table) => [
+  uniqueIndex("claims_org_public_id_key").on(table.organizationId, table.claimId),
   index("idx_claims_org").on(table.organizationId),
   index("idx_claims_status").on(table.status),
   index("idx_claims_member").on(table.memberId),

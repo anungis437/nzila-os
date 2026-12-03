@@ -68,11 +68,14 @@ export async function uploadBuffer(opts: {
   blobPath: string
   buffer: Buffer
   contentType: string
+  /** Server-issued immutable object keys: refuse an existing blob rather than replace its bytes. */
+  createOnly?: boolean
 }): Promise<{ blobPath: string; sha256: string; sizeBytes: number }> {
   const sha256 = computeSha256(opts.buffer)
   const client = container(opts.container).getBlockBlobClient(opts.blobPath)
   await client.uploadData(opts.buffer, {
     blobHTTPHeaders: { blobContentType: opts.contentType },
+    ...(opts.createOnly ? { conditions: { ifNoneMatch: '*' } } : {}),
   })
   return { blobPath: opts.blobPath, sha256, sizeBytes: opts.buffer.length }
 }
