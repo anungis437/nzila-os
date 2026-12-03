@@ -2,8 +2,13 @@
  * GET /api/pilot/current
  *
  * Returns the current pilot program metrics for the authenticated
- * user's organization. Aggregates data from pilot_enrollments,
- * pilot_milestones, organization_members, and grievances tables.
+ * user's organization, from pilot_enrollments, pilot_milestones and grievances.
+ *
+ * The reads run under the caller's tenant context (withRLSContext), so the row-level policies of those tables scope them to
+ * the session organization as well as the explicit predicate (Gate 0 wave 2,
+ * DEF-0B10-PIL-PILOT-CURRENT-READS-THE-SESSION-ORGANIZATION-UNDER-THE-SYSTEM-CONTEXT-…). Organizer adoption and member
+ * engagement are not measured (null), the resolution time is over resolved cases only, and no figure falls back to the stored
+ * enrollment value (DEF-0B10-PIL-PILOT-ADOPTION-…, see lib/pilot/pilot-measurements.ts).
  */
 
 import { NextResponse } from "next/server";
@@ -13,12 +18,12 @@ import {
   ErrorCode,
   standardErrorResponse,
 } from "@/lib/api/standardized-responses";
-import { db } from "@/db/db";
 import { pilotEnrollments } from "@/db/schema/domains/pilot/pilot-enrollments";
 import { pilotMilestones } from "@/db/schema/domains/pilot/pilot-milestones";
 import { eq } from "drizzle-orm";
 import { sql } from "drizzle-orm";
-import { withSystemContext } from "@/lib/db/with-rls-context";
+import { withRLSContext } from "@/lib/db/with-rls-context";
+import { pilotCaseFigures, pilotCaseStatsColumns, pilotCaseStatsWindow } from "@/lib/pilot/pilot-measurements";
 import type { PilotMetrics, PilotMilestone } from "@/types/marketing";
 
 export const dynamic = "force-dynamic";
@@ -37,9 +42,9 @@ export const GET = withOrganizationAuth(async (_request, context) => {
       );
     }
 
-    return withSystemContext(async () => {
+    return withRLSContext({ organizationId, userId }, async (tx) => {
       // Fetch enrollment
-      const enrollments = await db
+      const enrollments = await tx
         .select()
         .from(pilotEnrollments)
         .where(eq(pilotEnrollments.organizationId, organizationId))
@@ -60,7 +65,7 @@ export const GET = withOrganizationAuth(async (_request, context) => {
       );
 
       // Fetch milestones
-      const milestoneRows = await db
+      const milestoneRows = await tx
         .select()
         .from(pilotMilestones)
         .where(eq(pilotMilestones.organizationId, organizationId));
@@ -73,55 +78,14 @@ export const GET = withOrganizationAuth(async (_request, context) => {
         completedAt: m.completedAt ?? undefined,
       }));
 
-      // Live metrics from organization_members
-      const memberStats = await db.execute(sql`
-        SELECT
-          COUNT(*) FILTER (WHERE role IN ('organizer', 'steward', 'president', 'vp', 'officer'))
-            AS organizer_count,
-          COUNT(*) FILTER (WHERE role IN ('organizer', 'steward', 'president', 'vp', 'officer')
-            AND updated_at > NOW() - INTERVAL '30 days')
-            AS active_organizer_count,
-          COUNT(*) AS total_members,
-          COUNT(*) FILTER (WHERE updated_at > NOW() - INTERVAL '30 days')
-            AS active_members
-        FROM organization_members
-        WHERE organization_id = ${organizationId}
-          AND deleted_at IS NULL
-      `);
-
-      const mStats = Array.from(memberStats)[0] as Record<string, unknown> | undefined;
-      const organizerCount = Number(mStats?.organizer_count ?? 0);
-      const activeOrganizerCount = Number(mStats?.active_organizer_count ?? 0);
-      const totalMembers = Number(mStats?.total_members ?? 0);
-      const activeMembers = Number(mStats?.active_members ?? 0);
-
-      const organizerAdoptionRate =
-        organizerCount > 0
-          ? Math.round((activeOrganizerCount / organizerCount) * 100)
-          : enrollment.organizerAdoptionRate;
-
-      const memberEngagementRate =
-        totalMembers > 0
-          ? Math.round((activeMembers / totalMembers) * 100)
-          : enrollment.memberEngagementRate;
-
-      // Live metrics from grievances
-      const caseStats = await db.execute(sql`
-        SELECT
-          COUNT(*) AS cases_managed,
-          AVG(
-            EXTRACT(EPOCH FROM (COALESCE(resolved_at, NOW()) - created_at)) / 3600
-          ) AS avg_resolution_hours
+      // Live case figures from grievances (no proxy for adoption or engagement, no stored fallback).
+      const caseStats = await tx.execute(sql`
+        SELECT ${pilotCaseStatsColumns()}
         FROM grievances
         WHERE organization_id = ${organizationId}::uuid
-          AND created_at > NOW() - INTERVAL '30 days'
+          AND ${pilotCaseStatsWindow()}
       `);
-
-      const cStats = Array.from(caseStats)[0] as Record<string, unknown> | undefined;
-      const casesManaged = Number(cStats?.cases_managed ?? enrollment.casesManaged);
-      const avgTimeToResolution = Math.round(
-        Number(cStats?.avg_resolution_hours ?? enrollment.avgTimeToResolution)
-      );
+      const figures = pilotCaseFigures(Array.from(caseStats)[0] as Record<string, unknown> | undefined);
 
       const metrics: PilotMetrics = {
         id: enrollment.id,
@@ -129,13 +93,14 @@ export const GET = withOrganizationAuth(async (_request, context) => {
         organizationId: enrollment.organizationId,
         enrollmentDate: enrolledAt,
         daysActive,
-        organizerAdoptionRate,
-        memberEngagementRate,
-        casesManaged,
-        avgTimeToResolution,
+        organizerAdoptionRate: figures.organizerAdoptionRate,
+        memberEngagementRate: figures.memberEngagementRate,
+        casesManaged: figures.casesManaged,
+        avgTimeToResolution: figures.avgTimeToResolution,
         healthScore: enrollment.healthScore,
         milestones,
         lastCalculated: new Date(),
+        measurement: figures.measurement,
       };
 
       return NextResponse.json({ metrics });

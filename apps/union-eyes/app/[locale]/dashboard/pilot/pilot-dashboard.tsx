@@ -122,6 +122,18 @@ export default function PilotDashboard({ supportEmail }: { supportEmail: string 
 // Platform Overview (NZILA sees all pilot orgs)
 // ============================================================================
 
+/** A figure the API reports as null is not measured; it is shown as such, never as a number. */
+const NOT_MEASURED = 'Not measured';
+const percentOrNotMeasured = (value: number | null) => (value === null ? NOT_MEASURED : `${value}%`);
+const scoreOrNotMeasured = (value: number | null) => (value === null ? '—' : value);
+const STATUS_COLORS: Record<string, string> = {
+  excellent: '#10b981',
+  good: '#3b82f6',
+  'needs-attention': '#f59e0b',
+  critical: '#ef4444',
+  'not-measured': '#6b7280',
+};
+
 function PlatformOverview({
   orgs,
   onSelectOrg,
@@ -157,7 +169,7 @@ function PlatformOverview({
 
         <HumanCenteredCallout
           variant="transparency"
-          message="All metrics are calculated from system usage data. No individual surveillance—only organizational health."
+          message="Cases and milestones are read from the system. Organizer adoption and member engagement are not measured, so no health score is computed from them. No individual surveillance—only organizational health."
           className="mb-8"
         />
 
@@ -171,7 +183,7 @@ function PlatformOverview({
           </div>
           <div className="bg-white rounded-lg shadow-sm p-6 text-center">
             <div className="text-sm font-medium text-gray-500 mb-1">
-              Avg Health Score
+              Avg Health Score (stored on enrollment)
             </div>
             <div
               className="text-4xl font-bold"
@@ -235,18 +247,9 @@ function PlatformOverview({
                     <div className="text-right">
                       <div
                         className="text-3xl font-bold"
-                        style={{
-                          color:
-                            status.status === 'excellent'
-                              ? '#10b981'
-                              : status.status === 'good'
-                                ? '#3b82f6'
-                                : status.status === 'needs-attention'
-                                  ? '#f59e0b'
-                                  : '#ef4444',
-                        }}
+                        style={{ color: STATUS_COLORS[status.status] }}
                       >
-                        {breakdown.overall}
+                        {scoreOrNotMeasured(breakdown.overall)}
                       </div>
                       <SystemStatusBadge
                         system={status.status.replace('-', ' ')}
@@ -265,15 +268,8 @@ function PlatformOverview({
                     <div
                       className="h-full transition-all duration-500"
                       style={{
-                        width: `${breakdown.overall}%`,
-                        backgroundColor:
-                          status.status === 'excellent'
-                            ? '#10b981'
-                            : status.status === 'good'
-                              ? '#3b82f6'
-                              : status.status === 'needs-attention'
-                                ? '#f59e0b'
-                                : '#ef4444',
+                        width: `${breakdown.overall ?? 0}%`,
+                        backgroundColor: STATUS_COLORS[status.status],
                       }}
                     />
                   </div>
@@ -282,13 +278,13 @@ function PlatformOverview({
                   <div className="grid grid-cols-4 gap-3 text-center text-sm">
                     <div>
                       <div className="font-semibold text-gray-900">
-                        {org.organizerAdoptionRate}%
+                        {percentOrNotMeasured(org.organizerAdoptionRate)}
                       </div>
                       <div className="text-gray-500">Adoption</div>
                     </div>
                     <div>
                       <div className="font-semibold text-gray-900">
-                        {org.memberEngagementRate}%
+                        {percentOrNotMeasured(org.memberEngagementRate)}
                       </div>
                       <div className="text-gray-500">Engagement</div>
                     </div>
@@ -363,7 +359,7 @@ function OrgPilotDetail({ metrics, supportEmail }: { metrics: PilotMetrics; supp
 
       <HumanCenteredCallout
         variant="transparency"
-        message="All metrics are calculated from system usage data. No individual surveillance—only organizational health."
+        message="Cases and milestones are read from the system. Organizer adoption and member engagement are not measured, so no health score is computed from them. No individual surveillance—only organizational health."
         className="mb-8"
       />
 
@@ -379,14 +375,8 @@ function OrgPilotDetail({ metrics, supportEmail }: { metrics: PilotMetrics; supp
             </p>
           </div>
           <div className="text-right">
-            <div className="text-5xl font-bold mb-2" style={{
-              color:
-                status.status === 'excellent' ? '#10b981' :
-                status.status === 'good' ? '#3b82f6' :
-                status.status === 'needs-attention' ? '#f59e0b' :
-                '#ef4444'
-            }}>
-              {breakdown.overall}
+            <div className="text-5xl font-bold mb-2" style={{ color: STATUS_COLORS[status.status] }}>
+              {scoreOrNotMeasured(breakdown.overall)}
             </div>
             <SystemStatusBadge
               system={status.status.replace('-', ' ')}
@@ -400,12 +390,8 @@ function OrgPilotDetail({ metrics, supportEmail }: { metrics: PilotMetrics; supp
           <div
             className="h-full transition-all duration-500"
             style={{
-              width: `${breakdown.overall}%`,
-              backgroundColor:
-                status.status === 'excellent' ? '#10b981' :
-                status.status === 'good' ? '#3b82f6' :
-                status.status === 'needs-attention' ? '#f59e0b' :
-                '#ef4444'
+              width: `${breakdown.overall ?? 0}%`,
+              backgroundColor: STATUS_COLORS[status.status],
             }}
           />
         </div>
@@ -429,45 +415,57 @@ function OrgPilotDetail({ metrics, supportEmail }: { metrics: PilotMetrics; supp
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
         <div className="bg-white rounded-lg shadow-sm p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Organizer Adoption</h3>
-          <div className="text-4xl font-bold text-blue-600 mb-2">{breakdown.adoption}</div>
+          <div className="text-4xl font-bold text-blue-600 mb-2">{scoreOrNotMeasured(breakdown.adoption)}</div>
           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden mb-3">
-            <div className="h-full bg-blue-600 transition-all duration-500" style={{ width: `${breakdown.adoption}%` }} />
+            <div className="h-full bg-blue-600 transition-all duration-500" style={{ width: `${breakdown.adoption ?? 0}%` }} />
           </div>
-          <p className="text-sm text-gray-600">{metrics.organizerAdoptionRate}% of organizers actively using the system</p>
+          <p className="text-sm text-gray-600">
+            {metrics.organizerAdoptionRate === null
+              ? 'Not measured: no organizer activity is recorded'
+              : `${metrics.organizerAdoptionRate}% of organizers actively using the system`}
+          </p>
         </div>
 
         <div className="bg-white rounded-lg shadow-sm p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Member Engagement</h3>
-          <div className="text-4xl font-bold text-green-600 mb-2">{breakdown.engagement}</div>
+          <div className="text-4xl font-bold text-green-600 mb-2">{scoreOrNotMeasured(breakdown.engagement)}</div>
           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden mb-3">
-            <div className="h-full bg-green-600 transition-all duration-500" style={{ width: `${breakdown.engagement}%` }} />
+            <div className="h-full bg-green-600 transition-all duration-500" style={{ width: `${breakdown.engagement ?? 0}%` }} />
           </div>
-          <p className="text-sm text-gray-600">{metrics.memberEngagementRate}% of members have interacted with the system</p>
+          <p className="text-sm text-gray-600">
+            {metrics.memberEngagementRate === null
+              ? 'Not measured: no member activity is recorded'
+              : `${metrics.memberEngagementRate}% of members have interacted with the system`}
+          </p>
         </div>
 
         <div className="bg-white rounded-lg shadow-sm p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">System Usage</h3>
-          <div className="text-4xl font-bold text-purple-600 mb-2">{breakdown.usage}</div>
+          <div className="text-4xl font-bold text-purple-600 mb-2">{scoreOrNotMeasured(breakdown.usage)}</div>
           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden mb-3">
-            <div className="h-full bg-purple-600 transition-all duration-500" style={{ width: `${breakdown.usage}%` }} />
+            <div className="h-full bg-purple-600 transition-all duration-500" style={{ width: `${breakdown.usage ?? 0}%` }} />
           </div>
-          <p className="text-sm text-gray-600">{metrics.casesManaged} cases managed this month</p>
+          <p className="text-sm text-gray-600">{metrics.casesManaged} cases opened in the last 30 days</p>
         </div>
 
         <div className="bg-white rounded-lg shadow-sm p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Effectiveness</h3>
-          <div className="text-4xl font-bold text-orange-600 mb-2">{breakdown.effectiveness}</div>
+          <div className="text-4xl font-bold text-orange-600 mb-2">{scoreOrNotMeasured(breakdown.effectiveness)}</div>
           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden mb-3">
-            <div className="h-full bg-orange-600 transition-all duration-500" style={{ width: `${breakdown.effectiveness}%` }} />
+            <div className="h-full bg-orange-600 transition-all duration-500" style={{ width: `${breakdown.effectiveness ?? 0}%` }} />
           </div>
-          <p className="text-sm text-gray-600">Average time to resolution: {metrics.avgTimeToResolution} hours</p>
+          <p className="text-sm text-gray-600">
+            {metrics.avgTimeToResolution === null
+              ? 'Average time to resolution: not measured (no case opened in the last 30 days is resolved)'
+              : `Average time to resolution: ${metrics.avgTimeToResolution} hours (resolved cases only)`}
+          </p>
         </div>
 
         <div className="bg-white rounded-lg shadow-sm p-6">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Milestone Progress</h3>
-          <div className="text-4xl font-bold text-teal-600 mb-2">{breakdown.progress}</div>
+          <div className="text-4xl font-bold text-teal-600 mb-2">{scoreOrNotMeasured(breakdown.progress)}</div>
           <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden mb-3">
-            <div className="h-full bg-teal-600 transition-all duration-500" style={{ width: `${breakdown.progress}%` }} />
+            <div className="h-full bg-teal-600 transition-all duration-500" style={{ width: `${breakdown.progress ?? 0}%` }} />
           </div>
           <p className="text-sm text-gray-600">
             {metrics.milestones.filter(m => m.status === 'complete').length} of {metrics.milestones.length} milestones complete

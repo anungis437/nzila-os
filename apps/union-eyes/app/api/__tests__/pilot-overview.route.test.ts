@@ -157,6 +157,8 @@ describe('pilot/overview route', () => {
     expect(mockDb.execute).not.toHaveBeenCalled();
   });
 
+  // DEF-0B10-PIL-PILOT-ADOPTION-…: adoption and engagement are not measured (no membership-row-edit proxy), so the page issues
+  // one case-statistics query and no organization_members query.
   it('GET returns organization metrics for the page of active enrollments, with one query per figure', async () => {
     m.selectQueue.push(
       [{ total: 1 }],
@@ -164,8 +166,7 @@ describe('pilot/overview route', () => {
       [{ organizationId: 'org_1', name: 'Kickoff', description: 'desc', status: 'completed', targetDate: null, completedAt: null }],
     );
     m.executeQueue.push(
-      [{ organization_id: 'org_1', organizer_count: 4, active_organizer_count: 2, total_members: 20, active_members: 10 }],
-      [{ organization_id: 'org_1', cases_managed: 12, avg_resolution_hours: 48 }],
+      [{ organization_id: 'org_1', cases_managed: 12, resolved_cases: 4, avg_resolution_hours: 48 }],
     );
     const { GET } = await loadRoute();
 
@@ -177,13 +178,19 @@ describe('pilot/overview route', () => {
     expect(json.organizations[0]).toMatchObject({
       organizationId: 'org_1',
       organizationName: 'Org 1',
-      organizerAdoptionRate: 50,
-      memberEngagementRate: 50,
+      organizerAdoptionRate: null,
+      memberEngagementRate: null,
       casesManaged: 12,
+      avgTimeToResolution: 48,
     });
+    expect(json.organizations[0].measurement).toMatchObject({ organizerAdoptionRate: 'not_measured', memberEngagementRate: 'not_measured' });
     expect(json.organizations[0].milestones).toHaveLength(1);
     expect(json.pagination).toEqual({ limit: 25, offset: 0, total: 1, returned: 1 });
-    expect(mockDb.execute).toHaveBeenCalledTimes(2);
+    expect(mockDb.execute).toHaveBeenCalledTimes(1);
+    const query = JSON.stringify((mockDb.execute.mock.calls as unknown[][])[0][0]);
+    expect(query).not.toContain('organization_members');
+    expect(query).not.toContain('COALESCE(resolved_at, NOW())');
+    expect(query).toContain('GRV-DEMO-%');
   });
 
   it('F06 A4: attributes figures to the right organization and never reads a neighbor figures', async () => {
@@ -195,17 +202,18 @@ describe('pilot/overview route', () => {
       ],
     );
     m.executeQueue.push(
-      [{ organization_id: 'org_2', organizer_count: 2, active_organizer_count: 2, total_members: 10, active_members: 5 }],
-      [{ organization_id: 'org_2', cases_managed: 9, avg_resolution_hours: 10 }],
+      [{ organization_id: 'org_2', cases_managed: 9, resolved_cases: 0, avg_resolution_hours: null }],
     );
     const { GET } = await loadRoute();
 
     const json = await (await GET()).json();
     const [first, second] = json.organizations;
 
-    expect(first).toMatchObject({ organizationId: 'org_1', organizerAdoptionRate: 10, memberEngagementRate: 20, casesManaged: 5 });
+    // No live case row: zero cases and no resolution time, never the stored enrollment figures (5 cases, 24 h, 10 %, 20 %).
+    expect(first).toMatchObject({ organizationId: 'org_1', organizerAdoptionRate: null, memberEngagementRate: null, casesManaged: 0, avgTimeToResolution: null });
     expect(first.milestones).toHaveLength(1);
-    expect(second).toMatchObject({ organizationId: 'org_2', organizerAdoptionRate: 100, memberEngagementRate: 50, casesManaged: 9 });
+    // Open cases only: not counted as resolved at the moment of the request.
+    expect(second).toMatchObject({ organizationId: 'org_2', organizerAdoptionRate: null, memberEngagementRate: null, casesManaged: 9, avgTimeToResolution: null });
     expect(second.milestones).toHaveLength(0);
   });
 
