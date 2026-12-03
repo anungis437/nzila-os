@@ -97,16 +97,26 @@ id = "generic-api-key"
   description = "Native historical-context SHA-256 commitments (case keys and source files)"
   condition = "AND"
   paths = ['''^tooling/scripts/lib/(?:ue-additional-historical-definition-v1\.json|ue-historical-library-cohort-v1\.json|ue-historical-minimum-installer\.mjs)$''']
-  regexes = ['''^[0-9a-f]{64}$''', '''^"[A-Za-z]*Sha256": "[0-9a-f]{64}"$''']
+  # Bound to the whole line: only a caseKeySha256 member or a repository source path mapped to its digest, never any other key.
+  regexTarget = "line"
+  regexes = ['''^\s*"caseKeySha256": "[0-9a-f]{64}",?\s*$''', '''^\s*'(?:apps|packages|tooling)/[A-Za-z0-9_./\[\]-]+\.(?:ts|tsx|mjs|cjs|cts|json|sql)':'[0-9a-f]{64}',?\s*$''']
 
 [[rules]]
 id = "sourcegraph-access-token"
 # Inherit the default detector. Native historical-source pins are 40-hex Git object IDs, not tokens.
   [[rules.allowlists]]
-  description = "Git commit and blob IDs pinned by native historical-source fixtures and runners"
+  description = "Git blob and commit IDs recorded by the native historical-source fixture"
   condition = "AND"
-  paths = ['''^(?:apps/union-eyes/db/__tests__/fixtures/p4-round58-published-source-v1\.json|tooling/scripts/ue-native-historical-(?:phases|published-source)\.mjs|tooling/scripts/lib/ue-historical-profile-programmes/[a-z-]+\.mjs)$''']
-  regexes = ['''^[0-9a-f]{40}$''']
+  paths = ['''^apps/union-eyes/db/__tests__/fixtures/p4-round58-published-source-v1\.json$''']
+  regexTarget = "line"
+  regexes = ['''^\s*"(?:gitBlob|publication)": "[0-9a-f]{40}",?\s*$''']
+
+  [[rules.allowlists]]
+  # Exact repository commits, never "any 40-hex": a legacy plain-hex Sourcegraph token in these runners must still be found.
+  description = "Published repository commits pinned by native historical-source runners"
+  condition = "AND"
+  paths = ['''^tooling/scripts/(?:ue-native-historical-(?:phases|published-source)\.mjs|lib/ue-historical-profile-programmes/[a-z-]+\.mjs)$''']
+  regexes = ['''^(?:ca194fc070aee492d96e81b6874f5ac98702b740|fbd697f5144ef369d818808079ed7fee84a945b9)$''']
 
 [[rules]]
 id = "nzila-clerk-secret-key"
