@@ -23,6 +23,8 @@ export interface TopicNode {
   label: string;
   frequency: number;
   contributingRoles: string[];
+  /** Roles behind fewer interviews than the cohort floor are withheld by the service. */
+  rolesWithheld?: boolean;
   category: string;
 }
 
@@ -407,6 +409,11 @@ export function TopicGraphViz({ graph, categoryFilter = null, onNodeClick }: Pro
               <p>
                 <span className="text-slate-600">Roles:</span>{' '}
                 {selectedNodeData.contributingRoles.join(', ')}
+              </p>
+            )}
+            {selectedNodeData.rolesWithheld && (
+              <p className="text-slate-500">
+                Some contributing roles are not shown: a role behind fewer than five interviews would identify the person who left.
               </p>
             )}
             {isIsolated.has(selectedNodeData.id) && (

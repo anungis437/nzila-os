@@ -15,6 +15,7 @@
 import { INTERVIEW_READ_LIMIT } from '@/lib/knowledge-transfer/governance/interview-read-limit';
 import { derivedAnalyticsCondition } from '../governance/interview-access';
 import { inOrganization } from '../org-scope';
+import { rolesMeetingCohortFloor } from '../governance/interview-cohort';
 import { exitInterviews } from '@/db/schema';
 
 export interface TopicNode {
@@ -22,8 +23,13 @@ export interface TopicNode {
   label: string;
   /** Number of interviews mentioning this topic */
   frequency: number;
-  /** Roles that contributed this topic */
+  /**
+   * Roles that each contributed at least INTERVIEW_COHORT_FLOOR interviews mentioning this topic. A role behind fewer interviews is
+   * withheld, because it would name the departing person who gave them.
+   */
   contributingRoles: string[];
+  /** True when at least one contributing role was withheld under the cohort floor. */
+  rolesWithheld: boolean;
   /** 'system' | 'process' | 'governance' | 'vendor' | 'compliance' | 'general' */
   category: string;
 }
@@ -88,7 +94,7 @@ export async function buildTopicGraph(orgId: string): Promise<TopicGraph> {
   // Build frequency map
   const nodeMap = new Map<
     string,
-    { frequency: number; roles: Set<string>; category: string }
+    { frequency: number; roles: Map<string, number>; category: string }
   >();
 
   for (const interview of interviews) {
@@ -104,9 +110,9 @@ export async function buildTopicGraph(orgId: string): Promise<TopicGraph> {
       const existing = nodeMap.get(tag);
       if (existing) {
         existing.frequency++;
-        existing.roles.add(interview.roleInUnion);
+        existing.roles.set(interview.roleInUnion, (existing.roles.get(interview.roleInUnion) ?? 0) + 1);
       } else {
-        nodeMap.set(tag, { frequency: 1, roles: new Set([interview.roleInUnion]), category: categorize(tag) });
+        nodeMap.set(tag, { frequency: 1, roles: new Map([[interview.roleInUnion, 1]]), category: categorize(tag) });
       }
     }
   }
@@ -127,13 +133,17 @@ export async function buildTopicGraph(orgId: string): Promise<TopicGraph> {
     }
   }
 
-  const nodes: TopicNode[] = [...nodeMap.entries()].map(([label, data]) => ({
-    id: label.replace(/\s+/g, '_'),
-    label,
-    frequency: data.frequency,
-    contributingRoles: [...data.roles],
-    category: data.category,
-  }));
+  const nodes: TopicNode[] = [...nodeMap.entries()].map(([label, data]) => {
+    const { roles, withheld } = rolesMeetingCohortFloor(data.roles);
+    return {
+      id: label.replace(/\s+/g, '_'),
+      label,
+      frequency: data.frequency,
+      contributingRoles: roles,
+      rolesWithheld: withheld,
+      category: data.category,
+    };
+  });
 
   const edges: TopicEdge[] = [...edgeMap.entries()]
     .filter(([, weight]) => weight >= 2)

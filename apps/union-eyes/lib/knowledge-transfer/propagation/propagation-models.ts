@@ -18,21 +18,32 @@ export interface DependencyNode {
   category: string;
   /** How many roles/interviews contributed to this knowledge */
   frequency: number;
-  /** Roles that possess or contributed this knowledge */
+  /** Roles that contributed this knowledge, each behind at least INTERVIEW_COHORT_FLOOR interviews; smaller roles are withheld. */
   associatedRoles: string[];
   /** If true, this knowledge comes from a single source */
   isSingleSource: boolean;
-  /** Continuity risk if this knowledge is lost: low | medium | high | critical */
+  /**
+   * A band of the mention count (one interview: high; two to four: medium; five or more: low). It is not an assessed sensitivity:
+   * no owner, process or system record is held, so 'critical' is never assigned.
+   */
   continuitySensitivity: 'low' | 'medium' | 'high' | 'critical';
-  /** Human-readable justification for the sensitivity rating */
+  /** What the band rests on: always the mention count. */
+  sensitivityBasis: 'mention_count_band';
+  /** The fact the band is taken from, stated as a count of published interviews. */
   sensitivityReason: string;
 }
 
+/**
+ * Two topics mentioned together in at least two published interviews. A co-mention is not a recorded dependency and carries no
+ * direction: the pair is ordered by id only, and `directionRecorded` is always false.
+ */
 export interface DependencyEdge {
-  /** ID of the node that depends on the knowledge/system */
+  /** The first topic of the pair (by id). Not a dependent. */
   dependentId: string;
-  /** ID of the node being depended upon */
+  /** The second topic of the pair (by id). Not depended upon. */
   dependsOnId: string;
+  relationship: 'co_mentioned';
+  directionRecorded: false;
   /** Strength of dependency: how much the dependent relies on the dependency */
   strength: 'weak' | 'medium' | 'strong' | 'critical';
   /** How many interviews reference this relationship */
@@ -130,88 +141,15 @@ export interface PropagationMap {
     riskLevel: 'high' | 'critical';
     affectedRoles: string[];
   }>;
+  /**
+   * Downstream, upstream, coupling, propagation paths, exposure and recovery weeks need recorded dependencies between processes,
+   * systems and owners. None is held, so those lists are empty and this says why.
+   */
+  dependencyAnalysis: { state: 'NOT_RECORDED'; reason: string };
   /** Recommendations for resilience improvement */
   resilience: {
     recommendations: string[];
     priorityOrder: string[];
     estimatedEffort: Record<string, 'low' | 'medium' | 'high'>;
   };
-}
-
-/**
- * Compute continuity impact score based on:
- * - Node frequency (how many sources)
- * - Number of dependents
- * - Sensitivity of dependents
- * - Governance criticality
- */
-export function computeImpactScore(
-  frequency: number,
-  dependentCount: number,
-  dependentSensitivities: string[],
-  isGovernanceCritical: boolean,
-): number {
-  let score = 0;
-
-  // Single-source multiplier: dramatic increase in risk
-  if (frequency === 1) {
-    score += 60;
-  } else if (frequency === 2) {
-    score += 30;
-  } else if (frequency <= 4) {
-    score += 15;
-  }
-
-  // Dependent count: each additional dependent adds risk
-  score += Math.min(dependentCount * 10, 25);
-
-  // Sensitivity of dependents: critical dependents amplify impact
-  const criticalDependents = dependentSensitivities.filter((s) => s === 'critical').length;
-  const highDependents = dependentSensitivities.filter((s) => s === 'high').length;
-  score += criticalDependents * 10 + highDependents * 5;
-
-  // Governance criticality: governance failures have outsized impact
-  if (isGovernanceCritical) {
-    score += 15;
-  }
-
-  return Math.min(score, 100);
-}
-
-/**
- * Estimate recovery time in weeks based on:
- * - Chain depth
- * - Vendor involvement
- * - Governance requirements
- * - Documentation quality
- */
-export function estimateRecoveryTime(
-  chainDepth: number,
-  hasVendorDependencies: boolean,
-  isGovernanceRelated: boolean,
-  documentationQuality: 'minimal' | 'partial' | 'good',
-): number {
-  let weeks = 0;
-
-  // Chain depth: each level adds 1-2 weeks
-  weeks += chainDepth * 1.5;
-
-  // Vendor involvement: adds 2-4 weeks (external coordination)
-  if (hasVendorDependencies) {
-    weeks += 3;
-  }
-
-  // Governance requirements: adds 1-3 weeks (compliance process)
-  if (isGovernanceRelated) {
-    weeks += 2;
-  }
-
-  // Documentation quality: affects recovery speed significantly
-  if (documentationQuality === 'minimal') {
-    weeks *= 1.8; // 80% increase
-  } else if (documentationQuality === 'partial') {
-    weeks *= 1.3; // 30% increase
-  }
-
-  return Math.ceil(weeks);
 }
