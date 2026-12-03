@@ -42,7 +42,7 @@ const textOf = (query: unknown) => dialect.sqlToQuery(query as never).sql;
  * (§12.9–§12.11) are answered here, consistently with that test's own batch record and document count, as a clean
  * import would leave them; `manifestState` lets a test break one of them.
  */
-const manifestState = vi.hoisted(() => ({ manifest: 'clean' as 'clean' | 'absent' | 'unsealed' | 'no-source', missingCase: false, evidence: 'verified' as 'verified' | 'reference' | 'mismatch' }));
+const manifestState = vi.hoisted(() => ({ manifest: 'clean' as 'clean' | 'absent' | 'unsealed' | 'no-source', missingCase: false, evidence: 'verified' as 'verified' | 'reference' | 'mismatch' | 'digest-only' }));
 
 async function settled(index: number): Promise<any> {
   const result = mocks.mockExecute.mock.results[index];
@@ -68,6 +68,7 @@ async function manifestResponder(query: unknown): Promise<unknown[]> {
   if (text.includes('ue_imported_document_evidence')) {
     return [{
       verified: manifestState.evidence === 'verified' ? documents : 0,
+      not_admitted: manifestState.evidence === 'digest-only' ? documents : 0,
       reference_only: manifestState.evidence === 'reference' ? documents : 0,
       mismatched: manifestState.evidence === 'mismatch' ? documents : 0,
       without_evidence: 0,
@@ -347,8 +348,8 @@ describe('verifyImportBatch', () => {
     expect(result.checks.find((c) => c.check === 'source_manifest_missing_cases')).toMatchObject({ count: 1, details: ['C-2'] });
   });
 
-  it('never passes a document that is only a reference or whose bytes did not match (MIG-05)', async () => {
-    for (const [state, check] of [['reference', 'document_content_unverified'], ['mismatch', 'document_digest_mismatch']] as const) {
+  it('never passes a reference, digest mismatch, or digest-only document without scan and admission (MIG-05)', async () => {
+    for (const [state, check] of [['reference', 'document_content_unverified'], ['mismatch', 'document_digest_mismatch'], ['digest-only', 'document_content_not_admitted']] as const) {
       mocks.mockExecute.mockReset();
       mocks.mockExecute.mockImplementation(manifestResponder);
       manifestState.evidence = state;

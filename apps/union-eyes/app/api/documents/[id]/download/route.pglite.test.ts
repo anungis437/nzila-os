@@ -134,6 +134,7 @@ beforeAll(async () => {
       filename text,
       file_url text,
       mime_type text,
+      import_batch_id uuid,
       privacy_label text NOT NULL,
       uploaded_by text,
       deleted_at timestamptz
@@ -163,6 +164,7 @@ beforeAll(async () => {
       version_no integer NOT NULL,
       storage_key text NOT NULL,
       content_hash text NOT NULL,
+      metadata jsonb DEFAULT '{}'::jsonb,
       uploaded_by text NOT NULL
     );
     CREATE TABLE audit_logs (

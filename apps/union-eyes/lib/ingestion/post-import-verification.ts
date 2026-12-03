@@ -19,6 +19,7 @@
 import { db } from '@/db/db';
 import { sql } from 'drizzle-orm';
 import { logger } from '@/lib/logger';
+import { sourceAdmissionExists } from './document-admission-contract';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -40,7 +41,7 @@ export interface VerificationResult {
     documentsLinked: number;
     orphanDocuments: number;
     stuckRecords: number;
-    /** Imported documents whose bytes matched their declared digest. Everything else is a reference, not verified content. */
+    /** Imported documents with a clean, source-matching version admitted through the canonical intake lifecycle. */
     documentsContentVerified: number;
     documentsReferenceOnly: number;
     sourceManifestId: string | null;
@@ -240,21 +241,25 @@ export async function verifyImportBatch(batchId: string): Promise<VerificationRe
     }
   }
 
-  // §12.11: Document content (MIG-05). A document is verified content only when its bytes matched the declared digest.
+  // §12.11: Digest comparison does not establish scan or storage admission (MIG-05).
   const [evidence] = await db.execute(sql`
     SELECT
-      count(*) FILTER (WHERE e.verification_state = 'digest_verified')::int AS verified,
+      count(*) FILTER (WHERE e.verification_state = 'digest_verified' AND e.scan_state = 'clean' AND ${sourceAdmissionExists})::int AS verified,
+      count(*) FILTER (WHERE e.verification_state = 'digest_verified' AND (e.scan_state <> 'clean' OR NOT ${sourceAdmissionExists}))::int AS not_admitted,
       count(*) FILTER (WHERE e.verification_state = 'reference_only')::int AS reference_only,
       count(*) FILTER (WHERE e.verification_state = 'digest_mismatch')::int AS mismatched,
       count(*) FILTER (WHERE e.id IS NULL)::int AS without_evidence
     FROM documents d
     LEFT JOIN ue_imported_document_evidence e ON e.document_id = d.id
     WHERE d.import_batch_id = ${batchId}::uuid
-  `) as Array<{ verified: number; reference_only: number; mismatched: number; without_evidence: number }>;
+  `) as Array<{ verified: number; not_admitted: number; reference_only: number; mismatched: number; without_evidence: number }>;
   const documentsContentVerified = evidence?.verified ?? 0;
   const documentsReferenceOnly = evidence?.reference_only ?? 0;
   if (documentsReferenceOnly > 0) {
     checks.push({ check: 'document_content_unverified', severity: 'error', message: `${documentsReferenceOnly} document(s) are references whose bytes were never verified against a declared digest`, count: documentsReferenceOnly });
+  }
+  if ((evidence?.not_admitted ?? 0) > 0) {
+    checks.push({ check: 'document_content_not_admitted', severity: 'error', message: `${evidence!.not_admitted} document(s) have a matching digest but no clean source content admitted through an authorized intake`, count: evidence!.not_admitted });
   }
   if ((evidence?.mismatched ?? 0) > 0) {
     checks.push({ check: 'document_digest_mismatch', severity: 'error', message: `${evidence!.mismatched} document(s) do not match the digest the source declared`, count: evidence!.mismatched });

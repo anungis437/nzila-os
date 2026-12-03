@@ -4,6 +4,8 @@ import {
   requestAuthorizedDownload,
   requestBulkDownload,
   submitDocumentVersion,
+  submitDocumentVersionFile,
+  retryDocumentVersion,
   submitRepositoryDocument,
 } from './document-repository-client';
 
@@ -87,6 +89,52 @@ describe('document repository client', () => {
     expect(listDenied(403, { data: [] })).toBe('unauthorized');
     expect(listDenied(200, { unexpected: true })).toBe('list_unavailable');
     expect(listDenied(200, { data: [{ id: DOC }] })).toBeNull();
+  });
+});
+
+describe('version file upload', () => {
+  const INTAKE = '22222222-2222-4222-8222-222222222222';
+  const VERSION = '33333333-3333-4333-8333-333333333333';
+  const hash = 'a'.repeat(64);
+  const file = () => new File(['%PDF-synthetic'], 'historical.pdf', { type: 'application/pdf' });
+  const receipt = { success: true, data: { intakeId: INTAKE, checksum: hash, size: 14, mimeType: 'application/pdf', filename: 'historical.pdf', expiresAt: '2026-11-29T23:30:00Z' } };
+
+  it('uses a target-bound intake then the canonical version route, and requires the saved version receipt', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse(201, receipt))
+      .mockResolvedValueOnce(jsonResponse(200, { success: true, data: { id: VERSION, documentId: DOC, versionNo: 2, contentHash: hash } }));
+    expect(await submitDocumentVersionFile(DOC, file(), 1, fetchImpl)).toEqual({ accepted: true, denial: null });
+    expect(fetchImpl.mock.calls[0][0]).toBe('/api/documents/intakes');
+    const form = fetchImpl.mock.calls[0][1].body as FormData;
+    expect(form.get('operation')).toBe('append_version'); expect(form.get('targetDocumentId')).toBe(DOC);
+    expect((form.get('file') as File).name).toBe('historical.pdf');
+    expect(form.get('organizationId')).toBeNull(); expect(form.get('fileUrl')).toBeNull();
+    expect(fetchImpl.mock.calls[1][0]).toBe(`/api/documents/repository/${DOC}/versions`);
+    expect(JSON.parse(fetchImpl.mock.calls[1][1].body)).toEqual({ intakeId: INTAKE, contentHash: hash, expectedVersionNo: 1 });
+  });
+
+  it('never consumes an intake rejected by the upload/scanner route or a malformed intake response', async () => {
+    for (const response of [jsonResponse(503, {}), jsonResponse(201, { success: true, data: { ...receipt.data, storageKey: 'untrusted' } })]) {
+      const fetchImpl = vi.fn().mockResolvedValue(response);
+      expect(await submitDocumentVersionFile(DOC, file(), undefined, fetchImpl)).toMatchObject({ accepted: false });
+      expect(fetchImpl).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('refuses empty or mismatched mutation receipts rather than treating any2xx as persistence', async () => {
+    for (const data of [undefined, {}, { id: VERSION, documentId: INTAKE, versionNo: 2, contentHash: hash }, { id: VERSION, documentId: DOC, versionNo: 2, contentHash: 'b'.repeat(64) }]) {
+      const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse(201, receipt)).mockResolvedValueOnce(jsonResponse(200, { success: true, data }));
+      expect(await submitDocumentVersionFile(DOC, file(), undefined, fetchImpl)).toMatchObject({ accepted: false, denial: 'upload_rejected', pendingVersion: { documentId: DOC, intakeId: INTAKE, contentHash: hash } });
+    }
+  });
+
+  it('retains the same receipt on an uncertain acceptance and retries it without uploading another object', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(jsonResponse(201, receipt)).mockRejectedValueOnce(new Error('response lost'))
+      .mockResolvedValueOnce(jsonResponse(200, { success: true, data: { id: VERSION, documentId: DOC, versionNo: 2, contentHash: hash, replay: true } }));
+    const uncertain = await submitDocumentVersionFile(DOC, file(), 1, fetchImpl);
+    expect(uncertain).toMatchObject({ accepted: false, pendingVersion: { intakeId: INTAKE, documentId: DOC } });
+    expect(await retryDocumentVersion(uncertain.pendingVersion!, fetchImpl)).toEqual({ accepted: true, denial: null });
+    expect(fetchImpl.mock.calls.filter((call) => call[0] === '/api/documents/intakes')).toHaveLength(1);
+    expect(fetchImpl.mock.calls[2]).toEqual(fetchImpl.mock.calls[1]);
   });
 });
 

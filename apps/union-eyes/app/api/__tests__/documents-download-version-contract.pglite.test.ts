@@ -136,7 +136,7 @@ beforeAll(async () => {
     CREATE TRIGGER inject_fault BEFORE INSERT ON audit_security.audit_logs FOR EACH ROW EXECUTE FUNCTION audit_security.refuse_marked();
     CREATE TABLE documents (
       id uuid PRIMARY KEY, organization_id uuid NOT NULL, title text, name text NOT NULL, filename text, file_url text,
-      mime_type text, privacy_label text NOT NULL, uploaded_by text, metadata jsonb DEFAULT '{}'::jsonb,
+      mime_type text, privacy_label text NOT NULL, uploaded_by text, import_batch_id uuid, metadata jsonb DEFAULT '{}'::jsonb,
       updated_at timestamp NOT NULL DEFAULT now(), deleted_at timestamp
     );
     CREATE TABLE document_links (

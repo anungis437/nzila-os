@@ -4731,6 +4731,8 @@
       "uploading": "Uploading...",
       "uploadGoverned": "Upload Governed Document",
       "addVersion": "Add Version",
+      "versionFile": "Choose a file for the new version",
+      "retryVersion": "Try saving this version again",
       "empty": "No repository documents found.",
       "uploadFields": {
         "title": "Title",

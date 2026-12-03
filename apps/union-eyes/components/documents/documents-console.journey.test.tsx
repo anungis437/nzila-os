@@ -117,6 +117,56 @@ afterEach(() => {
 });
 
 describe('documents console canonical journey', () => {
+  it('retries an uncertain version save with the same receipt and does not upload the file again', async () => {
+    const intakeId = '33333333-3333-4333-8333-333333333333';
+    const hash = 'a'.repeat(64);
+    let saves = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/documents/intakes') return new Response(JSON.stringify({ success: true, data: {
+        intakeId, checksum: hash, size: 14, mimeType: 'application/pdf', filename: 'historical.pdf', expiresAt: '2026-11-29T23:30:00Z',
+      } }), { status: 201 });
+      if (init?.method === 'POST') {
+        if (++saves === 1) throw new Error('response lost');
+        return new Response(JSON.stringify({ success: true, data: { id: '44444444-4444-4444-8444-444444444444', documentId: DOC, versionNo: 2, contentHash: hash, replay: true } }), { status: 200 });
+      }
+      return new Response(JSON.stringify(listBody), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<DocumentsConsole />);
+    await userEvent.click(screen.getByRole('tab', { name: 'tabs.repository' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'repository.addVersion' }));
+    await userEvent.upload(screen.getByLabelText('repository.versionFile'), new File(['%PDF-synthetic'], 'historical.pdf', { type: 'application/pdf' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'repository.retryVersion' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The document was saved.'));
+    expect(fetchMock.mock.calls.filter((call) => String(call[0]) === '/api/documents/intakes')).toHaveLength(1);
+    const attempts = fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/versions'));
+    expect(attempts).toHaveLength(2); expect(attempts[0]).toEqual(attempts[1]);
+  });
+
+  it('uses the file picker and server intake receipt for a new version without asking for URL/hash claims', async () => {
+    const intakeId = '33333333-3333-4333-8333-333333333333';
+    const versionId = '44444444-4444-4444-8444-444444444444';
+    const hash = 'a'.repeat(64);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/documents/intakes') return new Response(JSON.stringify({ success: true, data: {
+        intakeId, checksum: hash, size: 14, mimeType: 'application/pdf', filename: 'historical.pdf', expiresAt: '2026-11-29T23:30:00Z',
+      } }), { status: 201 });
+      if (init?.method === 'POST') return new Response(JSON.stringify({ success: true, data: { id: versionId, documentId: DOC, versionNo: 2, contentHash: hash } }), { status: 200 });
+      return new Response(JSON.stringify(listBody), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock); vi.stubGlobal('prompt', vi.fn());
+    render(<DocumentsConsole />);
+    await userEvent.click(screen.getByRole('tab', { name: 'tabs.repository' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'repository.addVersion' }));
+    await userEvent.upload(screen.getByLabelText('repository.versionFile'), new File(['%PDF-synthetic'], 'historical.pdf', { type: 'application/pdf' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The document was saved.'));
+    expect(window.prompt).not.toHaveBeenCalled();
+    const intakeCall = fetchMock.mock.calls.find((call) => String(call[0]) === '/api/documents/intakes')!;
+    expect((intakeCall[1]?.body as FormData).get('targetDocumentId')).toBe(DOC);
+    const versionCall = fetchMock.mock.calls.find((call) => String(call[0]).endsWith('/versions'))!;
+    expect(JSON.parse(String(versionCall[1]?.body))).toEqual({ intakeId, contentHash: hash });
+  });
+
   it('downloads through the audited route and does not open the list file url', async () => {
     const fetchMock = installFetch();
     render(<DocumentsConsole />);

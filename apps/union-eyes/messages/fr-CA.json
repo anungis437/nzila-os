@@ -4731,6 +4731,8 @@
       "uploading": "Téléversement...",
       "uploadGoverned": "Téléverser un document gouverné",
       "addVersion": "Ajouter une version",
+      "versionFile": "Choisir un fichier pour la nouvelle version",
+      "retryVersion": "Réessayer d’enregistrer cette version",
       "empty": "Aucun document du répertoire trouvé.",
       "uploadFields": {
         "title": "Titre",

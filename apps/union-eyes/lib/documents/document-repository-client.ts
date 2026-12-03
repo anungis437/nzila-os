@@ -12,6 +12,7 @@ import {
   repositoryRows,
   type JourneyDenial,
 } from '@/lib/documents/canonical-journey';
+import { assessUpload, readCanonicalIntake } from '@/lib/documents/ocr-intake';
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -24,6 +25,9 @@ export type MutationResult = {
   accepted: boolean;
   denial: JourneyDenial | null;
 };
+
+export type PendingDocumentVersion = { documentId: string; intakeId: string; contentHash: string; expectedVersionNo?: number };
+export type VersionFileResult = MutationResult & { pendingVersion?: PendingDocumentVersion };
 
 async function readBody(response: Response): Promise<unknown> {
   try {
@@ -67,7 +71,7 @@ export async function submitRepositoryDocument(
 
 export async function submitDocumentVersion(
   documentId: string,
-  payload: { fileUrl: string; contentHash?: string; expectedVersionNo?: number },
+  payload: ({ fileUrl: string; intakeId?: never } | { intakeId: string; fileUrl?: never }) & { contentHash?: string; expectedVersionNo?: number },
   fetchImpl: FetchLike = fetch,
 ): Promise<MutationResult> {
   if (!isDocumentId(documentId)) {
@@ -81,7 +85,42 @@ export async function submitDocumentVersion(
   if (!mutationAccepted(response.status)) {
     return { accepted: false, denial: mutationDenialFromStatus(response.status) };
   }
+  const body = await readBody(response);
+  if (!body || typeof body !== 'object' || (body as { success?: unknown }).success !== true) return { accepted: false, denial: 'upload_rejected' };
+  const version = body && typeof body === 'object' ? (body as { data?: unknown }).data : null;
+  if (!version || typeof version !== 'object') return { accepted: false, denial: 'upload_rejected' };
+  const row = version as Record<string, unknown>;
+  if (typeof row.id !== 'string' || !isDocumentId(row.id) || row.documentId !== documentId
+    || !Number.isInteger(row.versionNo) || Number(row.versionNo) < 1 || typeof row.contentHash !== 'string'
+    || !/^[a-f0-9]{64}$/.test(row.contentHash) || (payload.contentHash && row.contentHash !== payload.contentHash.toLowerCase())) {
+    return { accepted: false, denial: 'upload_rejected' };
+  }
   return { accepted: true, denial: null };
+}
+
+/** Upload bytes to a target-bound canonical intake, then consume that receipt through the authorized version route. */
+export async function submitDocumentVersionFile(documentId: string, file: File,
+  expectedVersionNo?: number, fetchImpl: FetchLike = fetch): Promise<VersionFileResult> {
+  if (!isDocumentId(documentId)) return { accepted: false, denial: 'malformed_id' };
+  if (!assessUpload(file).ok) return { accepted: false, denial: 'upload_rejected' };
+  try {
+    const form = new FormData();
+    form.set('file', file); form.set('operation', 'append_version'); form.set('targetDocumentId', documentId);
+    const response = await fetchImpl('/api/documents/intakes', { method: 'POST', body: form });
+    if (!response.ok) return { accepted: false, denial: mutationDenialFromStatus(response.status) };
+    const intake = readCanonicalIntake(await readBody(response));
+    if (!intake) return { accepted: false, denial: 'upload_rejected' };
+    return retryDocumentVersion({ documentId, intakeId: intake.intakeId, contentHash: intake.checksum, expectedVersionNo }, fetchImpl);
+  } catch { return { accepted: false, denial: 'upload_rejected' }; }
+}
+
+/** Preserve the same receipt after an uncertain response. The server replays an accepted intake instead of appending again. */
+export async function retryDocumentVersion(pending: PendingDocumentVersion, fetchImpl: FetchLike = fetch): Promise<VersionFileResult> {
+  try {
+    const { documentId, ...payload } = pending;
+    const result = await submitDocumentVersion(documentId, payload, fetchImpl);
+    return result.accepted ? result : { ...result, pendingVersion: pending };
+  } catch { return { accepted: false, denial: 'upload_rejected', pendingVersion: pending }; }
 }
 
 export type BulkDownloadResult = {

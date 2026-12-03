@@ -4,13 +4,14 @@
  * An import records a document as a reference: a name, a location and, when the source declares one, the SHA-256 of its
  * bytes. That is never presented as verified content. Verification takes the bytes (fetched from approved storage by the
  * caller), computes their SHA-256 and compares it with the declared digest, once: digest_verified or digest_mismatch.
- * A document with no declared digest cannot be verified. No malware scanner is wired, so scan_state stays 'not_scanned'
- * and no imported document is available as verified content yet.
+ * A document with no declared digest cannot be verified. Digest verification alone never admits content: the canonical
+ * intake/version path scans the stored bytes, admits the source-matching version and records its coupled evidence.
  */
 import { createHash } from 'crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db/db';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { sourceAdmissionExists, admissionRows } from './document-admission-contract';
 
 export type DocumentVerificationState = 'reference_only' | 'digest_verified' | 'digest_mismatch';
 
@@ -52,11 +53,12 @@ export async function verifyImportedDocumentContent(input: {
   return { status: 'refused', reason: 'ALREADY_DECIDED', state: row.verification_state };
 }
 
-/** Available as verified content only when its bytes matched the declared digest and a scan found it clean. */
+/** Source content is available only after an actual clean, source-matching version consumed an authorized intake. */
 export async function isImportedDocumentContentAvailable(organizationId: string, documentId: string): Promise<boolean> {
-  const [row] = (await db.execute(sql`
-    SELECT verification_state = 'digest_verified' AND scan_state = 'clean' AS available FROM ue_imported_document_evidence
-    WHERE organization_id = ${organizationId}::uuid AND document_id = ${documentId}::uuid
-  `)) as unknown as Array<{ available: boolean }>;
+  const [row] = admissionRows<{ available: boolean }>(await db.execute(sql`
+    SELECT e.verification_state = 'digest_verified' AND e.scan_state = 'clean' AND ${sourceAdmissionExists} AS available
+    FROM ue_imported_document_evidence e
+    WHERE e.organization_id = ${organizationId}::uuid AND e.document_id = ${documentId}::uuid
+  `));
   return row?.available === true;
 }

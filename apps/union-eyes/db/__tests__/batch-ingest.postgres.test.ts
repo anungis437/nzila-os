@@ -416,7 +416,7 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
     expect((await rows(`SELECT name FROM documents WHERE organization_id = $1 AND external_document_id = 'DD-1'`, [ORG]))[0].name).toBe('Renamed by a handler')
   })
 
-  it('passes verification only once a declared source manifest reconciles and every document\'s bytes match their declared digest (MIG-05, MIG-07)', async () => {
+  it('keeps a reconciled batch unaccepted when its documents have only digest verification without scan and admission (MIG-05, MIG-07)', async () => {
     const VERIFIED = 'verified-system'
     const declared = await run(ORG, () => manifests!.declareSourceManifest({ organizationId: ORG, sourceSystem: VERIFIED, caseIds: ['V-1'], expectedDocumentCount: 2, declaredBy: IMPORTER }))
     // The same declaration is the same manifest.
@@ -440,13 +440,13 @@ describe.skipIf(!URL)('the batch ingestion over the real grievance, document and
       .toMatchObject({ status: 'verified', state: 'digest_verified', byteSize: 10 })
     expect((await rows(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'ingestion.document_content.verified' AND resource_id = $2`, [ORG, docIds['VD-1']]))[0].n).toBe(1)
     verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
-    expect(verified.checks.map((c) => c.check)).toEqual(['document_content_unverified'])
+    expect(verified.checks.map((c) => c.check)).toEqual(['document_content_unverified', 'document_content_not_admitted'])
     expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-2'], bytes: bytes('letter bytes'), verifiedBy: IMPORTER })))
       .toMatchObject({ status: 'verified' })
     verified = await run(ORG, () => verification!.verifyImportBatch(result.batchId))
-    expect(verified.passed).toBe(true)
-    expect(verified.checks).toEqual([])
-    expect(verified.summary).toMatchObject({ documentsContentVerified: 2, documentsReferenceOnly: 0 })
+    expect(verified.passed).toBe(false)
+    expect(verified.checks.map((c) => c.check)).toEqual(['document_content_not_admitted'])
+    expect(verified.summary).toMatchObject({ documentsContentVerified: 0, documentsReferenceOnly: 0 })
 
     // Verified once: a second verification is refused, and the evidence cannot be rewritten. No scanner has passed it, so it is not available content.
     expect(await run(ORG, () => evidence!.verifyImportedDocumentContent({ organizationId: ORG, documentId: docIds['VD-1'], bytes: bytes('other'), verifiedBy: IMPORTER })))

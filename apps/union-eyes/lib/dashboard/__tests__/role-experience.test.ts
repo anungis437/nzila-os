@@ -59,6 +59,19 @@ describe('lib/dashboard/role-experience', () => {
   });
 
   describe('canAccessDashboardPath', () => {
+    it('admits exact case links without admitting staff to the member case collection or creation routes', () => {
+      const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+      for (const experience of ['member', 'staff', 'executive', 'governance', 'admin'] as const) {
+        for (const pilot of [false, true]) {
+          expect(canAccessDashboardPath(`/dashboard/claims/${id}`, experience, pilot)).toBe(true);
+          expect(canAccessDashboardPath(`/dashboard/grievances/${id}`, experience, pilot)).toBe(true);
+        }
+      }
+      // Page admission never creates a relationship. The case API still decides disclosure.
+      for (const path of ['/dashboard/claims', '/dashboard/claims/new', '/dashboard/claims/not-a-uuid', `/dashboard/claims/${id}/manage`]) {
+        expect(canAccessDashboardPath(path, 'staff', false), path).toBe(false);
+      }
+    });
     it('exposes the prefix map', () => {
       expect(getAllowedPrefixesByExperience().member).toContain('/dashboard');
     });

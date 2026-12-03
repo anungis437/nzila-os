@@ -45,7 +45,9 @@ import {
   repositoryRows,
   requestAuthorizedDownload,
   requestBulkDownload,
-  submitDocumentVersion,
+  submitDocumentVersionFile,
+  retryDocumentVersion,
+  type PendingDocumentVersion,
   submitRepositoryDocument,
 } from "@/lib/documents/document-repository-client";
 
@@ -150,6 +152,9 @@ export function DocumentsConsole() {
   const [loading, setLoading] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [versioning, setVersioning] = React.useState(false);
+  const [pendingVersion, setPendingVersion] = React.useState<PendingDocumentVersion | null>(null);
+  const versionFileInput = React.useRef<HTMLInputElement>(null);
+  const versionTarget = React.useRef<{ documentId: string; expectedVersionNo?: number } | null>(null);
   const [uploadPayload, setUploadPayload] = React.useState({
     title: '',
     filename: '',
@@ -392,33 +397,51 @@ export function DocumentsConsole() {
     setNotice('share_blocked');
   };
 
-  const appendVersion = async (documentId: string) => {
-    const fileUrl = window.prompt(t('prompts.versionFileUrl'));
-    const contentHash = window.prompt(t('prompts.versionContentHash'));
-    if (!fileUrl || !contentHash) {
-      return;
-    }
-
+  const uploadVersion = async (target: { documentId: string; expectedVersionNo?: number }, file: File) => {
     setVersioning(true);
     try {
-      const result = await submitDocumentVersion(documentId, {
-        fileUrl,
-        contentHash,
-        expectedVersionNo: selectedDocumentId === documentId ? selectedDocumentVersions[0]?.versionNumber : undefined,
-      });
+      const result = await submitDocumentVersionFile(target.documentId, file, target.expectedVersionNo);
       if (!result.accepted) {
+        setPendingVersion(result.pendingVersion ?? null);
         setNotice(result.denial ?? 'upload_rejected');
         return;
       }
+      setPendingVersion(null);
       setNotice('saved');
       await loadRepository();
+      if (selectedDocumentId === target.documentId) await loadDocumentDetails(target.documentId);
     } finally {
       setVersioning(false);
     }
   };
 
+  const appendVersion = (documentId: string) => {
+    versionTarget.current = { documentId, expectedVersionNo: selectedDocumentId === documentId ? selectedDocumentVersions[0]?.versionNumber : undefined };
+    versionFileInput.current?.click();
+  };
+
+  const retryVersion = async () => {
+    if (!pendingVersion) return;
+    setVersioning(true);
+    try {
+      const result = await retryDocumentVersion(pendingVersion);
+      if (!result.accepted) { setNotice(result.denial ?? 'upload_rejected'); return; }
+      setPendingVersion(null); setNotice('saved');
+      await loadRepository();
+      if (selectedDocumentId === pendingVersion.documentId) await loadDocumentDetails(pendingVersion.documentId);
+    } finally { setVersioning(false); }
+  };
+
   return (
     <div className="container mx-auto max-w-full py-4 sm:py-8 space-y-6">
+      <input ref={versionFileInput} type="file" className="hidden" aria-label={t('repository.versionFile')}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          const target = versionTarget.current;
+          versionTarget.current = null;
+          if (file && target) void uploadVersion(target, file);
+        }} />
       {notice && (
         <p
           role="alert"
@@ -428,6 +451,7 @@ export function DocumentsConsole() {
           {notice === 'saved' ? copy.saved : copy[notice]}
         </p>
       )}
+      {pendingVersion && <Button variant="outline" disabled={versioning} onClick={() => void retryVersion()}>{t('repository.retryVersion')}</Button>}
       {bulkReport && (
         <div role="status" data-testid="document-bulk-report" className="rounded-md border px-3 py-2 text-sm">
           <p>{formatBulkSummary(copy, bulkReport)}</p>

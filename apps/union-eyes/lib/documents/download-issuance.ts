@@ -22,7 +22,7 @@ import {
 } from '@/db/schema/documents-schema';
 import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
 import { isDocumentVisibleByPolicy, toGovernanceLabel } from '@/lib/services/document-governance-service';
-import { generateSasUrl } from '@/lib/blob-client';
+import { generateSasUrl, readBlobBounded, computeSha256 } from '@/lib/blob-client';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { logger } from '@/lib/logger';
 import type { RLSTx } from '@/lib/db/with-rls-context';
@@ -32,6 +32,7 @@ import {
   verifiedLegacyBlobPath,
 } from '@/lib/services/document-blob-integrity-service';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
+import { importedVersionContentAdmitted } from '@/lib/ingestion/document-admission-contract';
 
 const DOCUMENT_BLOB_CONTAINER = process.env.AZURE_BLOB_CONTAINER ?? 'union-eyes';
 
@@ -74,6 +75,7 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
         mimeType: documents.mimeType,
         privacyLabel: documents.privacyLabel,
         uploadedBy: documents.uploadedBy,
+        importBatchId: documents.importBatchId,
         linkedEntityType: documentLinks.linkedEntityType,
         linkedEntityId: documentLinks.linkedEntityId,
       })
@@ -156,7 +158,7 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
 
   const latestVersion = (
     await tx
-      .select({ storageKey: documentVersions.storageKey })
+      .select({ id: documentVersions.id, storageKey: documentVersions.storageKey, contentHash: documentVersions.contentHash, metadata: documentVersions.metadata })
       .from(documentVersions)
       .where(
         and(
@@ -168,6 +170,10 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
       .limit(1)
   )[0];
 
+  if (row.importBatchId && (!latestVersion || !await importedVersionContentAdmitted(tx, {
+    organizationId, documentId: row.id, versionId: latestVersion.id,
+  }))) return { kind: 'storage_unverified' };
+
   // The location is derived, never echoed: a version's key must lie in this organization's storage, and a legacy URL
   // must validate as a reference into it. Anything else is not a location the server can vouch for.
   const blobPath = latestVersion?.storageKey
@@ -176,6 +182,16 @@ export async function issueDocumentDownload(tx: RLSTx, input: DownloadIssuanceIn
       : null
     : verifiedLegacyBlobPath(row.fileUrl, organizationId);
   if (!blobPath) return { kind: 'storage_unverified' };
+
+  if (row.importBatchId && latestVersion) {
+    const metadata = latestVersion.metadata as { sizeBytes?: unknown } | null;
+    const size = metadata?.sizeBytes;
+    if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > 50 * 1024 * 1024) return { kind: 'storage_unverified' };
+    try {
+      const bytes = await readBlobBounded(blobPath, size, DOCUMENT_BLOB_CONTAINER);
+      if (bytes.length !== size || computeSha256(bytes) !== latestVersion.contentHash) return { kind: 'storage_unverified' };
+    } catch { return { kind: 'storage_unavailable' }; }
+  }
 
   let downloadUrl: string;
   try {
