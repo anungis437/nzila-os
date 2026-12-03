@@ -24,7 +24,10 @@ import { generateTotpSecret } from '../../../../packages/platform-auth/src/mfa/t
 import { assertDisposableTarget } from '../provisioning/disposable-target'
 import { buildSyntheticDataset, NATIONAL_PROFILE } from '../provisioning/synthetic-dataset'
 import { assertOwnedLocalOrigin } from './authenticated-casework-load'
-import { seedEnterprisePrimaryClaims } from './enterprise-primary-fixture'
+import {
+  seedEnterpriseCaseModuleEligibility,
+  seedEnterprisePrimaryClaims,
+} from './enterprise-primary-fixture'
 import { planEnterprisePrincipals, seedEnterprisePrincipals } from './enterprise-principal-fixture'
 import { ENTERPRISE_LOAD_PROFILES } from './enterprise-load-profiles'
 import { runEnterpriseAuthenticatedLoad } from './enterprise-authenticated-load'
@@ -52,6 +55,26 @@ export function readPrivateWorkloadJson<T>(file: string): T {
   assert.equal(info.uid, process.getuid?.(), 'HARNESS_FILE_OWNER_MISMATCH')
   assert.equal(info.mode & 0o077, 0, 'HARNESS_FILE_MUST_BE_OWNER_ONLY')
   return JSON.parse(readFileSync(file, 'utf8')) as T
+}
+
+/** The database assigns directory ids; provisioning binds each row to its plan member through metadata
+ * (reconcileProvisionedMemberRows). Legacy rows without that binding keep the plan id as their row id. */
+export async function observeNationalRosterDistribution(
+  seed: Pick<pg.Client, 'query'>,
+  members: readonly { id: string }[],
+  datasetTag: string,
+): Promise<Map<string, number>> {
+  const rows = (
+    await seed.query<{ organizationId: string; n: number }>(
+      `SELECT organization_id::text AS "organizationId",count(*)::int AS n
+      FROM public.organization_members
+      WHERE (metadata->>'syntheticMemberId'=ANY($1::text[]) AND metadata->>'datasetTag'=$2)
+        OR (metadata->>'syntheticMemberId' IS NULL AND metadata->>'datasetTag' IS NULL AND id::text=ANY($1::text[]))
+      GROUP BY organization_id`,
+      [members.map((member) => member.id), datasetTag],
+    )
+  ).rows
+  return new Map(rows.map((row) => [row.organizationId, row.n]))
 }
 
 export async function runEnterpriseLoadCommand(argv: readonly string[]) {
@@ -98,14 +121,7 @@ export async function runEnterpriseLoadCommand(argv: readonly string[]) {
     if (command === 'prepare') {
       // National provisioning is the existing source for roster/hierarchy. Do not fabricate a 12,500-member claim from primary case count.
       for (const tenant of dataset.tenants) {
-        const rows = (
-          await seed.query<{ organizationId: string; n: number }>(
-            `SELECT organization_id::text AS "organizationId",count(*)::int AS n
-          FROM public.organization_members WHERE id=ANY($1::uuid[]) GROUP BY organization_id`,
-            [tenant.members.map((member) => member.id)],
-          )
-        ).rows
-        const counts = new Map(rows.map((row) => [row.organizationId, row.n]))
+        const counts = await observeNationalRosterDistribution(seed, tenant.members, dataset.tag)
         for (const organization of tenant.organizations)
           assert.equal(
             counts.get(organization.id) ?? 0,
@@ -149,6 +165,7 @@ export async function runEnterpriseLoadCommand(argv: readonly string[]) {
           ownedCloneUrl: context.ownedCloneUrl,
           confirmDatabase: context.confirmDatabase,
         })
+        const caseModuleEligibility = await seedEnterpriseCaseModuleEligibility(seed, dataset)
         // Exclusive creation: never replace credentials/state from an earlier fixture run.
         const completedState = JSON.stringify({
           ...privateState,
@@ -164,6 +181,7 @@ export async function runEnterpriseLoadCommand(argv: readonly string[]) {
           primary: primary.observed,
           canonicalWorkloadPrincipals: principals.people.length,
           governancePreparers: principals.leaders.length,
+          caseModuleEligibility,
         }
       } finally {
         closeSync(stateDescriptor)

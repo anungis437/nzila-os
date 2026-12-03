@@ -7,7 +7,7 @@
   "byGuard": {
    "ADMIN_AUTH": 7,
    "CAPABILITY_TOKEN": 15,
-   "CRUD_FACTORY": 129,
+   "CRUD_FACTORY": 127,
    "DELEGATED": 18,
    "NONE": 24,
    "ORG_AUTH": 13,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 104,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 526,
+   "WITH_API": 528,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -5584,10 +5584,10 @@
     "GET"
    ],
    "mutating": false,
-   "guard": "CRUD_FACTORY",
+   "guard": "WITH_API",
    "kernel": false,
    "subordinate": null,
-   "data": "CRUD_TENANT_TX",
+   "data": "TENANT_TX",
    "audit": "READ_ONLY"
   },
   {
@@ -5609,10 +5609,10 @@
     "GET"
    ],
    "mutating": false,
-   "guard": "CRUD_FACTORY",
+   "guard": "WITH_API",
    "kernel": false,
    "subordinate": null,
-   "data": "CRUD_TENANT_TX",
+   "data": "TENANT_TX",
    "audit": "READ_ONLY"
   },
   {

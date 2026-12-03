@@ -169,6 +169,25 @@ export async function seedEnterprisePrimaryClaims(
   }
 }
 
+/** Positive base-case module eligibility for the workload tenant is fixture data (as in the browser and
+ * health-safety acceptance fixtures), not a bypass: the unrelated tenant stays unentitled and an existing
+ * revoked or inactive entitlement is never reactivated. */
+export async function seedEnterpriseCaseModuleEligibility(
+  seed: Pick<pg.Client, 'query'>,
+  dataset: SyntheticDataset,
+) {
+  const organizationIds = dataset.tenants[0].organizations.map((organization) => organization.id)
+  const granted = await seed.query<{ organizationId: string }>(
+    `INSERT INTO public.org_entitlements(id,organization_id,feature_key,status,granted_by,metadata)
+     SELECT gen_random_uuid(),o,'grievance_case_suite','active','owned-enterprise-load-fixture',$2::jsonb
+     FROM unnest($1::uuid[]) AS o
+     ON CONFLICT(organization_id,feature_key) DO NOTHING
+     RETURNING organization_id::text AS "organizationId"`,
+    [organizationIds, JSON.stringify({ synthetic: true, datasetTag: dataset.tag })],
+  )
+  return { organizations: organizationIds.length, granted: granted.rows.length }
+}
+
 /** Parent kinds are separate totals. Neither sum nor a renamed grievance count can qualify the primary-case target. */
 export async function observeEnterpriseParentCounts(seed: pg.Client, dataset: SyntheticDataset) {
   const ids = dataset.tenants.flatMap((tenant) => tenant.organizations.map((org) => org.id))

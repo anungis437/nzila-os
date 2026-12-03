@@ -36,6 +36,22 @@ export interface CapacityObservation {
   }
 }
 
+/** Parses `vm_stat`: macOS reports reclaimable inactive and speculative pages apart from fully free ones. */
+export function darwinAvailableBytes(vmStat: string): number {
+  const pageSize = Number(/page size of (\d+) bytes/.exec(vmStat)?.[1])
+  const pages = (label: string) => Number(new RegExp(`^${label}:\\s+(\\d+)\\.`, 'm').exec(vmStat)?.[1])
+  const counts = [pages('Pages free'), pages('Pages inactive'), pages('Pages speculative')]
+  assert.ok(Number.isInteger(pageSize) && pageSize > 0 && counts.every(Number.isInteger), 'HOST_MEMORY_UNOBSERVED')
+  return counts.reduce((sum, n) => sum + n, 0) * pageSize
+}
+
+/** Memory a new process can obtain without swapping. Node's os.freemem() counts only fully free pages on macOS, which
+ * leaves reclaimable inactive pages out; elsewhere it already reports the kernel's available memory. */
+export function availableMemoryBytes(): number {
+  if (process.platform !== 'darwin') return os.freemem()
+  return darwinAvailableBytes(execFileSync('vm_stat', { encoding: 'utf8', timeout: 5000 }))
+}
+
 /** Only an actual same-owner Next process is measured; caller labels such as "sized" are not capacity evidence. */
 export async function observeEnterpriseCapacity(
   seed: pg.Client,
@@ -81,7 +97,7 @@ export async function observeEnterpriseCapacity(
       cpuCount: os.cpus().length,
       availableParallelism: os.availableParallelism(),
       totalMemoryBytes: os.totalmem(),
-      freeMemoryBytes: os.freemem(),
+      freeMemoryBytes: availableMemoryBytes(),
       loadAverage: os.loadavg(),
     },
     next: { pid: nextPid, residentBytes: processRow[2] * 1024, cpuPercent: processRow[3] },

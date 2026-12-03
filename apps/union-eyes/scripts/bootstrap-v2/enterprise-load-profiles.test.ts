@@ -189,3 +189,24 @@ describe('profile targets', () => {
     }
   })
 })
+
+describe('host memory observation', () => {
+  const sample = [
+    'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+    'Pages free:                                    33682.',
+    'Pages active:                                 292268.',
+    'Pages inactive:                               284450.',
+    'Pages speculative:                              7210.',
+    'Pages wired down:                             191316.',
+  ].join('\n')
+
+  it('counts reclaimable inactive and speculative pages with the free ones on macOS', async () => {
+    const { darwinAvailableBytes } = await import('./enterprise-load-observations')
+    expect(darwinAvailableBytes(sample)).toBe((33682 + 284450 + 7210) * 16384)
+  })
+
+  it('refuses a vm_stat answer it cannot read rather than reporting memory', async () => {
+    const { darwinAvailableBytes } = await import('./enterprise-load-observations')
+    expect(() => darwinAvailableBytes(sample.replace(/^Pages inactive.*$/m, ''))).toThrow('HOST_MEMORY_UNOBSERVED')
+  })
+})
