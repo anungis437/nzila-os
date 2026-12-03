@@ -250,9 +250,13 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
     await runtimeClients.catalog.query('SAVEPOINT ue_managed_final_runtime_ledger_denial')
     try{await assert.rejects(runtimeClients.catalog.query('SELECT count(*) FROM drizzle.__drizzle_migrations'),deniedWith42501)}
     finally{await runtimeClients.catalog.query('ROLLBACK TO SAVEPOINT ue_managed_final_runtime_ledger_denial');await runtimeClients.catalog.query('RELEASE SAVEPOINT ue_managed_final_runtime_ledger_denial')}
-    await runtimeClients.receipt.query('SAVEPOINT ue_managed_final_owner_ledger_denial')
-    try{await assert.rejects(runtimeClients.receipt.query('DELETE FROM drizzle.__drizzle_migrations WHERE false'),deniedWith42501)}
-    finally{await runtimeClients.receipt.query('ROLLBACK TO SAVEPOINT ue_managed_final_owner_ledger_denial');await runtimeClients.receipt.query('RELEASE SAVEPOINT ue_managed_final_owner_ledger_denial')}
+    // Every write verb is refused at privilege check time; WHERE false keeps each probe row-free even if a grant ever appeared.
+    for(const write of ['DELETE FROM drizzle.__drizzle_migrations WHERE false','UPDATE drizzle.__drizzle_migrations SET hash=hash WHERE false',
+      'INSERT INTO drizzle.__drizzle_migrations(hash,created_at) SELECT hash,created_at FROM drizzle.__drizzle_migrations WHERE false']){
+      await runtimeClients.receipt.query('SAVEPOINT ue_managed_final_owner_ledger_denial')
+      try{await assert.rejects(runtimeClients.receipt.query(write),deniedWith42501)}
+      finally{await runtimeClients.receipt.query('ROLLBACK TO SAVEPOINT ue_managed_final_owner_ledger_denial');await runtimeClients.receipt.query('RELEASE SAVEPOINT ue_managed_final_owner_ledger_denial')}
+    }
     const bound=await bindCanonicalManagedForwardSource(source,runtimeClients,bundle)
     const finalQualification=await verifyForwardTarget(runtime,bundle,'FINAL',bound)
     const witness=await issueCanonicalManagedCurrentWitness(plan,runtimeClients,inputs)

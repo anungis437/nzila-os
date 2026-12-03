@@ -427,7 +427,7 @@ async function proveSemanticRepeat(
 ) {
   const before = await readForwardCatalog(runtime, queries)
   const snapshot = await preservationSnapshot(provider)
-  const profile = retainedForwardProfile(
+  const profile = await retainedForwardProfile(
     before,
     after.catalog,
     fs.readFileSync(path.join(after.dir, 'schema.sql'), 'utf8'),
@@ -827,7 +827,7 @@ async function main() {
           : (queries.push(sql), { rows: [] }),
     } as unknown as pg.Client)
     queries.push(FORWARD_EVENT_CATALOG_QUERY, RETAINED_AUDIT_CATALOG_QUERY)
-    const profile = retainedForwardProfile(
+    const profile = await retainedForwardProfile(
       actual,
       after.catalog,
       fs.readFileSync(path.join(after.dir, 'schema.sql'), 'utf8'),
