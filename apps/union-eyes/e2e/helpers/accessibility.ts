@@ -24,9 +24,14 @@ export async function runAxe(page: Page, tags: readonly string[] = WCAG_TAGS): P
   return page.evaluate(async (values) => {
     const axe = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: AxeViolation[]; incomplete: AxeViolation[] }> } }).axe;
     const result = await axe.run(document, { runOnly: { type: 'tag', values } });
-    const shape = (v: AxeViolation) => ({ id: v.id, impact: v.impact, help: v.help,
-      nodes: v.nodes.map(n => ({ target: n.target, failureSummary: n.failureSummary })) });
-    return { violations: result.violations.map(shape), incomplete: result.incomplete.map(shape) };
+    // Keep browser callbacks self-contained after both Playwright and tsx transforms.
+    // Naming a nested callback makes tsx inject a Node-only __name helper into its body.
+    return {
+      violations: result.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help,
+        nodes: v.nodes.map(n => ({ target: n.target, failureSummary: n.failureSummary })) })),
+      incomplete: result.incomplete.map(v => ({ id: v.id, impact: v.impact, help: v.help,
+        nodes: v.nodes.map(n => ({ target: n.target, failureSummary: n.failureSummary })) })),
+    };
   }, [...tags]);
 }
 
@@ -47,6 +52,8 @@ export type FocusStop = {
   /** Position relative to the previous stop: 1 = later in the document, -1 = earlier, 0 = same element. */
   order: number;
   inDialog: boolean;
+  /** Native date/time controls contain several keyboard stops within one DOM input. */
+  inputType?: string;
 };
 
 /**
@@ -84,10 +91,13 @@ export async function walkTabOrder(page: Page, maxStops = 40): Promise<FocusStop
       const html = el as HTMLElement;
       const name = (html.getAttribute('aria-label') ?? html.innerText ?? html.getAttribute('title') ?? '').trim().slice(0, 60);
       return { key: w.__ueFocusKeys.get(el) as string, tag: el.tagName.toLowerCase(), name,
-        visibleIndicator: outline || shadow, order, inDialog: !!el.closest('[role="dialog"],[role="alertdialog"],dialog') };
+        visibleIndicator: outline || shadow, order, inDialog: !!el.closest('[role="dialog"],[role="alertdialog"],dialog'),
+        inputType: el instanceof HTMLInputElement ? el.type : undefined };
     });
     if (!stop) break;
-    if (stops.length > 0 && stop.key === stops[0].key) break;
+    // A wrap requires visiting another element first; otherwise this would hide a trapped
+    // first control or mistake the next native date segment for the end of the traversal.
+    if (stops.length > 0 && stop.key === stops[0].key && stops.some(previous => previous.key !== stop.key)) break;
     stops.push(stop);
   }
   await page.evaluate(() => { const w = window as unknown as { __ueLastFocus?: Element | null }; w.__ueLastFocus = null; });
@@ -96,12 +106,26 @@ export async function walkTabOrder(page: Page, maxStops = 40): Promise<FocusStop
 
 /** A keyboard trap: Tab leaves focus where it is, or cycles among a few elements outside a modal dialog. */
 export function findKeyboardTrap(stops: FocusStop[]): string | null {
-  const stuck = stops.find(s => s.order === 0);
+  const compound = (s: FocusStop) => s.tag === 'input' && ['date', 'time', 'datetime-local', 'month', 'week'].includes(s.inputType ?? '');
+  const controls: FocusStop[] = [];
+  let nativeRun = 1;
+  for (let i = 0; i < stops.length; i += 1) {
+    const stop = stops[i];
+    if (i > 0 && compound(stop) && stop.key === stops[i - 1].key) {
+      nativeRun += 1;
+      // Segmentation is finite: a native control that never lets Tab leave still fails.
+      if (nativeRun > 8) return `Tab did not leave native <input type="${stop.inputType}"> after ${nativeRun} stops`;
+      continue;
+    }
+    nativeRun = 1;
+    controls.push(stop);
+  }
+  const stuck = controls.find(s => s.order === 0);
   if (stuck) return `Tab did not move focus from <${stuck.tag}> "${stuck.name}"`;
-  const firstRepeat = stops.findIndex((s, i) => stops.slice(0, i).some(p => p.key === s.key));
+  const firstRepeat = controls.findIndex((s, i) => controls.slice(0, i).some(p => p.key === s.key));
   if (firstRepeat > 0) {
-    const cycleStart = stops.findIndex(p => p.key === stops[firstRepeat].key);
-    const cycle = stops.slice(cycleStart, firstRepeat);
+    const cycleStart = controls.findIndex(p => p.key === controls[firstRepeat].key);
+    const cycle = controls.slice(cycleStart, firstRepeat);
     if (cycle.length <= 3 && !cycle.every(s => s.inDialog)) {
       return `focus cycles among ${cycle.length} element(s): ${cycle.map(s => `<${s.tag}> "${s.name}"`).join(', ')}`;
     }

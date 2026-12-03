@@ -271,10 +271,10 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
   const [statusActionRevision, setStatusActionRevision] = useState(0);
 
   const priorityConfig: Record<CasePriority, { label: string; color: string; icon: React.ReactElement }> = {
-    low: { label: t('workbench.priorities.low'), color: "text-gray-600 bg-gray-100", icon: <Flag className="w-3 h-3" /> },
-    medium: { label: t('workbench.priorities.medium'), color: "text-blue-600 bg-blue-100", icon: <Flag className="w-3 h-3" /> },
-    high: { label: t('workbench.priorities.high'), color: "text-orange-600 bg-orange-100", icon: <Flag className="w-3 h-3" /> },
-    urgent: { label: t('workbench.priorities.urgent'), color: "text-red-600 bg-red-100", icon: <AlertTriangle className="w-3 h-3" /> }
+    low: { label: t('workbench.priorities.low'), color: "text-gray-800 bg-gray-100", icon: <Flag className="w-3 h-3" /> },
+    medium: { label: t('workbench.priorities.medium'), color: "text-blue-800 bg-blue-100", icon: <Flag className="w-3 h-3" /> },
+    high: { label: t('workbench.priorities.high'), color: "text-orange-800 bg-orange-100", icon: <Flag className="w-3 h-3" /> },
+    urgent: { label: t('workbench.priorities.urgent'), color: "text-red-800 bg-red-100", icon: <AlertTriangle className="w-3 h-3" /> }
   };
 
   // Fetch assigned claims from database

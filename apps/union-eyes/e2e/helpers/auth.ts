@@ -20,18 +20,25 @@ export async function bootstrapE2EAuth(request: APIRequestContext): Promise<void
   await seedOrVerifyTestState(request)
 }
 
-export async function loginAsRole(page: Page, role: StakeholderRole): Promise<void> {
-  // Ordinary role journeys make an explicit optional-cookie rejection in the UI.
-  // Dedicated first-visit tests exercise all consent choices independently.
+// Register once even when a journey and its role helper both prepare the page.
+const consentHandlerPages = new WeakSet<Page>()
+
+export async function registerOptionalCookieRejection(page: Page): Promise<void> {
+  if (consentHandlerPages.has(page)) return
+  consentHandlerPages.add(page)
   await page.addLocatorHandler(
-    page
-      .getByRole('dialog')
+    page.getByRole('dialog')
       .filter({ has: page.getByRole('button', { name: /^(Reject All|Tout refuser)$/i }) })
       .first(),
     async (dialog) => {
       await dialog.getByRole('button', { name: /^(Reject All|Tout refuser)$/i }).click()
+      await expect(dialog, 'the explicit optional-cookie rejection must close the privacy dialog').toBeHidden({ timeout: 15_000 })
     },
   )
+}
+
+export async function loginAsRole(page: Page, role: StakeholderRole): Promise<void> {
+  await registerOptionalCookieRejection(page)
   const fixture = getFixture(role)
   const baseUrl = new URL(getBaseUrl())
   const cookieUrl = baseUrl.toString()

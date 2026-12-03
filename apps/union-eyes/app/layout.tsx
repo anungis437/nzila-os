@@ -4,7 +4,7 @@ import { Providers } from "@/components/utilities/providers";
 import { RootLocalePresentation } from '@/components/utilities/root-locale-presentation';
 import LayoutWrapper from "@/components/layout-wrapper";
 import { AuthProvider } from '@nzila/platform-auth/entra/client';
-import { NzilaAppShell } from '@nzila/platform-shell';
+import { UnionEyesAppShell } from '@/components/dashboard/union-eyes-app-shell';
 import * as Sentry from '@sentry/nextjs';
 import type { Metadata, Viewport } from "next";
 import { OrganizationProvider } from "@/contexts/organization-context";
@@ -180,7 +180,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         />
         <RootLocalePresentation initialLocale={locale} staging={site.isStaging} />
         <AuthProvider>
-          <NzilaAppShell moduleId="union-eyes">
+          <UnionEyesAppShell>
             <Providers>
             <OrganizationProvider>
               <LayoutWrapper>
@@ -193,7 +193,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <SonnerToaster richColors closeButton position="top-right" />
             </OrganizationProvider>
             </Providers>
-          </NzilaAppShell>
+          </UnionEyesAppShell>
         </AuthProvider>
       </body>
     </html>

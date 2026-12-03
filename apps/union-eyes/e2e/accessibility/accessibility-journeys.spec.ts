@@ -13,8 +13,9 @@
  * with WCAG, and they do not replace testing with assistive technology.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { bootstrapE2EAuth, loginAsRole } from '../helpers/auth';
+import { bootstrapE2EAuth, loginAsRole, registerOptionalCookieRejection } from '../helpers/auth';
 import type { StakeholderRole } from '../helpers/role-fixtures';
+import { UE_TEST_CASES } from '../../tests/fixtures/test-cases';
 import { blockingViolations, describeViolations, findKeyboardTrap, runAxe, walkTabOrder } from '../helpers/accessibility';
 
 const LOCALES = ['en-CA', 'fr-CA'] as const;
@@ -28,16 +29,19 @@ type Journey = {
   role: StakeholderRole | null;
   /** Locale-free path, or a function that finds the page from the current one. */
   path: string;
-  /** For a detail page: follow the first link on `path` whose pathname matches. */
-  followLink?: RegExp;
+  requiredFixture?: 'member-list' | 'workbench-list' | 'primary-detail';
+  openAssignedCase?: 'member-link' | 'workbench-expand';
 };
 
 const JOURNEYS: Journey[] = [
   { name: 'sign-in', role: null, path: '/sign-in' },
   { name: 'accessibility statement', role: null, path: '/legal/accessibility' },
   { name: 'member case intake', role: 'member', path: '/dashboard/claims/new' },
-  { name: 'steward case list', role: 'steward', path: '/dashboard/cases' },
-  { name: 'steward case detail', role: 'steward', path: '/dashboard/cases', followLink: /\/dashboard\/(cases|grievances|claims)\/[^/?#]+$/ },
+  { name: 'member case list', role: 'member', path: '/dashboard/claims', requiredFixture: 'member-list' },
+  { name: 'member case detail', role: 'member', path: '/dashboard/claims', requiredFixture: 'member-list', openAssignedCase: 'member-link' },
+  { name: 'steward case list', role: 'steward', path: '/dashboard/workbench', requiredFixture: 'workbench-list' },
+  { name: 'steward workbench detail', role: 'steward', path: '/dashboard/workbench', requiredFixture: 'workbench-list', openAssignedCase: 'workbench-expand' },
+  { name: 'steward assigned case link', role: 'steward', path: `/dashboard/claims/${UE_TEST_CASES.primaryAssigned.claimId}`, requiredFixture: 'primary-detail' },
   { name: 'admin console', role: 'admin', path: '/dashboard/admin' },
 ];
 
@@ -49,34 +53,55 @@ const KNOWN_VIOLATIONS: Readonly<Record<string, string>> = {};
 
 const isTestAuth = process.env.PLAYWRIGHT_TEST_AUTH === 'true';
 
-async function rejectOptionalCookies(page: Page) {
-  await page.addLocatorHandler(
-    page.getByRole('dialog').filter({ has: page.getByRole('button', { name: /^(Reject All|Tout refuser)$/i }) }).first(),
-    async (dialog) => { await dialog.getByRole('button', { name: /^(Reject All|Tout refuser)$/i }).click(); },
-  );
-}
-
-async function open(page: Page, journey: Journey, locale: string): Promise<boolean> {
+async function open(page: Page, journey: Journey, locale: string): Promise<void> {
   const response = await page.goto(`/${locale}${journey.path}`, { waitUntil: 'domcontentloaded' });
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
   expect(response?.status(), `${journey.path} answered`).toBeLessThan(400);
-  expect(new URL(page.url()).pathname.startsWith(`/${locale}/`), `stayed in ${locale}: ${page.url()}`).toBe(true);
-  if (!journey.followLink) return true;
-  const href = await page.locator('main a[href]').evaluateAll((links, source) => {
-    const pattern = new RegExp(source);
-    const found = links.map(a => (a as HTMLAnchorElement).pathname).find(p => pattern.test(p));
-    return found ?? null;
-  }, journey.followLink.source);
-  if (!href) return false;
-  await page.goto(href, { waitUntil: 'domcontentloaded' });
-  await page.waitForLoadState('load');
-  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
-  return true;
+  expect(new URL(page.url()).pathname, 'a localized redirect or error page cannot stand in for the requested journey').toBe(`/${locale}${journey.path}`);
+  if (journey.name === 'sign-in') {
+    await expect(page.locator('#email')).toBeVisible();
+    await expect(page.locator('#password')).toBeVisible();
+  }
+  if (journey.name === 'member case intake') {
+    await expect(page.getByTestId('new-claim-form')).toHaveAttribute('data-hydrated', 'true');
+    await expect(page.locator('#new-case-title')).toBeVisible();
+  }
+  const fixture = UE_TEST_CASES.primaryAssigned;
+  const memberLink = page.getByTestId('member-case-list').locator(`a[href="/${locale}/dashboard/claims/${fixture.claimId}"]:visible`);
+  const expand = page.locator('button[aria-expanded]').and(page.getByRole('button', { name: new RegExp(`${fixture.claimNumber}$`) }));
+  if (journey.requiredFixture === 'member-list') {
+    await expect(memberLink, 'the member must see the actual owned case link').toHaveCount(1);
+  }
+  if (journey.requiredFixture === 'workbench-list') {
+    await expect(expand, 'the steward must see the actual governed assigned case').toHaveCount(1);
+  }
+  if (journey.openAssignedCase === 'member-link') {
+    await memberLink.click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard/claims/${fixture.claimId}$`));
+    await expect(page.getByRole('heading', { level: 1, name: fixture.claimNumber })).toBeVisible();
+  }
+  if (journey.openAssignedCase === 'workbench-expand') {
+    await expand.click();
+    await expect(expand).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator(`#case-details-${fixture.claimId}`)).toBeVisible();
+  }
+  if (journey.requiredFixture === 'primary-detail') {
+    await expect(page.getByRole('heading', { level: 1, name: fixture.claimNumber })).toBeVisible();
+  }
+  // A visible heading can precede the end of the route/card entry animation.
+  // Scan the actual settled page; keep every axe rule and contrast threshold intact.
+  await expect.poll(() => page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('main [style*="opacity"]'))
+      .filter(el => el.getClientRects().length > 0 && (el.textContent ?? '').trim().length > 0)
+      .every(el => Number(getComputedStyle(el).opacity) >= 0.999)
+  ), { message: 'visible case content has finished its entry animation', timeout: 10_000 }).toBe(true);
 }
 
 test.describe('Accessibility: key journeys', () => {
   test.beforeAll(async ({ request }) => {
+    expect(isTestAuth || process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1',
+      'All 36 journeys require an authenticated disposable fixture, not optional signed-in skips').toBe(true);
     if (isTestAuth) await bootstrapE2EAuth(request);
   });
 
@@ -84,12 +109,10 @@ test.describe('Accessibility: key journeys', () => {
     for (const locale of LOCALES) {
       for (const viewport of VIEWPORTS) {
         test(`${journey.name} · ${locale} · ${viewport.name}`, async ({ page }) => {
-          test.skip(journey.role !== null && !isTestAuth, 'Signed-in journeys need PLAYWRIGHT_TEST_AUTH=true');
           await page.setViewportSize({ width: viewport.width, height: viewport.height });
-          await rejectOptionalCookies(page);
+          await registerOptionalCookieRejection(page);
           if (journey.role) await loginAsRole(page, journey.role);
-          const reached = await open(page, journey, locale);
-          test.skip(!reached, `No ${journey.name} link is visible to this role in the seeded data`);
+          await open(page, journey, locale);
 
           // Dismiss any first-visit overlay so the page itself is what gets checked.
           await page.keyboard.press('Escape');
