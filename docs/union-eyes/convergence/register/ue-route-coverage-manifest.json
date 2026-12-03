@@ -1,9 +1,9 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1154,
+  "routes": 1155,
   "mutating": 807,
-  "kernel": 115,
+  "kernel": 116,
   "byGuard": {
    "ADMIN_AUTH": 7,
    "CAPABILITY_TOKEN": 15,
@@ -13,7 +13,7 @@
    "ORG_AUTH": 13,
    "PLATFORM_AUTH_HANDLER": 9,
    "RETIRED": 236,
-   "ROLE_AUTH": 104,
+   "ROLE_AUTH": 105,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
    "WITH_API": 525,
@@ -5710,6 +5710,18 @@
    "kernel": false,
    "subordinate": null,
    "data": "NONE",
+   "audit": "READ_ONLY"
+  },
+  {
+   "route": "documents/[id]/content/route.ts",
+   "methods": [
+    "GET"
+   ],
+   "mutating": false,
+   "guard": "ROLE_AUTH",
+   "kernel": true,
+   "subordinate": null,
+   "data": "TENANT_TX",
    "audit": "READ_ONLY"
   },
   {

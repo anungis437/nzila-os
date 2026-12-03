@@ -28,7 +28,7 @@ import {useCanonicalActorScope,useWorkspaceFetch} from '@/lib/hooks/use-canonica
 import { CaseDeadlines } from '@/components/claims/case-deadlines'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import {
   AlertCircle,
   ArrowLeft,
@@ -58,10 +58,9 @@ import {
   type GrievanceDetail,
 } from '@/components/grievances/grievance-detail-model'
 import { requestAuthorizedDownload } from '@/lib/documents/document-repository-client'
-import { readApiError } from '@/lib/client/api-envelope'
+import { journeyCopy } from '@/lib/documents/canonical-journey'
+import { failureLanguage, readApiFailure, readUserFailure, userFailureText } from '@/lib/client/api-envelope'
 
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
 
 const EMPTY_UPLOAD: Omit<FormalCaseDocumentInput, 'intakeId'> = {
   title: '',
@@ -115,6 +114,9 @@ function GrievanceDetailWorkspace({
   const t = useTranslations('grievanceDetailConsole'),
     format = useFormatter(),
     router = useRouter()
+  const locale = useLocale()
+  const language = failureLanguage(locale)
+  const documentCopy = journeyCopy(locale)
   const [grievance, setGrievance] = useState<GrievanceDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -164,7 +166,7 @@ function GrievanceDetailWorkspace({
   const load = useCallback(
     async (signal?: AbortSignal) => {
       const response = await scopedFetch(`/api/grievances/${id}`, { signal })
-      if (!response.ok) throw new Error(await readApiError(response, `HTTP ${response.status}`))
+      if (!response.ok) throw await readApiFailure(response)
       const record = readGrievanceDetail(await response.json())
       assertCurrent()
       if (uploadScope.current === `${organizationId}:${id}`) setGrievance(record)
@@ -182,14 +184,14 @@ function GrievanceDetailWorkspace({
         await load(controller.signal)
       } catch (error) {
         if (controller.signal.aborted) return
-        setLoadError(errorText(error))
+        setLoadError(userFailureText(error, null, language))
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
     }
     first()
     return () => controller.abort()
-  }, [load, reload])
+  }, [load, reload, language])
 
   // After a change the server accepted, the screen is read again; if that read fails, what is shown is said to be out of date.
   const refresh = useCallback(async () => {
@@ -197,9 +199,9 @@ function GrievanceDetailWorkspace({
       await load()
       setRefreshError(null)
     } catch (error) {
-      setRefreshError(errorText(error))
+      setRefreshError(userFailureText(error, null, language))
     }
-  }, [load])
+  }, [load, language])
 
   async function advanceStatus(next: string) {
     setUpdating(true)
@@ -211,7 +213,7 @@ function GrievanceDetailWorkspace({
         body: JSON.stringify({ status: next, notes: statusNote.trim() || undefined, dispositionReviewId: dispositionReviewId.trim() || undefined, ...(dispositionBasis === 'ordinary' ? {} : { dispositionBasis }) }),
       })
       if (!response.ok) {
-        setStatusError(await readApiError(response, t('statusFailed')))
+        setStatusError(await readUserFailure(response, t('statusFailed'), language))
         return
       }
       setStatusNote('')
@@ -219,7 +221,7 @@ function GrievanceDetailWorkspace({
       setDispositionBasis('ordinary')
       await refresh()
     } catch (error) {
-      setStatusError(errorText(error))
+      setStatusError(userFailureText(error, t('statusFailed'), language))
     } finally {
       setUpdating(false)
     }
@@ -246,7 +248,7 @@ function GrievanceDetailWorkspace({
         }),
       })
       if (!response.ok) {
-        setAccessError(await readApiError(response, t('accessGrantFailed')))
+        setAccessError(await readUserFailure(response, t('accessGrantFailed'), language))
         return
       }
       setCollabUserId('')
@@ -254,7 +256,7 @@ function GrievanceDetailWorkspace({
       setCollabCanViewPrivate(false)
       await refresh()
     } catch (error) {
-      setAccessError(errorText(error))
+      setAccessError(userFailureText(error, t('accessGrantFailed'), language))
     } finally {
       setAccessSaving(false)
     }
@@ -270,12 +272,12 @@ function GrievanceDetailWorkspace({
         body: JSON.stringify({ assignmentId, status: 'revoked' }),
       })
       if (!response.ok) {
-        setAccessError(await readApiError(response, t('accessRevokeFailed')))
+        setAccessError(await readUserFailure(response, t('accessRevokeFailed'), language))
         return
       }
       await refresh()
     } catch (error) {
-      setAccessError(errorText(error))
+      setAccessError(userFailureText(error, t('accessRevokeFailed'), language))
     } finally {
       setAccessSaving(false)
     }
@@ -289,11 +291,17 @@ function GrievanceDetailWorkspace({
     try {
       const result = await requestAuthorizedDownload(documentId,scopedFetch)
       if (scope !== uploadScope.current) return
-      if (!result.downloadUrl) throw new Error('No authorized link')
-      const issued = new URL(result.downloadUrl)
-      if (issued.protocol !== 'https:' || issued.username || issued.password)
+      if (!result.downloadUrl) {
+        // A refusal says why, in the person's language; nothing is opened.
+        setDocumentDownloadError(`${t('documentDownloadFailed')} ${documentCopy[result.denial ?? 'unauthorized']}`)
+        return
+      }
+      // The issued link is the application's own audited, actor-bound byte route; never a storage address.
+      const issued = new URL(result.downloadUrl, window.location.origin)
+      if (issued.origin !== window.location.origin || issued.username || issued.password
+        || !issued.pathname.startsWith(`/api/documents/${documentId}/`))
         throw new Error('No safe issued link')
-      window.open(issued.href, '_blank', 'noopener,noreferrer')
+      window.open(`${issued.pathname}${issued.search}`, '_blank', 'noopener,noreferrer')
     } catch {
       if (scope === uploadScope.current) setDocumentDownloadError(t('documentDownloadFailed'))
     } finally {
@@ -348,7 +356,7 @@ function GrievanceDetailWorkspace({
     } catch (error) {
       if (scope === uploadScope.current) {
         setUploadError(t('uploadReadbackFailed'))
-        setRefreshError(errorText(error))
+        setRefreshError(userFailureText(error, null, language))
       }
     } finally {
       if (scope === uploadScope.current) {

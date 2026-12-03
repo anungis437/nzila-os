@@ -386,7 +386,9 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
 
   it('counts the shared download-issuance core as kernel-decided only while it asks the kernel-backed case access service', () => {
     const core = readFileSync(join(ROOT, 'lib', 'documents', 'download-issuance.ts'), 'utf8')
-    expect(functionBody(core, 'issueDocumentDownload')).toContain('await caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId)')
+    // Issuance and the byte route share one locator; the kernel decides every case-linked document there.
+    expect(functionBody(core, 'issueDocumentDownload')).toContain('await locateDocumentDownload(tx, input)')
+    expect(functionBody(core, 'locateDocumentDownload')).toContain('await caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId)')
     const reader = sourceOf('lib/documents/case-document-read.ts')
     expect(functionBody(reader, 'caseDocumentReadAllowedIn')).toContain('await caseDocumentReadDecisionsIn(tx, actor, [documentId])')
     const decisions = functionBody(reader, 'caseDocumentReadDecisionsIn')
@@ -402,5 +404,9 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
       expect(source, route).toMatch(/issueDocumentDownload\(/)
       expect(source, route).not.toMatch(/generateSasUrl|fileUrl/)
     }
+    // The byte route re-decides through the same locator before and after storage I/O, and never signs storage.
+    const content = readFileSync(join(ROOT, 'app', 'api', 'documents/[id]/content/route.ts'), 'utf8')
+    expect(content.match(/locateDocumentDownload\(tx, /g)?.length).toBe(2)
+    expect(content).not.toMatch(/generateSasUrl|fileUrl/)
   })
 })

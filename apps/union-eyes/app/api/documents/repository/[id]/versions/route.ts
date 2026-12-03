@@ -17,6 +17,7 @@ import { MAX_CASE_SUBMISSION_BYTES } from '@/lib/documents/case-submission-contr
 import { scanBufferWithClamAV } from '@/lib/security/clamav';
 import { getDocumentMutabilityBlockReason } from '@/lib/services/document-retention-guard';
 import { prepareImportedVersionAdmission, commitImportedVersionAdmission, importedVersionMetadata, ImportedAdmissionError } from '@/lib/ingestion/document-admission';
+import { allDocumentLinksWellFormed, readDocumentLinks } from '@/lib/documents/document-links';
 
 const appendVersionSchema = z.object({
   intakeId: z.guid(),
@@ -32,6 +33,8 @@ function versionReceipt(version: typeof documentVersions.$inferSelect, replay = 
 /** Principal/resource locks and the typed case decision precede document row locking, in this transaction. */
 async function authorizedDocumentIn(tx: RLSTx, organizationId: string, userId: string, documentId: string, lock: boolean) {
   const target = await requireExistingCaseDocumentWriteIn(tx, { organizationId, userId }, documentId);
+  // An unknown stored link type, or an identifier that is not a clean value, refuses the whole document.
+  if (!allDocumentLinksWellFormed(await readDocumentLinks(tx, organizationId, documentId))) throw ApiError.notFound('Document');
   const query = tx.select({ id: documents.id, metadata: documents.metadata, uploadedBy: documents.uploadedBy,
     importBatchId: documents.importBatchId }).from(documents)
     .where(and(eq(documents.id, documentId), eq(documents.organizationId, organizationId), sql`${documents.deletedAt} IS NULL`)).limit(1);

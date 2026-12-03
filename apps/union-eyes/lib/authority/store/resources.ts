@@ -10,7 +10,8 @@
  * Source coverage (see docs/union-eyes/convergence for the full matrix):
  *   case          public.grievances, else public.claims (creator, represented member, classification) + ue_authority_resource_relationships
  *                 (governed assignments) + ue_authority_workaid_matters (counsel control)
- *   document      public.documents + public.document_links (grievance links only)
+ *   document      public.documents + public.document_links (both retained case-link spellings, each typed to its own case model;
+ *                 exactly one unambiguous link)
  *   financial     public.payments (amount, currency) + ue_authority_financial_steps
  *   review        ue_authority_reviews
  *   workaid       ue_authority_workaid_matters (union-side references only)

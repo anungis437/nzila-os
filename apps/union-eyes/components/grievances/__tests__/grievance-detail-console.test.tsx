@@ -109,10 +109,11 @@ const detail = (overrides: Record<string, unknown> = {}) => ({
 })
 
 interface Server {
-  get: () => Response
-  status: () => Response
-  documents: () => Response
-  access: () => Response
+  get: () => Response;
+  status: () => Response;
+  documents: () => Response;
+  access: () => Response;
+  download: () => Response;
 }
 let server: Server
 let current: Record<string, unknown>
@@ -130,8 +131,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit): Promise<Respons
       expiresAt: '2026-11-30T12:00:00Z',
     })
   }
-  if (url === `/api/documents/${DOCUMENT}/download`)
-    return standardSuccessResponse({ downloadUrl: 'https://storage.example/authorized.pdf' })
+  if (/^\/api\/documents\/[^/]+\/download$/.test(url) && method === 'GET') return server.download()
   if (url === `/api/grievances/${route.id}` && method === 'GET') return server.get()
   if (url === `/api/grievances/${GRIEVANCE}/status` && method === 'PATCH') return server.status()
   if (url === `/api/grievances/${GRIEVANCE}/documents` && method === 'POST')
@@ -160,6 +160,7 @@ beforeEach(() => {
         replay: false,
       }),
     access: () => standardSuccessResponse({ id: 'access-1' }),
+    download: () => standardSuccessResponse({ id: DOCUMENT, title: 'Suspension letter', mimeType: 'application/pdf', downloadUrl: `/api/documents/${DOCUMENT}/content?lease=signed` }),
   }
   fetchMock.mockClear()
   back.mockClear()
@@ -286,24 +287,24 @@ describe('GrievanceDetailConsole: loading', () => {
   })
 
   it('shows a failure, not an empty grievance, for a network error and for a body that is not a grievance', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new Error('connection reset')
-      }),
-    )
-    renderConsole()
-    expect(await screen.findByRole('alert')).toHaveTextContent('connection reset')
-    cleanup()
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('connection reset');
+    }));
+    renderConsole();
+    const network = await screen.findByRole('alert');
+    expect(network).toHaveTextContent('Something went wrong. Try again.');
+    expect(network).not.toHaveTextContent('connection reset');
+    cleanup();
 
-    vi.stubGlobal('fetch', fetchMock)
-    vi.stubGlobal('open', vi.fn())
-    server.get = () =>
-      standardSuccessResponse({ id: GRIEVANCE, grievanceNumber: 'GR-1', status: 'filed' })
-    renderConsole()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unexpected API response')
-    expect(screen.queryByText('No events yet')).toBeNull()
-  })
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('open', vi.fn());
+    server.get = () => standardSuccessResponse({ id: GRIEVANCE, grievanceNumber: 'GR-1', status: 'filed' });
+    renderConsole();
+    const malformed = await screen.findByRole('alert');
+    expect(malformed).toHaveTextContent('Something went wrong. Try again.');
+    expect(malformed).not.toHaveTextContent('Unexpected API response');
+    expect(screen.queryByText('No events yet')).toBeNull();
+  });
 
   it('says what is not there instead of a blank: no events, no documents, no access assignments, no description', async () => {
     current = detail({ events: [], description: null })
@@ -402,8 +403,10 @@ describe('GrievanceDetailConsole: the status', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Move to Acknowledged' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('connection reset')
-  })
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('The status could not be changed');
+    expect(failure).not.toHaveTextContent('connection reset');
+  });
 
   it('offers nothing to someone with no authority over the matter, and says why', async () => {
     current = detail({
@@ -443,10 +446,11 @@ describe('GrievanceDetailConsole: the status', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Move to Acknowledged' }))
 
-    const notice = await screen.findByRole('alert')
-    expect(notice).toHaveTextContent('The grievance could not be refreshed')
-    expect(notice).toHaveTextContent('What is shown may be out of date.')
-    expect(notice).toHaveTextContent('Database unavailable')
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('The grievance could not be refreshed');
+    expect(notice).toHaveTextContent('What is shown may be out of date.');
+    expect(notice).toHaveTextContent('The service is temporarily unavailable. Try again shortly.');
+    expect(notice).not.toHaveTextContent('Database unavailable');
 
     server.get = () => standardSuccessResponse(detail({ status: 'acknowledged' }))
     fireEvent.click(within(notice).getByRole('button', { name: 'Retry' }))
@@ -589,7 +593,7 @@ describe('GrievanceDetailConsole: actual file admission and receipt recovery', (
     fireEvent.click(screen.getByRole('button', { name: 'Download Suspension letter' }))
     await waitFor(() =>
       expect(window.open).toHaveBeenCalledWith(
-        'https://storage.example/authorized.pdf',
+        `/api/documents/${DOCUMENT}/content?lease=signed`,
         '_blank',
         'noopener,noreferrer',
       ),
@@ -652,6 +656,64 @@ describe('GrievanceDetailConsole: actual file admission and receipt recovery', (
     expect(screen.getByText(/Sélectionnez un fichier/)).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'File URL (https://…)' })).toBeNull()
   })
+
+  const withDocument = () => {
+    current = detail({
+      governedDocuments: [
+        { id: '99999999-9999-4999-8999-999999999999', title: 'Old record', filename: null, documentType: 'evidence', privacyLabel: 'privileged', createdAt: '2026-03-05T12:00:00.000Z' },
+      ],
+    });
+  };
+
+  it('opens a document through its audited, time-limited link and never shows a stored address', async () => {
+    withDocument();
+    server.download = () => standardSuccessResponse({ id: '99999999-9999-4999-8999-999999999999', title: 'Old record', mimeType: 'application/pdf', downloadUrl: '/api/documents/99999999-9999-4999-8999-999999999999/content?lease=signed' });
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    renderConsole();
+    await loaded();
+
+    expect(screen.getByText('Privileged', { selector: 'span' })).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toMatch(/https?:\/\/storage/);
+    fireEvent.click(screen.getByRole('button', { name: 'Download Old record' }));
+
+    await waitFor(() => expect(open).toHaveBeenCalledWith('/api/documents/99999999-9999-4999-8999-999999999999/content?lease=signed', '_blank', 'noopener,noreferrer'));
+    expect(callsTo('/api/documents/99999999-9999-4999-8999-999999999999/download', 'GET')).toHaveLength(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says in English and French that a refused document did not open, and opens nothing', async () => {
+    withDocument();
+    server.download = () => standardErrorResponse(ErrorCode.FORBIDDEN, 'You do not have access to this document');
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    renderConsole();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Download Old record' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You do not have permission to open this document.');
+    cleanup();
+
+    renderConsole('fr-CA');
+    await screen.findByRole('heading', { name: 'Unjust suspension' });
+    fireEvent.click(screen.getByRole('button', { name: 'Télécharger Old record' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vous n’avez pas l’autorisation d’ouvrir ce document.');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('keeps a storage or lost-connection failure in controlled wording and lets the person try again', async () => {
+    withDocument();
+    server.download = () => standardErrorResponse(ErrorCode.EXTERNAL_SERVICE_ERROR, 'Document storage is unavailable');
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    renderConsole();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Download Old record' }));
+    const failure = await screen.findByRole('alert');
+    expect(failure.textContent).not.toMatch(/Document storage is unavailable|lease|https?:/);
+    server.download = () => standardSuccessResponse({ id: '99999999-9999-4999-8999-999999999999', title: 'Old record', mimeType: 'application/pdf', downloadUrl: '/api/documents/99999999-9999-4999-8999-999999999999/content?lease=again' });
+    fireEvent.click(screen.getByRole('button', { name: 'Download Old record' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('/api/documents/99999999-9999-4999-8999-999999999999/content?lease=again', '_blank', 'noopener,noreferrer'));
+  });
 })
 
 describe('GrievanceDetailConsole: access for other representatives', () => {
@@ -761,11 +823,13 @@ describe('GrievanceDetailConsole: steward assignment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'assign steward' }))
     await waitFor(() => expect(reads()).toHaveLength(2))
 
-    server.get = () => standardErrorResponse(ErrorCode.INTERNAL_ERROR, 'Database unavailable')
-    fireEvent.click(screen.getByRole('button', { name: 'assign steward' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Database unavailable')
-  })
-})
+    server.get = () => standardErrorResponse(ErrorCode.INTERNAL_ERROR, 'Database unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'assign steward' }));
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('The service is temporarily unavailable. Try again shortly.');
+    expect(failure).not.toHaveTextContent('Database unavailable');
+  });
+});
 
 describe('GrievanceDetailConsole: French', () => {
   it('writes the screen, the statuses and the dates in French', async () => {
@@ -805,7 +869,7 @@ describe('GrievanceDetailConsole: French', () => {
     expect(failure).toHaveTextContent('Permission refusée')
   })
 
-  it('says a failed load in French, with a retry', async () => {
+  it('says a refused load in French, with a retry', async () => {
     server.get = () => standardErrorResponse(ErrorCode.FORBIDDEN, 'Interdit')
     renderConsole('fr-CA')
 
@@ -813,7 +877,18 @@ describe('GrievanceDetailConsole: French', () => {
     expect(failure).toHaveTextContent('Le grief n’a pas pu être chargé')
     expect(within(failure).getByRole('button', { name: 'Réessayer' })).toBeInTheDocument()
   })
-})
+
+  it('says a failed load in French, with a retry', async () => {
+    server.get = () => standardErrorResponse(ErrorCode.INTERNAL_ERROR, 'Database unavailable');
+    renderConsole('fr-CA');
+
+    const failure = await screen.findByRole('alert');
+    expect(failure).toHaveTextContent('Le grief n’a pas pu être chargé');
+    expect(failure).toHaveTextContent('Le service est momentanément indisponible. Réessayez sous peu.');
+    expect(failure).not.toHaveTextContent(/Database|HTTP/);
+    expect(within(failure).getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
+  });
+});
 
 describe('GrievanceDetailConsole: the way back', () => {
   it('names the back control and goes back', async () => {

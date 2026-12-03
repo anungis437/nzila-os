@@ -222,6 +222,7 @@ describe('documents/repository/[id] route', () => {
         },
       ],
       [],
+      [],
       [
         {
           id: 'v1',
@@ -240,6 +241,26 @@ describe('documents/repository/[id] route', () => {
     expect(json.data.versions[0]).not.toHaveProperty('storageKey')
   })
 
+  it('GET never reads or returns the stored file address; the file comes only through an audited download link', async () => {
+    const { GET } = await loadRoute();
+    m.selectQueue.push(
+      [{ id: DOCUMENT, privacyLabel: 'public_internal', linkedEntityType: null, linkedEntityId: null, title: 'Doc' }],
+      [],
+      [],
+      [],
+    );
+
+    const response = await GET(get(DOCUMENT), params(DOCUMENT));
+    const projections = mockTx.select.mock.calls.map(([projection]: [Record<string, unknown> | undefined]) => Object.keys(projection ?? {}));
+
+    expect(response.status).toBe(200);
+    expect(projections.flat()).not.toContain('fileUrl');
+    const json = await response.json();
+    // The only file reference is the audited application route; never a storage address, key or signature.
+    expect(json.data.fileUrl).toBe(`/api/documents/${DOCUMENT}/download`);
+    expect(JSON.stringify(json)).not.toMatch(/blob\.core\.windows|sig=|https?:\/\/|storageKey/);
+  });
+
   it('GET names the uploader of the document and of each version for a representative', async () => {
     const { GET } = await loadRoute()
     m.selectQueue.push(
@@ -254,12 +275,10 @@ describe('documents/repository/[id] route', () => {
         },
       ],
       [],
-      [
-        { id: 'v2', versionNo: 2, uploadedBy: 'u-v2' },
-        { id: 'v1', versionNo: 1, uploadedBy: 'u-gone' },
-      ],
-    )
-    m.loadUploaderNames.mockResolvedValue({ 'u-doc': 'Alice Steward', 'u-v2': 'Bob Officer' })
+      [],
+      [{ id: 'v2', versionNo: 2, uploadedBy: 'u-v2' }, { id: 'v1', versionNo: 1, uploadedBy: 'u-gone' }],
+    );
+    m.loadUploaderNames.mockResolvedValue({ 'u-doc': 'Alice Steward', 'u-v2': 'Bob Officer' });
 
     const json = await (await GET(get(DOCUMENT), params(DOCUMENT))).json()
 
@@ -287,6 +306,7 @@ describe('documents/repository/[id] route', () => {
         },
       ],
       [],
+      [],
       [{ id: 'v1', versionNo: 1, uploadedBy: 'u-v1' }],
     )
 
@@ -299,20 +319,13 @@ describe('documents/repository/[id] route', () => {
     expect(json.data.versions[0]).not.toHaveProperty('uploadedByName')
   })
 
-  it('GET decides a case-linked document with the case kernel, for the caller of the organization', async () => {
-    const { GET } = await loadRoute()
-    caller.userId = 'u7'
+  it.each(['case', 'grievance'])('GET decides a %s-linked document with the same organization/caller case kernel', async (linkType) => {
+    const { GET } = await loadRoute();
+    caller.userId = 'u7';
     m.selectQueue.push(
-      [
-        {
-          id: DOCUMENT,
-          privacyLabel: 'public_internal',
-          linkedEntityType: 'grievance',
-          linkedEntityId: CASE,
-          title: 'Doc',
-        },
-      ],
+      [{ id: DOCUMENT, privacyLabel: 'public_internal', title: 'Doc' }],
       [],
+      [{ linkedEntityType: linkType, linkedEntityId: CASE }],
       [],
     )
 
@@ -358,6 +371,7 @@ describe('documents/repository/[id] route', () => {
         },
       ],
       [],
+      [{ linkedEntityType: 'other', linkedEntityId: CASE }],
     )
     m.invalidLinks.mockResolvedValueOnce(new Set([DOCUMENT]))
     const response = await GET(get(DOCUMENT), params(DOCUMENT))
@@ -406,17 +420,12 @@ describe('documents/repository/[id] route', () => {
     expect(mockTx.update).not.toHaveBeenCalled()
   })
 
-  it('PATCH returns 403 when the caller is not the primary owner of the linked case', async () => {
-    const { PATCH } = await loadRoute()
-    m.selectQueue.push([
-      {
-        id: DOCUMENT,
-        privacyLabel: 'public_internal',
-        metadata: {},
-        linkedEntityType: 'grievance',
-        linkedEntityId: CASE,
-      },
-    ])
+  it.each(['case', 'grievance'])('PATCH refuses a %s-linked label change without primary case ownership', async (linkType) => {
+    const { PATCH } = await loadRoute();
+    m.selectQueue.push(
+      [{ id: DOCUMENT, privacyLabel: 'public_internal', metadata: {} }],
+      [{ linkedEntityType: linkType, linkedEntityId: CASE }],
+    );
     const { ApiError } = await import('@/lib/api/errors')
     m.caseWrite.mockRejectedValueOnce(
       ApiError.forbidden('The current primary-owner relabel action was refused.'),
@@ -455,17 +464,12 @@ describe('documents/repository/[id] route', () => {
   })
 
   it('PATCH updates label and returns the updated document, audited in the same transaction', async () => {
-    const { PATCH } = await loadRoute()
-    m.selectQueue.push([
-      {
-        id: DOCUMENT,
-        privacyLabel: 'public_internal',
-        metadata: {},
-        linkedEntityType: 'grievance',
-        linkedEntityId: CASE,
-      },
-    ])
-    m.updateReturningQueue.push([{ id: DOCUMENT, privacyLabel: 'team_confidential' }])
+    const { PATCH } = await loadRoute();
+    m.selectQueue.push(
+      [{ id: DOCUMENT, privacyLabel: 'public_internal', metadata: {} }],
+      [{ linkedEntityType: 'grievance', linkedEntityId: CASE }],
+    );
+    m.updateReturningQueue.push([{ id: DOCUMENT, privacyLabel: 'team_confidential' }]);
 
     const response = await PATCH(
       patch(DOCUMENT, { privacyLabel: 'team_confidential' }),
@@ -517,6 +521,17 @@ describe('documents/repository/[id] route', () => {
       params(DOCUMENT),
     )
 
-    expect(response.status).toBe(500)
-  })
-})
+    expect(response.status).toBe(500);
+  });
+  it.each([['case', null], ['grievance', null], ['unknown', CASE], [null, CASE]])('never treats malformed %s/%s as an unlinked document', async (linkedEntityType, linkedEntityId) => {
+    const { GET, PATCH } = await loadRoute();
+    const row = { id: DOCUMENT, privacyLabel: 'public_internal', metadata: {}, linkedEntityType, linkedEntityId };
+    m.selectQueue.push([row], [], [{ linkedEntityType, linkedEntityId }], [row], [{ linkedEntityType, linkedEntityId }]);
+    expect((await GET(get(DOCUMENT), params(DOCUMENT))).status).toBe(404);
+    expect((await PATCH(patch(DOCUMENT, {privacyLabel: 'public_internal'}), params(DOCUMENT))).status).toBe(404);
+    expect(mockTx.update).not.toHaveBeenCalled();
+    expect(m.isDocumentVisibleByPolicy).not.toHaveBeenCalled();
+    expect(m.persistAtomicAudit).not.toHaveBeenCalled();
+  });
+
+});

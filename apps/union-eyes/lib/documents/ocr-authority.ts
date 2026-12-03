@@ -17,9 +17,12 @@
  * tables are read through the caller's own organization transaction (`tx`), never the ambient handle.
  */
 import { and, eq, sql } from 'drizzle-orm';
-import { documentAccessGrants, documentLinks, documents } from '@/db/schema/documents-schema';
+import { documentAccessGrants, documents } from '@/db/schema/documents-schema';
 import type { RLSTx } from '@/lib/db/with-rls-context';
 import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
+import { isCaseDocumentLinkType } from './case-link';
+import { allDocumentLinksWellFormed, readDocumentLinks } from './document-links';
+import { resolveDocumentCaseId } from './document-link-authority';
 import {
   isDocumentVisibleByPolicy,
   type GovernancePrivacyLabel,
@@ -72,7 +75,7 @@ export const OCR_MEMBER_POLICY_NOT_ADOPTED: OcrMemberPolicy = { adopted: false }
 export interface OcrAuthorityFacts {
   privacyLabel: string | null;
   isUploader: boolean;
-  /** The kernel's verdicts for the linked grievance; null for an unlinked document. */
+  /** The kernel's verdicts for a case linked under either retained spelling; null for an unlinked document. */
   linkedCase: null | {
     canViewCase: boolean;
     canProcessOcr: boolean;
@@ -128,6 +131,7 @@ export interface DocumentAuthorityContext {
   privacyLabel: string | null;
   uploadedBy: string | null;
   linkedEntityType: string | null;
+  linkedEntityId?: string | null;
   linkedCaseId: string | null;
   grant: { canView: boolean; canProcessOcr: boolean } | null;
   kernel: CaseAccess | null;
@@ -152,11 +156,8 @@ export async function loadDocumentAuthorityContext(
         id: documents.id,
         privacyLabel: documents.privacyLabel,
         uploadedBy: documents.uploadedBy,
-        linkedEntityType: documentLinks.linkedEntityType,
-        linkedEntityId: documentLinks.linkedEntityId,
       })
       .from(documents)
-      .leftJoin(documentLinks, eq(documentLinks.documentId, documents.id))
       .where(
         and(
           eq(documents.id, documentId),
@@ -167,6 +168,8 @@ export async function loadDocumentAuthorityContext(
       .limit(1)
   )[0];
   if (!row) return null;
+  const links = await readDocumentLinks(tx, organizationId, documentId);
+  if (!allDocumentLinksWellFormed(links)) return null;
 
   const grant = (
     await tx
@@ -185,20 +188,34 @@ export async function loadDocumentAuthorityContext(
       .limit(1)
   )[0] ?? null;
 
-  const linkedCaseId = (row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance') ? row.linkedEntityId : null;
-  // Both case models use their typed links; a primary claim is not an unlinked library document.
-  const kernel = linkedCaseId
-    ? await getEffectiveCaseAccess({ organizationId, grievanceId: linkedCaseId, userId })
-    : null;
+  // A case document is decided on exactly one typed case link, as the kernel's document facts require. Several links where one
+  // names a case, or a non-case label that names a case, are ambiguous: the case boundary is kept closed (no kernel verdict), so
+  // the answer never depends on row order and never borrows a looser link.
+  const resolved: Array<{ link: (typeof links)[number]; linkedCaseId: string | null }> = [];
+  for (const link of links) {
+    resolved.push({ link, linkedCaseId: await resolveDocumentCaseId(tx, { organizationId,
+      linkedEntityType: link.linkedEntityType, linkedEntityId: link.linkedEntityId }) });
+  }
+  const caseLinked = resolved.filter((candidate) => candidate.linkedCaseId !== null);
+  let chosen: { link: (typeof links)[number]; linkedCaseId: string | null; kernel: Awaited<ReturnType<typeof getEffectiveCaseAccess>> | null };
+  if (caseLinked.length === 0) {
+    chosen = { ...resolved[0], kernel: null };
+  } else if (resolved.length === 1 && isCaseDocumentLinkType(resolved[0].link.linkedEntityType)) {
+    // Both case models use their typed links; a primary claim is not an unlinked library document.
+    chosen = { ...resolved[0], kernel: await getEffectiveCaseAccess({ organizationId, grievanceId: resolved[0].linkedCaseId!, userId }) };
+  } else {
+    chosen = { ...caseLinked[0], kernel: null };
+  }
 
   return {
     documentId: row.id,
     privacyLabel: row.privacyLabel,
     uploadedBy: row.uploadedBy,
-    linkedEntityType: row.linkedEntityType,
-    linkedCaseId,
+    linkedEntityType: chosen.link.linkedEntityType,
+    linkedEntityId: chosen.link.linkedEntityId,
+    linkedCaseId: chosen.linkedCaseId,
     grant,
-    kernel,
+    kernel: chosen.kernel,
   };
 }
 
@@ -220,7 +237,9 @@ export function ocrFactsFrom(ctx: DocumentAuthorityContext, userId: string, memb
           canViewPrivateDocuments: ctx.kernel.canViewPrivateDocuments,
           isPrimaryOwner: ctx.kernel.isPrimaryOwner,
         }
-      : null,
+      : ctx.linkedCaseId || isCaseDocumentLinkType(ctx.linkedEntityType)
+        ? { canViewCase: false, canProcessOcr: false, canViewPrivateDocuments: false, isPrimaryOwner: false }
+        : null,
     grant: ctx.grant,
     memberPolicy: memberPolicy ?? OCR_MEMBER_POLICY_NOT_ADOPTED,
   };

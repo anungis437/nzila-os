@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { and, desc, eq, gte, ilike, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, lte, sql } from 'drizzle-orm';
 import { withApi, ApiError } from '@/lib/api/framework';
 import {
   standardErrorResponse,
@@ -42,6 +42,7 @@ function documentReceipt(row: typeof documents.$inferSelect, versionId: string, 
     documentType: row.documentType, privacyLabel: row.privacyLabel, mimeType: row.mimeType,
     fileSize: row.fileSize, createdAt: row.createdAt, updatedAt: row.updatedAt, versionId, replay };
 }
+import { DOCUMENT_CASE_LINK_TYPES, DOCUMENT_LINK_TYPES, isCaseDocumentLinkType, isDocumentLinkWellFormed } from '@/lib/documents/case-link';
 
 const uploadDocumentSchema = z.object({
   title: z.string().min(1).max(300),
@@ -62,7 +63,7 @@ const uploadDocumentSchema = z.object({
     'highly_sensitive',
   ]),
   fileSize: z.number().int().nonnegative().optional(),
-  linkedEntityType: z.enum(['case', 'grievance', 'member', 'policy_library', 'template_library', 'collective_agreement', 'other']).optional(),
+  linkedEntityType: z.enum(DOCUMENT_LINK_TYPES).optional(),
   linkedEntityId: z.guid().optional(),
   containsPii: z.boolean().optional(),
   containsMedicalSensitive: z.boolean().optional(),
@@ -70,7 +71,10 @@ const uploadDocumentSchema = z.object({
   memberPii: z.boolean().optional(),
   medicalSensitive: z.boolean().optional(),
   disciplinarySensitive: z.boolean().optional(),
-}).strict();
+}).strict().refine((value) => isDocumentLinkWellFormed(value.linkedEntityType, value.linkedEntityId), {
+  message: 'A document link requires both its supported type and identifier',
+  path: ['linkedEntityId'],
+});
 
 export const GET = withApi(
   {
@@ -139,7 +143,7 @@ export const GET = withApi(
   // A case filter is enforced in SQL rather than scanning the organization's
   // entire repository and discarding nonmatching links after the read.
   if (linkedCase) {
-    conditions.push(eq(documentLinks.linkedEntityId, linkedCase));
+    conditions.push(inArray(documentLinks.linkedEntityType, [...DOCUMENT_CASE_LINK_TYPES]), eq(documentLinks.linkedEntityId, linkedCase));
   }
 
   if (fromDate) {
@@ -150,8 +154,8 @@ export const GET = withApi(
     conditions.push(lte(documents.createdAt, new Date(toDate)));
   }
 
-  const rows = await withRLSContext({ organizationId }, (tx) =>
-    tx
+  const rows = await withRLSContext({ organizationId }, async (tx) => {
+    const candidates = await tx
       .select({
         id: documents.id,
         title: documents.title,
@@ -170,8 +174,10 @@ export const GET = withApi(
       .where(and(...conditions))
       .orderBy(desc(documents.updatedAt), desc(documents.id))
       .limit(limit)
-      .offset(offset),
-  );
+      .offset(offset);
+    // Legacy non-case labels that name a case are refused below by the invalid-link check; no per-row lookup is needed here.
+    return candidates;
+  });
 
   // Representative-level role: eligibility for organization-level (unlinked) documents and the uploader
   // projection only, never case content.
@@ -180,22 +186,24 @@ export const GET = withApi(
   // A representative sees who filed each document by name (never by id alone); a member sees neither.
   const uploaderNames = isStaff ? await loadUploaderNames(organizationId, rows.map((row) => row.uploadedBy)) : {};
 
-  const caseDocumentIds = rows.filter(row => row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance').map(row => row.id);
+  const caseDocumentIds = rows.filter(row => isCaseDocumentLinkType(row.linkedEntityType)).map(row => row.id);
   const caseReads = await withRLSContext({ organizationId }, tx => caseDocumentReadDecisionsIn(tx, { organizationId, userId }, caseDocumentIds));
 
-  const nonCaseLinkedIds = rows.filter(row => row.linkedEntityId && row.linkedEntityType !== 'case' && row.linkedEntityType !== 'grievance').map(row => row.id);
+  const nonCaseLinkedIds = rows.filter(row => row.linkedEntityId && !isCaseDocumentLinkType(row.linkedEntityType)).map(row => row.id);
   const invalidLinks = nonCaseLinkedIds.length ? await withRLSContext({ organizationId }, tx => invalidNonCaseDocumentLinkIds(drizzleExecutor(tx), organizationId, nonCaseLinkedIds)) : new Set<string>();
   const agreementIds = rows.filter(row => row.linkedEntityType === 'collective_agreement').map(row => row.id);
   const agreementDocuments = agreementIds.length ? await withRLSContext({ organizationId }, tx => verifiedAgreementDocumentIdsIn(tx, organizationId, agreementIds)) : new Set<string>();
   const visible = await Promise.all(
     rows.map(async (row) => {
+      if (!isDocumentLinkWellFormed(row.linkedEntityType, row.linkedEntityId)) return null;
       if (invalidLinks.has(row.id)) return null;
-      const caseBound = row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance';
+      const caseBound = isCaseDocumentLinkType(row.linkedEntityType);
       const allowed = caseBound ? caseReads.get(row.id)?.effect === 'allow' : isDocumentVisibleByPolicy(
         toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
           isOrgMember: true, isPrimaryOwner: false,
           hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: false,
-            linkedEntityId: row.linkedEntityId, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+            linkedEntityType: row.linkedEntityType, linkedEntityId: row.linkedEntityId,
+            verifiedOrganizationTarget: agreementDocuments.has(row.id),
             privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
           canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
         });
@@ -296,7 +304,7 @@ export const POST = withApi(
             if (!isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
               isOrgMember: true, isPrimaryOwner: false, canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
               hasCaseAccess: hasDocumentContextAccess({ isStaff: staff, canViewCase: false, hasExplicitGrant: false,
-                linkedEntityId: parsed.data.linkedEntityId ?? null, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+                linkedEntityType: parsed.data.linkedEntityType ?? null, linkedEntityId: parsed.data.linkedEntityId ?? null, verifiedOrganizationTarget: agreementDocuments.has(row.id),
                 privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
             })) throw ApiError.notFound('Document');
           }

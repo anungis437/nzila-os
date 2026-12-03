@@ -1,3 +1,5 @@
+import { isCaseDocumentLinkType, isDocumentLinkWellFormed } from '@/lib/documents/case-link'
+
 /**
  * Non-staff document scope.
  *
@@ -15,6 +17,8 @@ export function hasDocumentContextAccess(input: {
   isStaff: boolean
   canViewCase: boolean
   hasExplicitGrant: boolean
+  /** Semantic type after resolving a legacy non-case label that names a case. */
+  linkedEntityType: string | null | undefined
   linkedEntityId: string | null | undefined
   /** Server-verified same-tenant agreement target; never read from a request or inferred from a link label. */
   verifiedOrganizationTarget?: boolean
@@ -22,7 +26,9 @@ export function hasDocumentContextAccess(input: {
   uploadedBy: string | null | undefined
   userId: string
 }): boolean {
-  if (input.canViewCase) return true
+  if (!isDocumentLinkWellFormed(input.linkedEntityType, input.linkedEntityId)) return false
+  if (isCaseDocumentLinkType(input.linkedEntityType)) return input.canViewCase
+  // A non-case link is organization context only when the server verified the same-tenant target.
   if (input.linkedEntityId && !input.verifiedOrganizationTarget) return false
   if (input.isStaff || input.hasExplicitGrant) return true
   if (input.privacyLabel === 'public_internal') return true

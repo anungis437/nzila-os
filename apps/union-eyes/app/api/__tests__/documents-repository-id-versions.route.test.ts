@@ -8,7 +8,7 @@ const bytes = Buffer.from('Synthetic next document version');
 const hash = createHash('sha256').update(bytes).digest('hex');
 const m = vi.hoisted(() => ({
   selectQueue: [] as unknown[][], insert: vi.fn(), update: vi.fn(), audit: vi.fn(), requireWrite: vi.fn(),
-  check: vi.fn(), bind: vi.fn(), read: vi.fn(), scan: vi.fn(), block: vi.fn(), imported: vi.fn(), commitImported: vi.fn(),
+  check: vi.fn(), bind: vi.fn(), read: vi.fn(), scan: vi.fn(), block: vi.fn(), imported: vi.fn(), commitImported: vi.fn(), links: vi.fn(),
 }));
 const tx = {
   select: vi.fn(() => {
@@ -25,6 +25,8 @@ vi.mock('@/lib/documents/case-document-write', () => ({ requireExistingCaseDocum
 vi.mock('@/lib/documents/intake-lifecycle', async original => ({ ...(await original<typeof import('@/lib/documents/intake-lifecycle')>()), checkIntakeForAcceptance: m.check, bindIntakeInTx: m.bind }));
 vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: { read: m.read } }));
 vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: m.scan }));
+vi.mock('@/lib/documents/case-submission-source', () => ({ loadCaseSubmissionSource: async () => null }));
+vi.mock('@/lib/documents/document-links', async original => ({ ...(await original<typeof import('@/lib/documents/document-links')>()), readDocumentLinks: m.links }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.audit }));
 vi.mock('@/lib/services/document-retention-guard', () => ({ getDocumentMutabilityBlockReason: m.block }));
 vi.mock('@/lib/ingestion/document-admission', async original => ({ ...(await original<typeof import('@/lib/ingestion/document-admission')>()), prepareImportedVersionAdmission: m.imported, commitImportedVersionAdmission: m.commitImported }));
@@ -38,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks(); resetCaller(); caller.userId = 'u1'; caller.organizationId = 'org_1';
   m.selectQueue = [[doc()], [doc()], [{ versionNo: 1 }], []];
   m.requireWrite.mockResolvedValue(null); m.block.mockReturnValue(null);
+  m.links.mockResolvedValue([{ linkedEntityType: null, linkedEntityId: null }]);
   m.check.mockResolvedValue({ ok: true, replay: false, intake: intake() }); m.read.mockResolvedValue(bytes);
   m.scan.mockResolvedValue({ status: 'clean', engine: 'clamav', scannedAt: '2026-11-30T03:00:00.000Z' });
   m.audit.mockResolvedValue(undefined); m.bind.mockResolvedValue(undefined);
@@ -105,8 +108,41 @@ describe('version intake handler', () => {
     m.check.mockResolvedValue({ ok: true, replay: true, intake: { ...intake(), acceptedDocumentId: VERSION } });
     expect((await post()).status).toBe(409); expect(m.insert).not.toHaveBeenCalled();
   });
+  it.each([['case', null], ['grievance', null], ['unknown', DOC], [null, DOC]])('never treats a malformed %s/%s link as an unlinked document', async (linkedEntityType, linkedEntityId) => {
+    m.links.mockResolvedValue([{ linkedEntityType, linkedEntityId }]);
+    expect((await post()).status).toBe(404);
+    expect(m.check).not.toHaveBeenCalled(); expect(m.read).not.toHaveBeenCalled(); expect(m.insert).not.toHaveBeenCalled(); expect(m.audit).not.toHaveBeenCalled();
+  });
+  it.each(['case', 'grievance'])('lets only the typed case kernel decide a %s-linked append, before storage and again in the write', async linkType => {
+    m.links.mockResolvedValue([{ linkedEntityType: linkType, linkedEntityId: DOC }]);
+    m.requireWrite.mockResolvedValue({ kind: linkType === 'case' ? 'claim' : 'grievance', id: DOC });
+    m.selectQueue = [[{ ...doc(), uploadedBy: 'someone-else' }], [{ ...doc(), uploadedBy: 'someone-else' }], [{ versionNo: 1 }], []];
+    expect((await post()).status).toBe(200); expect(m.requireWrite).toHaveBeenCalledTimes(2);
+    const { ApiError } = await import('@/lib/api/errors');
+    m.requireWrite.mockReset().mockRejectedValue(ApiError.notFound('Case')); m.insert.mockClear(); m.read.mockClear();
+    m.selectQueue = [[doc()]];
+    expect((await post()).status).toBe(404); expect(m.read).not.toHaveBeenCalled(); expect(m.insert).not.toHaveBeenCalled();
+  });
   it('propagates mandatory audit failure and withholds success', async () => {
     m.audit.mockRejectedValueOnce(new Error('Controlled audit fault'));
     expect((await post()).status).toBe(500);
+  });
+  it.each(['case', 'grievance'])('reauthorizes %s document modification after storage, refusing a grant revoked during storage I/O before any write', async (linkType) => {
+    const { ApiError } = await import('@/lib/api/errors');
+    m.links.mockResolvedValue([{ linkedEntityType: linkType, linkedEntityId: DOC }]);
+    m.requireWrite.mockResolvedValue({ kind: 'grievance', id: DOC });
+    m.read.mockImplementationOnce(async () => { m.requireWrite.mockRejectedValue(ApiError.notFound('Case')); return bytes; });
+    expect((await post()).status).toBe(404);
+    expect(m.read).toHaveBeenCalledOnce(); expect(m.requireWrite).toHaveBeenCalledTimes(2);
+    expect(m.insert).not.toHaveBeenCalled(); expect(m.update).not.toHaveBeenCalled(); expect(m.audit).not.toHaveBeenCalled();
+  });
+  it.each(['case', 'grievance'])('rereads the actual %s document link after storage instead of reusing the first case decision', async (linkType) => {
+    const { ApiError } = await import('@/lib/api/errors');
+    let linked = 'first-case';
+    m.links.mockImplementation(async () => [{ linkedEntityType: linkType, linkedEntityId: linked }]);
+    m.requireWrite.mockImplementation(async () => { if (linked !== 'first-case') throw ApiError.notFound('Case'); return { kind: 'grievance', id: linked }; });
+    m.read.mockImplementationOnce(async () => { linked = 'different-case'; return bytes; });
+    expect((await post()).status).toBe(404);
+    expect(m.insert).not.toHaveBeenCalled(); expect(m.update).not.toHaveBeenCalled(); expect(m.audit).not.toHaveBeenCalled();
   });
 });

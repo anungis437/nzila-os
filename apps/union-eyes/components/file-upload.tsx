@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CASE_SUBMISSION_MIME_TYPES } from '@/lib/documents/case-submission-contract';
 import { uploadCaseSubmission } from '@/lib/documents/case-submission-client';
 import { requestAuthorizedDownload } from '@/lib/documents/document-repository-client';
-import { apiErrorMessage } from '@/lib/client/api-envelope';
+import { apiErrorMessageFor } from '@/lib/client/api-envelope';
 
 interface AttachmentMetadata {
   url: string;
@@ -140,7 +140,7 @@ export function FileUpload({
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
-        throw new Error(apiErrorMessage(data, 'Delete failed'));
+        throw new Error(apiErrorMessageFor(response.status, data, 'Delete failed'));
       }
 
       if (!scope.active || scope !== currentScope.current) return;

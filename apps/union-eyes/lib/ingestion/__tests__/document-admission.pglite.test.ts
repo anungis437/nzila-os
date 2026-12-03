@@ -68,6 +68,8 @@ const readAllowed = (versionId: string, organizationId = ORG) => database().tran
 beforeAll(async () => {
   vi.stubEnv('AZURE_STORAGE_ACCOUNT_NAME', 'uestore');
   vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0');
+  // Synthetic key for the actor-bound application download lease; never a production secret.
+  vi.stubEnv('EVIDENCE_SEAL_KEY', 'synthetic-imported-admission-lease-key-20261203');
   pg = await createDocumentDatabase(); state.db = drizzle(pg);
   await q('CREATE TABLE ue_ingestion_batch_manifests (organization_id uuid NOT NULL, batch_id uuid NOT NULL, UNIQUE(organization_id,batch_id))');
   // Exact evidence relation/checks and its immutable decision guard from platform0091, not a replacement test schema.
@@ -160,8 +162,9 @@ describe('imported file admission through the real intake/version route', () => 
     expect(state.sas).not.toHaveBeenCalled();
     expect((await post({ intakeId: await intake() })).status).toBe(200);
     state.sas.mockClear();
-    expect(await issue()).toMatchObject({ kind: 'issued', id: DOC });
-    expect(state.sas).toHaveBeenCalledOnce();
+    // Issuance mints an actor-bound application lease; private storage is never signed for the browser.
+    expect(await issue()).toMatchObject({ kind: 'issued', id: DOC, downloadUrl: expect.stringMatching(new RegExp(`^/api/documents/${DOC}/content\\?lease=`)) });
+    expect(state.sas).not.toHaveBeenCalled();
     const current = (await versions())[1];
     // An out-of-band storage fault must not turn previously admitted metadata into permission to serve different bytes.
     state.blobs.set(current.storage_key as string, Buffer.alloc(BYTES.length, 1)); state.sas.mockClear();
