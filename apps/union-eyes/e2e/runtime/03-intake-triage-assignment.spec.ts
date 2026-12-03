@@ -315,6 +315,8 @@ test.describe('R-13: intake to assignment to representation to oversight, on a n
 
   test('revoking the coordinator mandate, then the designation, removes routing and sight; restoring the mandate restores routing', async ({}, testInfo) => {
     test.skip(apiOnly(testInfo), 'API journey: runs once, at desktop')
+    // Three fixture-administration processes (each a cold `npx tsx`) dominate this journey on CI.
+    test.setTimeout(240_000)
     const second = await file(`${title} second`)
     expect(ids({ data: await queue(U.chiefStewardPrimary.userId) })).toContain(second)
     adminScript('scope-case', second)
