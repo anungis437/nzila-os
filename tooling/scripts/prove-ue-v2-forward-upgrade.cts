@@ -436,10 +436,11 @@ async function main() {
           : (queries.push(sql), { rows: [] }),
     } as unknown as pg.Client)
     queries.push(FORWARD_EVENT_CATALOG_QUERY, RETAINED_AUDIT_CATALOG_QUERY)
-    const profile = retainedForwardProfile(
+    const profile = await retainedForwardProfile(
       actual,
       after.catalog,
       fs.readFileSync(path.join(after.dir, 'schema.sql'), 'utf8'),
+      { sourceCatalogue: before.catalog },
     )
     const statements = [
       ...profile.prefix,

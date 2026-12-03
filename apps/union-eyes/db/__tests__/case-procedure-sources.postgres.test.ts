@@ -1,8 +1,12 @@
+import {getCaseActor} from '@/lib/cases/case-authorization'
+import {createCaseDeadline} from '@/lib/cases/case-deadlines'
+import {CreateCaseDeadline} from '@/lib/cases/case-deadline-contract'
+import type {TableGeometrySourceArtifact} from '../../../../tooling/scripts/lib/union-eyes-table-geometry'
 /** Actual canonical PostgreSQL roles and production-issued business sessions on an owned upgraded clone.
  * Request identity/framework adapters, owned blob storage, pilot analytics and email provider are explicit seams.
  * Own-submission acceptance uses actual ClamAV HTTP scanning. No served HTTP/browser, real Azure blob, provider delivery or legal-source claim.
  * Institution-neutral fixture policy is deliberately synthetic; no actual statutory time limit is asserted. */
-import {mkdirSync, writeFileSync} from 'node:fs'
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 const proceduralEvidenceDirectory = fileURLToPath(new URL('../../../../artifacts/ue-native-pg/procedural/', import.meta.url))
 const proceduralEvidencePath = (name: string) => {
@@ -860,3 +864,75 @@ it('holds an ordinary document classification through actual signing, then appli
     expect(await as('member',tx=>issueDocumentDownload(tx,{organizationId:ORG,userId:people.member,documentId,isStaff:false,route:'owned-native-ordinary-after-relabel'}))).toMatchObject({kind:'denied'});expect(state.signedOwn).toHaveLength(signed);
   }finally{state.signHook=null;release?.();await Promise.allSettled([reader,writer.finish()])}
 },30000);
+
+it('creates primary and formal deadlines with the same source-local UUID through real typed actors while preserving reminder and audit idempotency',async()=>{
+  // This final regression owns both cases, so its pending rows cannot affect earlier worker/count assertions.
+  const providerRequestsBefore=requests
+  const openIsolatedCase=async(label:string)=>as('member',async()=>{
+    const response=await intake(new Request('https://app.example.test/api/cases/intake',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({memberId:people.member,caseType:'safety',priority:'medium',title:label,description:'Controlled independently owned deadline namespace regression '+randomUUID(),incidentDate:new Date(Date.now()-86400000).toISOString(),location:'Synthetic owned namespace fixture',isAnonymous:false})}))
+    expect(response.status).toBe(201);const publicId:unknown=(await response.json()).claimId
+    if(typeof publicId!=='string')throw new Error('Real member intake public case ID required')
+    expect(publicId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);return publicId
+  })
+  const isolatedPrimaryCaseId=await openIsolatedCase('Owned primary deadline namespace case')
+  const isolatedFormalCaseId=await openIsolatedCase('Owned formal deadline namespace case')
+  expect(isolatedPrimaryCaseId).not.toBe(isolatedFormalCaseId)
+  // Reuse the genuine active source rules, then obtain a NEW mandate scoped only to these NEW cases.
+  const deps={memberships:activeMembershipSource},mandateId=randomUUID()
+  const grant={id:mandateId,organizationId:ORG,issuerUserId:people.president,holderUserId:people.chief,kind:'supervisory' as const,powers:['read','assign'] as const,scope:{resourceIds:[isolatedPrimaryCaseId,isolatedFormalCaseId]},sourceInstrument:'Owned final deadline namespace fixture '+mandateId,effectiveAt:new Date(Date.now()-1000),expiresAt:new Date(Date.now()+3600000)}
+  const approvalRequestId=await as('president',tx=>requestIssuanceApproval(drizzleExecutor(tx),deps,{...grant,instrumentId:mandateId,namedApproverIds:[people.treasurer]}))
+  await as('treasurer',tx=>recordApprovalDecision(drizzleExecutor(tx),deps,{organizationId:ORG,approvalRequestId,approverUserId:people.treasurer,decision:'approved'}))
+  await as('president',tx=>issueMandate(drizzleExecutor(tx),deps,{...grant,approvalRequestId}))
+  await as('chief',tx=>acceptInstrument(drizzleExecutor(tx),{organizationId:ORG,instrumentType:'mandate',instrumentId:mandateId,holderUserId:people.chief}))
+  for(const id of [isolatedPrimaryCaseId,isolatedFormalCaseId])await as('chief',tx=>assignCase(drizzleExecutor(tx),deps,{organizationId:ORG,issuerUserId:people.chief,caseId:id,assigneeUserId:people.handler,effectiveAt:grant.effectiveAt,expiresAt:grant.expiresAt}))
+  declareCaller('handler');caller.params={caseId:isolatedFormalCaseId}
+  const escalated=await as('handler',()=>escalate(new Request('https://app.example.test/api/cases/'+isolatedFormalCaseId+'/escalate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({})})as never,{params:Promise.resolve({caseId:isolatedFormalCaseId})}))
+  const escalationBody=escalated instanceof Response?await escalated.json():escalated
+  expect(escalated instanceof Response?escalated.status:200).toBe(200)
+  expect(escalationBody).toMatchObject({claim:{claimId:isolatedFormalCaseId,status:'resolved',resolutionOutcome:'escalated_to_grievance'},grievance:{id:isolatedFormalCaseId,status:'filed'}})
+  expect((await operator.query('SELECT status FROM claims WHERE claim_id=$1',[isolatedPrimaryCaseId])).rows[0].status).toBe('submitted')
+  const sourceGeometry=JSON.parse(readFileSync(new URL('../auth/current-table-geometry-contract.json',import.meta.url),'utf8')) as TableGeometrySourceArtifact
+  const table=sourceGeometry.tables.find(row=>row.schema==='public'&&row.table==='deadline_reminders')
+  if(!table)throw new Error('Source-owned deadline reminder geometry required')
+  const columns=['organization_id','source_table','source_deadline_id','recipient_email_hash','offset_days','reminder_kind']
+  const sourceArbiters=table.indexes.filter(index=>{
+    const keys=index.keys as Array<{column?:unknown;include?:unknown}>|undefined
+    return index.unique===true&&index.valid===true&&index.ready===true&&index.live===true&&index.nullsNotDistinct===false&&
+      index.predicate==="(status = 'pending'::text)"&&Array.isArray(keys)&&
+      JSON.stringify(keys.filter(key=>!key.include).map(key=>key.column))===JSON.stringify(columns)
+  })
+  expect(sourceArbiters).toHaveLength(1)
+  const sourceIndex=sourceArbiters[0].name
+  if(typeof sourceIndex!=='string'||!sourceIndex.startsWith('public.'))throw new Error('Source-owned qualified pending index required')
+  const installed=(await operator.query<{name:string;unique_flag:boolean;valid:boolean;ready:boolean;nulls_not_distinct:boolean;definition:string;predicate:string}>(`SELECT c.relname name,i.indisunique unique_flag,i.indisvalid valid,i.indisready ready,i.indnullsnotdistinct nulls_not_distinct,pg_get_indexdef(i.indexrelid) definition,pg_get_expr(i.indpred,i.indrelid) predicate
+    FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=$1`,[sourceIndex.slice('public.'.length)])).rows
+  expect(installed).toHaveLength(1);expect(installed[0]).toMatchObject({unique_flag:true,valid:true,ready:true,nulls_not_distinct:false,predicate:sourceArbiters[0].predicate})
+  expect(installed[0].definition).toContain('(organization_id, source_table, source_deadline_id, recipient_email_hash, offset_days, reminder_kind)')
+  expect((await operator.query("SELECT to_regclass('public.ue_v2_deadline_reminders_deadline_remind_b3dba5d3910d')::text obsolete")).rows).toEqual([{obsolete:null}])
+  const shared=randomUUID(),dueDay=new Date(Date.now()+30*86400000).toISOString().slice(0,10)
+  const create=(source:'claim_deadlines'|'grievance_deadlines',title:string)=>as('handler',async tx=>{
+    const liveActor=await getCaseActor()
+    expect(liveActor).toMatchObject({userId:people.handler,organizationId:ORG,role:'steward'})
+    const input=CreateCaseDeadline.parse({id:shared,title,dueDay})
+    return createCaseDeadline(tx,{...liveActor,caseKind:source==='claim_deadlines'?'claim':'grievance'},source==='claim_deadlines'?isolatedPrimaryCaseId:isolatedFormalCaseId,input)
+  })
+  const primary=await create('claim_deadlines','Controlled source-local primary deadline'),formal=await create('grievance_deadlines','Controlled source-local formal deadline')
+  expect(primary.created).toBe(true);expect(formal.created).toBe(true);expect(primary.deadline.id).toBe(shared);expect(formal.deadline.id).toBe(shared)
+  expect((await operator.query('SELECT claim_id::text FROM claim_deadlines WHERE id=$1',[shared])).rows).toEqual([{claim_id:isolatedPrimaryCaseId}])
+  expect((await operator.query('SELECT grievance_id::text FROM grievance_deadlines WHERE id=$1',[shared])).rows).toEqual([{grievance_id:isolatedFormalCaseId}])
+  const reminders=(await operator.query<{source_table:string;recipient_email_hash:string;offset_days:number;reminder_kind:string;issued:boolean}>(`SELECT source_table,recipient_email_hash,offset_days,reminder_kind,authority_capability IS NOT NULL issued FROM deadline_reminders WHERE organization_id=$1 AND source_deadline_id=$2 AND status='pending' ORDER BY source_table,recipient_email_hash,offset_days,reminder_kind`,[ORG,shared])).rows
+  const left=reminders.filter(row=>row.source_table==='claim_deadlines'),right=reminders.filter(row=>row.source_table==='grievance_deadlines')
+  expect(left.length).toBeGreaterThan(0);expect(right.length).toBeGreaterThan(0);expect(reminders.every(row=>row.issued)).toBe(true)
+  expect(left.some(a=>right.some(b=>a.recipient_email_hash===b.recipient_email_hash&&a.offset_days===b.offset_days&&a.reminder_kind===b.reminder_kind))).toBe(true)
+  const snapshot=async()=>({
+    primary:(await operator.query('SELECT to_jsonb(t) row FROM claim_deadlines t WHERE id=$1',[shared])).rows,
+    formal:(await operator.query('SELECT to_jsonb(t) row FROM grievance_deadlines t WHERE id=$1',[shared])).rows,
+    reminders:(await operator.query('SELECT to_jsonb(t) row FROM deadline_reminders t WHERE organization_id=$1 AND source_deadline_id=$2 ORDER BY id',[ORG,shared])).rows,
+    deadlineAudit:(await operator.query('SELECT to_jsonb(t) row FROM deadline_audit_events t WHERE organization_id=$1 AND source_deadline_id=$2 ORDER BY id',[ORG,shared])).rows,
+    canonicalAudit:(await operator.query('SELECT to_jsonb(t) row FROM audit_logs t WHERE organization_id=$1 AND resource_id=$2::text ORDER BY id',[ORG,shared])).rows,
+  })
+  const before=await snapshot();expect(before.deadlineAudit.length).toBeGreaterThan(0);expect(before.canonicalAudit.length).toBeGreaterThan(0)
+  expect((await create('claim_deadlines','Controlled source-local primary deadline')).created).toBe(false)
+  expect((await create('grievance_deadlines','Controlled source-local formal deadline')).created).toBe(false)
+  expect(await snapshot()).toEqual(before);expect(requests).toBe(providerRequestsBefore)
+})

@@ -3,6 +3,7 @@ import { isIP } from 'node:net'
 import { sql } from 'drizzle-orm'
 import { currentStateContextEnabled } from '@/lib/auth/canonical-bootstrap'
 import type { RLSTx } from '@/lib/db/with-rls-context'
+import { databaseResultRows } from '@/lib/db/result-rows'
 
 export interface CanonicalAuditEntry {
   organizationId: string
@@ -136,12 +137,17 @@ async function appendPartitionAuditLog(
   // Confidential audit rows remain hidden from the caller. The source-owned
   // bounded reader exposes only the partition hash; the advisory lock above
   // and the audit INSERT below stay in this same transaction.
-  const latest = (await tx.execute(currentStateContextEnabled()
+  const canonical = currentStateContextEnabled()
+  const latest = databaseResultRows<{ content_hash: string | null }>(await tx.execute(canonical
     ? sql`SELECT public.ue_canonical_audit_chain_head(${entry.organizationId}::uuid) AS content_hash`
     : sql`SELECT content_hash FROM public.audit_logs
         WHERE ${partition}
         ORDER BY created_at DESC, id DESC LIMIT 1`,
-  )) as unknown as { content_hash: string | null }[]
+  ))
+  if (latest.length > 1 || (canonical && latest.length !== 1) || latest.some(row =>
+    !Object.hasOwn(row, 'content_hash') || (row.content_hash !== null &&
+      (typeof row.content_hash !== 'string' || !/^[0-9a-f]{64}$/.test(row.content_hash)))))
+    throw new Error('UE_AUDIT_CHAIN_HEAD_INVALID')
   const previousHash = latest[0]?.content_hash ?? null
   const contentHash = canonicalAuditContentHash({
     action,

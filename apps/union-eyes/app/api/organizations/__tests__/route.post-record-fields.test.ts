@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({
   values: vi.fn(),
   returning: vi.fn(),
+  systemTransaction: vi.fn(),
 }));
 
 vi.mock('@/lib/api-auth-guard', () => ({
@@ -18,9 +19,12 @@ vi.mock('@/lib/organization-utils', () => ({ getOrganizationIdForUser: vi.fn(asy
 vi.mock('@/lib/platform/platform-staff', () => ({ requirePlatformStaffAuthority: vi.fn().mockResolvedValue({ authorityId: 'authority-1' }) }));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (...args: unknown[]) => (args[args.length - 1] as (tx: unknown) => unknown)({}),
-  withSystemContext: async (fn: (tx: unknown) => unknown) => fn({
-    insert: () => ({ values: (v: unknown) => { m.values(v); return { returning: m.returning }; } }),
-  }),
+  withSystemContext: async (fn: (tx: unknown) => unknown) => {
+    m.systemTransaction();
+    return fn({
+      insert: () => ({ values: (v: unknown) => { m.values(v); return { returning: m.returning }; } }),
+    });
+  },
 }));
 vi.mock('@/db/db', () => ({
   db: {
@@ -69,6 +73,33 @@ describe('POST /api/organizations record fields', () => {
     const valid = await post({ name: 'Local 9', slug: 'local-9', type: 'local', affiliation_date: '2020-02-29' });
     expect(valid.status).toBe(201);
     expect(m.values).toHaveBeenCalledWith(expect.objectContaining({ affiliationDate: '2020-02-29' }));
+  });
+
+  it.each(['a'.repeat(20), '😀'.repeat(20)])('preserves a status of exactly 20 PostgreSQL characters: %s', async (status) => {
+    const res = await post({ name: 'Local 9', slug: 'local-9', type: 'local', status });
+    expect(res.status).toBe(201);
+    expect(m.values).toHaveBeenCalledWith(expect.objectContaining({ status }));
+    expect(m.systemTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['a'.repeat(21), '😀'.repeat(21)])('refuses a status of 21 PostgreSQL characters before storage: %s', async (status) => {
+    const res = await post({ name: 'Local 9', slug: 'local-9', type: 'local', status });
+    expect(res.status).toBe(400);
+    expect(m.systemTransaction).not.toHaveBeenCalled();
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it.each([0, false, {}, []].map((status) => ({ status })))('refuses a nontext status before storage: %j', async ({ status }) => {
+    const res = await post({ name: 'Local 9', slug: 'local-9', type: 'local', status });
+    expect(res.status).toBe(400);
+    expect(m.systemTransaction).not.toHaveBeenCalled();
+    expect(m.values).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { status: null }, { status: 'active' }, { status: '' }])('preserves existing default and empty status behavior: %j', async (fields) => {
+    const res = await post({ name: 'Local 9', slug: 'local-9', type: 'local', ...fields });
+    expect(res.status).toBe(201);
+    expect(m.values).toHaveBeenCalledWith(expect.objectContaining({ status: fields.status ?? 'active' }));
   });
 
   it('stores null for a field that is not supplied', async () => {

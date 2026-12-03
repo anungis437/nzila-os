@@ -1,3 +1,4 @@
+import { readSignedDeliveryBody, RequestBodyTooLargeError } from '../signed-body'
 import { describe, expect, it, vi } from 'vitest'
 import { PgDialect } from 'drizzle-orm/pg-core'
 
@@ -120,4 +121,28 @@ it('refuses a repeated key with the same payload interpreted under another sourc
   const digest = createHash('sha256').update('{"id":"C-1"}').digest('hex')
   const result = await send({ existing: { id: 'delivery-0', payload_digest: digest, source_schema_version: 'v2' } })
   expect(result.result).toEqual({ accepted: false, status: 409, code: 'IDEMPOTENCY_KEY_REUSED' })
+})
+
+
+describe('the bounded signed body preserves actual HMAC input', () => {
+  it('keeps a real HMAC valid at the exact byte cap with multibyte characters split across actual chunks', async () => {
+    const raw = '{ "message": "équipe 🧑🏾‍⚖️", "space": "  " }\n'
+    const bytes = new TextEncoder().encode(raw)
+    let offset = 0
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) { if (offset === bytes.length) controller.close(); else controller.enqueue(bytes.slice(offset, ++offset)) },
+    }, { highWaterMark: 0 })
+    const text = await readSignedDeliveryBody({ headers: new Headers(), body }, bytes.length)
+    expect(text).toBe(raw)
+    const signature = signInboundDelivery(SECRET, TS, raw)
+    expect(hmacSha256Verifier.verify({ message: `${TS}.${text}`, signature, secret: SECRET })).toBe(true)
+    expect(hmacSha256Verifier.verify({ message: `${TS}.${text.trim()}`, signature, secret: SECRET })).toBe(false)
+    expect(body.locked).toBe(false)
+  })
+
+  it('rejects one byte beyond the actual cap and releases the stream lock', async () => {
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({ start(controller) { controller.enqueue(new Uint8Array([1,2])); controller.close() } })
+    await expect(readSignedDeliveryBody({ headers: new Headers(), body }, 1)).rejects.toBeInstanceOf(RequestBodyTooLargeError)
+    expect(body.locked).toBe(false)
+  })
 })

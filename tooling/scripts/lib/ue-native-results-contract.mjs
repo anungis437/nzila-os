@@ -99,7 +99,7 @@ export function buildReceipt({ summary, skippedByDesign }, env) {
     skippedByDesign,
     status: 'PASS',
     evidenceClass: 'NATIVE_POSTGRES',
-    limitation: 'Disposable synthetic QA database on the legacy auth topology; not real-login, Canonical V2, Azure immutable-audit, or staging acceptance',
+    limitation: 'Disposable synthetic native QA only; independent historical protocol fixtures remain separate from current canonical behavior, real-login, Azure immutable-audit, and staging acceptance',
   }
 }
 
@@ -122,7 +122,7 @@ export function run(argv, env, root = process.cwd()) {
   }
   mkdirSync(dirname(resolve(receiptFile)), { recursive: true })
   writeFileSync(receiptFile, JSON.stringify(buildReceipt(evaluation, env), null, 2) + '\n')
-  console.log(JSON.stringify(evaluation.summary))
+  process.stdout.write(JSON.stringify(evaluation.summary)+'\n')
   return 0
 }
 

@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { withSystemContext } from '@/lib/db/with-rls-context'
+import { readSignedDeliveryBody, RequestBodyTooLargeError } from '@/lib/integrations/inbound/signed-body'
 import { MAX_DELIVERY_BYTES, recordVerifiedDelivery, verifyWebhookSignature, type SignedDeliveryDeps } from '@/lib/integrations/inbound/signed-delivery'
 
 export const dynamic = 'force-dynamic'
@@ -26,9 +27,12 @@ const DeliveryBodySchema = z.object({
 const refused = (status: number, code: string) => NextResponse.json({ accepted: false, code }, { status })
 
 export async function POST(request: NextRequest) {
-  const declared = Number(request.headers.get('content-length') ?? '0')
-  if (Number.isFinite(declared) && declared > MAX_DELIVERY_BYTES) return refused(413, 'PAYLOAD_TOO_LARGE')
-  const rawBody = await request.text()
+  let rawBody: string
+  try { rawBody = await readSignedDeliveryBody(request, MAX_DELIVERY_BYTES) }
+  catch (error) {
+    if (error instanceof RequestBodyTooLargeError) return refused(413, 'PAYLOAD_TOO_LARGE')
+    return refused(400, 'INVALID_DELIVERY')
+  }
   const inSystemTx: SignedDeliveryDeps['inSystemTx'] = (work) => withSystemContext(work)
 
   const verified = await verifyWebhookSignature({ headers: request.headers, rawBody }, { inSystemTx })

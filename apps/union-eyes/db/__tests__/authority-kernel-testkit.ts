@@ -1,4 +1,9 @@
 import { PGlite } from '@electric-sql/pglite'
+import { createHash, randomUUID } from 'node:crypto'
+import { compileMinimumRoleProvisioningSql } from '../../scripts/bootstrap-v2/minimum-installer'
+import { compileSyntheticAuthFixtureSql } from '../../scripts/bootstrap-v2/auth-fixture'
+import { compileAuthBootstrapSql } from '../../scripts/bootstrap-v2/auth-sql'
+import { installCanonicalAuditHeadFixture } from './canonical-audit-head-testkit'
 import { afterAll } from 'vitest'
 import { drizzle as drizzlePglite } from 'drizzle-orm/pglite'
 import { drizzle as drizzleNodePostgres } from 'drizzle-orm/node-postgres'
@@ -6,6 +11,7 @@ import { openCaseDomainDb, type CaseDomainDb } from './case-primary-domain-testk
 import { ORG, U, installAuthoritySchema, newUuid, seedCast, type Db } from './authority-kernel-harness'
 import { runAuthorityTransaction, type SqlExecutor } from '../../lib/authority/store/executor'
 import { canonicalMembershipSource } from '../../lib/authority/store/identity'
+import { compileAuthorityMembershipReaderSql, membershipSourceViaDefiner } from '../../lib/authority/store/platform-identity'
 import type { EnforcementDeps } from '../../lib/authority/store/enforce'
 import type { MembershipSource } from '../../lib/authority/store/facts'
 import {
@@ -38,12 +44,42 @@ export function appDrizzle(db: PGlite): ReturnType<typeof drizzlePglite> {
   return (native ? drizzleNodePostgres(native) : drizzlePglite(db)) as unknown as ReturnType<typeof drizzlePglite>
 }
 
-export async function freshDb(): Promise<PGlite> {
+const canonicalAuditSessions = new WeakMap<Db, Map<string, string>>()
+
+/** The session is genuine fixture data; a missing user still fails its FK and a
+ * missing/disabled membership still fails the source authorization predicate. */
+export async function canonicalAuditFixtureSession(db: Db, userId: string, organizationId: string): Promise<string | undefined> {
+  const sessions = canonicalAuditSessions.get(db)
+  if (!sessions) return undefined
+  const key = JSON.stringify([userId, organizationId])
+  const existing = sessions.get(key)
+  if (existing) return existing
+  const token = randomUUID()
+  await db.exec('RESET ROLE')
+  try {
+    await db.query(`INSERT INTO user_management.user_sessions(user_id,organization_id,session_token,session_token_hash,is_active,expires_at)
+      VALUES($1,$2,$3,$4,true,now()+interval '1 hour')`, [userId, organizationId, randomUUID(), createHash('sha256').update(token).digest('hex')])
+    sessions.set(key, token)
+  } finally { await db.exec('SET ROLE union_eyes_runtime') }
+  return token
+}
+
+export async function freshDb(options: { canonicalAudit?: boolean } = {}): Promise<PGlite> {
   const db = nativeKernel
     ? await openCaseDomainDb(true).then((opened) => { nativeOpened.push(opened); return opened as unknown as PGlite })
     : new PGlite()
-  await installAuthoritySchema(db)
+  if (options.canonicalAudit) {
+    await db.exec(compileMinimumRoleProvisioningSql({ postgresMajor: 16 }))
+    await db.exec(compileSyntheticAuthFixtureSql())
+    await db.exec(compileAuthBootstrapSql({ rolesPreprovisioned: true, postgresMajor: 16 }))
+    await db.exec(compileAuthorityMembershipReaderSql())
+  }
+  await installAuthoritySchema(db, { canonicalIdentity: options.canonicalAudit })
   await seedCast(db)
+  if (options.canonicalAudit) {
+    await installCanonicalAuditHeadFixture(db)
+    canonicalAuditSessions.set(db, new Map())
+  }
   await db.exec('SET ROLE union_eyes_runtime')
   return db
 }
@@ -52,9 +88,10 @@ export type AuthorityActorRunner = <T>(userId: string, organizationId: string,
   operation: (executor: SqlExecutor) => Promise<T>) => Promise<T>
 
 export function kit(db: Db, memberships: MembershipSource = canonicalMembershipSource, actorRunner?: AuthorityActorRunner) {
-  const deps: EnforcementDeps = { memberships }
+  const deps: EnforcementDeps = { memberships: canonicalAuditSessions.has(db) && memberships === canonicalMembershipSource ? membershipSourceViaDefiner : memberships }
   const as = (user: string, org = ORG) => <T>(fn: (t: SqlExecutor) => Promise<T>): Promise<T> =>
-    actorRunner ? actorRunner(user, org, fn) : runAuthorityTransaction(db as unknown as SqlExecutor, { organizationId: org, userId: user }, fn)
+    actorRunner ? actorRunner(user, org, fn) : canonicalAuditFixtureSession(db, user, org).then(sessionToken =>
+      runAuthorityTransaction(db as unknown as SqlExecutor, { organizationId: org, userId: user, sessionToken }, fn))
 
   /** The real adoption ceremony: the drafter requests, two other executives vote in their own sessions, then a third activates. */
   async function adoptRule(ruleId: string, instrument: string, org = ORG, drafter = U.president): Promise<void> {

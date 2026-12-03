@@ -40,9 +40,12 @@ async function bound(){
 }
 describe('health and safety restricted-case storage boundary',()=>{
  it('admits exact function/object metadata, refuses incomplete full policy admission and detects medical grants/header/trigger drift',async()=>{
-  const inspect=async()=>healthSafetyIncidentObjectViolations((await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows,f.ownerTopology)
+  const inspect=async()=>healthSafetyIncidentObjectViolations((await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows,f.ownerTopology,f.effectiveAuthorityProgrammes)
   expect(await inspect()).toEqual([])
-  expect(await healthSafetyIncidentAuthorityViolations((await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows)).toContain('Complete independently source-bound H&S policy context required')
+  const standaloneRows=(await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows
+  expect(await healthSafetyIncidentObjectViolations(standaloneRows,f.ownerTopology)).toContain('audit_logs: exact H&S owner/RLS/private metadata grants differ')
+  expect(await healthSafetyIncidentObjectViolations(standaloneRows,f.ownerTopology,[])).toContain('audit_logs: effective source omits required H&S purpose columns')
+  expect(await healthSafetyIncidentAuthorityViolations((await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows,undefined,f.ownerTopology,f.effectiveAuthorityProgrammes)).toContain('Complete independently source-bound H&S policy context required')
   for(const mutation of [
    'GRANT SELECT ON ue_health_safety_incident_bindings TO union_eyes_system',
    'GRANT UPDATE ON ue_health_safety_incident_bindings TO union_eyes_runtime',
@@ -50,6 +53,7 @@ describe('health and safety restricted-case storage boundary',()=>{
    'ALTER FUNCTION public.ue_case_domain_row_current(xid) SECURITY INVOKER',
    'ALTER FUNCTION user_management.auth_business_org_authorized(uuid,text[]) SECURITY INVOKER',
    'GRANT SELECT(description) ON public.workplace_incidents TO nzila_auth_org_authority_reader',
+   'GRANT SELECT(audit_id) ON public.audit_logs TO nzila_auth_org_authority_reader',
    'GRANT SELECT ON public.workplace_incidents TO nzila_auth_org_authority_reader',
    'GRANT EXECUTE ON FUNCTION public.ue_hs_next_incident_number(uuid) TO PUBLIC',
    'ALTER FUNCTION public.ue_hs_next_incident_number(uuid) SECURITY INVOKER',
@@ -81,7 +85,7 @@ describe('health and safety restricted-case storage boundary',()=>{
    const rows=(await canonical.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows
    expect(rows[0].owner_topology).toEqual(canonical.ownerTopology)
    expect(rows[0].reader_public_create).toBe(false)
-   expect(await healthSafetyIncidentObjectViolations(rows,canonical.ownerTopology)).toEqual([])
+   expect(await healthSafetyIncidentObjectViolations(rows,canonical.ownerTopology,canonical.effectiveAuthorityProgrammes)).toEqual([])
   }finally{await canonical.db.close()}
  },60000)
  it('retains historical raw-linked records while all runtime reads/counts/search and relinking fail closed',async()=>{
@@ -158,7 +162,7 @@ describe('health and safety restricted-case storage boundary',()=>{
    }
    expect((await f.tenant(f.actor,tx=>tx.query('SELECT incident_id FROM ue_health_safety_incident_bindings WHERE incident_id=$1',[id]))).rows).toEqual([{incident_id:id}])
    await expect(f.tenant(f.actor,tx=>tx.query('INSERT INTO ue_health_safety_incident_bindings(incident_id,organization_id,claim_id,bound_by) VALUES($1,$2,$3,$4)',[historical,f.org,f.caseId,f.actor]))).rejects.toThrow('NEW_ATTRIBUTED_HS_INTAKE_REQUIRED')
-   expect(await healthSafetyIncidentAuthorityViolations((await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows)).toContain('Complete independently source-bound H&S policy context required')
+   expect(await healthSafetyIncidentAuthorityViolations((await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows,undefined,f.ownerTopology,f.effectiveAuthorityProgrammes)).toContain('Complete independently source-bound H&S policy context required')
   }finally{await f.db.exec('DROP POLICY ue_v2_unreviewed_select ON workplace_incidents;DROP POLICY ue_v2_unreviewed_select ON ue_health_safety_incident_bindings;DROP POLICY ue_v2_unreviewed_insert ON ue_health_safety_incident_bindings')}
  })
  it('matches current kernel decisions for primary, explicit collaborators, bounded supervisors, privilege, recusal and adversity',async()=>{

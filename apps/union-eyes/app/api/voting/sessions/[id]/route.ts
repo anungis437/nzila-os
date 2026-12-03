@@ -1,3 +1,4 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 /**
  * Single voting session route
  * GET   /api/voting/sessions/[id] — get session with options
@@ -49,7 +50,7 @@ export const PATCH = withApi(
   {
     auth: { required: true, minRole: 'steward' },
     body: z.object({
-      title: z.string().optional(),
+      title: votingSessionTitleSchema.optional(),
       description: z.string().optional(),
       status: z.enum(['draft', 'active', 'paused', 'closed', 'cancelled']).optional(),
       startTime: z.string().datetime().optional(),

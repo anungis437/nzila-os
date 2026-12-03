@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { RLSTx } from '@/lib/db/with-rls-context'
+import { databaseResultRows } from '@/lib/db/result-rows'
 import { appendCanonicalAuditLog, appendCanonicalPlatformAuditLog } from './canonical-audit-chain'
 import {
   AuditPrefixVerifier, DAILY_AUDIT_SEAL_ACTION, auditSealKeyFingerprint,
@@ -22,17 +23,17 @@ export async function inspectAuditPartition(
   let latestSeal: { id: string; sealedAt: string; day: string } | null = null
   // Capture a finite prefix. Concurrent append-only writers need not wait for
   // a monitoring read; a sealing writer holds the partition lock separately.
-  const [tip] = await tx.execute<{ id: string; at: string }>(sql`
+  const [tip] = databaseResultRows<{ id: string; at: string }>(await tx.execute(sql`
     SELECT id::text, created_at::text AS at FROM public.audit_logs WHERE ${partition}
-    ORDER BY created_at DESC, id DESC LIMIT 1`)
+    ORDER BY created_at DESC, id DESC LIMIT 1`))
   while (tip) {
     if (Date.now() - started > MAX_SCAN_MS) throw new Error('UE_AUDIT_SEAL_SCAN_TIMEOUT')
     const after = cursor ? sql`AND (created_at, id) > (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``
-    const rows = await tx.execute<{ event: AuditSealRecord | null; at: string }>(sql`
+    const rows = databaseResultRows<{ event: AuditSealRecord | null; at: string }>(await tx.execute(sql`
       SELECT CASE WHEN pg_column_size(a) <= 262144 THEN to_jsonb(a) ELSE NULL END AS event,
         created_at::text AS at FROM public.audit_logs a
       WHERE ${partition} ${after} AND (created_at, id) <= (${tip.at}::timestamptz, ${tip.id}::uuid)
-      ORDER BY created_at, id LIMIT ${PAGE_SIZE}`)
+      ORDER BY created_at, id LIMIT ${PAGE_SIZE}`))
     if (!rows.length) break
     for (const { event } of rows) {
       if (!event) throw new Error('UE_AUDIT_SEAL_EVENT_SIZE_LIMIT')
@@ -59,7 +60,7 @@ export async function sealAuditPartition(tx: RLSTx, input: {
   organizationId: string | null; sourceSha: string; key: string
 }) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`audit_logs:${input.organizationId ?? 'platform'}`}, 0))`)
-  const [clock] = await tx.execute<{ at: string }>(sql`SELECT clock_timestamp()::text AS at`)
+  const [clock] = databaseResultRows<{ at: string }>(await tx.execute(sql`SELECT clock_timestamp()::text AS at`))
   const sealedAt = new Date(clock.at)
   const keys = new Map([[auditSealKeyFingerprint(input.key), input.key]])
   const inspected = await inspectAuditPartition(tx, input.organizationId, keys, sealedAt)
@@ -84,9 +85,9 @@ export function auditSealFreshness(sealedAt: string | null, now = Date.now()) {
 /** A bounded, explicit census of partitions that contain real audit events.
  * NULL is always included so platform work is sealed even before its first event. */
 export async function auditPartitions(tx: RLSTx): Promise<(string | null)[]> {
-  const rows = await tx.execute<{ id: string | null }>(sql`
+  const rows = databaseResultRows<{ id: string | null }>(await tx.execute(sql`
     SELECT DISTINCT organization_id::text AS id FROM public.audit_logs
-    ORDER BY id NULLS FIRST LIMIT 1001`)
+    ORDER BY id NULLS FIRST LIMIT 1001`))
   if (rows.length > 1000) throw new Error('UE_AUDIT_SEAL_PARTITION_LIMIT')
   return [null, ...rows.flatMap(row => row.id === null ? [] : [row.id])]
 }

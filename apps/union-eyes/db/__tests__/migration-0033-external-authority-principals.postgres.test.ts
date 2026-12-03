@@ -1,3 +1,4 @@
+import { qualifyCurrentCensusContext, assertCurrentCensusPolicies, assertCurrentCensusSourceUnchanged } from './fixtures/current-census-context'
 /**
  * Native PostgreSQL qualification of cache migration 0033_external_authority_principals_text (R-29).
  *
@@ -160,13 +161,19 @@ describe.skipIf(!URL_)('migration 0033 on native PostgreSQL', () => {
     await db.query('ALTER TABLE public.external_document_access_grants_moved RENAME TO external_document_access_grants')
   })
 
-  it('holds on the combined database: nine text columns, four policies, and the canonical containment (no raw runtime or system privilege)', async () => {
+  it(process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1' ? 'holds nine text principals, the complete selected current external policies and contained runtime/system privileges' : 'holds on the combined database: nine text columns, four policies, and the canonical containment (no raw runtime or system privilege)', async () => {
     const combined = new pg.Client({ connectionString: URL_ })
     await combined.connect()
     try {
       for (const [table, column] of COLUMNS) expect(await typeOf(combined, table, column), `${table}.${column}`).toBe('text')
-      const policies = (await combined.query(`SELECT policyname FROM pg_policies WHERE schemaname='public' AND policyname = ANY($1)`, [POLICIES])).rows.map((r) => r.policyname)
-      expect(policies.sort()).toEqual([...POLICIES].sort())
+      const current = process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1'
+        ? await qualifyCurrentCensusContext(combined, URL_!) : null
+      if (current) {
+        await assertCurrentCensusPolicies(combined, current, ['representation_authorities', 'external_matter_access_grants', 'external_document_access_grants'])
+      } else {
+        const policies = (await combined.query(`SELECT policyname FROM pg_policies WHERE schemaname='public' AND policyname = ANY($1)`, [POLICIES])).rows.map((r) => r.policyname)
+        expect(policies.sort()).toEqual([...POLICIES].sort())
+      }
       // Canonical V2 classifies all three tables CONTAINED_NO_AUTHORITY (lib/operations/catalog-v2-decisions.json): external reads go
       // only through the inspected consent/qualification functions (ue_external_read_reader), never a raw runtime or system privilege.
       for (const role of ['union_eyes_runtime', 'union_eyes_system']) {
@@ -175,6 +182,7 @@ describe.skipIf(!URL_)('migration 0033 on native PostgreSQL', () => {
       }
       const reader = (await combined.query(`SELECT has_any_column_privilege('ue_external_read_reader','public.representation_authorities','SELECT') AS a, has_any_column_privilege('ue_external_read_reader','public.external_matter_access_grants','SELECT') AS m, has_any_column_privilege('ue_external_read_reader','public.external_document_access_grants','SELECT') AS d`)).rows[0]
       expect(reader).toEqual({ a: true, m: true, d: true })
+      if (current) await assertCurrentCensusSourceUnchanged(combined, current)
     } finally {
       await combined.end()
     }

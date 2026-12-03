@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { is } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
+import { verifyHistoricalCaseContext } from './fixtures/historical-protocol-context'
 import * as declarations from '../schema'
 
 import catalogDecisions from '../../lib/operations/catalog-v2-decisions.json'
@@ -87,6 +88,7 @@ const withoutColumnAcls = (authority: Array<Record<string, unknown>>, keys: Read
 describe.skipIf(!URL)('platform 0060 reachable stub shape on the real combined schema', () => {
   let admin: pg.Client
   let db: ReturnType<typeof drizzle>
+  let contextColumnGrants = approvedColumnGrants
 
   const rows = async <T = Record<string, unknown>>(text: string, params: unknown[] = []) => (await admin.query(text, params)).rows as T[]
   const run = async (statements: string[]) => {
@@ -147,6 +149,8 @@ describe.skipIf(!URL)('platform 0060 reachable stub shape on the real combined s
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
+    const historicalContext = await verifyHistoricalCaseContext(admin, 'reachable-stub-shape-2.postgres.test.ts')
+    contextColumnGrants = historicalContext?.approvedColumnGrants ?? approvedColumnGrants
     db = drizzle(admin)
   }, 60_000)
 
@@ -249,7 +253,7 @@ describe.skipIf(!URL)('platform 0060 reachable stub shape on the real combined s
         const reapplied = await snapshot()
         expect({ ...reapplied, authority: withoutColumnAcls(reapplied.authority, taggedKeys) }).toEqual({ ...applied, authority: withoutColumnAcls(applied.authority, taggedKeys) })
         // A migration grants nothing: the column grants come back only from the catalog's declared grants, exactly as they were.
-        for (const grant of approvedColumnGrants.filter((g) => g.schema === 'public' && TABLES.includes(g.table))) {
+        for (const grant of contextColumnGrants.filter((g) => g.schema === 'public' && TABLES.includes(g.table))) {
           const columns = grant.columns.filter((column) => taggedKeys.has(`${grant.table}.${column}`))
           if (columns.length) await admin.query(`GRANT ${grant.privilege} (${columns.map((c) => `"${c}"`).join(', ')}) ON public."${grant.table}" TO ${grant.role}`)
         }

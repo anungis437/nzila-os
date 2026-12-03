@@ -1,3 +1,4 @@
+import { qualifyCurrentCensusContext, assertCurrentCensusPolicies, type CurrentCensusContext } from './fixtures/current-census-context'
 /**
  * F06 R7 on real PostgreSQL — the unclaimed workbook path under the real roles.
  *
@@ -21,6 +22,7 @@ const URL = process.env.UE_AUTHORITY_COMBINED_URL
 
 describe.skipIf(!URL)('unclaimed workbook path on real PostgreSQL as the application roles', () => {
   let admin: pg.Client
+  let currentContext: CurrentCensusContext | null = null
   const cap = issueWorkbookCapability()
   const id = randomUUID()
   const user = `wbk-user-${randomUUID().slice(0, 8)}`
@@ -46,6 +48,8 @@ describe.skipIf(!URL)('unclaimed workbook path on real PostgreSQL as the applica
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
+    if (process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1') currentContext = await qualifyCurrentCensusContext(admin, URL!)
+    // Source admission occurs before the isolated historical0056 protocol below; the added pair CHECK is not claimed as fresh constructor output.
     // The canonical catalog already grants the system role what the path needs (catalog-v2-decisions: workbooks SELECT/INSERT/UPDATE,
     // workbook_modules INSERT, workbook_memory_holders SELECT/INSERT/UPDATE/DELETE); nothing is granted here.
     const migration = readFileSync(resolve(__dirname, '../migrations-platform/0056_workbook_capability.sql'), 'utf8')
@@ -59,17 +63,24 @@ describe.skipIf(!URL)('unclaimed workbook path on real PostgreSQL as the applica
     await admin?.end().catch(() => undefined)
   })
 
-  it('holds exactly the declared authority: the catalog grants, and EXECUTE on the workbook credential helper for the system role only', async () => {
+  it(process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1' ? 'holds the selected current workbook policies and catalog grants while the retired credential helper remains absent' : 'holds exactly the declared authority: the catalog grants, and EXECUTE on the workbook credential helper for the system role only', async () => {
     const held = async (role: string, table: string, privilege: string) =>
       (await admin.query('SELECT has_table_privilege($1, $2, $3) AS ok', [role, `public.${table}`, privilege])).rows[0].ok
     for (const privilege of ['SELECT', 'INSERT', 'UPDATE']) expect(await held('union_eyes_system', 'workbooks', privilege), privilege).toBe(true)
     expect(await held('union_eyes_system', 'workbook_modules', 'INSERT')).toBe(true)
     for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) expect(await held('union_eyes_system', 'workbook_memory_holders', privilege), privilege).toBe(true)
-    const execute = (await admin.query(`SELECT r AS role, has_function_privilege(r, 'public.ue_is_workbook_system_principal()', 'EXECUTE') AS ok
-      FROM unnest(ARRAY['union_eyes_system','union_eyes_runtime','public']) r ORDER BY 1`)).rows
-    expect(execute).toEqual([{ role: 'public', ok: false }, { role: 'union_eyes_runtime', ok: false }, { role: 'union_eyes_system', ok: true }])
-    // The runtime role is refused the helper itself, so it can never pass the credential guard by calling it.
-    await expect(as('union_eyes_runtime', (c) => c.query('SELECT public.ue_is_workbook_system_principal()'), { 'app.current_user_id': user })).rejects.toThrow(/permission denied for function ue_is_workbook_system_principal/)
+    if (currentContext) {
+      await assertCurrentCensusPolicies(admin, currentContext, ['workbooks', 'workbook_modules', 'workbook_memory_holders'])
+      const absent = (await admin.query("SELECT to_regprocedure('public.ue_is_workbook_system_principal()') AS function")).rows
+      expect(absent).toEqual([{ function: null }])
+      await expect(as('union_eyes_runtime', client => client.query('SELECT public.ue_is_workbook_system_principal()'))).rejects.toMatchObject({ code: '42883' })
+    } else {
+      const execute = (await admin.query(`SELECT r AS role, has_function_privilege(r, 'public.ue_is_workbook_system_principal()', 'EXECUTE') AS ok
+        FROM unnest(ARRAY['union_eyes_system','union_eyes_runtime','public']) r ORDER BY 1`)).rows
+      expect(execute).toEqual([{ role: 'public', ok: false }, { role: 'union_eyes_runtime', ok: false }, { role: 'union_eyes_system', ok: true }])
+      // The runtime role is refused the helper itself, so it can never pass the credential guard by calling it.
+      await expect(as('union_eyes_runtime', (c) => c.query('SELECT public.ue_is_workbook_system_principal()'), { 'app.current_user_id': user })).rejects.toThrow(/permission denied for function ue_is_workbook_system_principal/)
+    }
   })
 
   it('lets the system role create an unclaimed workbook with its capability hash and seed its modules', async () => {

@@ -93,6 +93,21 @@ id = "generic-api-key"
   regexTarget = "line"
   regexes = ['''^\s*"apps/union-eyes/(?:lib/(?:dashboard/role-experience|executive/executive-navigation|auth/(?:roles|org-settings-access)|correspondence/roles|cases/case-role-access)\.ts|app/\[locale\]/dashboard/settings/page\.tsx)": "[0-9a-f]{64}",?\s*$''']
 
+  [[rules.allowlists]]
+  description = "Native historical-context SHA-256 commitments (case keys and source files)"
+  condition = "AND"
+  paths = ['''^tooling/scripts/lib/(?:ue-additional-historical-definition-v1\.json|ue-historical-library-cohort-v1\.json|ue-historical-minimum-installer\.mjs)$''']
+  regexes = ['''^[0-9a-f]{64}$''', '''^"[A-Za-z]*Sha256": "[0-9a-f]{64}"$''']
+
+[[rules]]
+id = "sourcegraph-access-token"
+# Inherit the default detector. Native historical-source pins are 40-hex Git object IDs, not tokens.
+  [[rules.allowlists]]
+  description = "Git commit and blob IDs pinned by native historical-source fixtures and runners"
+  condition = "AND"
+  paths = ['''^(?:apps/union-eyes/db/__tests__/fixtures/p4-round58-published-source-v1\.json|tooling/scripts/ue-native-historical-(?:phases|published-source)\.mjs|tooling/scripts/lib/ue-historical-profile-programmes/[a-z-]+\.mjs)$''']
+  regexes = ['''^[0-9a-f]{40}$''']
+
 [[rules]]
 id = "nzila-clerk-secret-key"
 description = "Clerk secret key (production)"
@@ -127,9 +142,16 @@ regex = '''postgres(ql)?://[^:\r\n]+:[^@\r\n]+@[^/\r\n]+/'''
 tags = ["database"]
 keywords = ["postgresql://", "postgres://"]
 
-  [rules.allowlist]
+  [[rules.allowlists]]
   description = "drizzle.config.ts files use env-var fallback with local dev URL — not a real secret"
   paths = ['''drizzle\.config\.ts$''']
+
+  [[rules.allowlists]]
+  description = "Loopback URLs assembled from a generated runtime password variable"
+  condition = "AND"
+  paths = ['''^tooling/scripts/ue-native-historical-capacity\.mjs$''']
+  regexTarget = "match"
+  regexes = ['''^postgresql://[a-z0-9_]+:'\+[A-Za-z]+Password\+'@127\.0\.0\.1:'''']
 
 [[rules]]
 id = "nzila-qbo-client-secret"

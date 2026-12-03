@@ -1,3 +1,4 @@
+import { VOTING_SESSION_TITLE_MAX_LENGTH } from '@/lib/voting/session-input';
 import { pgTable, uuid, varchar, boolean, timestamp, text, jsonb, integer, decimal, check, uniqueIndex } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { organizations } from "../../../schema-organizations";
@@ -6,7 +7,7 @@ import { organizationMembers } from "../../organization-members-schema";
 // Voting sessions table - convention and ratification voting
 export const votingSessions = pgTable("voting_sessions", {
   id: uuid("id").primaryKey().defaultRandom(),
-  title: varchar("title", { length: 500 }).notNull(),
+  title: varchar("title", { length: VOTING_SESSION_TITLE_MAX_LENGTH }).notNull(),
   description: text("description"),
   type: varchar("type", { length: 50 }).notNull(),
   status: varchar("status", { length: 50 }).notNull().default("draft"),

@@ -17,9 +17,9 @@ import { memberArrears, memberDuesLedger } from '@/db/schema/dues-finance-schema
 const m = vi.hoisted(() => ({ audit: vi.fn() }))
 vi.mock('@/lib/audit-logger', () => ({ auditLog: m.audit, AuditEventType: { AUTH_FAILED: 'AUTH_FAILED' }, AuditSeverity: { HIGH: 'HIGH' } }))
 vi.mock('@/lib/auth/canonical-bootstrap', () => ({ currentStateContextEnabled: () => true }))
-// These suites run the canonical session context against a legacy-shaped in-process database, so membership is read from the tables
-// directly. The topology-aware source (definer function under V2) has its own tests and a native proof.
-vi.mock('@/lib/authority/store/active-membership-source', async () => ({ activeMembershipSource: (await import('@/lib/authority/store/identity')).canonicalMembershipSource }))
+// The reduced business fixture installs genuine canonical session and membership-reader SQL.
+// Transport remains in-process; these tests prove the unchanged base-release finance denial.
+vi.mock('@/lib/authority/store/active-membership-source', async () => ({ activeMembershipSource: (await import('@/lib/authority/store/platform-identity')).membershipSourceViaDefiner }))
 
 import { performFinancialDuty, readFinancialTransaction, requireFinancialDuty, type FinancialDutyInput } from '@/lib/authority/store/finance-route-adapter'
 import { recordArrearsPayment } from '@/lib/dues/arrears-payment'
@@ -71,7 +71,7 @@ const refused = async (promise: Promise<unknown>) => {
 }
 
 beforeAll(async () => {
-  pg = await freshDb()
+  pg = await freshDb({ canonicalAudit: true })
   k = kit(pg)
   await k.asAdmin(async () => {
     for (const who of [T2, T3, T4]) await seedMembership(pg, who, ORG, 'secretary_treasurer')

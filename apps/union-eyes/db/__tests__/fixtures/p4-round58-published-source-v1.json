@@ -1,0 +1,580 @@
+{
+  "version": "UE_P4_FROZEN_PUBLISHED_SOURCE_GRAPH/1",
+  "publication": "3c57086c84ed81039afebc4bb0f98d99ce7ced2a",
+  "roots": [
+    "apps/union-eyes/scripts/apply-authority-enforcement-migration.ts",
+    "apps/union-eyes/scripts/apply-round58-grant-order-fix.ts",
+    "apps/union-eyes/scripts/apply-round59-rls-geometry-gap-closure.ts",
+    "apps/union-eyes/scripts/p4-authority-state.ts",
+    "apps/union-eyes/scripts/rls-enforcement/p4-disposable-fixture.ts",
+    "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier.ts"
+  ],
+  "explicitAssets": [
+    "package.json",
+    "apps/union-eyes/package.json",
+    "apps/union-eyes/tsconfig.json",
+    "apps/union-eyes/reports/union-eyes-rls-geometry.json",
+    "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+    "apps/union-eyes/db/migrations/0108_rls_tenant_isolation_foundation.sql",
+    "apps/union-eyes/db/migrations/20260913_round58_production_geometry_prerequisites.sql",
+    "apps/union-eyes/db/migrations/20260914_round58_complete_production_geometry_prerequisites.sql",
+    "apps/union-eyes/db/migrations/20260910_rls_enforcement_expansion_round58.sql",
+    "packages/config/package.json",
+    "packages/config/tsconfig.base.json",
+    "packages/config/tsconfig.nextjs.json"
+  ],
+  "files": [
+    {
+      "mode": "100644",
+      "gitBlob": "c4ab7e0435ad9acf7c0c40e6d338c5888e7d8946",
+      "bytes": 28460,
+      "path": "apps/union-eyes/db/migrations/0108_rls_tenant_isolation_foundation.sql",
+      "sha256": "11ae2973d21db9ce80bb4c680a364c31222aa496bc40659be69c2a0b1fd28290",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "601e6fc2b18f0362a88488e4c7898a9dbf87d279",
+      "bytes": 490603,
+      "path": "apps/union-eyes/db/migrations/20260910_rls_enforcement_expansion_round58.sql",
+      "sha256": "d57d158a8d3734b9ad58d8a6219217cc808dcfa38fca55a94d9eecd454004cb5",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "935cef8cb5b0457f45b5d7b342b8bc4c8976b766",
+      "bytes": 11689,
+      "path": "apps/union-eyes/db/migrations/20260913_round58_production_geometry_prerequisites.sql",
+      "sha256": "0061c3f8fcfe2529de762ce0d05f874f8d293b6ff88395caf3930b1a15ca2156",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "95cb4cba745b781a92303a450cd4b9a662477169",
+      "bytes": 19631,
+      "path": "apps/union-eyes/db/migrations/20260914_round58_complete_production_geometry_prerequisites.sql",
+      "sha256": "edd831b0b22311d6f83bd4606f755d2a2b1553a40390cc2a01e4a4c0824561af",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "d1d8841c1f56be06a7f154fdde2a317809c2f17b",
+      "bytes": 37830,
+      "path": "apps/union-eyes/db/rls-storage-authority/analytics-ai.ts",
+      "sha256": "2d664c130eb7d6d25a99294d35a44af4c1d850fe880a91afc490ded447ca1eef",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "cf1a01d948b388e1dd79afda945d2348f2c9feda",
+      "bytes": 9424,
+      "path": "apps/union-eyes/db/rls-storage-authority/authority-kernel.ts",
+      "sha256": "296319d396b2276b007c2a0437e986965ff205259247346db64cb143201c799f",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "90380153c6d869f7e902af7d9b126cf2af485e2d",
+      "bytes": 30367,
+      "path": "apps/union-eyes/db/rls-storage-authority/baseline-0108.ts",
+      "sha256": "8304170504c5ad46b4af143ea7cdc8d30ae452488e0dbbcb623f77490ec1d29e",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "d8811d58a315e733610a069be3b0df8d2e9f4b2e",
+      "bytes": 77010,
+      "path": "apps/union-eyes/db/rls-storage-authority/claims-continuity.ts",
+      "sha256": "ebc4de00423403261e266d1abd368481a824f5cb7c4e4981a6d1800107ae7e10",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "0c79068f89d10525067b210cf9ee010e03afd3d8",
+      "bytes": 69110,
+      "path": "apps/union-eyes/db/rls-storage-authority/communications-notifications.ts",
+      "sha256": "ddb639080e82f400e32a07348b5787cc9c79ccffaf14897d92a7cf14e1e1dfc1",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "591953d82a0aaa5f0e2f1a10aa76379565f20d14",
+      "bytes": 45553,
+      "path": "apps/union-eyes/db/rls-storage-authority/documents-evidence.ts",
+      "sha256": "7579eb7f0b64c04b4fe5ec0a3b80a7c4e61994177dee656c86ce2cd20fd3dfac",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "ddc4f5dc9f3041b08bd6802bd249afbd6c0ad657",
+      "bytes": 190026,
+      "path": "apps/union-eyes/db/rls-storage-authority/finance.ts",
+      "sha256": "5c719b2ca5ff21377fc2030b2b329ad6f48b4f3fae7da16fcdd0c076d3a50d44",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "16659b30e1179d0241dba75c0aab6afcb39391e3",
+      "bytes": 126060,
+      "path": "apps/union-eyes/db/rls-storage-authority/financial-service-latent.ts",
+      "sha256": "7ca1b421ad612560119d7a1efcfe4dec6184e88c4bcdbf4d8643e6aba61e6263",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "fbc275c74b8e49d3e0f91eac4802245ed17a84bc",
+      "bytes": 6744,
+      "path": "apps/union-eyes/db/rls-storage-authority/framework-dedicated.ts",
+      "sha256": "b0e2102dcb5a065f6c653604bca1ef6cb10b7ddc5e83c0033abb31a20493e5df",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "417aff6ed081c47f5c357f6c9e3c29516dbd9b8f",
+      "bytes": 38228,
+      "path": "apps/union-eyes/db/rls-storage-authority/governance.ts",
+      "sha256": "36db721c246225ed46e15da0e04d6173c0c33aea101f0c1c459bc60a1c8bc7c3",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "399fd5969af21006d1356a7c78dc7f71b082f1e6",
+      "bytes": 26427,
+      "path": "apps/union-eyes/db/rls-storage-authority/health-safety.ts",
+      "sha256": "e4d09b97795532aec787f0086a7fbc4e100f93df7f63c9658d73e51cfe6989b7",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "b86363efd5c512fe4bf82066a564198e000b1ab7",
+      "bytes": 2244,
+      "path": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "sha256": "23f6ef85b0e58c4a4fe850143782dddd98e5215e370e1195dd30264e0930c2d5",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "9690b8a6e34b5b51a575f735731774a3ec74a96a",
+      "bytes": 76956,
+      "path": "apps/union-eyes/db/rls-storage-authority/integrations-workers.ts",
+      "sha256": "14b8f8e720412d24855f72a54f5e8aac58dd358dd8b8e2fc34a3defbd31da796",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "add73153cd3c486919915fec75394723a670131e",
+      "bytes": 71001,
+      "path": "apps/union-eyes/db/rls-storage-authority/organizations-membership.ts",
+      "sha256": "3e8551d2de88952ee749e4ee7ba6780b3d249032312b2600e76bec9780b5c321",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "ca8a03d7bd22fdb1caac9511daa8340b8f16be5a",
+      "bytes": 353987,
+      "path": "apps/union-eyes/db/rls-storage-authority/reference-latent.ts",
+      "sha256": "8b4fa5168fe2f2d9b5e5edb247e6a619f67a1988caa96bffb8895873a9f3b350",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "8db4ef65357bd0b2bbb704ff74e737e5d3066565",
+      "bytes": 20169,
+      "path": "apps/union-eyes/db/rls-storage-authority/types.ts",
+      "sha256": "879b652ef9db74d625369135e84f9f6c69c5a4a5340228ac887469d81943ce28",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "a7955c5d91b6ee1fdff561e86188658bfae9419b",
+      "bytes": 101572,
+      "path": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+      "sha256": "27f5bb13936731f4e28fc0ea899576134a71a92e3dc46f1152d4c08932aa1be4",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "d3703ca969647d64c235f14d5a9da04f15f6e7c5",
+      "bytes": 14947,
+      "path": "apps/union-eyes/package.json",
+      "sha256": "b666874f43fcda3179cf5a65d928885a623d0ace27a5dadc033cc70edcc211b4",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "1b072379c87fc35afdd7048ee87bcafdf18dd71e",
+      "bytes": 291563,
+      "path": "apps/union-eyes/reports/union-eyes-rls-geometry.json",
+      "sha256": "f5fa9c4890c1a65f8e583725c2d457e033cd1a87f135a08e71e4e207eb6d3207",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "05e48970ce6738c64f42ec1eeae38caa625ca1bc",
+      "bytes": 7952,
+      "path": "apps/union-eyes/scripts/apply-authority-enforcement-migration.ts",
+      "sha256": "6955736091c004a005b94ceada50688d7f31dc800a4d26b884cd6a3be1344f58",
+      "reason": "PUBLISHED_P4_ENTRY"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "4cc579fbf671217ddbad7c411bc81a2587a66d3d",
+      "bytes": 5622,
+      "path": "apps/union-eyes/scripts/apply-round58-grant-order-fix.ts",
+      "sha256": "5569600bf937afdb703c36ca3c17119756c3b26afa31fd30499e3db38b420322",
+      "reason": "PUBLISHED_P4_ENTRY"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "4c1bc67f01968b4d3f8711b0771db8aff7a82f16",
+      "bytes": 6729,
+      "path": "apps/union-eyes/scripts/apply-round59-rls-geometry-gap-closure.ts",
+      "sha256": "639b3b77731b22967a95d4a1c77bbd4ed9d3df222a441b32cf234a63a2fceb3e",
+      "reason": "PUBLISHED_P4_ENTRY"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "e7c1f9713a10db1235e4f2f3b363fd5de5518231",
+      "bytes": 3392,
+      "path": "apps/union-eyes/scripts/bootstrap-v2/framework-contract.ts",
+      "sha256": "ae0c6d79dc7399f00824749243b7cb84f1b1d66ad6ae963dc0ebf11914fac3f7",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "d74ad9f3dbcf0cce3d6ad1a7daaf872022300bf5",
+      "bytes": 16271,
+      "path": "apps/union-eyes/scripts/p4-authority-state.ts",
+      "sha256": "58751d253533dab47dee4dd3e9a22734210c3a0a9c0a3086331cabed0eb79fc3",
+      "reason": "PUBLISHED_P4_ENTRY"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "c58641b6107b287a12a3e4b9f2af050a621d4864",
+      "bytes": 18715,
+      "path": "apps/union-eyes/scripts/rls-enforcement/enforcement-geometry-overrides.ts",
+      "sha256": "70288b39173efcd67d34bcc53dbec5588684b77ece83525ba32a3f09af499c45",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "ba4fc87269feab841cd601bdc836c907a1d89476",
+      "bytes": 11442,
+      "path": "apps/union-eyes/scripts/rls-enforcement/p4-disposable-fixture.ts",
+      "sha256": "653a0c6143f1c9c39bfa512d0b43500f81fcc29c4d1222ac6e054b0bebf466fc",
+      "reason": "PUBLISHED_P4_ENTRY"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "e2005d7a336d20320c129986b21fabf2489dff20",
+      "bytes": 8421,
+      "path": "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier-core.ts",
+      "sha256": "d3e99bfb0c934f31cb6c66079b059f0ca9cd1dd2b68d3a73ee5a9e96e5bc7688",
+      "reason": "STATIC_IMPORT_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "4100cdb7106cddcab4438c902129a1540fa6b6e0",
+      "bytes": 2853,
+      "path": "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier.ts",
+      "sha256": "24160c5dfb5c7054032af7baafbc7616bf18adee4f4587c8bd7ab20f6aa1bec8",
+      "reason": "PUBLISHED_P4_ENTRY"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "70b955e12993974a7a8924c7356328f54ef1cdbc",
+      "bytes": 3892,
+      "path": "apps/union-eyes/tsconfig.json",
+      "sha256": "b819935f58367f0e290e5aebf01cb38449cd9b4a3e1728430f5b5ba5003e5359",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "ead61e52f51af7b0ddae201fe13b883ce9fc4db1",
+      "bytes": 29161,
+      "path": "package.json",
+      "sha256": "483eef4831e6c0a9fc5bf2c098f02e57199bac0e9f6cb647662f6b7ba9f6052a",
+      "reason": "EXPLICIT_PUBLISHED_FILESYSTEM_INPUT"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "8f4bf6e9b9be47404012402c659d2e74f4181000",
+      "bytes": 393,
+      "path": "packages/config/package.json",
+      "sha256": "88a2955016172bbf1cc71e48233a6ff9c876fcf2799abbba43b058164237db2d",
+      "reason": "EXACT_PUBLISHED_TOOLCHAIN_CONFIG_EXTENDS_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "760b923b42e623b79256e34f678f2004180592f3",
+      "bytes": 641,
+      "path": "packages/config/tsconfig.base.json",
+      "sha256": "d0d89664ba27628e8126391b06a9662e1b47f75cda19a71ae781bc5e405019c9",
+      "reason": "EXACT_PUBLISHED_TOOLCHAIN_CONFIG_EXTENDS_CLOSURE"
+    },
+    {
+      "mode": "100644",
+      "gitBlob": "edecdadc30c86fbaa7b02428ec32d27d83f6deda",
+      "bytes": 423,
+      "path": "packages/config/tsconfig.nextjs.json",
+      "sha256": "0af4ebbd40777b89679e6547b4e372825b2d07d23a414caecc2a46c9727e742a",
+      "reason": "EXACT_PUBLISHED_TOOLCHAIN_CONFIG_EXTENDS_CLOSURE"
+    }
+  ],
+  "edges": [
+    {
+      "from": "apps/union-eyes/scripts/rls-enforcement/p4-disposable-fixture.ts",
+      "spec": "../../db/rls-storage-authority/index",
+      "to": "apps/union-eyes/db/rls-storage-authority/index.ts"
+    },
+    {
+      "from": "apps/union-eyes/scripts/rls-enforcement/p4-disposable-fixture.ts",
+      "spec": "./enforcement-geometry-overrides",
+      "to": "apps/union-eyes/scripts/rls-enforcement/enforcement-geometry-overrides.ts"
+    },
+    {
+      "from": "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier.ts",
+      "spec": "../../db/rls-storage-authority/index",
+      "to": "apps/union-eyes/db/rls-storage-authority/index.ts"
+    },
+    {
+      "from": "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier.ts",
+      "spec": "./post-apply-verifier-core",
+      "to": "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier-core.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./analytics-ai",
+      "to": "apps/union-eyes/db/rls-storage-authority/analytics-ai.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./authority-kernel",
+      "to": "apps/union-eyes/db/rls-storage-authority/authority-kernel.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./baseline-0108",
+      "to": "apps/union-eyes/db/rls-storage-authority/baseline-0108.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./claims-continuity",
+      "to": "apps/union-eyes/db/rls-storage-authority/claims-continuity.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./communications-notifications",
+      "to": "apps/union-eyes/db/rls-storage-authority/communications-notifications.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./documents-evidence",
+      "to": "apps/union-eyes/db/rls-storage-authority/documents-evidence.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./finance",
+      "to": "apps/union-eyes/db/rls-storage-authority/finance.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./financial-service-latent",
+      "to": "apps/union-eyes/db/rls-storage-authority/financial-service-latent.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./framework-dedicated",
+      "to": "apps/union-eyes/db/rls-storage-authority/framework-dedicated.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./governance",
+      "to": "apps/union-eyes/db/rls-storage-authority/governance.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./health-safety",
+      "to": "apps/union-eyes/db/rls-storage-authority/health-safety.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./integrations-workers",
+      "to": "apps/union-eyes/db/rls-storage-authority/integrations-workers.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./organizations-membership",
+      "to": "apps/union-eyes/db/rls-storage-authority/organizations-membership.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./reference-latent",
+      "to": "apps/union-eyes/db/rls-storage-authority/reference-latent.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/index.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/scripts/rls-enforcement/post-apply-verifier-core.ts",
+      "spec": "../../db/rls-storage-authority/index",
+      "to": "apps/union-eyes/db/rls-storage-authority/index.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/analytics-ai.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/authority-kernel.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/baseline-0108.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/claims-continuity.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/communications-notifications.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/documents-evidence.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/finance.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/financial-service-latent.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/framework-dedicated.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/framework-dedicated.ts",
+      "spec": "../../scripts/bootstrap-v2/framework-contract",
+      "to": "apps/union-eyes/scripts/bootstrap-v2/framework-contract.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/governance.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/health-safety.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/integrations-workers.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/organizations-membership.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    },
+    {
+      "from": "apps/union-eyes/db/rls-storage-authority/reference-latent.ts",
+      "spec": "./types",
+      "to": "apps/union-eyes/db/rls-storage-authority/types.ts"
+    }
+  ],
+  "externalImports": [
+    "node:crypto",
+    "node:fs",
+    "node:path",
+    "pg",
+    "postgres"
+  ],
+  "manifestEntries": 874,
+  "publishedContractSha256": "27f5bb13936731f4e28fc0ea899576134a71a92e3dc46f1152d4c08932aa1be4",
+  "sourceGraphClosed": true,
+  "graphMaterialized": false,
+  "nativeExecuted": false,
+  "currentManifestConformanceClaimed": false,
+  "toolchainConfig": {
+    "version": "UE_PUBLISHED_TOOLCHAIN_CONFIG_CLOSURE/1",
+    "files": [
+      {
+        "path": "apps/union-eyes/tsconfig.json",
+        "sha256": "b819935f58367f0e290e5aebf01cb38449cd9b4a3e1728430f5b5ba5003e5359"
+      },
+      {
+        "path": "packages/config/package.json",
+        "sha256": "88a2955016172bbf1cc71e48233a6ff9c876fcf2799abbba43b058164237db2d"
+      },
+      {
+        "path": "packages/config/tsconfig.base.json",
+        "sha256": "d0d89664ba27628e8126391b06a9662e1b47f75cda19a71ae781bc5e405019c9"
+      },
+      {
+        "path": "packages/config/tsconfig.nextjs.json",
+        "sha256": "0af4ebbd40777b89679e6547b4e372825b2d07d23a414caecc2a46c9727e742a"
+      }
+    ],
+    "edges": [
+      {
+        "from": "apps/union-eyes/tsconfig.json",
+        "spec": "@nzila/config/tsconfig/nextjs",
+        "to": "packages/config/package.json",
+        "kind": "PUBLISHED_CONFIG_PACKAGE_EXPORT"
+      },
+      {
+        "from": "apps/union-eyes/tsconfig.json",
+        "spec": "@nzila/config/tsconfig/nextjs",
+        "to": "packages/config/tsconfig.nextjs.json",
+        "kind": "PUBLISHED_CONFIG_EXTENDS"
+      },
+      {
+        "from": "packages/config/tsconfig.nextjs.json",
+        "spec": "./tsconfig.base.json",
+        "to": "packages/config/tsconfig.base.json",
+        "kind": "PUBLISHED_CONFIG_EXTENDS"
+      }
+    ],
+    "packageLinks": [
+      {
+        "path": "apps/union-eyes/node_modules/@nzila/config",
+        "target": "packages/config",
+        "package": "@nzila/config",
+        "manifest": "packages/config/package.json"
+      }
+    ],
+    "optionalRoot": [
+      {
+        "path": "tsconfig.json",
+        "presentInPublication": false
+      },
+      {
+        "path": "tsconfig.base.json",
+        "presentInPublication": false
+      }
+    ],
+    "sourceSelection": "EXACT_PUBLICATION_BLOBS",
+    "currentConfigFallback": false
+  }
+}

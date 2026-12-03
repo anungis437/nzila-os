@@ -36,7 +36,11 @@ const ctx = (extra: Record<string, unknown>) => ({ organizationId: ORG, userId: 
 describe('the signed inbound webhook route', () => {
   beforeEach(() => vi.clearAllMocks())
   const request = (body: string, headers: Record<string, string> = {}) =>
-    ({ headers: new Headers(headers), text: async () => body }) as never
+    new Request('https://unioneyes.test/api/integrations/inbound/webhooks', { method: 'POST', headers, body }) as never
+  const streamedRequest = (body: ReadableStream<Uint8Array<ArrayBuffer>>, headers: Record<string, string> = {}) =>
+    new Request('https://unioneyes.test/api/integrations/inbound/webhooks', {
+      method: 'POST', headers, body, duplex: 'half',
+    } as RequestInit & { duplex: 'half' }) as never
   const connection = { credentialId: 'c1', organizationId: ORG, sourceId: 's1', sourceKey: 'legacy' }
   const valid = JSON.stringify({ source_key: 'legacy', idempotency_key: 'evt-1', source_schema_version: 'v1', payload: { id: 'C-1' } })
 
@@ -97,6 +101,71 @@ describe('the signed inbound webhook route', () => {
     expect(response.status).toBe(413)
     expect(m.verify).not.toHaveBeenCalled()
   })
+  it('cancels an unknown-length oversized actual byte stream before signature or database work', async () => {
+    const { POST } = await import('../integrations/inbound/webhooks/route')
+    let pulls = 0, cancelled = false
+    m.verify.mockImplementation(async () => ({ ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' }))
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) { if (pulls === 3) controller.close(); else { pulls += 1; controller.enqueue(new Uint8Array(600_000)) } },
+      cancel() { cancelled = true },
+    }, { highWaterMark: 0 })
+    const response = await POST(streamedRequest(body))
+    expect(response.status).toBe(413)
+    expect(await response.json()).toEqual({ accepted: false, code: 'PAYLOAD_TOO_LARGE' })
+    expect(pulls).toBe(2)
+    expect(cancelled).toBe(true)
+    expect(m.verify).not.toHaveBeenCalled()
+    expect(m.withSystemContext).not.toHaveBeenCalled()
+    expect(m.record).not.toHaveBeenCalled()
+    expect(body.locked).toBe(false)
+  })
+
+  it('counts streamed UTF-8 bytes despite a dishonest small Content-Length and cancels before decoding past the cap', async () => {
+    const { POST } = await import('../integrations/inbound/webhooks/route')
+    let cancelled = false, pulls = 0
+    m.verify.mockImplementation(async () => ({ ok: false, status: 413, code: 'PAYLOAD_TOO_LARGE' }))
+    const chunk = new TextEncoder().encode('é'.repeat(300_000))
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) { if (pulls === 3) controller.close(); else { pulls += 1; controller.enqueue(chunk) } },
+      cancel() { cancelled = true },
+    }, { highWaterMark: 0 })
+    const response = await POST(streamedRequest(body, { 'content-length': '1' }))
+    expect(response.status).toBe(413)
+    expect(pulls).toBe(2)
+    expect(cancelled).toBe(true)
+    expect(m.verify).not.toHaveBeenCalled()
+    expect(m.record).not.toHaveBeenCalled()
+  })
+
+  it('cancels an oversized declared stream without pulling bytes or waiting for its cancel acknowledgement', async () => {
+    const { POST } = await import('../integrations/inbound/webhooks/route')
+    let pulls = 0, cancelled = false
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull() { pulls += 1 },
+      cancel() { cancelled = true; return new Promise<void>(() => undefined) },
+    }, { highWaterMark: 0 })
+    const response = await POST(streamedRequest(body, { 'content-length': '1000001' }))
+    expect(response.status).toBe(413)
+    expect(pulls).toBe(0)
+    expect(cancelled).toBe(true)
+    expect(m.verify).not.toHaveBeenCalled()
+  })
+
+  it('preserves exact valid Unicode, whitespace and chunk boundaries for the existing signature verifier', async () => {
+    const { POST } = await import('../integrations/inbound/webhooks/route')
+    const raw = '{ "source_key":"legacy","idempotency_key":"evt-unicode","source_schema_version":"v1","payload":{"title":"équipe 🧑🏾‍⚖️"} }'
+    const bytes = new TextEncoder().encode(raw)
+    let offset = 0
+    const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
+      pull(controller) { if (offset === bytes.length) controller.close(); else controller.enqueue(bytes.slice(offset, ++offset)) },
+    }, { highWaterMark: 0 })
+    m.verify.mockResolvedValueOnce({ ok: true, connection })
+    m.record.mockResolvedValueOnce({ accepted: true, status: 202, deliveryId: 'unicode', duplicate: false })
+    expect((await POST(streamedRequest(body))).status).toBe(202)
+    expect(m.verify.mock.calls[0][0].rawBody).toBe(raw)
+    expect(m.record).toHaveBeenCalledWith(connection, JSON.parse(raw), expect.any(Object))
+  })
+
 })
 
 describe('the inbound administration routes', () => {

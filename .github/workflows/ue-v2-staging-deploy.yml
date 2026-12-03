@@ -90,6 +90,11 @@ env:
 jobs:
   plan:
     name: UE V2 Staging · Plan (no Azure)
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.inputs.outputs.sha }}
@@ -98,6 +103,9 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/setup-monorepo
+        with:
+          node-version: '24'
 
       - name: Refuse dispatch from anything but main
         run: |
@@ -168,7 +176,19 @@ jobs:
         env:
           CHANGE_ID: ${{ inputs.change_record_id }}
           SOURCE_SHA: ${{ inputs.source_sha }}
-        run: node "$GATE" --gate change-record --change-id "$CHANGE_ID" --source-sha "$SOURCE_SHA" --change-dir ops/change-records
+          GH_TOKEN: ${{ github.token }}
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: |
+          set -euo pipefail
+          [[ "$CHANGE_ID" =~ ^CHG-[0-9]{4}-[0-9]{4}$ ]]
+          ADMISSION_ARGS=()
+          if jq -e 'has("staging_source_admission_ref")' "ops/change-records/$CHANGE_ID.json" >/dev/null; then
+            ADMISSION_REF="$(jq -er '.staging_source_admission_ref.path' "ops/change-records/$CHANGE_ID.json")"
+            test "$ADMISSION_REF" = "ops/change-records/$CHANGE_ID.staging-source-admission.json"
+            ADMISSION_ARGS=(--source-admission "$GITHUB_WORKSPACE/$ADMISSION_REF")
+          fi
+          node --import tsx "$GATE" --gate change-record --change-id "$CHANGE_ID" --source-sha "$SOURCE_SHA" \
+            --change-dir ops/change-records --repo-root "$GITHUB_WORKSPACE" "${ADMISSION_ARGS[@]}"
 
       - name: Render and gate deployment parameters from admitted infrastructure
         env:
@@ -399,6 +419,12 @@ jobs:
 
   apply:
     name: UE V2 Staging · Apply (manual, reviewed)
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+      id-token: write
     needs: [plan, what-if, change-gate]
     if: ${{ inputs.operation == 'apply' }}
     runs-on: ubuntu-latest
@@ -411,6 +437,9 @@ jobs:
           # Retirement verifies both candidate and serving-source ancestry in this checkout.
           fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/setup-monorepo
+        with:
+          node-version: '24'
 
       - name: Download plan and reviewed what-if
         uses: actions/download-artifact@v4
@@ -422,9 +451,19 @@ jobs:
         env:
           CHANGE_ID: ${{ inputs.change_record_id }}
           SOURCE_SHA: ${{ needs.plan.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
         run: |
           set -euo pipefail
-          node "$GATE" --gate change-record --change-id "$CHANGE_ID" --source-sha "$SOURCE_SHA" --change-dir ops/change-records
+          [[ "$CHANGE_ID" =~ ^CHG-[0-9]{4}-[0-9]{4}$ ]]
+          ADMISSION_ARGS=()
+          if jq -e 'has("staging_source_admission_ref")' "ops/change-records/$CHANGE_ID.json" >/dev/null; then
+            ADMISSION_REF="$(jq -er '.staging_source_admission_ref.path' "ops/change-records/$CHANGE_ID.json")"
+            test "$ADMISSION_REF" = "ops/change-records/$CHANGE_ID.staging-source-admission.json"
+            ADMISSION_ARGS=(--source-admission "$GITHUB_WORKSPACE/$ADMISSION_REF")
+          fi
+          node --import tsx "$GATE" --gate change-record --change-id "$CHANGE_ID" --source-sha "$SOURCE_SHA" \
+            --change-dir ops/change-records --repo-root "$GITHUB_WORKSPACE" "${ADMISSION_ARGS[@]}"
           node tooling/scripts/verify-ue-v2-staging-infrastructure.mjs --verify "$RUNNER_TEMP/artifacts/ue-v2-staging-plan-${GITHUB_RUN_ID}/infrastructure-provenance.json"
           test "$(sha256sum "$TEMPLATE" | awk '{print $1}')" = "$(cat "$RUNNER_TEMP/artifacts/ue-v2-staging-plan-${GITHUB_RUN_ID}/template.sha256")"
 

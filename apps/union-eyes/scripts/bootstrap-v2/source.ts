@@ -29,6 +29,9 @@ import { assertOperationalSchemaFamily } from './operational-schema-family'
 import { CURRENT_WORKFLOW_STORE_FAMILIES, assertWorkflowFamilyExports, assertWorkflowFamilyForeignKeys } from './workflow-source-families'
 import { protectedWorkflowSourcePaths } from './protected-workflow-source'
 import { assertNoProtectedConstraintDrop } from '../lib/protected-physical-constraints'
+import { sourceIndexSemantics, currentUniqueConstraintIndexes, classifySupplementalIndex, omitRedundantCurrentNonuniqueStatements } from './current-index-semantics'
+import { collectCurrentUniqueCallerClosure, implicitCurrentUniqueBaseline } from './current-unique-caller-contract'
+import { currentUniqueOwnerPromotions } from './current-unique-owner-promotion'
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 export const folder = path.join(root, 'docs', 'union-eyes', 'bootstrap-v2')
@@ -770,6 +773,9 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/db/schema-authority/runtime-drift-dispositions.json',
     'apps/union-eyes/scripts/rls-enforcement/enforcement-geometry-overrides.ts',
     'apps/union-eyes/scripts/bootstrap-v2/current_models.py',
+    'apps/union-eyes/scripts/bootstrap-v2/current-index-semantics.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/current-unique-caller-contract.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/current-unique-owner-promotion.ts',
     'apps/union-eyes/scripts/bootstrap-v2/current_application.py',
     'apps/union-eyes/scripts/bootstrap-v2/framework_application.py',
     'apps/union-eyes/scripts/bootstrap-v2/backend-application.ts',
@@ -1074,6 +1080,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/lib/organization-middleware.ts',
     'apps/union-eyes/lib/audit-logger.ts',
     'apps/union-eyes/lib/audit/canonical-audit-chain.ts',
+    'apps/union-eyes/lib/db/result-rows.ts',
     'apps/union-eyes/lib/auth/canonical-context.ts',
     'apps/union-eyes/lib/auth/canonical-request-scope.ts',
     'apps/union-eyes/lib/authority/store/enforce.ts',
@@ -1336,6 +1343,21 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
       throw new Error(`UE_SECURITY_COMPANION_SOURCE_PATH_REQUIRED:${companion.id}`)
     commitments[companion.source] = hash(readFileSync(path.join(root, companion.source), 'utf8'))
   }
+  // These existing companion UNIQUE owners must precede caller composite FKs.
+  // The same named descriptors remain authoritative during physical installation.
+  const { CASE_SCOPE_PHYSICAL_GUARDS } = await import('../../db/auth/case-scope-physical-guards')
+  const uniqueOwnerPromotions = await currentUniqueOwnerPromotions({
+    contract: CASE_SCOPE_PHYSICAL_GUARDS,
+    sourceDigest: commitments[CASE_SCOPE_PHYSICAL_GUARDS.source],
+    selectedTables: ['claims', 'grievances'], models: currentModels.models,
+    baseProgrammes: currentModels.ddl.map(entry => entry.sql),
+  })
+  statements.push(...uniqueOwnerPromotions)
+  for (const owner of uniqueOwnerPromotions) decisions.push({
+    disposition: 'CURRENT_PHYSICAL_UNIQUE_OWNER_ORDERED_BEFORE_CALLERS',
+    canonicalId: owner.canonicalId, source: owner.source, sourceDigest: owner.sourceDigest,
+    rationale: 'Unchanged companion named UNIQUE descriptor, constructed after current model columns and before caller indexes/FKs. Installer source projector converges on the same owner rather than adding a duplicate.',
+  })
   const seven = new Set<string>(V2_EXPLICIT_OPERAND_TABLES)
   const driftDispositions = JSON.parse(
     readFileSync(
@@ -1357,12 +1379,14 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
       .filter((entry) => !entry.requiredNow)
       .map((entry) => `${entry.schema}.${entry.table}.${entry.column}`),
   )
-  const canonicalIndexNames = new Set(
-    currentModels.ddl.flatMap((entry) => {
-      const name = entry.sql.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+"([^"]+)"/)?.[1]
-      return name ? [name] : []
-    }),
-  )
+  const canonicalDdl = [...currentModels.ddl.map(entry => entry.sql), ...uniqueOwnerPromotions.map(entry => entry.sql)]
+  const canonicalIndexes = [...await sourceIndexSemantics(canonicalDdl), ...await currentUniqueConstraintIndexes(canonicalDdl)]
+  const uniqueCallerClosure = collectCurrentUniqueCallerClosure(root)
+  for (const caller of uniqueCallerClosure.sources) commitments[caller.source] = caller.digest
+  decisions.push({ disposition: 'CURRENT_UNIQUE_CALLER_SOURCE_CLOSURE',
+    version: uniqueCallerClosure.version, roots: uniqueCallerClosure.roots,
+    sources: uniqueCallerClosure.sources.map(({source,digest}) => ({source,digest})),
+  })
   const exported = Object.entries(applicationSchema).filter((entry): entry is [string, PgTable] =>
     is(entry[1], PgTable),
   )
@@ -1464,13 +1488,24 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
         )
       )
         delete definition.indexes[name]
+    // Render with the same producer used below: full PostgreSQL AST semantics,
+    // including expressions, predicates, INCLUDE, opclass, ordering and collation.
+    const callerIndexes = Object.keys(definition.indexes).length
+      ? await sourceIndexSemantics(await generateMigration(generateDrizzleJson({}), snapshot))
+      : []
     for (const [name, index] of Object.entries(definition.indexes)) {
+      const caller = callerIndexes.find(entry => entry.name === index.name && entry.table === key)
+      if (!caller) throw new Error(`UE_V2_CALLER_INDEX_SOURCE_REQUIRED:${key}:${index.name}`)
+      const assessment = classifySupplementalIndex(canonicalIndexes, caller)
       delete definition.indexes[name]
-      if (canonicalIndexNames.has(index.name)) {
-        decisions.push({
-          relation: config.name,
-          disposition: 'CURRENT_DJANGO_INDEX_PRECEDENCE',
-          index: index.name,
+      if (assessment.disposition !== 'RETAIN_SUPPLEMENTAL') {
+        decisions.push({ relation: config.name,
+          disposition: 'CURRENT_DJANGO_INDEX_STRUCTURAL_PRECEDENCE', index: index.name,
+          retainedIndex: assessment.retained!.identity,
+          retainedConstraint: assessment.retained!.constraintOwned ? assessment.retained!.identity : null,
+          sourceStatement: assessment.retained!.statement,
+          completeSemantics: caller.semantics,
+          rationale: 'Prospective redundant supplemental index, or exact same physical identity. Earlier immediate source-owned UNIQUE arbiters and nonunique owners remain; no live index is dropped.',
         })
         continue
       }
@@ -1491,6 +1526,19 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     snapshot.enums = Object.fromEntries(
       Object.entries(snapshot.enums).filter(([, value]) => types.has(value.name)),
     )
+    if (existing) {
+      const model = currentModels.models.find(entry => entry.table === existing.name)
+      if (!model) throw new Error(`UE_V2_CURRENT_UNIQUE_OWNER_REQUIRED:${existing.name}`)
+      for (const [name, declaration] of Object.entries(definition.uniqueConstraints)) {
+        const assessment = await implicitCurrentUniqueBaseline(model, declaration, canonicalIndexes, uniqueCallerClosure)
+        if (assessment.disposition !== 'OMIT_REDUNDANT_IMPLICIT_UNIQUE') continue
+        delete definition.uniqueConstraints[name]
+        decisions.push({ relation: config.name, disposition: assessment.disposition,
+          omittedConstraint: declaration.name, retainedConstraint: assessment.owner,
+          source: model.source, sourceDigest: model.sourceDigest, rationale: assessment.reason,
+          nonConsumerReferences: assessment.nonConsumerReferences })
+      }
+    }
     const shape = JSON.stringify(definition)
     if (seen.has(key)) {
       if (seen.get(key) !== shape) throw new Error(`UE_V2_DUPLICATE_LIVE_DECLARATION:${key}`)
@@ -1726,6 +1774,15 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
   assertDrizzleFamilyForeignKeys('tenant-exit', [tenantExitRequests,tenantExitArtifacts], tables)
   assertDrizzleFamilyForeignKeys('member-lifecycle', MEMBER_LIFECYCLE_TABLE_DECLARATIONS, tables)
 
+  const coherentIndexes = await omitRedundantCurrentNonuniqueStatements(statements)
+  for (const omission of coherentIndexes.omitted) decisions.push({
+    disposition: 'CURRENT_NONUNIQUE_SOURCE_INDEX_ALIAS',
+    omittedProducer: omission.omitted.canonicalId,
+    retainedProducer: omission.retained.canonicalId,
+    completeSemantics: omission.semantics,
+    rationale: 'Fresh source construction only: the earlier equivalent nonunique producer remains. No named constraint, unique arbiter or live index is removed.',
+  })
+
   return {
     contractVersion: '2.0',
     lineage: 'PROSPECTIVE_UE_BOOTSTRAP_V2',
@@ -1745,7 +1802,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
           ]
         : []),
       ...enumStatements,
-      ...statements,
+      ...coherentIndexes.statements,
     ],
     tables,
     decisions,

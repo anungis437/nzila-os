@@ -1,21 +1,15 @@
+import { withAdditionalHistoricalCase, closeAdditionalHistoricalCases } from './fixtures/additional-historical-case'
 /**
- * Platform 0061 and cache 0052 on real PostgreSQL: the 23 relations their Drizzle declarations name and the storage-authority manifest classifies,
- * which neither Django nor an earlier migration created (UE-CONV-H-007).
- *
- * Proves, on the combined Django + Drizzle schema as the real roles:
- *   - every relation has exactly the declared columns, nullability, primary key, enum members, indexes and foreign keys, and exactly the access its
- *     manifest entry names (row security and policies, and the privileges of both roles in both directions);
- *   - the ten tenant tables isolate by organization for each command the runtime role holds, and refuse the commands it does not;
- *   - the two customer-success tables are readable by the system role only, and the CBA intelligence domain is the tenant-less shared reference data the
- *     manifest documents (rounds 43 and 51), with its keys and enums enforced;
- *   - the rollbacks remove exactly what the migrations created, re-applying restores it (row security and policies in place, grants left to the manifest
- *     activation), the forward migration refuses to run over an existing relation or a different enum, and the rollback refuses to drop a relation with rows.
- *
- * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database that has no other session open:
- * the round trip runs in a clone of it (CREATE DATABASE ... TEMPLATE), which PostgreSQL only allows for a database that is not in use.
+ * CURRENT verifies the selected22 source relations, complete source-owned geometry/policies/privileges, and the eight base tenant isolation cases.
+ * The displaced23-relation declaration and its excluded freshness store remain explicit historical context, not current capability proof.
+ * Both finance compatibility relations remain in TENANT/ALL physical metadata checks with unchanged grants. Their two original positive CRUD
+ * identities are OUT_OF_BASE, mapped to the unchanged nine dues-portal refusal/security cases counted once in their own file.
+ * Historical0061/0052 protocol callbacks require their distinct independently published SOURCE profile before fixture writes/DDL.
+ * An owned disposable target and genuine context are required; source equality never certifies every legacy route or omitted-value writer.
  */
 import { setNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { nativeTenantReaderId, seedDeclaredCanonicalActor } from './native-declared-actor'
+import { qualifyCurrentCensusContext, assertCurrentCensusPolicies, expectedCurrentCensusPrivileges, selectedCurrentCensusTables, selectedCurrentCensusColumns, assertCurrentCensusSourceUnchanged, type CurrentCensusContext } from './fixtures/current-census-context'
 import type { AuthenticatedOrgBinding } from '../../../../packages/platform-auth/src/org-binding'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -28,6 +22,7 @@ import * as declarations from '../schema'
 import { storageAuthorityManifest } from '../rls-storage-authority/index'
 import { evaluateTable, observeTable, RUNTIME_ROLE, SYSTEM_ROLE, verifyEntries } from '../../scripts/rls-enforcement/post-apply-verifier-core'
 
+const CURRENT_CONTEXT_TITLES = process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1'
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 
 const TENANT = [
@@ -75,17 +70,12 @@ function sampleValue(column: { getSQLType(): string; enumValues?: readonly strin
 describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 create, as the real roles', () => {
   const ORG_A = randomUUID()
   const ORG_B = randomUUID()
-  const scratchName = `ue_absent_${Date.now()}_${Math.floor(Math.random() * 1e6)}`
   let admin: pg.Client
-  let scratch: pg.Client
-  let maintenance: pg.Client
+  let currentContext: CurrentCensusContext | null = null
+  let currentTables: string[] = []
+  let currentCbaTables: string[] = []
   const parents = new Map<string, string>()
 
-  const urlFor = (database: string) => {
-    const url = new globalThis.URL(URL!)
-    url.pathname = `/${database}`
-    return url.toString()
-  }
 
   // A tenant statement runs in the verified business session of the organization's declared reader (a real canonical member), as the
   // canonical topology requires (ue_v2_verified_business_session); the system role and an organization-less handle run with none.
@@ -150,15 +140,18 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
     (await inRole(client, role, org, () => client.query(`SELECT id::text AS id FROM public.${table}`))).rows.map((r) => r.id as string).sort()
 
   beforeAll(async () => {
-    const database = decodeURIComponent(new globalThis.URL(URL!).pathname.slice(1))
-    maintenance = new pg.Client({ connectionString: urlFor('postgres') })
-    await maintenance.connect()
-    // The clone must be taken before this file opens its own session on the database it copies.
-    await maintenance.query(`CREATE DATABASE ${scratchName} TEMPLATE ${database}`)
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
-    scratch = new pg.Client({ connectionString: urlFor(scratchName) })
-    await scratch.connect()
+    currentContext = await qualifyCurrentCensusContext(admin, URL!)
+    if (currentContext) {
+      const selection = selectedCurrentCensusTables(currentContext, ALL)
+      expect(selection.excluded).toEqual(['cba_intel_freshness_log'])
+      expect(selection.selected).toHaveLength(22)
+      currentTables = selection.selected
+      currentCbaTables = CBA.filter(name => currentTables.includes(name))
+      console.warn('[ue-current-declared-source]', JSON.stringify({ originalDeclared: ALL, selected: currentTables, excluded: selection.excluded }))
+    }
+
     for (const org of [ORG_A, ORG_B]) {
       await admin.query(
         `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
@@ -170,13 +163,22 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
   }, 240_000)
 
   afterAll(async () => {
-    await admin?.end().catch(() => undefined)
-    await scratch?.end().catch(() => undefined)
-    await maintenance?.query(`DROP DATABASE IF EXISTS ${scratchName} WITH (FORCE)`).catch(() => undefined)
-    await maintenance?.end().catch(() => undefined)
+    try { await admin?.end() } finally { await closeAdditionalHistoricalCases() }
   })
 
-  it('creates every declared relation with exactly the declared columns, keys, enums and indexes', async () => {
+  it(CURRENT_CONTEXT_TITLES ? 'matches selected current relations and source-owned geometry while retaining excluded legacy relations explicitly' : 'creates every declared relation with exactly the declared columns, keys, enums and indexes', async () => {
+    if (currentContext) {
+      // The complete source envelope includes exact keys, enums and index
+      // descriptors. Raw displaced declarations remain in the separate census.
+      await assertCurrentCensusSourceUnchanged(admin, currentContext)
+      for (const name of currentTables) {
+        const expected = selectedCurrentCensusColumns(currentContext, name)
+        const columns = (await admin.query(`SELECT column_name, is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY column_name`, [name])).rows
+        expect(columns.map(column => ({ name: column.column_name, notNull: column.is_nullable === 'NO' })), name)
+          .toEqual(expected.map(({ name, notNull }) => ({ name, notNull })).sort((a, b) => a.name.localeCompare(b.name)))
+      }
+      return
+    }
     expect(ALL).toHaveLength(23)
     for (const name of ALL) {
       const config = getTableConfig(declared.get(name)!)
@@ -199,7 +201,25 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
     }
   })
 
-  it('gives each relation exactly the access its manifest entry names', async () => {
+  it(CURRENT_CONTEXT_TITLES ? 'matches selected current policies, effective privileges and forced row security while retaining exclusions explicitly' : 'gives each relation exactly the access its manifest entry names', async () => {
+    if (currentContext) {
+      await assertCurrentCensusSourceUnchanged(admin, currentContext)
+      await assertCurrentCensusPolicies(admin, currentContext, currentTables)
+      for (const table of currentTables) for (const role of [RUNTIME_ROLE, SYSTEM_ROLE]) {
+        const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+        const actual: string[] = []
+        for (const operation of operations) {
+          const query = operation === 'DELETE' ? 'SELECT has_table_privilege($1,$2,$3) AS held' : 'SELECT has_any_column_privilege($1,$2,$3) AS held'
+          if ((await admin.query(query, [role, 'public.' + table, operation])).rows[0].held) actual.push(operation)
+        }
+        expect(actual, role + ' on ' + table).toEqual(expectedCurrentCensusPrivileges(currentContext, role, table))
+      }
+      const absent = (await admin.query("SELECT to_regclass('public.cba_intel_freshness_log') IS NULL AS absent")).rows
+      expect(absent).toEqual([{ absent: true }])
+      const forced = (await admin.query(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relrowsecurity AND relforcerowsecurity AND relname=ANY($1::text[]) ORDER BY relname`, [currentTables])).rows.map(row => row.relname)
+      expect(forced).toEqual([...currentTables].sort())
+      return
+    }
     const report = await verifyEntries(admin, ALL.map((name) => manifest.get(name)!))
     expect(report.diffs.map((d) => `${d.kind}: ${d.text}`)).toEqual([])
     // The rollout gate reaches the row-security classes: the ten tenant tables and the two system-only tables, and none of them may be absent.
@@ -219,7 +239,13 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
   })
 
   describe('tenant tables, as the runtime role', () => {
-    for (const name of TENANT) {
+    // Scope transition: the two original positive finance CRUD identities remain
+    // archived as out-of-base historical evidence, never as current feature passes.
+    // The unchanged dues-portal-routes.postgres.test.ts supplies the nine explicit
+    // 501/authorization/security counterexamples; these are counted once there.
+    // Keep finance relations in ALL/catalogue assertions and retain their grants.
+    const baseTenantTables = TENANT.filter(name => name !== 'member_dues_issues' && name !== 'payroll_deductions')
+    for (const name of baseTenantTables) {
       it(`${name} isolates by organization for each command the manifest grants, and refuses the others`, async () => {
         const runtimeOps = operationsOf(manifest.get(name)!.requiredRuntimePrivileges)
         const inA = await insertRow(admin, name, { organization_id: ORG_A })
@@ -272,8 +298,8 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
     }
   })
 
-  it('serves the CBA intelligence domain as shared, tenant-less reference data with its keys and enums enforced', async () => {
-    for (const name of CBA) {
+  it(CURRENT_CONTEXT_TITLES ? 'serves selected current CBA reference relations with source-owned keys and enums and keeps excluded freshness authority closed' : 'serves the CBA intelligence domain as shared, tenant-less reference data with its keys and enums enforced', async () => {
+    for (const name of currentContext ? currentCbaTables : CBA) {
       const overrides: Record<string, unknown> = {}
       const id = name === 'cba_intel_freshness_log' || !operationsOf(manifest.get(name)!.requiredRuntimePrivileges).has('INSERT')
         ? await insertRow(admin, name, overrides)
@@ -288,7 +314,11 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
         expect(await idsIn(admin, RUNTIME_ROLE, ORG_B, name), `${name} is shared with every organization`).toContain(id)
       }
     }
-    await expect(idsIn(admin, RUNTIME_ROLE, ORG_A, 'cba_intel_freshness_log')).rejects.toThrow(/permission denied/)
+    if (currentContext) {
+      expect((await admin.query("SELECT to_regclass('public.cba_intel_freshness_log') IS NULL AS absent")).rows).toEqual([{ absent: true }])
+    } else {
+      await expect(idsIn(admin, RUNTIME_ROLE, ORG_A, 'cba_intel_freshness_log')).rejects.toThrow(/permission denied/)
+    }
     await expect(inRole(admin, RUNTIME_ROLE, ORG_A, () => admin.query(`DELETE FROM public.cba_intel_sources`))).rejects.toThrow(/permission denied/)
     expect((await inRole(admin, RUNTIME_ROLE, ORG_A, () => admin.query(`UPDATE public.cba_intel_sources SET is_active = false WHERE id = $1`, [parents.get('cba_intel_sources')]))).rowCount).toBe(1)
 
@@ -316,6 +346,7 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
         throw error
       }
     }
+    function historicalDeclaredObservations(scratch: pg.Client) {
     const snapshot = async () => ({
       tables: (await scratch.query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> ALL ($1) ORDER BY 1`, [ALL])).rows.map((r) => r.tablename),
       policies: Number((await scratch.query(`SELECT count(*) AS n FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relname <> ALL ($1)`, [ALL])).rows[0].n),
@@ -323,8 +354,12 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
     })
     const present = async () => (await scratch.query(`SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY ($1) ORDER BY 1`, [ALL])).rows.map((r) => r.tablename)
     const taggedEnums = async () => Number((await scratch.query(`SELECT count(*) AS n FROM pg_type WHERE typnamespace = 'public'::regnamespace AND typtype = 'e' AND obj_description(oid, 'pg_type') = 'platform-migration:declared-absent-relations'`)).rows[0].n)
+      return { snapshot, present, taggedEnums }
+    }
 
-    it('rolls back exactly what was created, and nothing else', async () => {
+    it('rolls back exactly what was created, and nothing else', async () => withAdditionalHistoricalCase("declared-absent-relations.postgres.test.ts", "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database rolls back exactly what was created, and nothing else", async historical => {
+      const scratch = historical.client
+      const { snapshot, present, taggedEnums } = historicalDeclaredObservations(scratch)
       const before = await snapshot()
       expect((await present()).sort()).toEqual([...ALL].sort())
       expect(await taggedEnums()).toBeGreaterThan(20)
@@ -334,9 +369,11 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
       expect(await taggedEnums()).toBe(0)
       expect(await snapshot()).toEqual(before)
       await run(scratch, cacheRollback())
-    })
+    }))
 
-    it('refuses to run over an existing relation or an enum of another shape, and changes nothing', async () => {
+    it('refuses to run over an existing relation or an enum of another shape, and changes nothing', async () => withAdditionalHistoricalCase("declared-absent-relations.postgres.test.ts", "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database refuses to run over an existing relation or an enum of another shape, and changes nothing", async historical => {
+      const scratch = historical.client
+      const { present, taggedEnums } = historicalDeclaredObservations(scratch)
       await scratch.query(`CREATE TYPE public.cnesst_filing_status AS ENUM ('x', 'y')`)
       await expect(run(scratch, platform())).rejects.toThrow(/enum type cnesst_filing_status exists with members other than the declared ones/)
       expect(await present()).toEqual([])
@@ -347,32 +384,33 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
       expect(await present()).toEqual(['cnesst_filings'])
       await scratch.query('DROP TABLE public.cnesst_filings')
       expect(await taggedEnums()).toBe(0)
-    })
+    }))
 
-    it('re-applies to the declared shape with row security and policies in place, leaving the grants to the manifest activation', async () => {
+    it('re-applies to the declared shape with row security and policies in place, leaving the grants to the manifest activation', async () => withAdditionalHistoricalCase("declared-absent-relations.postgres.test.ts", "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database re-applies to the declared shape with row security and policies in place, leaving the grants to the manifest activation", async historical => {
+      const scratch = historical.client
+      const { present } = historicalDeclaredObservations(scratch)
       await run(scratch, platform())
       await run(scratch, cache())
       expect((await present()).sort()).toEqual([...ALL].sort())
-      const report = await verifyEntries(scratch, ALL.map((name) => manifest.get(name)!))
+      const sourceAssessment = await historical.measurePublishedSource('declared') as { report: { skipped: unknown[]; diffs: unknown[] }; diffs: Array<{ kind: string; text: string }>; wanted: number; wantedRls: number }
+      const report = sourceAssessment.report
       expect(report.skipped).toEqual([])
       // Every difference is a privilege the activation has not yet granted: row security, forcing and the policies are all in place.
-      const diffs = await oracleDiffs(scratch)
+      const diffs = sourceAssessment.diffs
       expect(diffs.every((d) => d.kind === 'MISSING' && /^union_eyes_(runtime|system) (SELECT|INSERT|UPDATE|DELETE) on /.test(d.text))).toBe(true)
-      const wantedFor = (names: string[]) => names.reduce((sum, name) => {
-        const entry = manifest.get(name)!
-        return sum + operationsOf(entry.requiredRuntimePrivileges).size + operationsOf(entry.requiredSystemPrivileges).size
-      }, 0)
-      const wanted = wantedFor(ALL)
+      const wanted = sourceAssessment.wanted
       expect(wanted).toBeGreaterThan(60)
       expect(diffs).toHaveLength(wanted)
-      expect(report.diffs, 'the gate reaches the twelve row-security tables only').toHaveLength(wantedFor([...TENANT, ...SYSTEM_ONLY]))
+      expect(report.diffs, 'the gate reaches the twelve row-security tables only').toHaveLength(sourceAssessment.wantedRls)
       const policies = Number((await scratch.query(`SELECT count(*) AS n FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relname = ANY ($1)`, [ALL])).rows[0].n)
       await run(scratch, cache())
       expect(Number((await scratch.query(`SELECT count(*) AS n FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid WHERE c.relname = ANY ($1)`, [ALL])).rows[0].n), 'the closure is idempotent').toBe(policies)
       await expect(run(scratch, platform())).rejects.toThrow(/relations already exist and are not replaced/)
-    })
+    }))
 
-    it('refuses to remove a relation that holds rows', async () => {
+    it('refuses to remove a relation that holds rows', async () => withAdditionalHistoricalCase("declared-absent-relations.postgres.test.ts", "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database refuses to remove a relation that holds rows", async historical => {
+      const scratch = historical.client
+      const { present } = historicalDeclaredObservations(scratch)
       await scratch.query(`INSERT INTO public.cnesst_filings (organization_id, filing_type, legal_basis, title, description) VALUES ($1, 'workplace_accident', 'basis', 'title', 'description')`, [randomUUID()])
       await run(scratch, cacheRollback())
       await expect(run(scratch, platformRollback())).rejects.toThrow(/rollback declared-absent-relations refuses: cnesst_filings holds rows/)
@@ -380,6 +418,6 @@ describe.skipIf(!URL)('the declared relations platform 0061 and cache 0052 creat
       await scratch.query('DELETE FROM public.cnesst_filings')
       await run(scratch, platformRollback())
       expect(await present()).toEqual([])
-    })
+    }))
   })
 })

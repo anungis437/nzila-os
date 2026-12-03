@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { createWorkerReceipt, validateShardReceipts } from '../../ci/ue-e2e-shard-receipts.mjs'
 import { fileURLToPath } from 'node:url'
 import {
   NEW_SUBSCRIPTION_ID,
@@ -12,6 +13,14 @@ import {
   buildReleaseManifest,
   infrastructureProvenance,
   changeRecordDefects,
+  stagingSourceAdmissionDefects,
+  stagingChangeAuthorizationSha256,
+  issueStagingSourceAdmission,
+  STAGING_SOURCE_ADMISSION_PATH,
+  STAGING_SOURCE_ADMISSION_SCOPES,
+  STAGING_SOURCE_REQUIRED_CONTEXTS,
+  STAGING_SOURCE_SECURITY_CHECKS,
+  sha256Hex,
   deploymentParameterDefects,
   digestDefects,
   registryAttestationDefects,
@@ -22,6 +31,15 @@ import {
 } from './union-eyes-v2-staging-release.mjs'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+// Historical6a60 control only: exact published CHG bytes from Git2ff, not a
+// current candidate approval or a fresh staging GO claim.
+const HISTORICAL_CHG_ORIGIN = Object.freeze({ commit: '2ff517e249e8804457401c55c2e598a713a21c12',
+  path: 'ops/change-records/CHG-2026-0114.json', sha256: '219a87576364559acf60026da84de37573d08cc1fc291e76c5ba58bd7d31f8d5' })
+function historicalFounderRecord() {
+  const bytes = fs.readFileSync(new URL('./fixtures/CHG-2026-0114.6a60-historical.json', import.meta.url))
+  assert.equal(sha256Hex(bytes), HISTORICAL_CHG_ORIGIN.sha256)
+  return JSON.parse(bytes.toString('utf8'))
+}
 const SHA = 'a'.repeat(40)
 const D = (c) => `sha256:${c.repeat(64)}`
 const STAGING = `/subscriptions/${NEW_SUBSCRIPTION_ID}/resourceGroups/nzila-canada-staging-rg`
@@ -52,13 +70,13 @@ test('real Git provenance admits a separate infrastructure commit and refuses a 
     const infra = path.join(directory, 'infrastructure/bicep/ue-v2')
     fs.mkdirSync(path.join(infra, 'modules'), { recursive: true })
     fs.writeFileSync(path.join(infra, 'main.bicep'), '// immutable main template')
-    const module = path.join(infra, 'modules/alerts.bicep'); fs.writeFileSync(module, '// admitted alert correction')
+    const moduleFile = path.join(infra, 'modules/alerts.bicep'); fs.writeFileSync(moduleFile, '// admitted alert correction')
     git('add', '.'); git('commit', '-qm', 'separate infrastructure correction')
     const workflow = git('rev-parse', 'HEAD'), receipt = path.join(directory, 'provenance.json')
     const run = (operation, changes = {}) => spawnSync(process.execPath, [path.join(REPO, 'tooling/scripts/verify-ue-v2-staging-infrastructure.mjs'), operation, receipt], { cwd: directory, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_REF: 'refs/heads/main', SOURCE_SHA: source, GITHUB_SHA: workflow, TEMPLATE: 'infrastructure/bicep/ue-v2/main.bicep', ...changes } })
     assert.equal(run('--record').status, 0); assert.equal(run('--verify').status, 0)
     assert.notEqual(run('--verify', { GITHUB_SHA: source }).status, 0)
-    fs.writeFileSync(module, '// unreviewed module mutation; unchanged main template')
+    fs.writeFileSync(moduleFile, '// unreviewed module mutation; unchanged main template')
     assert.notEqual(run('--verify').status, 0)
     const actual = JSON.parse(fs.readFileSync(receipt, 'utf8'))
     assert.equal(actual.applicationSourceSha, source); assert.equal(actual.infrastructureSha, workflow)
@@ -299,7 +317,7 @@ test('CLI fails closed on a missing change record and a tag manifest', () => {
 })
 
 test('CHG-2026-0114 founder direction accepts only the exact candidate and preserves staging boundaries', () => {
-  const approved = JSON.parse(fs.readFileSync(path.join(REPO, 'ops/change-records/CHG-2026-0114.json'), 'utf8'))
+  const approved = historicalFounderRecord()
   const sha = '6a60c95c9de17e9343e0414bb51766afbc190054'
   const opts = { changeId: 'CHG-2026-0114', sourceSha: sha, nowMs: Date.parse('2026-11-10T12:00:00Z') }
   assert.deepEqual(changeRecordDefects(approved, opts), [])
@@ -393,7 +411,7 @@ test('the workflow-style portable gate copy keeps its reviewed candidate after t
     fs.cpSync(path.join(REPO, 'tooling/scripts'), path.join(directory, 'scripts'), { recursive: true })
     const changes = path.join(directory, 'changes')
     fs.mkdirSync(changes)
-    const record = JSON.parse(fs.readFileSync(path.join(REPO, 'ops/change-records/CHG-2026-0114.json'), 'utf8'))
+    const record = historicalFounderRecord()
     const file = path.join(changes, 'CHG-2026-0114.json')
     fs.writeFileSync(file, JSON.stringify(record))
     const cli = path.join(directory, 'scripts/union-eyes-v2-staging-gate-cli.mjs')
@@ -410,4 +428,244 @@ test('the workflow-style portable gate copy keeps its reviewed candidate after t
     assert.equal(refused.status, 1)
     assert.ok(JSON.parse(refused.stdout).defects.includes('FOUNDER_STAGING_AUTHORIZATION_INVALID'))
   } finally { fs.rmSync(directory, { recursive: true, force: true }) }
+})
+
+
+// Mock observations exercise pure comparisons only. These tests do not perform
+// real CI, admit a real source, authorize a deployment, or establish staging GO.
+function mockedStagingAdmission(mode = 'synthetic-pr') {
+  const source = 'c'.repeat(40), buildSource = 'd'.repeat(40)
+  const record = structuredClone(JSON.parse(fs.readFileSync(path.join(REPO, 'ops/change-records/CHG-2026-0114.json'), 'utf8')))
+  record.linked_commits.push(source)
+  Object.assign(record.founder_staging_authorization, { candidate_sha: source,
+    continuing_qualified_staging_repairs: true, finance_implementation_authorized: false, live_data_reset_authorized: false })
+  record.staging_source_admission_ref = { path: STAGING_SOURCE_ADMISSION_PATH, sha256: '0'.repeat(64) }
+  const admission = { schema: 'UE_CHG_STAGING_SOURCE_ADMISSION/1', purpose: 'ENGINEERING_QUALIFIED_STAGING_EXECUTION',
+    changeId: 'CHG-2026-0114', environment: 'STAGING', stagingOnly: true, productionAuthorized: false, dataResetAuthorized: false,
+    applicationSourceSha: source, applicationTreeSha: 'e'.repeat(40), sourcePlanFileSha256: 'f'.repeat(64), sourcePlanDigest: '1'.repeat(64),
+    applicationImageRef: `nzilaventuresacr.azurecr.io/nzila-os-union-eyes-v2@${D('2')}`,
+    applicationBuildRunId: '90008', applicationBuildRunAttempt: 1,
+    releaseManifestArtifact: { id: '91008', name: `ue-v2-staging-release-manifest-${source}`, sha256: '3'.repeat(64), manifestFileSha256: '4'.repeat(64) },
+    approvedChangeRecord: { path: 'ops/change-records/CHG-2026-0114.json', authorizationSha256: stagingChangeAuthorizationSha256(record) },
+    ciRunIds: {}, ciRunAttempts: {}, ciArtifacts: {} }
+  const observationRun = (id, head, workflow, jobs) => ({ run: { id: Number(id), run_attempt: 1, head_sha: head, path: workflow,
+    repository: { full_name: 'anungis437/nzila-os' }, head_repository: { full_name: 'anungis437/nzila-os' },
+    status: 'completed', conclusion: 'success', run_started_at: '2026-12-02T09:00:00Z', updated_at: '2026-12-02T10:00:00Z' },
+    jobs: jobs.map((name, index) => ({ id: Number(id) + index + 1000, run_id: Number(id), head_sha: head, name, status: 'completed', conclusion: 'success' })), artifacts: [] })
+  const observations = { application: { sourceSha: source, treeSha: admission.applicationTreeSha, planFileSha256: admission.sourcePlanFileSha256,
+    planDigest: admission.sourcePlanDigest, mainContained: true }, buildWorkflowMainContained: true, runs: {},
+    releaseManifest: buildReleaseManifest({ sourceSha: source, workflowSha: buildSource, workflowRunId: admission.applicationBuildRunId,
+      images: { app: { digest: D('2') }, clamav: { digest: D('5') }, cron: { digest: D('6') } } }),
+    releaseManifestFileSha256: admission.releaseManifestArtifact.manifestFileSha256 }
+  let ordinal = 0
+  for (const [scope, policy] of Object.entries(STAGING_SOURCE_ADMISSION_SCOPES)) {
+    const id = String(90001 + ordinal++); admission.ciRunIds[scope] = id; admission.ciRunAttempts[scope] = 1
+    const names = { ci: [`coverage-reports-${id}-union-eyes`], repositoryFive: [`repository-five-${source}`], native: [`ue-native-pg-16-${source}`],
+      managedPreservation: [`ue-forward-upgrade-proof-${id}`], servedSource: [`ue-v2-next-engineering-${source}-1`, `ue-http-runtime-${source}`],
+      security: [`ue-security-regression-${source}`],
+      e2e: [...[1,2,3,4].map(shard => `ue-e2e-worker-${id}-1-${shard}`), 'ue-e2e-shard-receipt'] }[scope]
+    admission.ciArtifacts[scope] = names.map((name, i) => ({ id: String(92000 + ordinal * 10 + i), name, sha256: '7'.repeat(64) }))
+    const jobs = scope === 'e2e' ? [...policy.jobs, ...[1,2,3,4].map(shard => `${mode === 'synthetic-pr' ? 'UE PR E2E worker' : 'UE E2E worker'} (${shard}/4)`)] : policy.jobs
+    const observed = observationRun(id, source, policy.path, jobs)
+    if (scope === 'e2e') { observed.run.event = mode === 'synthetic-pr' ? 'pull_request' : 'push'; if (mode === 'canonical-main') observed.run.head_branch = 'main' }
+    observed.artifacts = admission.ciArtifacts[scope].map(reference => ({ id: Number(reference.id), name: reference.name, digest: 'sha256:' + reference.sha256,
+      expired: false, created_at: '2026-12-02T09:50:00Z', workflow_run: { id: Number(id) } }))
+    observations.runs[scope] = observed
+  }
+  observations.runs.build = observationRun(admission.applicationBuildRunId, buildSource, '.github/workflows/ue-v2-staging-build.yml',
+    ['UE V2 Staging Build · Plan', 'UE V2 Staging Build · Build, push, manifest'])
+  observations.runs.build.artifacts = [{ id: Number(admission.releaseManifestArtifact.id), name: admission.releaseManifestArtifact.name,
+    digest: 'sha256:' + admission.releaseManifestArtifact.sha256, expired: false, created_at: '2026-12-02T09:50:00Z', workflow_run: { id: Number(admission.applicationBuildRunId) } }]
+  const names = ['lint', 'typecheck', 'test-fast', 'validate-docs', 'governance-audit']
+  observations.repositoryFiveReceipt = { kind: 'FIVE_REQUIRED_REPOSITORY_CHECKS', sourceSha: source, runId: admission.ciRunIds.repositoryFive,
+    runAttempt: '1', finished: true, allPassed: true, unexpectedSourceChanges: [], checks: names.map(name => ({ name, status: 'PASSED', exitCode: 0, logSha256: '8'.repeat(64) })) }
+  observations.repositoryFiveLogSha256 = Object.fromEntries(names.map(name => [name, '8'.repeat(64)]))
+  observations.servedSourceEngineering = { expected: { sourceSha: source, executionId: 'f66f53cb-c169-4f02-b39c-c35860d74152',
+    sourcePlanDigest: admission.sourcePlanDigest, sourcePlanFileSha256: admission.sourcePlanFileSha256, boundarySourceDigest: '9'.repeat(64) },
+    verification: { status: 'PASS_REQUIRED_ENGINEERING_COMPONENTS', sourceSha: source, executionId: 'f66f53cb-c169-4f02-b39c-c35860d74152',
+      rawCliExitCode: 1, globalAcceptanceStatus: 'HTTP_SMOKE_PASS_FINAL_ACCEPTANCE_NOT_PROVEN', stagingAcceptance: 'NOT_PROVEN', productionDeployment: false },
+    componentReceiptSha256: 'a'.repeat(64), rawArtifactsIndexSha256: 'b'.repeat(64) }
+  const e2eExpected = { repository: 'anungis437/nzila-os', headSha: source, headTree: admission.applicationTreeSha,
+    runId: Number(admission.ciRunIds.e2e), runAttempt: 1, mode }
+  observations.e2eWorkerReceipts = [1,2,3,4].map(shard => createWorkerReceipt({ ...e2eExpected, shard,
+    outcomes: { job: 'success', build: 'success', playwright: 'success', performance: mode === 'synthetic-pr' && shard === 1 ? 'success' : 'not-required' } }))
+  observations.e2eVerification = validateShardReceipts(observations.e2eWorkerReceipts, e2eExpected)
+  observations.e2eReceipt = structuredClone(observations.e2eVerification)
+  observations.sourceChecks = { sourceSha: source, requiredContexts: [...STAGING_SOURCE_REQUIRED_CONTEXTS], statuses: [],
+    checkRuns: [...STAGING_SOURCE_REQUIRED_CONTEXTS.map(name => ({ name, appId: 15368 })), ...STAGING_SOURCE_SECURITY_CHECKS]
+      .map((policy, index) => ({ id: 93000 + index, name: policy.name, app: { id: policy.appId }, head_sha: source,
+        status: 'completed', conclusion: 'success', started_at: '2026-12-02T09:00:00Z', completed_at: '2026-12-02T10:00:00Z' })) }
+  const fixture = { admission, record, observations, source }
+  return rebindMockAdmission(fixture)
+}
+function rebindMockAdmission(fixture) {
+  fixture.admission.approvedChangeRecord.authorizationSha256 = stagingChangeAuthorizationSha256(fixture.record)
+  fixture.bytes = JSON.stringify(fixture.admission, null, 2) + '\n'
+  fixture.record.staging_source_admission_ref.sha256 = cryptoHash(fixture.bytes)
+  return fixture
+}
+const cryptoHash = value => sha256Hex(value)
+function mockAdmissionOptions(fixture) {
+  return { record: fixture.record, changeId: 'CHG-2026-0114', sourceSha: fixture.source, admissionBytes: fixture.bytes,
+    admissionPath: STAGING_SOURCE_ADMISSION_PATH, observations: fixture.observations }
+}
+function mockAdmissionDefects(fixture) { return stagingSourceAdmissionDefects(fixture.admission, mockAdmissionOptions(fixture)) }
+
+test('staging source admission mocked comparator positive is not real CI; only its opaque handle binds a change', () => {
+  const fixture = mockedStagingAdmission()
+  assert.deepEqual(mockAdmissionDefects(fixture), [])
+  const context = issueStagingSourceAdmission(fixture.admission, mockAdmissionOptions(fixture))
+  const options = { changeId: 'CHG-2026-0114', sourceSha: fixture.source, nowMs: Date.parse('2026-12-02T12:00:00Z'), sourceAdmissionContext: context }
+  assert.deepEqual(changeRecordDefects(fixture.record, options), [])
+  assert(changeRecordDefects(fixture.record, { ...options, sourceAdmissionContext: JSON.parse(JSON.stringify(context)) }).includes('STAGING_SOURCE_ADMISSION_CONTEXT_UNISSUED'))
+  assert(changeRecordDefects(fixture.record, { ...options, sourceAdmissionContext: true }).includes('STAGING_SOURCE_ADMISSION_CONTEXT_UNISSUED'))
+  assert.equal(context.applicationSourceSha, fixture.source)
+  assert.notEqual(fixture.observations.runs.build.run.head_sha, fixture.source)
+  const canonical = mockedStagingAdmission('canonical-main')
+  assert.deepEqual(mockAdmissionDefects(canonical), [])
+  const canonicalContext = issueStagingSourceAdmission(canonical.admission, mockAdmissionOptions(canonical))
+  assert.deepEqual(changeRecordDefects(canonical.record, { ...options, sourceAdmissionContext: canonicalContext }), [])
+})
+
+test('staging source admission future null bindings cannot issue authority', () => {
+  const fixture = mockedStagingAdmission()
+  for (const field of ['applicationSourceSha', 'applicationTreeSha', 'sourcePlanFileSha256', 'sourcePlanDigest', 'applicationImageRef', 'applicationBuildRunId']) fixture.admission[field] = null
+  rebindMockAdmission(fixture)
+  assert(mockAdmissionDefects(fixture).length > 0)
+  assert.throws(() => issueStagingSourceAdmission(fixture.admission, mockAdmissionOptions(fixture)), /REFUSED/)
+})
+
+test('staging source admission requires exact CHG bytes, authorization projection and closed application-only schema', () => {
+  for (const mutate of [f => { f.bytes += ' ' }, f => { f.record.requested_by = 'someone-else' },
+    f => { f.record.staging_source_admission_ref.path = '../arbitrary.json' },
+    f => { f.admission.operatorSourceSha = 'd'.repeat(40); rebindMockAdmission(f) },
+    f => { f.admission.productionAuthorized = true; rebindMockAdmission(f) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).length > 0)
+  }
+  const fixture = mockedStagingAdmission(), context = issueStagingSourceAdmission(fixture.admission, mockAdmissionOptions(fixture))
+  fixture.record.risk_level = 'LOW'
+  assert(changeRecordDefects(fixture.record, { changeId: 'CHG-2026-0114', sourceSha: fixture.source, nowMs: Date.parse('2026-12-02T12:00:00Z'), sourceAdmissionContext: context }).includes('STAGING_SOURCE_ADMISSION_CONTEXT_REQUIRED'))
+})
+
+test('staging source admission refuses source/main/plan/image drift rather than allowing an environment SHA selector', () => {
+  for (const mutate of [f => { f.observations.application.mainContained = false }, f => { f.observations.application.treeSha = '0'.repeat(40) },
+    f => { f.observations.application.planDigest = '0'.repeat(64) }, f => { f.observations.application.planFileSha256 = '0'.repeat(64) },
+    f => { f.admission.applicationImageRef = 'nzilaventuresacr.azurecr.io/nzila-os-union-eyes-v2:latest'; rebindMockAdmission(f) },
+    f => { f.record.environment = 'PROD'; rebindMockAdmission(f) }, f => { f.record.founder_staging_authorization.live_data_reset_authorized = true; rebindMockAdmission(f) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).length > 0)
+  }
+})
+
+test('staging source admission refuses real-style failed2ff evidence, wrong workflow, run attempt, head and repository', () => {
+  for (const mutate of [f => { f.observations.runs.repositoryFive.run.head_sha = '2ff517e249e8804457401c55c2e598a713a21c12'; f.observations.runs.repositoryFive.run.conclusion = 'failure' },
+    f => { f.observations.runs.native.run.path = '.github/workflows/publish-required-checks.yml' },
+    f => { f.observations.runs.native.run.run_attempt = 2 }, f => { f.observations.runs.native.run.status = 'in_progress' },
+    f => { f.observations.runs.security.run.head_repository.full_name = 'somebody/other-repo' }, f => { f.observations.runs.ci.run.head_sha = '0'.repeat(40) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).some(defect => defect.includes('RUN:')))
+  }
+})
+
+test('staging source admission cannot substitute all16 branch checks for missing source-phase jobs', () => {
+  for (const scope of ['ci', 'repositoryFive', 'native', 'managedPreservation', 'servedSource', 'security', 'e2e']) {
+    const fixture = mockedStagingAdmission(); fixture.observations.runs[scope].jobs[0].conclusion = 'failure'
+    assert(mockAdmissionDefects(fixture).some(defect => defect.includes('REQUIRED_JOB_NOT_PASSED')))
+  }
+  const fixture = mockedStagingAdmission(); fixture.observations.runs.servedSource.jobs[1].conclusion = 'failure'
+  assert(mockAdmissionDefects(fixture).some(defect => defect.includes('REQUIRED_JOB_NOT_PASSED')))
+})
+
+test('staging source admission binds artifact ZIP identity, current run attempt interval and unexpired exact scope', () => {
+  for (const mutate of [f => { f.observations.runs.native.artifacts[0].digest = D('0') }, f => { f.observations.runs.native.artifacts[0].expired = true },
+    f => { f.observations.runs.native.artifacts[0].created_at = '2026-12-01T00:00:00Z' },
+    f => { f.observations.runs.native.artifacts[0].workflow_run.id = 1 }, f => { f.observations.runs.native.artifacts.push(f.observations.runs.native.artifacts[0]) },
+    f => { f.admission.ciArtifacts.servedSource.pop(); rebindMockAdmission(f) }, f => { f.admission.ciRunIds.extra = '99999'; rebindMockAdmission(f) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).length > 0)
+  }
+})
+
+test('staging source admission proves all five actual repository commands and their downloaded log hashes', () => {
+  for (const mutate of [f => { f.observations.repositoryFiveReceipt.checks[2].exitCode = 1 }, f => { f.observations.repositoryFiveReceipt.checks.pop() },
+    f => { f.observations.repositoryFiveReceipt.allPassed = false }, f => { f.observations.repositoryFiveReceipt.finished = false },
+    f => { f.observations.repositoryFiveReceipt.checks[0].name = 'only-branch-checks' },
+    f => { f.observations.repositoryFiveReceipt.unexpectedSourceChanges = ['apps/union-eyes/app/page.tsx'] },
+    f => { f.observations.repositoryFiveLogSha256.lint = '0'.repeat(64) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).includes('STAGING_SOURCE_ADMISSION:REPOSITORY_FIVE_NOT_PROVEN'))
+  }
+})
+
+test('staging source admission preserves real engineering rawexit1 and unproven final acceptance', () => {
+  for (const mutate of [f => { f.observations.servedSourceEngineering.verification.rawCliExitCode = 0 },
+    f => { f.observations.servedSourceEngineering.verification.stagingAcceptance = 'PROVEN' },
+    f => { f.observations.servedSourceEngineering.verification.status = 'FINAL_ACCEPTANCE_PASS' },
+    f => { f.observations.servedSourceEngineering.expected.sourcePlanDigest = '0'.repeat(64) },
+    f => { f.observations.servedSourceEngineering.verification.executionId = 'another-execution' }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).includes('STAGING_SOURCE_ADMISSION:SERVED_ENGINEERING_NOT_PROVEN'))
+  }
+})
+
+test('staging source admission binds actual build provenance and distinct ZIP versus inner release manifest bytes', () => {
+  for (const mutate of [f => { f.observations.buildWorkflowMainContained = false }, f => { f.observations.releaseManifest.workflowSha = f.source },
+    f => { f.observations.releaseManifest.sourceSha = '0'.repeat(40) }, f => { f.observations.releaseManifestFileSha256 = '0'.repeat(64) },
+    f => { f.observations.runs.build.artifacts[0].digest = D('0') }, f => { f.observations.runs.build.jobs[1].conclusion = 'failure' }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).length > 0)
+  }
+})
+
+test('staging source admission continuing founder scope is conditional, single founder and never unqualified approval', () => {
+  const fixture = mockedStagingAdmission(), options = { changeId: 'CHG-2026-0114', sourceSha: fixture.source, nowMs: Date.parse('2026-12-02T12:00:00Z') }
+  assert(changeRecordDefects(fixture.record, options).includes('STAGING_SOURCE_ADMISSION_CONTEXT_REQUIRED'))
+  assert(changeRecordDefects(fixture.record, options).includes('CHANGE_RECORD_OUTSIDE_WINDOW'))
+  const withoutContinuation = mockedStagingAdmission(); delete withoutContinuation.record.founder_staging_authorization.continuing_qualified_staging_repairs; rebindMockAdmission(withoutContinuation)
+  assert(mockAdmissionDefects(withoutContinuation).includes('STAGING_SOURCE_ADMISSION:CONDITIONAL_FOUNDER_SCOPE_REQUIRED'))
+  const otherFounder = mockedStagingAdmission(); otherFounder.record.approved_by.push('fictional-independent-reviewer'); rebindMockAdmission(otherFounder)
+  assert(mockAdmissionDefects(otherFounder).includes('STAGING_SOURCE_ADMISSION:CONDITIONAL_FOUNDER_SCOPE_REQUIRED'))
+  assert.throws(() => issueStagingSourceAdmission(otherFounder.admission, mockAdmissionOptions(otherFounder)), /REFUSED/)
+})
+
+test('staging source admission CLI refuses missing or unlinked admission file before any observation adapter', () => {
+  const fixture = mockedStagingAdmission(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ue-chg-admission-refusal-'))
+  try {
+    const recordFile = path.join(dir, 'CHG-2026-0114.json'); fs.writeFileSync(recordFile, JSON.stringify(fixture.record))
+    const args = [path.join(REPO, 'tooling/scripts/union-eyes-v2-staging-gate-cli.mjs'), '--gate', 'change-record', '--change-id', 'CHG-2026-0114',
+      '--source-sha', fixture.source, '--change-dir', dir, '--now', '2026-12-02T12:00:00Z']
+    const missing = spawnSync(process.execPath, args, { encoding: 'utf8' }); assert.equal(missing.status, 1)
+    assert(JSON.parse(missing.stdout).defects.includes('STAGING_SOURCE_ADMISSION_EXACT_FILE_REQUIRED'))
+    delete fixture.record.staging_source_admission_ref; fs.writeFileSync(recordFile, JSON.stringify(fixture.record))
+    const unlinked = spawnSync(process.execPath, [...args, '--source-admission', path.join(dir, 'arbitrary.json')], { encoding: 'utf8' })
+    assert.equal(unlinked.status, 1); assert(JSON.parse(unlinked.stdout).defects.includes('STAGING_SOURCE_ADMISSION_EXACT_FILE_REQUIRED'))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+
+test('staging source admission requires all existing E2E shards, actual successful seed/build/tests and exact run attempt', () => {
+  for (const mutate of [f => { f.observations.runs.e2e.jobs[1].conclusion = 'failure' },
+    f => { f.observations.runs.e2e.jobs[4].conclusion = 'failure' },
+    f => { f.observations.e2eWorkerReceipts[0].outcomes.build = 'failure' },
+    f => { f.observations.e2eWorkerReceipts[1].outcomes.playwright = 'failure' },
+    f => { f.observations.e2eWorkerReceipts[2].runAttempt = 2 },
+    f => { f.observations.e2eWorkerReceipts[3].headSha = '2ff517e249e8804457401c55c2e598a713a21c12' },
+    f => { f.observations.e2eReceipt.headTree = '0'.repeat(40) },
+    f => { f.observations.e2eWorkerReceipts.pop() },
+    f => { f.admission.ciArtifacts.e2e.pop(); rebindMockAdmission(f) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).length > 0)
+  }
+})
+
+
+test('staging source admission retains actual provider-bound merge, secret, security review and CodeQL checks', () => {
+  for (const mutate of [f => { f.observations.sourceChecks.checkRuns.find(check => check.name === 'CodeQL').conclusion = 'failure' },
+    f => { f.observations.sourceChecks.checkRuns.find(check => check.name === 'Security Design Review Required').status = 'in_progress' },
+    f => { f.observations.sourceChecks.checkRuns.find(check => check.name === 'Gitleaks').head_sha = '0'.repeat(40) },
+    f => { f.observations.sourceChecks.checkRuns.find(check => check.name === 'Merge Authority / Unit Tests').conclusion = 'failure' },
+    f => { f.observations.sourceChecks.checkRuns.find(check => check.name === 'CodeQL').app.id = 15368 },
+    f => { f.observations.sourceChecks.requiredContexts[0] = 'arbitrary-passed-check' },
+    f => { f.observations.sourceChecks.statuses.push({ id: 99999, context: 'TruffleHog OSS', state: 'pending', updated_at: '2026-12-02T10:01:00Z' }) },
+    f => { const old = f.observations.sourceChecks.checkRuns.find(check => check.name === 'CodeQL'); f.observations.sourceChecks.checkRuns.push({ ...old, id: 99999, started_at: '2026-12-02T10:01:00Z', completed_at: '2026-12-02T10:02:00Z', conclusion: 'failure' }) }]) {
+    const fixture = mockedStagingAdmission(); mutate(fixture); assert(mockAdmissionDefects(fixture).length > 0)
+  }
+  const fixture = mockedStagingAdmission(), old = fixture.observations.sourceChecks.checkRuns.find(check => check.name === 'CodeQL')
+  fixture.observations.sourceChecks.checkRuns.push({ ...old, id: 1, started_at: '2026-12-01T09:00:00Z', completed_at: '2026-12-01T10:00:00Z', conclusion: 'failure' })
+  assert.deepEqual(mockAdmissionDefects(fixture), []) // a current real pass may supersede an old attempt on the same immutable C
+  fixture.observations.sourceChecks.statuses.push({ id: 2, context: 'CodeQL', state: 'pending', updated_at: '2026-12-02T09:30:00Z' })
+  assert.deepEqual(mockAdmissionDefects(fixture), []) // the completed10:00 pass also supersedes an older09:30 interim status
 })

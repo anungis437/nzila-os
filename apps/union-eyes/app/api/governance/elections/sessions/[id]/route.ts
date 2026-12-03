@@ -1,3 +1,4 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 /**
  * GET PATCH DELETE /api/governance/elections/sessions/[id]
  * Single voting session operations — replaces Django proxy.
@@ -13,7 +14,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 const updateSessionSchema = z.object({
-  title: z.string().min(1).max(500).optional(),
+  title: votingSessionTitleSchema.optional(),
   description: z.string().max(5000).optional(),
   type: z.string().min(1).max(50).optional(),
   meetingType: z.string().min(1).max(50).optional(),
@@ -51,6 +52,7 @@ export const GET = withApi(
 
 export const PATCH = withApi(
   {
+    body: updateSessionSchema,
     auth: { required: true, minRole: 'admin' },
     entitlement: 'governance_suite',
     openapi: { tags: ['Governance'], summary: 'Update voting session' },

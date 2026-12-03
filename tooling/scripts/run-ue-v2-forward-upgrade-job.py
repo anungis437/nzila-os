@@ -1,5 +1,6 @@
 """Run and remove one owned staging job. No database URL/password is printed."""
 import json
+import hashlib
 import os
 import pathlib
 import re
@@ -19,9 +20,12 @@ STAGING_LOG_WORKSPACE = "ce2ff61f-0059-46eb-b18b-a9be8162d009"
 ADMIN_SECRET_NAME = "operator-password"
 APP_NAME = "nzila-ue-v2-staging-app"
 TARGET_REVISION = APP_NAME + "--rel" + APPLICATION_SOURCE[:10]
-PRIOR_REVISION = APP_NAME + "--relcccfc8c311"
+APPROVED_PREDECESSOR_SOURCE = "6a60c95c9de17e9343e0414bb51766afbc190054"
+APPROVED_PREDECESSOR_IMAGE = "nzilaventuresacr.azurecr.io/nzila-os-union-eyes-v2@sha256:2bf18216fda45d71395b6396ec65b3974745f5446696d378f6ea6d37fe2e67ef"
+PRIOR_REVISION = APP_NAME + "--rel" + APPROVED_PREDECESSOR_SOURCE[:10]
 APPLICATION_IMAGE = "nzilaventuresacr.azurecr.io/nzila-os-union-eyes-v2@sha256:2bf18216fda45d71395b6396ec65b3974745f5446696d378f6ea6d37fe2e67ef"
 STAGING_DOMAIN = "whitemoss-055b7430.canadacentral.azurecontainerapps.io"
+VERIFIED_OPERATOR_BINDING = None
 
 
 class AzureFailure(RuntimeError):
@@ -87,14 +91,15 @@ def http_json(host, path):
 
 
 def prepare_apply_cutover():
-    # The new tables include objects unknown to CCC's catalog contract. Its health
-    # gate therefore cannot be the post-commit rollback. Finish the already
-    # reviewed rollout of this existing immutable revision, without an ARM apply.
+    # Qualify the exact still-serving predecessor and already prepared candidate.
+    # After commit, preserve the database and recover forward to this candidate.
     candidate_revision()
     traffic = json.loads(azure("containerapp", "show", "-g", GROUP, "-n", APP_NAME,
                                "--query", "properties.configuration.ingress.traffic", "-o", "json"))
     assert any(t.get("revisionName") == PRIOR_REVISION and t.get("weight") == 100 for t in traffic), "PRIOR_TRAFFIC_CHANGED_BEFORE_UPGRADE"
-    assert http_json(APP_NAME + "." + STAGING_DOMAIN, "/api/version").get("gitSha") == "cccfc8c311a1017f80241bf089c00ef0c6828751", "PRIOR_LIVE_SOURCE_CHANGED"
+    assert http_json(APP_NAME + "." + STAGING_DOMAIN, "/api/version").get("gitSha") == APPROVED_PREDECESSOR_SOURCE, "PRIOR_LIVE_SOURCE_CHANGED"
+    prior = json.loads(azure("containerapp", "revision", "show", "-g", GROUP, "-n", APP_NAME, "--revision", PRIOR_REVISION, "--query", "properties.template.containers[].image", "-o", "json"))
+    assert APPROVED_PREDECESSOR_IMAGE in prior, "PRIOR_LIVE_IMAGE_CHANGED"
 
 
 def settle_existing_revision(attempts=60):
@@ -190,6 +195,11 @@ def validate_rehearsal(run, receipt, control, source, rehearsal_id, plan, before
     assert receipt.get("temporaryPrivilegesRemoved") is True and receipt.get("productionDeployment") is False
     assert control.get("status") == "PASS" and control.get("executionStatus") == "Succeeded" and control.get("ownedJobAndSecretRemoved") is True, "REHEARSAL_CLEANUP_NOT_PROVEN"
     assert receipt.get("planDigest") == plan and receipt.get("beforeDigest") == before, "REHEARSAL_DIGEST_BINDING_REFUSED"
+    if VERIFIED_OPERATOR_BINDING is not None:
+        for value in [receipt,control]:
+            assert value.get("sourceAdmissionSha256") == VERIFIED_OPERATOR_BINDING["sourceAdmissionSha256"], "REHEARSAL_ADMISSION_BINDING_REFUSED"
+            assert value.get("changeRecordSha256") == VERIFIED_OPERATOR_BINDING["changeRecordSha256"], "REHEARSAL_CHANGE_RECORD_BINDING_REFUSED"
+            assert value.get("operatorBindingSha256") == os.environ.get("OPERATOR_BINDING_SHA256"), "REHEARSAL_OPERATOR_PACKAGE_BINDING_REFUSED"
 
 
 def require_rehearsal(source):
@@ -219,9 +229,42 @@ def require_rehearsal(source):
     return rehearsal_id
 
 
+def configure_verified_operator_binding():
+    """Only the digest-bound artifact of this protected workflow selects appC.
+    The workflow independently re-runs the existing CHG/actual-CI gate before
+    invoking this job; no dispatch input or raw environment SHA selects appC.
+    """
+    global APPLICATION_SOURCE, APPLICATION_IMAGE, TARGET_REVISION, VERIFIED_OPERATOR_BINDING
+    temporary = os.environ.get("RUNNER_TEMP", "")
+    assert temporary and pathlib.Path(temporary).is_absolute(), "OPERATOR_BOUND_TEMPORARY_ROOT_REQUIRED"
+    root = pathlib.Path(temporary).resolve()
+    file = pathlib.Path(os.environ.get("OPERATOR_BINDING_PATH", ""))
+    expected = os.environ.get("OPERATOR_BINDING_SHA256", "")
+    assert root.is_absolute() and file.is_absolute() and root in file.resolve().parents, "OPERATOR_BOUND_ARTIFACT_PATH_REQUIRED"
+    assert file.name == "operator-build-binding.json" and file.is_file() and not file.is_symlink(), "OPERATOR_BOUND_ARTIFACT_FILE_REQUIRED"
+    assert re.fullmatch(r"[a-f0-9]{64}", expected), "OPERATOR_BOUND_ARTIFACT_DIGEST_REQUIRED"
+    raw = file.read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == expected, "OPERATOR_BOUND_ARTIFACT_CHANGED"
+    binding = json.loads(raw)
+    assert binding.get("schema") == "UE_STAGING_FORWARD_OPERATOR_BUILD_BINDING/1" and binding.get("qualificationOnly") is False and binding.get("changeId") == "CHG-2026-0114", "OPERATOR_BOUND_ARTIFACT_SCOPE_REFUSED"
+    assert binding.get("operatorSourceSha") == os.environ.get("GITHUB_SHA"), "OPERATOR_BOUND_SOURCE_MISMATCH"
+    for key in ["applicationSourceSha", "applicationTreeSha", "operatorTreeSha"]:
+        assert re.fullmatch(r"[a-f0-9]{40}", str(binding.get(key, ""))), "OPERATOR_BOUND_COMMIT_REQUIRED"
+    for key in ["sourcePlanFileSha256", "sourcePlanDigest", "sourceAdmissionSha256", "changeRecordSha256"]:
+        assert re.fullmatch(r"[a-f0-9]{64}", str(binding.get(key, ""))), "OPERATOR_BOUND_SOURCE_DIGEST_REQUIRED"
+    assert binding.get("predecessorApplicationSourceSha") == APPROVED_PREDECESSOR_SOURCE, "OPERATOR_REVIEWED_PREDECESSOR_REQUIRED"
+    image = binding.get("applicationImageRef", "")
+    assert re.fullmatch(r"nzilaventuresacr\.azurecr\.io/nzila-os-union-eyes-v2@sha256:[a-f0-9]{64}", image), "OPERATOR_BOUND_APPLICATION_IMAGE_REQUIRED"
+    APPLICATION_SOURCE = binding["applicationSourceSha"]
+    APPLICATION_IMAGE = image
+    TARGET_REVISION = APP_NAME + "--rel" + APPLICATION_SOURCE[:10]
+    VERIFIED_OPERATOR_BINDING = binding
+    return binding
+
 def main():
     assert os.environ.get("GITHUB_REF") == "refs/heads/main", "MAIN_ONLY"
     assert os.environ.get("GITHUB_REPOSITORY") == "anungis437/nzila-os", "REPOSITORY_REFUSED"
+    binding = configure_verified_operator_binding()
     run_id = os.environ["GITHUB_RUN_ID"]
     source = os.environ["GITHUB_SHA"]
     operation = os.environ["OPERATION"]
@@ -240,7 +283,8 @@ def main():
     out = pathlib.Path("artifacts/ue-v2-forward-upgrade")
     out.mkdir(parents=True, exist_ok=True)
     record = {"status": "FAIL", "runId": run_id, "operatorSourceSha": source, "applicationSourceSha": APPLICATION_SOURCE,
-              "operation": operation, "image": image, "job": name, "productionDeployment": False}
+              "operation": operation, "image": image, "job": name, "productionDeployment": False,
+              "sourceAdmissionSha256": binding["sourceAdmissionSha256"], "changeRecordSha256": binding["changeRecordSha256"], "operatorBindingSha256": os.environ["OPERATOR_BINDING_SHA256"]}
     if rehearsal_id:
         record["rehearsalRunId"] = rehearsal_id
     receipt = None
@@ -297,9 +341,13 @@ def main():
             (out / "operation-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
         assert status == "Succeeded", "AZURE_JOB_DID_NOT_SUCCEED"
         assert receipt, "AUTHORITATIVE_OPERATION_RECEIPT_MISSING"
-        expected = {"preflight": "PASS_READ_ONLY_PREFLIGHT", "rehearse": "PASS_STAGING_TRANSACTIONAL_REHEARSAL", "apply": "PASS_STAGING_FORWARD_UPGRADE"}
+        expected = {"preflight": "PASS_STAGING_SOURCE_AND_ROLLED_BACK_METADATA_PREFLIGHT", "rehearse": "PASS_STAGING_TRANSACTIONAL_REHEARSAL", "apply": "PASS_STAGING_FORWARD_UPGRADE"}
         assert receipt.get("status") == expected[operation], "DATABASE_OPERATION_DID_NOT_QUALIFY"
         assert receipt.get("applicationSourceSha") == APPLICATION_SOURCE and receipt.get("operation") == operation
+        for key in ["sourceAdmissionSha256","changeRecordSha256"]:
+            assert receipt.get(key) == binding[key], "OPERATION_SOURCE_AUTHORITY_BINDING_REFUSED"
+        assert receipt.get("operatorBindingSha256") == os.environ["OPERATOR_BINDING_SHA256"], "OPERATION_PACKAGE_BINDING_REFUSED"
+        assert receipt.get("applicationImageRef") == APPLICATION_IMAGE, "OPERATION_APPLICATION_IMAGE_BINDING_REFUSED"
         record["databaseOperationQualified"] = True
         if operation == "apply":
             record["stagingCutover"] = settle_existing_revision()

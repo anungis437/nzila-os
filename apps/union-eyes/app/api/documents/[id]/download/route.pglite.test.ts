@@ -1,5 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
+import { randomUUID, createHash } from 'node:crypto';
+import { compileMinimumRoleProvisioningSql } from '@/scripts/bootstrap-v2/minimum-installer';
+import { compileSyntheticAuthFixtureSql } from '@/scripts/bootstrap-v2/auth-fixture';
+import { compileAuthBootstrapSql } from '@/scripts/bootstrap-v2/auth-sql';
+import { installCanonicalAuditHeadFixture } from '@/db/__tests__/canonical-audit-head-testkit';
 import { drizzle } from 'drizzle-orm/pglite';
 import { caller, resetCaller } from '@/app/api/__tests__/support/with-api-stub';
 
@@ -54,6 +59,8 @@ const DOC_PRIVILEGED = '55555555-5555-4555-8555-555555555555';
 const DOC_LINKED = '66666666-6666-4666-8666-666666666666';
 const GRIEVANCE = '77777777-7777-4777-8777-777777777777';
 const USER = 'member-1';
+// Random synthetic session authority is never emitted or persisted outside this engine.
+const auditSessionToken = randomUUID();
 
 let pg: PGlite;
 const previousAuditFlag = process.env.UE_CANONICAL_BOOTSTRAP_V2;
@@ -62,9 +69,11 @@ async function resetRole() {
   await pg.exec('RESET ROLE');
 }
 
-async function asTenant(organizationId: string) {
+async function asTenant(organizationId: string, userId = USER) {
   await resetRole();
-  await pg.query(`SELECT set_config('app.current_org', $1, false)`, [organizationId]);
+  await pg.query(`SELECT set_config('app.current_org', $1, false), set_config('app.current_org_id', $1, false),
+    set_config('app.current_user_id', $2, false), set_config('app.current_session_token', $3, false)`,
+    [organizationId, userId, auditSessionToken]);
   await pg.exec('SET ROLE doc_runtime');
 }
 
@@ -84,7 +93,7 @@ async function insertDocument(id: string, organizationId: string, privacyLabel: 
 }
 
 async function callDownload(organizationId: string, documentId: string, userId = USER) {
-  await asTenant(organizationId);
+  await asTenant(organizationId, userId);
   caller.organizationId = organizationId;
   caller.userId = userId;
   caller.role = state.member ? 'member' : 'guest';
@@ -96,8 +105,17 @@ async function callDownload(organizationId: string, documentId: string, userId =
 
 beforeAll(async () => {
   pg = new PGlite();
+  await pg.exec(compileMinimumRoleProvisioningSql({ postgresMajor: 16 }));
+  await pg.exec(compileSyntheticAuthFixtureSql());
+  await pg.exec(compileAuthBootstrapSql({ rolesPreprovisioned: true, postgresMajor: 16 }));
+  await pg.query(`INSERT INTO user_management.users(user_id,email,is_active,lifecycle_state) VALUES($1,'document-member@example.invalid',true,'active')`, [USER]);
+  await pg.query(`INSERT INTO user_management.organization_users(user_id,organization_id,role,is_active) VALUES($1,$2,'member',true)`, [USER, ORG_A]);
+  await pg.query(`INSERT INTO user_management.user_sessions(user_id,organization_id,session_token,session_token_hash,is_active,expires_at)
+    VALUES($1,$2,$3,$4,true,now()+interval '1 hour')`, [USER, ORG_A, randomUUID(), createHash('sha256').update(auditSessionToken).digest('hex')]);
   await pg.exec(`
     CREATE ROLE doc_runtime;
+    -- Only the business runtime group is inherited, never an auth purpose role.
+    GRANT union_eyes_runtime TO doc_runtime;
     CREATE SCHEMA audit_security;
     CREATE TABLE audit_security.audit_logs (
       audit_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -268,7 +286,12 @@ beforeEach(async () => {
       END IF;
     END $$;
     TRUNCATE documents, document_links, document_access_grants, document_versions, audit_logs, audit_security.audit_logs;
+    -- The preceding missing-table fault test recreates this disposable table.
+    -- Reinstall the exact real reader and inspect it against its source contract.
+    DROP FUNCTION IF EXISTS public.ue_canonical_audit_chain_head(uuid);
+    DROP POLICY IF EXISTS ue_canonical_audit_chain_head_reader ON public.audit_logs;
   `);
+  await installCanonicalAuditHeadFixture(pg);
 });
 
 afterEach(() => {

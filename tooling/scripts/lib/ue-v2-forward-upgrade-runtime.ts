@@ -3,8 +3,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
-import type { ManagedForwardSourceContext, ManagedForwardExecutionContext } from './union-eyes-current-admission-source'
+import type { ManagedForwardSourceContext, ManagedForwardExecutionContext, ManagedForwardInitialMetadataLease } from './union-eyes-current-admission-source'
 import { retainedAuditRetirement } from './ue-v2-retained-audit-acl'
+import { prepareClosedPendingReminderRetirements } from './ue-deadline-pending-index-retirement'
 import { canonicalCatalogObject } from '../../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
 import { qualifyManagedPg16Catalog } from './ue-managed-pg16-catalog.mjs'
 import {
@@ -88,6 +89,9 @@ const operatorQuery = `SELECT current_user::text AS actor,session_user::text AS 
   current_database() AS database,current_setting('server_version_num')::int AS version,
   r.rolsuper,r.rolbypassrls,r.rolcanlogin,r.rolcreatedb,r.rolcreaterole,r.rolreplication,r.rolinherit
   FROM pg_roles r WHERE r.rolname=session_user`
+
+export const FORWARD_OPERATOR_QUERY=operatorQuery
+export const FORWARD_OWNER_SET_BRIDGE_SQL='GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE'
 
 export interface ForwardOperatorProfile {
   actor: string
@@ -267,18 +271,20 @@ async function fingerprintSequences(client: pg.Client) {
 
 export async function verifyForwardTarget(
   client: pg.Client,
-  bundle: ForwardUpgradeBundle,
+  bundleInput: ForwardUpgradeBundle,
   phase: 'RESTORE_OPEN' | 'FINAL' = 'FINAL',
   managedContext?: ManagedForwardExecutionContext,
 ) {
+  const bundle = structuredClone(bundleInput)
+  const pendingRetirements = prepareClosedPendingReminderRetirements(bundle.before, bundle.target, bundle.statements)
   const managed = managedContext ? await import('./union-eyes-current-admission-source') : undefined
   const currentSecurity = managedContext ? await managed!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, phase) : undefined
   const actual = await readForwardCatalog(client, bundle.catalogQueries)
   const targetKeys = new Set(bundle.target.map(objectKey))
   const retired = new Set(
     bundle.statements
-      .filter((s) => ['retire-function', 'retire-policy'].includes(s.phase))
-      .map((s) => `${s.phase === 'retire-function' ? 'function' : 'policy'}|${s.object}`),
+      .filter((s) => ['retire-function', 'retire-policy'].includes(s.phase) || s.phase === 'retire-index' && [...pendingRetirements.values()].some(unit => unit.object === s.object))
+      .map((s) => `${s.phase === 'retire-function' ? 'function' : s.phase === 'retire-index' ? 'index' : 'policy'}|${s.object}`),
   )
   const retained = bundle.before.filter(
     (o) =>
@@ -357,13 +363,16 @@ export async function verifyForwardTarget(
  * statement must roll back. No exception is converted to a successful receipt. */
 export async function executeForwardUpgrade(
   client: pg.Client,
-  bundle: ForwardUpgradeBundle,
+  bundleInput: ForwardUpgradeBundle,
   options: {
     afterStatement?: (index: number) => void | Promise<void>
     managedSource?: ManagedForwardSourceContext
+    initialMetadataLease?: ManagedForwardInitialMetadataLease
     managedClients?: { catalog: pg.Client; receipt: pg.Client; ledger: pg.Client }
   } = {},
 ) {
+  const bundle = structuredClone(bundleInput)
+  const pendingRetirements = prepareClosedPendingReminderRetirements(bundle.before, bundle.target, bundle.statements)
   assert.equal(bundle.version, 1, 'UE_UPGRADE_BUNDLE_VERSION')
   const beforeRoles = new Map(bundle.before.filter(object => object.kind === 'role').map(object => [object.id, object]))
   const newPurposeRoles = bundle.target.filter(object => object.kind === 'role' && !beforeRoles.has(object.id)).map(isolatedForwardPurposeRoleSource)
@@ -372,9 +381,14 @@ export async function executeForwardUpgrade(
   if (bundle.statements.some(statement => statement.phase === 'managed-catalog-metadata-read') && !options.managedSource) throw Error('UE_MANAGED_METADATA_REQUIRES_SOURCE_AUTHORIZATION')
   if (options.managedClients && !options.managedSource) throw Error('UE_MANAGED_FORWARD_SOURCE_CONTEXT_REQUIRED')
   if (options.managedClients && options.managedClients.catalog !== client) throw Error('UE_MANAGED_FORWARD_CATALOG_CLIENT_REQUIRED')
-  // Before the first GRANT/DDL, source-authorized selection must bind the actual original receipt, all40 ledger rows, DB and transaction.
+  if(options.initialMetadataLease&&(!options.managedSource||options.managedClients))throw Error('UE_MANAGED_INITIAL_METADATA_LEASE_SCOPE_REFUSED')
+  // Existing explicit metadata-client behavior binds before any GRANT. The sole
+  // closed live-operator alternative has already read original metadata under
+  // a separate source-checked bridge and rolled it back. Its one-use lease
+  // permits only our fixed bridge, followed by fresh transaction-bound reads.
   const managedAdmission = options.managedSource ? await import('./union-eyes-current-admission-source') : undefined
-  let managedContext = options.managedSource ? await managedAdmission!.bindCanonicalManagedForwardSource(
+  if(options.initialMetadataLease)await managedAdmission!.consumeCanonicalManagedForwardInitialMetadataLease(options.managedSource!,options.initialMetadataLease,client,bundle)
+  let managedContext = options.managedSource && !options.initialMetadataLease ? await managedAdmission!.bindCanonicalManagedForwardSource(
     options.managedSource, options.managedClients ?? { catalog: client, receipt: client, ledger: client }, bundle,
   ) : undefined
   const actor = assertForwardOperator(
@@ -393,9 +407,10 @@ export async function executeForwardUpgrade(
   // deparser uses the same identities as the real runtime's read-only preflight.
   // The one transaction-only bridge is an explicit preimage addition, not an
   // ignored catalog difference. It is removed before commit.
-  await client.query('GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE')
+  await client.query(FORWARD_OWNER_SET_BRIDGE_SQL)
   await client.query('SET LOCAL ROLE ue_v2_owner')
-  if (managedContext) managedContext = await managedAdmission!.rebindCanonicalManagedForwardTransaction(managedContext, client, bundle)
+  if(options.initialMetadataLease)managedContext=await managedAdmission!.bindCanonicalManagedForwardAfterInitialMetadataLease(options.managedSource!,options.initialMetadataLease,client,bundle)
+  else if (managedContext) managedContext = await managedAdmission!.rebindCanonicalManagedForwardTransaction(managedContext, client, bundle)
   const beforeWithBridge = await readForwardCatalog(client, bundle.catalogQueries)
   const bridge: UpgradeObject = {
     kind: 'role_membership',
@@ -496,7 +511,8 @@ export async function executeForwardUpgrade(
   // This is pg_dump's standard forward-reference setting, not a runtime guard.
   await client.query('SET LOCAL check_function_bodies=false')
   for (const [index, statement] of bundle.statements.entries()) {
-    const role = statement.role ?? 'ue_v2_owner'
+    const executableStatement = pendingRetirements.get(index) ?? statement
+    const role = executableStatement.role ?? 'ue_v2_owner'
     if (statement.phase === 'retained-audit-acl') {
       const old = bundle.before.find(
         (object) => object.kind === 'retained_audit_acl' && object.id === statement.object,
@@ -550,7 +566,7 @@ export async function executeForwardUpgrade(
     )
     await client.query(`SET LOCAL ROLE ${q(role)}`)
     try {
-      await client.query(statement.sql)
+      await client.query(executableStatement.sql)
     } catch (error) {
       const code = (error as { code?: string }).code
       throw new Error(

@@ -1,4 +1,3 @@
-import {compileSupportGrantCurrentSql} from './support-grant-current-programme'
 /** Entire constructor refusal and source/object admission tests, distinct from actual service journeys. */
 import {describe,expect,it} from 'vitest'
 import {supportGrantAuthorityFixture} from '../__tests__/support-grant-authority-testkit'
@@ -22,8 +21,8 @@ describe('preserving support authority full constructor and complete admission',
    expect(f.ownerTopology.ownerPublicCreate).toBe(false)
    const rows=(await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows
    expect(rows).toHaveLength(8)
-   expect(await supportGrantObjectViolations(rows,f.ownerTopology)).toEqual([])
-   expect(await supportGrantAuthorityViolations(rows)).toEqual(['Complete independently source-bound support policy context required'])
+   expect(await supportGrantObjectViolations(rows,f.ownerTopology,f.effectiveAuthorityProgrammes)).toEqual([])
+   expect(await supportGrantAuthorityViolations(rows,undefined,f.ownerTopology,f.effectiveAuthorityProgrammes)).toEqual(['Complete independently source-bound support policy context required'])
    expect((await f.db.query('SELECT count(*)::int AS n FROM ue_support_access_grants WHERE authority_protocol_version IS NOT NULL')).rows).toEqual([{n:0}])
   }finally{await f.db.close()}
  },60000)
@@ -34,8 +33,8 @@ describe('preserving support authority full constructor and complete admission',
    expect(f.ownerTopology.ownerPublicCreate).toBe(true)
    const rows=(await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows
    expect(rows[0].owner_topology).toEqual(f.ownerTopology)
-   expect(await supportGrantObjectViolations(rows,f.ownerTopology)).toEqual([])
-   expect(await supportGrantObjectViolations(rows,{...f.ownerTopology,ownerPublicCreate:false})).toContain('Support declared complete database/schema owner/expanded ACL topology differs')
+   expect(await supportGrantObjectViolations(rows,f.ownerTopology,f.effectiveAuthorityProgrammes)).toEqual([])
+   expect(await supportGrantObjectViolations(rows,{...f.ownerTopology,ownerPublicCreate:false},f.effectiveAuthorityProgrammes)).toContain('Support declared complete database/schema owner/expanded ACL topology differs')
    expect(rows[0].reader_public_create).toBe(false)
   }finally{await f.db.close()}
  },60000)
@@ -60,11 +59,11 @@ describe('preserving support authority full constructor and complete admission',
     'ALTER FUNCTION ue_support_grant_audit_guard() COST 1',
     'ALTER FUNCTION ue_support_diagnostic_snapshot(uuid,uuid) PARALLEL SAFE']){
     await f.db.exec('BEGIN')
-    try{await f.db.exec(sql);expect((await supportGrantObjectViolations((await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows)).length).toBeGreaterThan(0)}finally{await f.db.exec('ROLLBACK')}
+    try{await f.db.exec(sql);expect((await supportGrantObjectViolations((await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,f.ownerTopology,f.effectiveAuthorityProgrammes)).length).toBeGreaterThan(0)}finally{await f.db.exec('ROLLBACK')}
    }
    // No policy expectation is manufactured from the target. Absence of the independent source context always refuses.
    await f.db.exec('CREATE POLICY support_unreviewed_or ON ue_support_access_grants FOR SELECT TO union_eyes_runtime USING(true)')
-   expect(await supportGrantAuthorityViolations((await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows)).toContain('Complete independently source-bound support policy context required')
+   expect(await supportGrantAuthorityViolations((await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,undefined,f.ownerTopology,f.effectiveAuthorityProgrammes)).toContain('Complete independently source-bound support policy context required')
   }finally{await f.db.close()}
  },60000)
 })
@@ -72,8 +71,7 @@ describe('preserving support authority full constructor and complete admission',
 it('requires the exact final source column union while retaining historical facet and minimum projections',async()=>{
  const f=await supportGrantAuthorityFixture()
  try{
-  const reviewed="GRANT SELECT(id) ON public.audit_logs TO nzila_auth_org_authority_reader;",programmes=[compileSupportGrantCurrentSql(),reviewed]
-  await f.db.exec(reviewed)
+  const programmes=f.effectiveAuthorityProgrammes
   const rows=(await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows
   expect(await supportGrantObjectViolations(rows,f.ownerTopology)).toContain('audit_logs: exact support purpose-reader ownership/RLS/column grants differ')
   expect(await supportGrantObjectViolations(rows,f.ownerTopology,programmes)).toEqual([])

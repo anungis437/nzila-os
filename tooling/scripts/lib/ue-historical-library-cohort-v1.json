@@ -1,0 +1,161 @@
+{
+  "version": "UE_SOURCE_QUALIFIED_ENHANCED_LIBRARY_COHORT/1",
+  "cohortId": "ENHANCED_RBAC_LIBRARY_0076_26",
+  "file": "enhanced-rbac.postgres.test.ts",
+  "applicationReady": false,
+  "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+  "sourcePrefix": "platform0103-scoped0077",
+  "original54Changed": false,
+  "original953Changed": false,
+  "additional12Changed": false,
+  "cases": [
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the relations as bootstrapped seeds the organization roles of the code catalog, at the level and with the permissions the code gives them, and no other role",
+      "caseKeySha256": "7bbbee52a0efb1faac8901e42176fc364e21a549f169b8f644c904ff3da4fa09"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the relations as bootstrapped grants the runtime role SELECT only and the system role SELECT, INSERT and UPDATE (no DELETE, no TRUNCATE), with row security forced on the tenant relations",
+      "caseKeySha256": "731405928aa3c4786b308b06ef564ea2a195ef8646cbad916e0b0954f27478a5"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the relations as bootstrapped refuses every write from the runtime role, under the organization it is bound to",
+      "caseKeySha256": "1c398fe334cc96fd7a6ab5f3a6a643119d84ea18a96e0726fabf2db49c9179f3"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles role definitions creates a custom role as a non-system role that cannot reuse a catalog code, and a member can hold it",
+      "caseKeySha256": "fc5bc80ac101c473153c905e329ec65a220b5cf8a3f15079df3ca434a5dfc66c"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles assigns as the system role and reads, as the tenant, the role with its names, level, permissions and term",
+      "caseKeySha256": "12ea4c526cc737d576d9e21d2ca325eec1aa4f9c59e242213c283d9d20babef2"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles merges the permissions of every role a member holds, takes the highest level, and honors scope",
+      "caseKeySha256": "c4a8aecde72b26ba14c6c9f7faea984acf4a7207a76193d1211f183e36b7052d"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles shows an organization nothing of another, even when the query names that organization",
+      "caseKeySha256": "fda9678435abd581234d4b55c50f6c960f79ea910cca3f9b380f7a5b504a652e"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles refuses a member of another organization, a role outside the catalog and an inactive role",
+      "caseKeySha256": "cab6e9b3241c17e2d27d27ded4289a556acf577f6f4e90e03f1d1be58736a564"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles holds a role that needs approval out of force until it is approved, once, and refuses to activate it any other way",
+      "caseKeySha256": "ee3c07ef9ccf7536c162b0a35d448aba5a65889c8efa17fc5393df6b098da4ed"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles counts a term only between its start and its end, and expires the ended ones",
+      "caseKeySha256": "029924582d74887b07e86a4795e81c56747628650667befeb581cc503f61dab1"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles keeps a live assignment unique, lets a revoked one be assigned again, and keeps the history",
+      "caseKeySha256": "0d0757113e7185abc9a40c189a5d5933632f44dc15fac215d7249e466e4ba24c"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles member roles lists the terms ending and the elections coming inside a window, for the organization only",
+      "caseKeySha256": "1f0a23ea48fb021e8f3728d0848da135ff17ffb7d10eee3d78c22b4512624cd0"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles permission exceptions is live for the resource it names (or any, when it names none) and for as many uses as its limit",
+      "caseKeySha256": "d805dd1edb3f53b3c298918044af043c5b43e73de5df09cb66ae65a48c623215"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles permission exceptions never passes its limit, not even when requests use the last uses together",
+      "caseKeySha256": "b7ddf27c445a96ac8d22bfc808f0631f153ed08e316cc0833ca5892d1fe70f69"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles permission exceptions is not live once revoked, expired or not yet effective, and the database refuses an expiry before the start",
+      "caseKeySha256": "5de47c35a8df3edfa1144c513f21230edeaee872c43324d97d7f76999a45c478"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail links every entry of an organization to the one before it, and starts each organization afresh",
+      "caseKeySha256": "567225a0e28eafa000d9162e1829add8814239416de2ce7dce157495fc3998ea"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail stays a line under concurrent writers: no two entries share a predecessor and verification holds",
+      "caseKeySha256": "ff653f8fa1d9947744cc0100e3db4cc006062ba68210cdcc775a340f6d1f16bd"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail reads the trail of the organization the session is bound to, newest first, and nothing of another",
+      "caseKeySha256": "95a4846ee0798e9663c71c8eabb6f95c02192186f52c0568b2c3d54a76d0c175"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail refuses to change or delete an entry, as the system role and as the owner, and to truncate the trail",
+      "caseKeySha256": "6952c9148fe3cba92eb67cd8216a20d3f0ea207b92dceef8dacc8d0fef17dbe4"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail queues a sensitive decision for review and takes one review, once, in the organization it was made in",
+      "caseKeySha256": "fb274fd380025450153c7edb5979b97ea00baa1926eb3a6f24a20ef80fe1d0cf"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail writes without waiting when logged through logPermissionCheck, and the entry lands on the chain",
+      "caseKeySha256": "ea57e5dc5c90b9499f99a130a596125ef3bccb5a82be005a0645b6fa47f7b070"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail verification finds an entry edited behind the guard, and names it",
+      "caseKeySha256": "e869cec0c38749e97fcf76c1914a4c44158ed84f3bdf3d2f1738a9386766a200"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail verification finds an entry deleted behind the guard, where the next entry names a hash that is no longer before it",
+      "caseKeySha256": "34e278c7b3c8c24294b8228c403ea709ffce78b582ad3e60643f0fdd640bb1da"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the audit trail verification walks a trail longer than one page, and finds an edit on the second page",
+      "caseKeySha256": "1937e3befed7c20606902a0f880bc4789dc22c997e07dbfac8ff80c216c65312"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the enhanced middleware grants a one-use exception once, counts the use, denies the next request, and puts both decisions on the trail",
+      "caseKeySha256": "9a0299b9a383f08a03fbff041cb208f7e83253db5ccb57471ff19dedb5a8b829"
+    },
+    {
+      "file": "enhanced-rbac.postgres.test.ts",
+      "fullName": "the enhanced RBAC on the combined schema, as the real runtime and system roles the enhanced middleware grants through a role without touching an exception, and denies a member with no role at all",
+      "caseKeySha256": "48f0518814958ee78ef107d51e4d5687d0d583fcce9c85fe34c4c121cb8371a3"
+    }
+  ],
+  "productionInputs": [
+    {
+      "path": "apps/union-eyes/lib/auth/roles.ts",
+      "sha256": "fb554f61106e309292f054e7a36348de5045ebb45e250bfb37d6af25446e1ace"
+    },
+    {
+      "path": "apps/union-eyes/db/queries/enhanced-rbac-queries.ts",
+      "sha256": "114c6ebdd098c67f6f196db79585e24b34474a1fad2e31459d94b622c61ef3b4"
+    },
+    {
+      "path": "apps/union-eyes/lib/enterprise-role-middleware.ts",
+      "sha256": "b02825a99a33a2059c7a1905eb3b19f18a02d9c32463312c3520fd8a939a3698"
+    },
+    {
+      "path": "apps/union-eyes/db/driver-dates.ts",
+      "sha256": "1208c66d172d5ac70a2bf00246bdda32b68ab960516a63cd12e44f6d3221d5a4"
+    }
+  ]
+}

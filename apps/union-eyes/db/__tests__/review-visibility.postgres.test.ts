@@ -46,6 +46,18 @@ import { POLICY_VERSION } from '../../lib/authority/ontology'
 import { openMemberReview } from '../../lib/authority/store/review-intake'
 import { registerReview } from '../../lib/authority/store/workflow'
 
+/** Exact metadata view of every declared restrictive policy in the kernel scope. */
+function restrictiveKernelPolicyRows(policies: readonly CurrentPolicyDescriptor[], scope: readonly string[]) {
+  const commands: Record<string, string> = { r: 'SELECT', a: 'INSERT', w: 'UPDATE', d: 'DELETE', '*': 'ALL' }
+  return policies.filter(policy => scope.includes(`${policy.schema}.${policy.table}`)
+    && !policy.permissive && !policy.name.startsWith('ue_v2_'))
+    .map(policy => {
+      const cmd = commands[policy.command]
+      if (!cmd) throw new Error('Unknown kernel policy command')
+      return { tablename: policy.table, policyname: policy.name, permissive: 'RESTRICTIVE', cmd, roles: `{${policy.roles.join(',')}}` }
+    }).sort((left, right) => left.tablename.localeCompare(right.tablename) || left.policyname.localeCompare(right.policyname))
+}
+
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 const CANONICAL = process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1'
 const adapt = (c: pg.Client): Db => ({ exec: (sql) => c.query(sql), query: (sql, params) => c.query(sql, params as unknown[]) as never })
@@ -80,14 +92,16 @@ describe.skipIf(!URL)('review visibility on the combined deployed schema, as the
 
   let canonicalPlan: V2Plan | undefined
   let expectedCurrentPolicies: readonly CurrentPolicyDescriptor[] | undefined
+  let expectedCanonicalKernelPolicies: readonly CurrentPolicyDescriptor[] | undefined
+  const kernelPolicyScope = authorityKernelEntries.map(entry => `public.${entry.table}`).sort()
   const sqlOf = (file: string) => {
     if (CANONICAL && file === MIGRATION) return [compileCurrentReviewVisibilitySql(canonicalPlan!.tables)]
     if (CANONICAL && file === ROLLBACK) return [...REVIEW_VISIBILITY_POLICIES].reverse().map(policy => `DROP POLICY IF EXISTS ${policy.name} ON public.${policy.table}`)
     return readFileSync(resolve(__dirname, file), 'utf8').split('--> statement-breakpoint')
   }
-  const actualCurrentPolicies = async (): Promise<CurrentPolicyDescriptor[]> =>
+  const actualCurrentPolicies = async (scope: readonly string[] = REVIEW_VISIBILITY_SCOPE): Promise<CurrentPolicyDescriptor[]> =>
     (await admin.query(SECURITY_COMPANION_POLICY_CATALOG_QUERY)).rows
-      .filter(row => REVIEW_VISIBILITY_SCOPE.includes(`${row.schema_name}.${row.table_name}` as typeof REVIEW_VISIBILITY_SCOPE[number]))
+      .filter(row => scope.includes(`${row.schema_name}.${row.table_name}`))
       .map(row => ({ schema: row.schema_name, table: row.table_name, name: row.polname, command: row.polcmd, permissive: row.polpermissive, roles: row.roles, using: row.qual, check: row.with_check }))
   // The kit defaults to the harness organization; this suite runs in fresh organizations.
   const as = (user: string, org = ORG) => <T>(fn: (t: SqlExecutor) => Promise<T>): Promise<T> => k.as(user, org)(fn)
@@ -109,8 +123,11 @@ describe.skipIf(!URL)('review visibility on the combined deployed schema, as the
       canonicalPlan = JSON.parse(readFileSync(resolve(__dirname, '../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8')) as V2Plan
       assertCurrentSourceCommitments(canonicalPlan)
       expect(createHash('sha256').update(JSON.stringify(canonicalPlan)).digest('hex')).toBe(packaged.currentSecurity.sourcePlanDigest)
-      const context = await scopeCompleteCompanionSourceContext(
-        packaged.currentSecurity.completeCompanionSource as unknown as CompleteCompanionSourceContext, REVIEW_VISIBILITY_SCOPE)
+      const completeContext = packaged.currentSecurity.completeCompanionSource as unknown as CompleteCompanionSourceContext
+      // Scoping validates the entire source policy and geometry artifacts before projecting the three review/audit tables.
+      const context = await scopeCompleteCompanionSourceContext(completeContext, REVIEW_VISIBILITY_SCOPE)
+      const completePolicies = JSON.parse(completeContext.policyArtifactBytes) as { policies: CurrentPolicyDescriptor[] }
+      expectedCanonicalKernelPolicies = completePolicies.policies.filter(policy => kernelPolicyScope.includes(`${policy.schema}.${policy.table}`))
       assertPolicySourceArtifactBytes(context.policyArtifactBytes, context.policyArtifactSha256)
       expectedCurrentPolicies = await assertPolicySourceBinding(context.programmes, REVIEW_VISIBILITY_SCOPE, context.tables, JSON.parse(context.policyArtifactBytes))
       for (const policy of REVIEW_VISIBILITY_POLICIES)
@@ -187,12 +204,18 @@ describe.skipIf(!URL)('review visibility on the combined deployed schema, as the
     })
 
     it('adds exactly one restrictive SELECT policy for the runtime role to each table, and leaves every grant and the FORCE RLS state alone', async () => {
-      // Canonical V2 adds its own RESTRICTIVE verified-business-session policy (ue_v2_*) to every kernel table; this migration adds exactly these two.
+      // Keep legacy migration expectations exact; canonical V2 must match every source-bound kernel policy, including the existing request boundaries.
       const policies = await admin.query(
-        `SELECT tablename, policyname, permissive, cmd, roles::text roles FROM pg_policies WHERE permissive = 'RESTRICTIVE' AND policyname NOT LIKE 'ue\\_v2\\_%' AND tablename = ANY ($1::text[]) ORDER BY tablename`,
+        `SELECT tablename, policyname, permissive, cmd, roles::text roles FROM pg_policies WHERE permissive = 'RESTRICTIVE' AND policyname NOT LIKE 'ue\\_v2\\_%' AND tablename = ANY ($1::text[]) ORDER BY tablename, policyname`,
         [authorityKernelEntries.map((e) => e.table)],
       )
-      expect(policies.rows).toEqual([
+      if (CANONICAL) {
+        expect(expectedCanonicalKernelPolicies).toBeDefined()
+        expect(completePolicySourceViolations(expectedCanonicalKernelPolicies!, await actualCurrentPolicies(kernelPolicyScope), kernelPolicyScope)).toEqual([])
+        const expectedRestrictive = restrictiveKernelPolicyRows(expectedCanonicalKernelPolicies!, kernelPolicyScope)
+        expect(expectedRestrictive).toHaveLength(5)
+        expect(policies.rows).toEqual(expectedRestrictive)
+      } else expect(policies.rows).toEqual([
         { tablename: 'ue_authority_events', policyname: 'ue_authority_events_review_visibility', permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{union_eyes_runtime}' },
         { tablename: 'ue_authority_reviews', policyname: 'ue_authority_reviews_visibility', permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{union_eyes_runtime}' },
       ])
@@ -533,7 +556,7 @@ describe.skipIf(!URL)('review visibility on the combined deployed schema, as the
       const before=await snapshot()
       const input={organizationId:ORG,actorUserId:P.opener,reviewType:'reconsideration',adverseUserIds:[P.adverse,P.adverse2]}
       expect((await admin.query(`SELECT id FROM public.ue_authority_reviews WHERE organization_id=$1 AND opened_by=$2
-        AND review_type=$3 AND adverse_user_ids @> $4::text[]`,[ORG,P.opener,input.reviewType,input.adverseUserIds])).rows).toEqual([])
+        AND review_type=$3 AND adverse_user_ids::text[] @> $4::text[]`,[ORG,P.opener,input.reviewType,input.adverseUserIds])).rows).toEqual([])
       await expect(as(P.opener)(async t=>{
         const created=await openMemberReview(t,k.deps,input)
         expect(created.created).toBe(true)
@@ -579,7 +602,7 @@ describe.skipIf(!URL)('review visibility on the combined deployed schema, as the
     it('database refuses repeatable-read review writers without losing their review, event, audit or head rollback', async () => {
       const input={organizationId:ORG,actorUserId:P.opener,reviewType:'appeal',adverseUserIds:[P.stranger,P.filer]}
       expect((await admin.query(`SELECT id FROM public.ue_authority_reviews WHERE organization_id=$1 AND opened_by=$2
-        AND review_type=$3 AND adverse_user_ids @> $4::text[]`,[ORG,P.opener,input.reviewType,input.adverseUserIds])).rows).toEqual([])
+        AND review_type=$3 AND adverse_user_ids::text[] @> $4::text[]`,[ORG,P.opener,input.reviewType,input.adverseUserIds])).rows).toEqual([])
       const before=await snapshot()
       await expect(isolated(P.opener,'repeatable read',tx=>openMemberReview(tx,k.deps,input)))
         .rejects.toMatchObject({code:'23514',message:'AUDIT_CHAIN_REPEATABLE_READ_REFUSED'})

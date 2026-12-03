@@ -1,3 +1,4 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 /**
  * Voting Service - Election and Ballot Management
  * 
@@ -184,10 +185,12 @@ export async function listVotingSessions(
 export async function createVotingSession(
   data: NewVotingSession
 ): Promise<VotingSession> {
+  // Validate before any write and outside the database-error wrapper.
+  const title = votingSessionTitleSchema.parse(data.title);
   try {
     const [session] = await db
       .insert(votingSessions)
-      .values(data)
+      .values({ ...data, title })
       .returning();
 
     return session;
@@ -205,11 +208,13 @@ export async function updateVotingSession(
   organizationId: string,
   data: Partial<NewVotingSession>
 ): Promise<VotingSession | null> {
+  const validated = data.title === undefined ? data
+    : { ...data, title: votingSessionTitleSchema.parse(data.title) };
   try {
     const [updated] = await db
       .update(votingSessions)
       .set({
-        ...data,
+        ...validated,
         updatedAt: new Date(),
       })
       .where(and(eq(votingSessions.id, id), eq(votingSessions.organizationId, organizationId)))

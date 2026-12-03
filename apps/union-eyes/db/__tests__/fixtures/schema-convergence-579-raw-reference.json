@@ -1,0 +1,6641 @@
+{
+  "version": "UE_579_RAW_STRICT_FINDING_IDENTITY_REFERENCE/1",
+  "meaning": "Immutable observations for identity lineage and unresolved reporting. This is not an allowed-finding baseline or proof of writer compatibility. No row is cleared by matching this reference.",
+  "originalSourceSha": "579c6dbcd76c435db3c8b99d4d811c0088207cca",
+  "findings": [
+    {
+      "rawFindingOrdinal": 1,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 2,
+      "raw": {
+        "column": "is_sub_account",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 3,
+      "raw": {
+        "column": "allow_transactions",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 4,
+      "raw": {
+        "column": "require_cost_center",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 5,
+      "raw": {
+        "column": "require_department",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 6,
+      "raw": {
+        "column": "require_approval",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 7,
+      "raw": {
+        "column": "require_invoice",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 8,
+      "raw": {
+        "column": "is_reconciled_daily",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 9,
+      "raw": {
+        "column": "opening_balance",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 10,
+      "raw": {
+        "column": "display_order",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 11,
+      "raw": {
+        "column": "is_header",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 12,
+      "raw": {
+        "column": "currency",
+        "detail": "declared default 'CAD' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 13,
+      "raw": {
+        "column": "balance",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 14,
+      "raw": {
+        "column": "auto_sync",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "gl_account_mappings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 15,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "icra_operational_indicators"
+      }
+    },
+    {
+      "rawFindingOrdinal": 16,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "icra_benchmark_groups"
+      }
+    },
+    {
+      "rawFindingOrdinal": 17,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "icra_anonymized_metrics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 18,
+      "raw": {
+        "column": "whop_membership_id",
+        "data": {
+          "from": "varchar(14)",
+          "to": "text"
+        },
+        "detail": "ORM text vs database character varying(14)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "profiles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 19,
+      "raw": {
+        "column": "phone_verified_at",
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "MISSING_COLUMN",
+        "table": "user_management.users"
+      }
+    },
+    {
+      "rawFindingOrdinal": 20,
+      "raw": {
+        "column": "two_factor_secret",
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "MISSING_COLUMN",
+        "table": "user_management.users"
+      }
+    },
+    {
+      "rawFindingOrdinal": 21,
+      "raw": {
+        "column": "two_factor_backup_codes",
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "MISSING_COLUMN",
+        "table": "user_management.users"
+      }
+    },
+    {
+      "rawFindingOrdinal": 22,
+      "raw": {
+        "column": "encrypted_sin",
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "MISSING_COLUMN",
+        "table": "user_management.users"
+      }
+    },
+    {
+      "rawFindingOrdinal": 23,
+      "raw": {
+        "column": "encrypted_ssn",
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "MISSING_COLUMN",
+        "table": "user_management.users"
+      }
+    },
+    {
+      "rawFindingOrdinal": 24,
+      "raw": {
+        "column": "encrypted_bank_account",
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "MISSING_COLUMN",
+        "table": "user_management.users"
+      }
+    },
+    {
+      "rawFindingOrdinal": 25,
+      "raw": {
+        "column": "device_info",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 26,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 27,
+      "raw": {
+        "column": "last_used_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 28,
+      "raw": {
+        "column": "session_token",
+        "data": {
+          "columns": [
+            "session_token"
+          ],
+          "origin": "unique user_sessions_session_token_unique"
+        },
+        "detail": "unique user_sessions_session_token_unique has no unique constraint or index over (session_token)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "user_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 29,
+      "raw": {
+        "column": "refresh_token",
+        "data": {
+          "columns": [
+            "refresh_token"
+          ],
+          "origin": "unique user_sessions_refresh_token_unique"
+        },
+        "detail": "unique user_sessions_refresh_token_unique has no unique constraint or index over (refresh_token)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "user_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 30,
+      "raw": {
+        "column": "is_approved",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_leaves"
+      }
+    },
+    {
+      "rawFindingOrdinal": 31,
+      "raw": {
+        "column": "affects_seniority",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_leaves"
+      }
+    },
+    {
+      "rawFindingOrdinal": 32,
+      "raw": {
+        "column": "affects_dues",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_leaves"
+      }
+    },
+    {
+      "rawFindingOrdinal": 33,
+      "raw": {
+        "column": "dues_waiver_approved",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_leaves"
+      }
+    },
+    {
+      "rawFindingOrdinal": 34,
+      "raw": {
+        "column": "executed_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "segment_executions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 35,
+      "raw": {
+        "column": "exported_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "segment_exports"
+      }
+    },
+    {
+      "rawFindingOrdinal": 36,
+      "raw": {
+        "column": "data_retention_days",
+        "detail": "declared default 90 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "segment_exports"
+      }
+    },
+    {
+      "rawFindingOrdinal": 37,
+      "raw": {
+        "column": "address_type",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 38,
+      "raw": {
+        "column": "country",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 39,
+      "raw": {
+        "column": "is_primary",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 40,
+      "raw": {
+        "column": "event_type",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 41,
+      "raw": {
+        "column": "business_days_only",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 42,
+      "raw": {
+        "column": "allows_extension",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 43,
+      "raw": {
+        "column": "max_extension_days",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 44,
+      "raw": {
+        "column": "requires_approval",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 45,
+      "raw": {
+        "column": "escalation_delay_days",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 46,
+      "raw": {
+        "column": "is_active",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 47,
+      "raw": {
+        "column": "is_system_rule",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "deadline_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 48,
+      "raw": {
+        "column": "is_default",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 49,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'active' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 50,
+      "raw": {
+        "column": "auto_assign",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 51,
+      "raw": {
+        "column": "require_approval",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 52,
+      "raw": {
+        "column": "stages",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 53,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 54,
+      "raw": {
+        "column": "is_required",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 55,
+      "raw": {
+        "column": "auto_transition",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 56,
+      "raw": {
+        "column": "require_approval",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 57,
+      "raw": {
+        "column": "conditions",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 58,
+      "raw": {
+        "column": "entry_actions",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 59,
+      "raw": {
+        "column": "exit_actions",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 60,
+      "raw": {
+        "column": "notify_on_entry",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 61,
+      "raw": {
+        "column": "notify_on_deadline",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 62,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_stages"
+      }
+    },
+    {
+      "rawFindingOrdinal": 63,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'assigned' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_assignments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 64,
+      "raw": {
+        "column": "assigned_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_assignments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 65,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_assignments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 66,
+      "raw": {
+        "column": "communication_date",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_communications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 67,
+      "raw": {
+        "column": "is_important",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_communications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 68,
+      "raw": {
+        "column": "requires_followup",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_communications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 69,
+      "raw": {
+        "column": "followup_completed",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_communications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 70,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_communications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 71,
+      "raw": {
+        "column": "reviewed_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_approvals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 72,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "grievance_approvals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 73,
+      "raw": {
+        "column": "is_primary",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "cba_contacts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 74,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "cba_contacts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 75,
+      "raw": {
+        "column": "total_decisions",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "arbitrator_profiles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 76,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "arbitrator_profiles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 77,
+      "raw": {
+        "column": "name",
+        "data": {
+          "columns": [
+            "name"
+          ],
+          "origin": "unique arbitrator_profiles_name_unique"
+        },
+        "detail": "unique arbitrator_profiles_name_unique has no unique constraint or index over (name)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "arbitrator_profiles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 78,
+      "raw": {
+        "column": "click_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "cba_footnotes"
+      }
+    },
+    {
+      "rawFindingOrdinal": 79,
+      "raw": {
+        "column": "is_virtual",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "negotiation_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 80,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'scheduled' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "negotiation_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 81,
+      "raw": {
+        "column": "cancelled",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "negotiation_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 82,
+      "raw": {
+        "column": "is_chief",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "bargaining_team_members"
+      }
+    },
+    {
+      "rawFindingOrdinal": 83,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "bargaining_team_members"
+      }
+    },
+    {
+      "rawFindingOrdinal": 84,
+      "raw": {
+        "column": "start_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "bargaining_team_members"
+      }
+    },
+    {
+      "rawFindingOrdinal": 85,
+      "raw": {
+        "column": "transaction_type",
+        "data": {
+          "from": "varchar(20)",
+          "to": "varchar(50)"
+        },
+        "detail": "ORM varchar(50) vs database character varying(20)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "dues_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 86,
+      "raw": {
+        "column": "enabled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 87,
+      "raw": {
+        "column": "payment_method_type",
+        "detail": "declared default 'card' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 88,
+      "raw": {
+        "column": "frequency",
+        "detail": "declared default 'monthly' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 89,
+      "raw": {
+        "column": "day_of_month",
+        "detail": "declared default '1' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 90,
+      "raw": {
+        "column": "failure_count",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 91,
+      "raw": {
+        "column": "notify_before_payment",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 92,
+      "raw": {
+        "column": "notify_days_before",
+        "detail": "declared default '3' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "autopay_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 93,
+      "raw": {
+        "column": "box_022_income_tax_deducted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t4a_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 94,
+      "raw": {
+        "column": "generated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t4a_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 95,
+      "raw": {
+        "column": "filed_with_cra",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t4a_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 96,
+      "raw": {
+        "column": "delivered_to_member",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t4a_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 97,
+      "raw": {
+        "column": "is_amendment",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t4a_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 98,
+      "raw": {
+        "column": "box_e_quebec_income_tax_deducted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "rl1_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 99,
+      "raw": {
+        "column": "generated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "rl1_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 100,
+      "raw": {
+        "column": "filed_with_revenu_quebec",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "rl1_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 101,
+      "raw": {
+        "column": "delivered_to_member",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "rl1_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 102,
+      "raw": {
+        "column": "is_amendment",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "rl1_tax_slips"
+      }
+    },
+    {
+      "rawFindingOrdinal": 103,
+      "raw": {
+        "column": "t4a_slips_generated",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 104,
+      "raw": {
+        "column": "t4a_total_amount",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 105,
+      "raw": {
+        "column": "t4a_filing_confirmed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 106,
+      "raw": {
+        "column": "rl1_slips_generated",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 107,
+      "raw": {
+        "column": "rl1_total_amount",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 108,
+      "raw": {
+        "column": "rl1_filing_confirmed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 109,
+      "raw": {
+        "column": "slips_delivered_to_members",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 110,
+      "raw": {
+        "column": "compliance_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 111,
+      "raw": {
+        "column": "deadline_missed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 112,
+      "raw": {
+        "column": "tax_year",
+        "data": {
+          "columns": [
+            "tax_year"
+          ],
+          "origin": "unique tax_year_end_processing_tax_year_unique"
+        },
+        "detail": "unique tax_year_end_processing_tax_year_unique has no unique constraint or index over (tax_year)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "tax_year_end_processing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 113,
+      "raw": {
+        "column": "payment_count",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "weekly_threshold_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 114,
+      "raw": {
+        "column": "weekly_total",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "weekly_threshold_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 115,
+      "raw": {
+        "column": "exceeds_threshold",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "weekly_threshold_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 116,
+      "raw": {
+        "column": "threshold_amount",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "weekly_threshold_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 117,
+      "raw": {
+        "column": "requires_t4a",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "weekly_threshold_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 118,
+      "raw": {
+        "column": "requires_rl1",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "weekly_threshold_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 119,
+      "raw": {
+        "column": "enforcement_enabled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 120,
+      "raw": {
+        "column": "mandatory_currency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 121,
+      "raw": {
+        "column": "allow_foreign_currency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 122,
+      "raw": {
+        "column": "fx_rate_source",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 123,
+      "raw": {
+        "column": "fx_rate_update_frequency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 124,
+      "raw": {
+        "column": "t106_filing_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 125,
+      "raw": {
+        "column": "t106_threshold_cad",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 126,
+      "raw": {
+        "column": "source",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "bank_of_canada_rates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 127,
+      "raw": {
+        "column": "data_quality",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "bank_of_canada_rates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 128,
+      "raw": {
+        "column": "imported_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "bank_of_canada_rates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 129,
+      "raw": {
+        "column": "fx_rate_source",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transaction_currency_conversions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 130,
+      "raw": {
+        "column": "exception_approved",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transaction_currency_conversions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 131,
+      "raw": {
+        "column": "conversion_method",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transaction_currency_conversions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 132,
+      "raw": {
+        "column": "attempted_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 133,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "currency_enforcement_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 134,
+      "raw": {
+        "column": "total_foreign_transactions",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t106_filing_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 135,
+      "raw": {
+        "column": "total_cad_equivalent",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t106_filing_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 136,
+      "raw": {
+        "column": "t106_threshold_exceeded",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t106_filing_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 137,
+      "raw": {
+        "column": "t106_filing_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t106_filing_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 138,
+      "raw": {
+        "column": "reportable_transaction_count",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t106_filing_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 139,
+      "raw": {
+        "column": "filing_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "t106_filing_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 140,
+      "raw": {
+        "column": "arms_length_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transfer_pricing_documentation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 141,
+      "raw": {
+        "column": "arms_length_confirmed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transfer_pricing_documentation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 142,
+      "raw": {
+        "column": "documented_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transfer_pricing_documentation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 143,
+      "raw": {
+        "column": "review_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "transfer_pricing_documentation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 144,
+      "raw": {
+        "column": "to_currency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "exchange_rates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 145,
+      "raw": {
+        "column": "data_quality",
+        "detail": "declared default 'official' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "exchange_rates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 146,
+      "raw": {
+        "column": "from_country_code",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cross_border_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 147,
+      "raw": {
+        "column": "cra_reporting_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cross_border_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 148,
+      "raw": {
+        "column": "requires_t106",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cross_border_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 149,
+      "raw": {
+        "column": "t106_filed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cross_border_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 150,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "usage_meters"
+      }
+    },
+    {
+      "rawFindingOrdinal": 151,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "usage_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 152,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "usage_aggregates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 153,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "dunning_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 154,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "dunning_steps"
+      }
+    },
+    {
+      "rawFindingOrdinal": 155,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "dunning_cases"
+      }
+    },
+    {
+      "rawFindingOrdinal": 156,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "fee_settlement_lines"
+      }
+    },
+    {
+      "rawFindingOrdinal": 157,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "pricing_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 158,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "pricing_template_modules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 159,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "pricing_discount_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 160,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "pricing_regional_deployments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 161,
+      "raw": {
+        "column": "policy_enabled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 162,
+      "raw": {
+        "column": "blind_trust_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 163,
+      "raw": {
+        "column": "annual_disclosure_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 164,
+      "raw": {
+        "column": "disclosure_deadline",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 165,
+      "raw": {
+        "column": "significant_interest_threshold",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 166,
+      "raw": {
+        "column": "arms_length_verification_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 167,
+      "raw": {
+        "column": "covered_roles",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 168,
+      "raw": {
+        "column": "review_committee_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 169,
+      "raw": {
+        "column": "minimum_reviewers",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_of_interest_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 170,
+      "raw": {
+        "column": "trust_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "blind_trust_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 171,
+      "raw": {
+        "column": "compliant",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "blind_trust_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 172,
+      "raw": {
+        "column": "user_id",
+        "data": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "unique blind_trust_registry_user_id_unique"
+        },
+        "detail": "unique blind_trust_registry_user_id_unique has no unique constraint or index over (user_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "blind_trust_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 173,
+      "raw": {
+        "column": "recusal_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_disclosures"
+      }
+    },
+    {
+      "rawFindingOrdinal": 174,
+      "raw": {
+        "column": "recusal_documented",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_disclosures"
+      }
+    },
+    {
+      "rawFindingOrdinal": 175,
+      "raw": {
+        "column": "review_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_disclosures"
+      }
+    },
+    {
+      "rawFindingOrdinal": 176,
+      "raw": {
+        "column": "submitted_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_disclosures"
+      }
+    },
+    {
+      "rawFindingOrdinal": 177,
+      "raw": {
+        "column": "overdue",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "conflict_disclosures"
+      }
+    },
+    {
+      "rawFindingOrdinal": 178,
+      "raw": {
+        "column": "relationship_exists",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "arms_length_verification"
+      }
+    },
+    {
+      "rawFindingOrdinal": 179,
+      "raw": {
+        "column": "arms_length_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "arms_length_verification"
+      }
+    },
+    {
+      "rawFindingOrdinal": 180,
+      "raw": {
+        "column": "compliant",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "arms_length_verification"
+      }
+    },
+    {
+      "rawFindingOrdinal": 181,
+      "raw": {
+        "column": "recusal_documented",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "recusal_tracking"
+      }
+    },
+    {
+      "rawFindingOrdinal": 182,
+      "raw": {
+        "column": "title",
+        "data": {
+          "from": "varchar(255)",
+          "to": "varchar(500)"
+        },
+        "detail": "ORM varchar(500) vs database character varying(255)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "voting_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 183,
+      "raw": {
+        "column": "priority",
+        "detail": "declared default 'medium' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 184,
+      "raw": {
+        "column": "delivery_method",
+        "detail": "declared default ARRAY['push'] is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 185,
+      "raw": {
+        "column": "is_read",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 186,
+      "raw": {
+        "column": "sent_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 187,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 188,
+      "raw": {
+        "column": "is_anonymous",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_audit_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 189,
+      "raw": {
+        "column": "chain_valid",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_audit_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 190,
+      "raw": {
+        "column": "audit_metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "voting_audit_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 191,
+      "raw": {
+        "column": "receipt_id",
+        "data": {
+          "columns": [
+            "receipt_id"
+          ],
+          "origin": "unique voting_audit_log_receipt_id_unique"
+        },
+        "detail": "unique voting_audit_log_receipt_id_unique has no unique constraint or index over (receipt_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "voting_audit_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 192,
+      "raw": {
+        "column": "occurred_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "newsletter_engagement"
+      }
+    },
+    {
+      "rawFindingOrdinal": 193,
+      "raw": {
+        "column": "variables",
+        "detail": "declared default ARRAY[]::text[] is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sms_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 194,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sms_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 195,
+      "raw": {
+        "column": "organization_id,name",
+        "data": {
+          "columns": [
+            "organization_id",
+            "name"
+          ],
+          "origin": "unique sms_templates_organization_id_name_unique"
+        },
+        "detail": "unique sms_templates_organization_id_name_unique has no unique constraint or index over (organization_id, name)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "sms_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 196,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "sms_campaign_recipients"
+      }
+    },
+    {
+      "rawFindingOrdinal": 197,
+      "raw": {
+        "column": "campaign_id,phone_number",
+        "data": {
+          "columns": [
+            "campaign_id",
+            "phone_number"
+          ],
+          "origin": "unique sms_campaign_recipients_campaign_id_phone_number_unique"
+        },
+        "detail": "unique sms_campaign_recipients_campaign_id_phone_number_unique has no unique constraint or index over (campaign_id, phone_number)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "sms_campaign_recipients"
+      }
+    },
+    {
+      "rawFindingOrdinal": 198,
+      "raw": {
+        "column": "opted_out_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "sms_opt_outs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 199,
+      "raw": {
+        "column": "organization_id,phone_number",
+        "data": {
+          "columns": [
+            "organization_id",
+            "phone_number"
+          ],
+          "origin": "unique sms_opt_outs_organization_id_phone_number_unique"
+        },
+        "detail": "unique sms_opt_outs_organization_id_phone_number_unique has no unique constraint or index over (organization_id, phone_number)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "sms_opt_outs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 200,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "push_deliveries"
+      }
+    },
+    {
+      "rawFindingOrdinal": 201,
+      "raw": {
+        "column": "retry_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "push_deliveries"
+      }
+    },
+    {
+      "rawFindingOrdinal": 202,
+      "raw": {
+        "column": "notification_id,device_id",
+        "data": {
+          "columns": [
+            "notification_id",
+            "device_id"
+          ],
+          "origin": "unique unique_delivery"
+        },
+        "detail": "unique unique_delivery has no unique constraint or index over (notification_id, device_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "push_deliveries"
+      }
+    },
+    {
+      "rawFindingOrdinal": 203,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "public_content"
+      }
+    },
+    {
+      "rawFindingOrdinal": 204,
+      "raw": {
+        "column": "is_published",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "public_content"
+      }
+    },
+    {
+      "rawFindingOrdinal": 205,
+      "raw": {
+        "column": "slug",
+        "data": {
+          "columns": [
+            "slug"
+          ],
+          "origin": "unique public_content_slug_unique"
+        },
+        "detail": "unique public_content_slug_unique has no unique constraint or index over (slug)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "public_content"
+      }
+    },
+    {
+      "rawFindingOrdinal": 206,
+      "raw": {
+        "column": "newsletter_enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 207,
+      "raw": {
+        "column": "marketing_enabled",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 208,
+      "raw": {
+        "column": "grievance_updates",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 209,
+      "raw": {
+        "column": "training_reminders",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 210,
+      "raw": {
+        "column": "deadline_alerts",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 211,
+      "raw": {
+        "column": "strike_fund_updates",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 212,
+      "raw": {
+        "column": "dues_reminders",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 213,
+      "raw": {
+        "column": "timezone",
+        "detail": "declared default 'UTC' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 214,
+      "raw": {
+        "column": "withdrawn",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "consent_records"
+      }
+    },
+    {
+      "rawFindingOrdinal": 215,
+      "raw": {
+        "column": "access_level",
+        "data": {
+          "from": "varchar(50)",
+          "to": "text"
+        },
+        "detail": "ORM text vs database character varying(50)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "documents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 216,
+      "raw": {
+        "column": "uploaded_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_documents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 217,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_documents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 218,
+      "raw": {
+        "column": "is_expired",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_documents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 219,
+      "raw": {
+        "column": "verified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_documents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 220,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "signature_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 221,
+      "raw": {
+        "column": "completed_signatures",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "signature_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 222,
+      "raw": {
+        "column": "reminder_frequency_days",
+        "detail": "declared default 3 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "signature_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 223,
+      "raw": {
+        "column": "auto_reminders_enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "signature_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 224,
+      "raw": {
+        "column": "external_envelope_id",
+        "data": {
+          "columns": [
+            "external_envelope_id"
+          ],
+          "origin": "unique signature_workflows_external_envelope_id_unique"
+        },
+        "detail": "unique signature_workflows_external_envelope_id_unique has no unique constraint or index over (external_envelope_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "signature_workflows"
+      }
+    },
+    {
+      "rawFindingOrdinal": 225,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "signers"
+      }
+    },
+    {
+      "rawFindingOrdinal": 226,
+      "raw": {
+        "column": "reminder_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "signers"
+      }
+    },
+    {
+      "rawFindingOrdinal": 227,
+      "raw": {
+        "column": "timestamp",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "signature_audit_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 228,
+      "raw": {
+        "column": "is_verified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "signature_verification"
+      }
+    },
+    {
+      "rawFindingOrdinal": 229,
+      "raw": {
+        "column": "tamper_detected",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "signature_verification"
+      }
+    },
+    {
+      "rawFindingOrdinal": 230,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'invited' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "event_attendees"
+      }
+    },
+    {
+      "rawFindingOrdinal": 231,
+      "raw": {
+        "column": "is_optional",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "event_attendees"
+      }
+    },
+    {
+      "rawFindingOrdinal": 232,
+      "raw": {
+        "column": "is_organizer",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "event_attendees"
+      }
+    },
+    {
+      "rawFindingOrdinal": 233,
+      "raw": {
+        "column": "notification_sent",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "event_attendees"
+      }
+    },
+    {
+      "rawFindingOrdinal": 234,
+      "raw": {
+        "column": "reminder_type",
+        "detail": "declared default 'notification' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "event_reminders"
+      }
+    },
+    {
+      "rawFindingOrdinal": 235,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'pending' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "event_reminders"
+      }
+    },
+    {
+      "rawFindingOrdinal": 236,
+      "raw": {
+        "column": "affected_user_count",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "privacy_breaches"
+      }
+    },
+    {
+      "rawFindingOrdinal": 237,
+      "raw": {
+        "column": "user_notification_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "privacy_breaches"
+      }
+    },
+    {
+      "rawFindingOrdinal": 238,
+      "raw": {
+        "column": "regulator_notification_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "privacy_breaches"
+      }
+    },
+    {
+      "rawFindingOrdinal": 239,
+      "raw": {
+        "column": "deadline_met",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "privacy_breaches"
+      }
+    },
+    {
+      "rawFindingOrdinal": 240,
+      "raw": {
+        "column": "executed_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_anonymization_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 241,
+      "raw": {
+        "column": "can_reverse",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_anonymization_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 242,
+      "raw": {
+        "column": "on_reserve_storage_enabled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "band_councils"
+      }
+    },
+    {
+      "rawFindingOrdinal": 243,
+      "raw": {
+        "column": "data_residency_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "band_councils"
+      }
+    },
+    {
+      "rawFindingOrdinal": 244,
+      "raw": {
+        "column": "third_party_access_allowed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "band_councils"
+      }
+    },
+    {
+      "rawFindingOrdinal": 245,
+      "raw": {
+        "column": "aggregation_allowed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "band_councils"
+      }
+    },
+    {
+      "rawFindingOrdinal": 246,
+      "raw": {
+        "column": "band_number",
+        "data": {
+          "columns": [
+            "band_number"
+          ],
+          "origin": "unique band_councils_band_number_unique"
+        },
+        "detail": "unique band_councils_band_number_unique has no unique constraint or index over (band_number)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "band_councils"
+      }
+    },
+    {
+      "rawFindingOrdinal": 247,
+      "raw": {
+        "column": "restricted_to_members",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "band_council_consent"
+      }
+    },
+    {
+      "rawFindingOrdinal": 248,
+      "raw": {
+        "column": "anonymization_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "band_council_consent"
+      }
+    },
+    {
+      "rawFindingOrdinal": 249,
+      "raw": {
+        "column": "cultural_data_sensitivity",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 250,
+      "raw": {
+        "column": "traditional_knowledge_holder",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 251,
+      "raw": {
+        "column": "elder_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 252,
+      "raw": {
+        "column": "data_control_preference",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 253,
+      "raw": {
+        "column": "allow_aggregation",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 254,
+      "raw": {
+        "column": "allow_third_party_access",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 255,
+      "raw": {
+        "column": "on_reserve_data_only",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 256,
+      "raw": {
+        "column": "user_id",
+        "data": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "unique indigenous_member_data_user_id_unique"
+        },
+        "detail": "unique indigenous_member_data_user_id_unique has no unique constraint or index over (user_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "indigenous_member_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 257,
+      "raw": {
+        "column": "anonymization_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_data_sharing_agreements"
+      }
+    },
+    {
+      "rawFindingOrdinal": 258,
+      "raw": {
+        "column": "auto_renewal",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_data_sharing_agreements"
+      }
+    },
+    {
+      "rawFindingOrdinal": 259,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "indigenous_data_sharing_agreements"
+      }
+    },
+    {
+      "rawFindingOrdinal": 260,
+      "raw": {
+        "column": "gender_restricted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "traditional_knowledge_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 261,
+      "raw": {
+        "column": "age_restricted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "traditional_knowledge_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 262,
+      "raw": {
+        "column": "public_access",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "traditional_knowledge_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 263,
+      "raw": {
+        "column": "member_only_access",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "traditional_knowledge_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 264,
+      "raw": {
+        "column": "elder_approval_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "traditional_knowledge_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 265,
+      "raw": {
+        "column": "requires_lmbp",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "foreign_workers"
+      }
+    },
+    {
+      "rawFindingOrdinal": 266,
+      "raw": {
+        "column": "lmbp_letter_generated",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "foreign_workers"
+      }
+    },
+    {
+      "rawFindingOrdinal": 267,
+      "raw": {
+        "column": "compliance_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "foreign_workers"
+      }
+    },
+    {
+      "rawFindingOrdinal": 268,
+      "raw": {
+        "column": "compliance_status",
+        "detail": "declared default 'active' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lmbp_letters"
+      }
+    },
+    {
+      "rawFindingOrdinal": 269,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "gss_applications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 270,
+      "raw": {
+        "column": "total_meetings",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mentorships"
+      }
+    },
+    {
+      "rawFindingOrdinal": 271,
+      "raw": {
+        "column": "completion_percentage",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mentorships"
+      }
+    },
+    {
+      "rawFindingOrdinal": 272,
+      "raw": {
+        "column": "canadian_worker_trained",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "mentorships"
+      }
+    },
+    {
+      "rawFindingOrdinal": 273,
+      "raw": {
+        "column": "knowledge_transfer_documented",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "mentorships"
+      }
+    },
+    {
+      "rawFindingOrdinal": 274,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "mentorships"
+      }
+    },
+    {
+      "rawFindingOrdinal": 275,
+      "raw": {
+        "column": "triggered_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lmbp_compliance_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 276,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lmbp_compliance_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 277,
+      "raw": {
+        "column": "email_sent",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lmbp_compliance_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 278,
+      "raw": {
+        "column": "dashboard_notified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lmbp_compliance_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 279,
+      "raw": {
+        "column": "submitted_to_ircc",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lmbp_compliance_reports"
+      }
+    },
+    {
+      "rawFindingOrdinal": 280,
+      "raw": {
+        "column": "encryption_algorithm",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "swiss_cold_storage"
+      }
+    },
+    {
+      "rawFindingOrdinal": 281,
+      "raw": {
+        "column": "access_requires_multi_sig",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "swiss_cold_storage"
+      }
+    },
+    {
+      "rawFindingOrdinal": 282,
+      "raw": {
+        "column": "minimum_signatures",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "swiss_cold_storage"
+      }
+    },
+    {
+      "rawFindingOrdinal": 283,
+      "raw": {
+        "column": "total_key_holders",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "swiss_cold_storage"
+      }
+    },
+    {
+      "rawFindingOrdinal": 284,
+      "raw": {
+        "column": "shamir_threshold",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_system"
+      }
+    },
+    {
+      "rawFindingOrdinal": 285,
+      "raw": {
+        "column": "shamir_total_shares",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_system"
+      }
+    },
+    {
+      "rawFindingOrdinal": 286,
+      "raw": {
+        "column": "testing_frequency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_system"
+      }
+    },
+    {
+      "rawFindingOrdinal": 287,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_system"
+      }
+    },
+    {
+      "rawFindingOrdinal": 288,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "disaster_recovery_drills"
+      }
+    },
+    {
+      "rawFindingOrdinal": 289,
+      "raw": {
+        "column": "recovery_time_objective_met",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "disaster_recovery_drills"
+      }
+    },
+    {
+      "rawFindingOrdinal": 290,
+      "raw": {
+        "column": "break_glass_training_completed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "key_holder_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 291,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "key_holder_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 292,
+      "raw": {
+        "column": "user_id",
+        "data": {
+          "columns": [
+            "user_id"
+          ],
+          "origin": "unique key_holder_registry_user_id_unique"
+        },
+        "detail": "unique key_holder_registry_user_id_unique has no unique constraint or index over (user_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "key_holder_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 293,
+      "raw": {
+        "column": "severity_level",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "emergency_declarations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 294,
+      "raw": {
+        "column": "affected_member_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "emergency_declarations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 295,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "emergency_declarations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 296,
+      "raw": {
+        "column": "notification_sent",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "emergency_declarations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 297,
+      "raw": {
+        "column": "break_glass_activated",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "emergency_declarations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 298,
+      "raw": {
+        "column": "required_signatures",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_activations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 299,
+      "raw": {
+        "column": "signatures_received",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_activations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 300,
+      "raw": {
+        "column": "swiss_cold_storage_accessed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "break_glass_activations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 301,
+      "raw": {
+        "column": "accessible_by_employer",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_classification_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 302,
+      "raw": {
+        "column": "accessible_by_union",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_classification_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 303,
+      "raw": {
+        "column": "requires_justification",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_classification_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 304,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_classification_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 305,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "data_classification_registry"
+      }
+    },
+    {
+      "rawFindingOrdinal": 306,
+      "raw": {
+        "column": "access_permitted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_access_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 307,
+      "raw": {
+        "column": "justification_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_access_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 308,
+      "raw": {
+        "column": "requires_approval",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_access_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 309,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_access_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 310,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_access_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 311,
+      "raw": {
+        "column": "attempt_timestamp",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "employer_access_attempts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 312,
+      "raw": {
+        "column": "access_granted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "employer_access_attempts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 313,
+      "raw": {
+        "column": "flagged_for_review",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "employer_access_attempts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 314,
+      "raw": {
+        "column": "request_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "access_justification_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 315,
+      "raw": {
+        "column": "request_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "access_justification_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 316,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "access_justification_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 317,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "access_justification_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 318,
+      "raw": {
+        "column": "union_only_flag",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "union_only_data_tags"
+      }
+    },
+    {
+      "rawFindingOrdinal": 319,
+      "raw": {
+        "column": "employer_access_blocked",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "union_only_data_tags"
+      }
+    },
+    {
+      "rawFindingOrdinal": 320,
+      "raw": {
+        "column": "classification_level",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "union_only_data_tags"
+      }
+    },
+    {
+      "rawFindingOrdinal": 321,
+      "raw": {
+        "column": "tagged_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "union_only_data_tags"
+      }
+    },
+    {
+      "rawFindingOrdinal": 322,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "union_only_data_tags"
+      }
+    },
+    {
+      "rawFindingOrdinal": 323,
+      "raw": {
+        "column": "violation_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 324,
+      "raw": {
+        "column": "system_detected",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 325,
+      "raw": {
+        "column": "incident_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 326,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 327,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 328,
+      "raw": {
+        "column": "audit_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_compliance_audit"
+      }
+    },
+    {
+      "rawFindingOrdinal": 329,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "firewall_compliance_audit"
+      }
+    },
+    {
+      "rawFindingOrdinal": 330,
+      "raw": {
+        "column": "account_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 331,
+      "raw": {
+        "column": "country",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 332,
+      "raw": {
+        "column": "currency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 333,
+      "raw": {
+        "column": "separate_account",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 334,
+      "raw": {
+        "column": "trust_account_designation",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 335,
+      "raw": {
+        "column": "account_verified",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 336,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 337,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "stripe_connect_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 338,
+      "raw": {
+        "column": "enforce_strict_separation",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_classification_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 339,
+      "raw": {
+        "column": "allow_operational_fallback",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_classification_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 340,
+      "raw": {
+        "column": "require_trust_account",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_classification_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 341,
+      "raw": {
+        "column": "automatic_classification",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_classification_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 342,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_classification_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 343,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_classification_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 344,
+      "raw": {
+        "column": "routing_mandatory",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_routing_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 345,
+      "raw": {
+        "column": "allow_fallback",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_routing_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 346,
+      "raw": {
+        "column": "routing_priority",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_routing_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 347,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_routing_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 348,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "payment_routing_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 349,
+      "raw": {
+        "column": "transaction_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "separated_payment_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 350,
+      "raw": {
+        "column": "payment_currency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "separated_payment_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 351,
+      "raw": {
+        "column": "separation_enforced",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "separated_payment_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 352,
+      "raw": {
+        "column": "correct_account_used",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "separated_payment_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 353,
+      "raw": {
+        "column": "payment_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "separated_payment_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 354,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "separated_payment_transactions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 355,
+      "raw": {
+        "column": "violation_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "whiplash_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 356,
+      "raw": {
+        "column": "correction_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "whiplash_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 357,
+      "raw": {
+        "column": "violation_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "whiplash_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 358,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "whiplash_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 359,
+      "raw": {
+        "column": "updated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "whiplash_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 360,
+      "raw": {
+        "column": "audit_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "strike_fund_payment_audit"
+      }
+    },
+    {
+      "rawFindingOrdinal": 361,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "strike_fund_payment_audit"
+      }
+    },
+    {
+      "rawFindingOrdinal": 362,
+      "raw": {
+        "column": "reconciliation_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "account_balance_reconciliation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 363,
+      "raw": {
+        "column": "reconciliation_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "account_balance_reconciliation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 364,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "account_balance_reconciliation"
+      }
+    },
+    {
+      "rawFindingOrdinal": 365,
+      "raw": {
+        "column": "audit_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "whiplash_prevention_audit"
+      }
+    },
+    {
+      "rawFindingOrdinal": 366,
+      "raw": {
+        "column": "requires_renewal",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "certification_types"
+      }
+    },
+    {
+      "rawFindingOrdinal": 367,
+      "raw": {
+        "column": "continuing_education_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "certification_types"
+      }
+    },
+    {
+      "rawFindingOrdinal": 368,
+      "raw": {
+        "column": "mandatory",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "certification_types"
+      }
+    },
+    {
+      "rawFindingOrdinal": 369,
+      "raw": {
+        "column": "certification_code",
+        "data": {
+          "columns": [
+            "certification_code"
+          ],
+          "origin": "unique certification_types_certification_code_unique"
+        },
+        "detail": "unique certification_types_certification_code_unique has no unique constraint or index over (certification_code)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "certification_types"
+      }
+    },
+    {
+      "rawFindingOrdinal": 370,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "staff_certifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 371,
+      "raw": {
+        "column": "compliant",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "staff_certifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 372,
+      "raw": {
+        "column": "renewal_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "license_renewals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 373,
+      "raw": {
+        "column": "ce_requirements_met",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "license_renewals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 374,
+      "raw": {
+        "column": "fee_paid",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "license_renewals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 375,
+      "raw": {
+        "column": "application_complete",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "license_renewals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 376,
+      "raw": {
+        "column": "alert_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "certification_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 377,
+      "raw": {
+        "column": "notification_sent",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "certification_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 378,
+      "raw": {
+        "column": "resolved",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "certification_alerts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 379,
+      "raw": {
+        "column": "report_format",
+        "detail": "declared default 'pdf' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "certification_compliance_reports"
+      }
+    },
+    {
+      "rawFindingOrdinal": 380,
+      "raw": {
+        "column": "assessment_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_saq_assessments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 381,
+      "raw": {
+        "column": "sqa_level",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_saq_assessments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 382,
+      "raw": {
+        "column": "overall_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_saq_assessments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 383,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "pci_dss_saq_assessments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 384,
+      "raw": {
+        "column": "compliance_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_requirements"
+      }
+    },
+    {
+      "rawFindingOrdinal": 385,
+      "raw": {
+        "column": "scan_date",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_quarterly_scans"
+      }
+    },
+    {
+      "rawFindingOrdinal": 386,
+      "raw": {
+        "column": "scan_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_quarterly_scans"
+      }
+    },
+    {
+      "rawFindingOrdinal": 387,
+      "raw": {
+        "column": "vulnerabilities_found",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_quarterly_scans"
+      }
+    },
+    {
+      "rawFindingOrdinal": 388,
+      "raw": {
+        "column": "critical_issues",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_quarterly_scans"
+      }
+    },
+    {
+      "rawFindingOrdinal": 389,
+      "raw": {
+        "column": "rotated_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "pci_dss_encryption_keys"
+      }
+    },
+    {
+      "rawFindingOrdinal": 390,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "pci_dss_encryption_keys"
+      }
+    },
+    {
+      "rawFindingOrdinal": 391,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lrb_agreements"
+      }
+    },
+    {
+      "rawFindingOrdinal": 392,
+      "raw": {
+        "column": "started_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 393,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 394,
+      "raw": {
+        "column": "pages_processed",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 395,
+      "raw": {
+        "column": "agreements_found",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 396,
+      "raw": {
+        "column": "agreements_inserted",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 397,
+      "raw": {
+        "column": "agreements_updated",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 398,
+      "raw": {
+        "column": "agreements_failed",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 399,
+      "raw": {
+        "column": "sync_type",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 400,
+      "raw": {
+        "column": "sync_id",
+        "data": {
+          "columns": [
+            "sync_id"
+          ],
+          "origin": "unique lrb_sync_log_sync_id_unique"
+        },
+        "detail": "unique lrb_sync_log_sync_id_unique has no unique constraint or index over (sync_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "lrb_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 401,
+      "raw": {
+        "column": "cited_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "precedent_citations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 402,
+      "raw": {
+        "column": "last_synced_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "external_document_sites"
+      }
+    },
+    {
+      "rawFindingOrdinal": 403,
+      "raw": {
+        "column": "org_id,external_provider,external_id",
+        "data": {
+          "columns": [
+            "org_id",
+            "external_provider",
+            "external_id"
+          ],
+          "origin": "unique unique_doc_site"
+        },
+        "detail": "unique unique_doc_site has no unique constraint or index over (org_id, external_provider, external_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "external_document_sites"
+      }
+    },
+    {
+      "rawFindingOrdinal": 404,
+      "raw": {
+        "column": "last_synced_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "external_document_libraries"
+      }
+    },
+    {
+      "rawFindingOrdinal": 405,
+      "raw": {
+        "column": "org_id,external_provider,external_id",
+        "data": {
+          "columns": [
+            "org_id",
+            "external_provider",
+            "external_id"
+          ],
+          "origin": "unique unique_doc_library"
+        },
+        "detail": "unique unique_doc_library has no unique constraint or index over (org_id, external_provider, external_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "external_document_libraries"
+      }
+    },
+    {
+      "rawFindingOrdinal": 406,
+      "raw": {
+        "column": "is_folder",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "external_document_files"
+      }
+    },
+    {
+      "rawFindingOrdinal": 407,
+      "raw": {
+        "column": "last_synced_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "external_document_files"
+      }
+    },
+    {
+      "rawFindingOrdinal": 408,
+      "raw": {
+        "column": "org_id,external_provider,external_id",
+        "data": {
+          "columns": [
+            "org_id",
+            "external_provider",
+            "external_id"
+          ],
+          "origin": "unique unique_doc_file"
+        },
+        "detail": "unique unique_doc_file has no unique constraint or index over (org_id, external_provider, external_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "external_document_files"
+      }
+    },
+    {
+      "rawFindingOrdinal": 409,
+      "raw": {
+        "column": "last_synced_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "external_document_permissions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 410,
+      "raw": {
+        "column": "org_id,external_provider,external_id",
+        "data": {
+          "columns": [
+            "org_id",
+            "external_provider",
+            "external_id"
+          ],
+          "origin": "unique unique_doc_permission"
+        },
+        "detail": "unique unique_doc_permission has no unique constraint or index over (org_id, external_provider, external_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "external_document_permissions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 411,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "cba_intel_freshness_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 412,
+      "raw": {
+        "column": "current_spend_usd",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ai_budgets"
+      }
+    },
+    {
+      "rawFindingOrdinal": 413,
+      "raw": {
+        "column": "alert_threshold",
+        "detail": "declared default '0.80' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ai_budgets"
+      }
+    },
+    {
+      "rawFindingOrdinal": 414,
+      "raw": {
+        "column": "hard_limit",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ai_budgets"
+      }
+    },
+    {
+      "rawFindingOrdinal": 415,
+      "raw": {
+        "column": "higher_is_better",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "benchmark_categories"
+      }
+    },
+    {
+      "rawFindingOrdinal": 416,
+      "raw": {
+        "column": "display_order",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "benchmark_categories"
+      }
+    },
+    {
+      "rawFindingOrdinal": 417,
+      "raw": {
+        "column": "is_active",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "benchmark_categories"
+      }
+    },
+    {
+      "rawFindingOrdinal": 418,
+      "raw": {
+        "column": "created_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "benchmark_categories"
+      }
+    },
+    {
+      "rawFindingOrdinal": 419,
+      "raw": {
+        "column": "credit_amount",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "automation_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 420,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "automation_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 421,
+      "raw": {
+        "column": "trigger_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "automation_rules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 422,
+      "raw": {
+        "column": "data_hash",
+        "data": {
+          "from": "varchar(255)",
+          "to": "text"
+        },
+        "detail": "ORM varchar vs database character varying(255)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 423,
+      "raw": {
+        "column": "started_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 424,
+      "raw": {
+        "column": "records_inserted",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 425,
+      "raw": {
+        "column": "records_updated",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 426,
+      "raw": {
+        "column": "token_refreshed",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 427,
+      "raw": {
+        "column": "synced_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 428,
+      "raw": {
+        "column": "sync_id",
+        "data": {
+          "columns": [
+            "sync_id"
+          ],
+          "origin": "unique clc_sync_log_sync_id_unique"
+        },
+        "detail": "unique clc_sync_log_sync_id_unique has no unique constraint or index over (sync_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "clc_sync_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 429,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "clc_webhook_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 430,
+      "raw": {
+        "column": "received_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_webhook_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 431,
+      "raw": {
+        "column": "retry_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_webhook_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 432,
+      "raw": {
+        "column": "requires_manual_review",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_webhook_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 433,
+      "raw": {
+        "column": "webhook_id",
+        "data": {
+          "columns": [
+            "webhook_id"
+          ],
+          "origin": "unique clc_webhook_log_webhook_id_unique"
+        },
+        "detail": "unique clc_webhook_log_webhook_id_unique has no unique constraint or index over (webhook_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "clc_webhook_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 434,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "audit_security.audit_logs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 435,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "audit_security.security_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 436,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "audit_security.failed_login_attempts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 437,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "audit_security.rate_limit_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 438,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "user_uuid_mapping"
+      }
+    },
+    {
+      "rawFindingOrdinal": 439,
+      "raw": {
+        "column": "delivery_methods",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "alert_recipients"
+      }
+    },
+    {
+      "rawFindingOrdinal": 440,
+      "raw": {
+        "column": "org_id",
+        "data": {
+          "columns": [
+            "org_id"
+          ],
+          "origin": "primary key"
+        },
+        "detail": "primary key has no unique constraint or index over (org_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "shopify_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 441,
+      "raw": {
+        "column": "points_value",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 442,
+      "raw": {
+        "column": "monetary_value",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 443,
+      "raw": {
+        "column": "currency",
+        "detail": "declared default 'CAD' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 444,
+      "raw": {
+        "column": "use_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 445,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 446,
+      "raw": {
+        "column": "requires_approval",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 447,
+      "raw": {
+        "column": "total_awarded",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 448,
+      "raw": {
+        "column": "total_value_awarded",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_templates"
+      }
+    },
+    {
+      "rawFindingOrdinal": 449,
+      "raw": {
+        "column": "points_awarded",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 450,
+      "raw": {
+        "column": "monetary_value",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 451,
+      "raw": {
+        "column": "badge_awarded",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 452,
+      "raw": {
+        "column": "visibility",
+        "detail": "declared default 'public' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "award_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 453,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "award_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 454,
+      "raw": {
+        "column": "awarded_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "award_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 455,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "budget_reservations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 456,
+      "raw": {
+        "column": "allow_federation_sharing",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 457,
+      "raw": {
+        "column": "allow_sector_sharing",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 458,
+      "raw": {
+        "column": "allow_province_sharing",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 459,
+      "raw": {
+        "column": "allow_congress_sharing",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 460,
+      "raw": {
+        "column": "auto_share_clauses",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 461,
+      "raw": {
+        "column": "auto_share_precedents",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 462,
+      "raw": {
+        "column": "require_anonymization",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 463,
+      "raw": {
+        "column": "default_sharing_level",
+        "detail": "declared default 'private' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 464,
+      "raw": {
+        "column": "sharing_approval_required",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 465,
+      "raw": {
+        "column": "sharing_approver_role",
+        "detail": "declared default 'admin' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 466,
+      "raw": {
+        "column": "organization_id",
+        "data": {
+          "columns": [
+            "organization_id"
+          ],
+          "origin": "unique organization_sharing_settings_organization_id_unique"
+        },
+        "detail": "unique organization_sharing_settings_organization_id_unique has no unique constraint or index over (organization_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "organization_sharing_settings"
+      }
+    },
+    {
+      "rawFindingOrdinal": 467,
+      "raw": {
+        "column": "currency",
+        "detail": "declared default 'CAD' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "donations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 468,
+      "raw": {
+        "column": "is_recurring",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "donations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 469,
+      "raw": {
+        "column": "is_anonymous",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "donations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 470,
+      "raw": {
+        "column": "custom_data",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "donations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 471,
+      "raw": {
+        "column": "payment_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "donations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 472,
+      "raw": {
+        "column": "receipt_sent",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "donations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 473,
+      "raw": {
+        "column": "receipt_number",
+        "data": {
+          "columns": [
+            "receipt_number"
+          ],
+          "origin": "unique donation_receipts_receipt_number_unique"
+        },
+        "detail": "unique donation_receipts_receipt_number_unique has no unique constraint or index over (receipt_number)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "donation_receipts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 474,
+      "raw": {
+        "column": "organization_id,receipt_number",
+        "data": {
+          "columns": [
+            "organization_id",
+            "receipt_number"
+          ],
+          "origin": "unique index donation_receipts_organization_number_unique"
+        },
+        "detail": "unique index donation_receipts_organization_number_unique has no unique constraint or index over (organization_id, receipt_number)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "donation_receipts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 475,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "sync_jobs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 476,
+      "raw": {
+        "column": "records_processed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "sync_jobs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 477,
+      "raw": {
+        "column": "records_succeeded",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "sync_jobs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 478,
+      "raw": {
+        "column": "records_failed",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "sync_jobs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 479,
+      "raw": {
+        "column": "timestamp",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "financial_audit_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 480,
+      "raw": {
+        "column": "currency",
+        "detail": "declared default 'CAD' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_per_capita_benchmarks"
+      }
+    },
+    {
+      "rawFindingOrdinal": 481,
+      "raw": {
+        "column": "is_verified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_per_capita_benchmarks"
+      }
+    },
+    {
+      "rawFindingOrdinal": 482,
+      "raw": {
+        "column": "source",
+        "detail": "declared default 'clc_partnership' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_per_capita_benchmarks"
+      }
+    },
+    {
+      "rawFindingOrdinal": 483,
+      "raw": {
+        "column": "source",
+        "detail": "declared default 'clc_partnership' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_union_density"
+      }
+    },
+    {
+      "rawFindingOrdinal": 484,
+      "raw": {
+        "column": "source",
+        "detail": "declared default 'clc_partnership' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_bargaining_trends"
+      }
+    },
+    {
+      "rawFindingOrdinal": 485,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_oauth_tokens"
+      }
+    },
+    {
+      "rawFindingOrdinal": 486,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "clc_chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 487,
+      "raw": {
+        "column": "account_code",
+        "data": {
+          "columns": [
+            "account_code"
+          ],
+          "origin": "unique clc_chart_of_accounts_account_code_key"
+        },
+        "detail": "unique clc_chart_of_accounts_account_code_key has no unique constraint or index over (account_code)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "clc_chart_of_accounts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 488,
+      "raw": {
+        "column": "is_primary",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_contacts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 489,
+      "raw": {
+        "column": "receive_reminders",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_contacts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 490,
+      "raw": {
+        "column": "receive_reports",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_contacts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 491,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "organization_contacts"
+      }
+    },
+    {
+      "rawFindingOrdinal": 492,
+      "raw": {
+        "column": "success_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "notification_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 493,
+      "raw": {
+        "column": "failure_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "notification_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 494,
+      "raw": {
+        "column": "sent_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "notification_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 495,
+      "raw": {
+        "column": "address_type",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "international_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 496,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "international_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 497,
+      "raw": {
+        "column": "is_validated",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "international_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 498,
+      "raw": {
+        "column": "is_standardized",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "international_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 499,
+      "raw": {
+        "column": "is_primary",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "international_addresses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 500,
+      "raw": {
+        "column": "locality_label",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 501,
+      "raw": {
+        "column": "administrative_area_label",
+        "detail": "declared default 'State' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 502,
+      "raw": {
+        "column": "postal_code_label",
+        "detail": "declared default 'Postal Code' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 503,
+      "raw": {
+        "column": "postal_code_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 504,
+      "raw": {
+        "column": "has_subdivisions",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 505,
+      "raw": {
+        "column": "geocoding_supported",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 506,
+      "raw": {
+        "column": "standardization_available",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "country_address_formats"
+      }
+    },
+    {
+      "rawFindingOrdinal": 507,
+      "raw": {
+        "column": "hit_count",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "address_validation_cache"
+      }
+    },
+    {
+      "rawFindingOrdinal": 508,
+      "raw": {
+        "column": "last_hit_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "address_validation_cache"
+      }
+    },
+    {
+      "rawFindingOrdinal": 509,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "address_validation_cache"
+      }
+    },
+    {
+      "rawFindingOrdinal": 510,
+      "raw": {
+        "column": "policy_enabled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 511,
+      "raw": {
+        "column": "fmv_verification_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 512,
+      "raw": {
+        "column": "competitive_bidding_threshold",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 513,
+      "raw": {
+        "column": "minimum_bids_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 514,
+      "raw": {
+        "column": "cpi_escalator_enabled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 515,
+      "raw": {
+        "column": "cpi_update_frequency",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 516,
+      "raw": {
+        "column": "cpi_base_year",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 517,
+      "raw": {
+        "column": "appraisal_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 518,
+      "raw": {
+        "column": "appraisal_threshold",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_policy"
+      }
+    },
+    {
+      "rawFindingOrdinal": 519,
+      "raw": {
+        "column": "base_year",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cpi_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 520,
+      "raw": {
+        "column": "source",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cpi_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 521,
+      "raw": {
+        "column": "data_quality",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cpi_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 522,
+      "raw": {
+        "column": "imported_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cpi_data"
+      }
+    },
+    {
+      "rawFindingOrdinal": 523,
+      "raw": {
+        "column": "cpi_adjusted",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_benchmarks"
+      }
+    },
+    {
+      "rawFindingOrdinal": 524,
+      "raw": {
+        "column": "requested_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 525,
+      "raw": {
+        "column": "budget_approved",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 526,
+      "raw": {
+        "column": "procurement_method",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 527,
+      "raw": {
+        "column": "minimum_bids_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 528,
+      "raw": {
+        "column": "bids_received",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 529,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 530,
+      "raw": {
+        "column": "request_number",
+        "data": {
+          "columns": [
+            "request_number"
+          ],
+          "origin": "unique procurement_requests_request_number_unique"
+        },
+        "detail": "unique procurement_requests_request_number_unique has no unique constraint or index over (request_number)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "procurement_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 531,
+      "raw": {
+        "column": "within_fmv_range",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_bids"
+      }
+    },
+    {
+      "rawFindingOrdinal": 532,
+      "raw": {
+        "column": "bid_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_bids"
+      }
+    },
+    {
+      "rawFindingOrdinal": 533,
+      "raw": {
+        "column": "submitted_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "procurement_bids"
+      }
+    },
+    {
+      "rawFindingOrdinal": 534,
+      "raw": {
+        "column": "adjustment_approved",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "cpi_adjusted_pricing"
+      }
+    },
+    {
+      "rawFindingOrdinal": 535,
+      "raw": {
+        "column": "severity",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 536,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 537,
+      "raw": {
+        "column": "detected_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "fmv_violations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 538,
+      "raw": {
+        "column": "wcag_version",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 539,
+      "raw": {
+        "column": "conformance_level",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 540,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 541,
+      "raw": {
+        "column": "total_issues",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 542,
+      "raw": {
+        "column": "critical_issues",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 543,
+      "raw": {
+        "column": "serious_issues",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 544,
+      "raw": {
+        "column": "moderate_issues",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 545,
+      "raw": {
+        "column": "minor_issues",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 546,
+      "raw": {
+        "column": "pages_scanned",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 547,
+      "raw": {
+        "column": "elements_scanned",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_audits"
+      }
+    },
+    {
+      "rawFindingOrdinal": 548,
+      "raw": {
+        "column": "affects_screen_readers",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 549,
+      "raw": {
+        "column": "affects_keyboard_nav",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 550,
+      "raw": {
+        "column": "affects_color_blindness",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 551,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 552,
+      "raw": {
+        "column": "priority",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 553,
+      "raw": {
+        "column": "first_seen_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 554,
+      "raw": {
+        "column": "last_seen_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 555,
+      "raw": {
+        "column": "occurrence_count",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "accessibility_issues"
+      }
+    },
+    {
+      "rawFindingOrdinal": 556,
+      "raw": {
+        "column": "wcag_version",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "wcag_success_criteria"
+      }
+    },
+    {
+      "rawFindingOrdinal": 557,
+      "raw": {
+        "column": "is_internal",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ticket_comments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 558,
+      "raw": {
+        "column": "is_automated",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ticket_comments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 559,
+      "raw": {
+        "column": "attachments",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ticket_comments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 560,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "ticket_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 561,
+      "raw": {
+        "column": "is_active",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sla_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 562,
+      "raw": {
+        "column": "is_default",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sla_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 563,
+      "raw": {
+        "column": "business_hours_only",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sla_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 564,
+      "raw": {
+        "column": "timezone",
+        "detail": "declared default 'UTC' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sla_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 565,
+      "raw": {
+        "column": "escalation_enabled",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sla_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 566,
+      "raw": {
+        "column": "title",
+        "data": {
+          "from": "varchar(255)",
+          "to": "varchar(500)"
+        },
+        "detail": "ORM varchar(500) vs database character varying(255)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 567,
+      "raw": {
+        "column": "tags",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 568,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 569,
+      "raw": {
+        "column": "visibility",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 570,
+      "raw": {
+        "column": "view_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 571,
+      "raw": {
+        "column": "helpful_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 572,
+      "raw": {
+        "column": "not_helpful_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 573,
+      "raw": {
+        "column": "meta_keywords",
+        "detail": "declared default '[]'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 574,
+      "raw": {
+        "column": "version",
+        "detail": "declared default 1 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 575,
+      "raw": {
+        "column": "slug",
+        "data": {
+          "columns": [
+            "slug"
+          ],
+          "origin": "unique knowledge_base_articles_slug_unique"
+        },
+        "detail": "unique knowledge_base_articles_slug_unique has no unique constraint or index over (slug)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "knowledge_base_articles"
+      }
+    },
+    {
+      "rawFindingOrdinal": 576,
+      "raw": {
+        "column": "verified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 577,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "webhook_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 578,
+      "raw": {
+        "column": "received_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 579,
+      "raw": {
+        "column": "enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "integration_sync_schedules"
+      }
+    },
+    {
+      "rawFindingOrdinal": 580,
+      "raw": {
+        "column": "duration_minutes",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "exit_interview_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 581,
+      "raw": {
+        "column": "per_capita_rate",
+        "data": {
+          "from": "numeric(19,2)",
+          "to": "numeric(21,4)"
+        },
+        "detail": "ORM numeric(10, 4) vs database numeric(19,2)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 582,
+      "raw": {
+        "column": "currency",
+        "detail": "declared default 'CAD' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 583,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'pending' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 584,
+      "raw": {
+        "column": "payment_status",
+        "detail": "declared default 'unpaid' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 585,
+      "raw": {
+        "column": "amount_paid",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 586,
+      "raw": {
+        "column": "approval_status",
+        "detail": "declared default 'draft' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 587,
+      "raw": {
+        "column": "late_fee_amount",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 588,
+      "raw": {
+        "column": "adjustment_amount",
+        "detail": "declared default '0' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 589,
+      "raw": {
+        "column": "federation_id,from_organization_id,remittance_year,remittance_month",
+        "data": {
+          "columns": [
+            "federation_id",
+            "from_organization_id",
+            "remittance_year",
+            "remittance_month"
+          ],
+          "origin": "unique federation_remittances_unique_period"
+        },
+        "detail": "unique federation_remittances_unique_period has no unique constraint or index over (federation_id, from_organization_id, remittance_year, remittance_month)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "federation_remittances"
+      }
+    },
+    {
+      "rawFindingOrdinal": 590,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "ue_governance_job_execution_state"
+      }
+    },
+    {
+      "rawFindingOrdinal": 591,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "ue_governance_job_cancellation_request"
+      }
+    },
+    {
+      "rawFindingOrdinal": 592,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "ue_governance_job_cancellation_audit_event"
+      }
+    },
+    {
+      "rawFindingOrdinal": 593,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "ue_governance_job_reconciliation_pass"
+      }
+    },
+    {
+      "rawFindingOrdinal": 594,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "staging_proof_nonce_uses"
+      }
+    },
+    {
+      "rawFindingOrdinal": 595,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "staging_proof_runs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 596,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "staging_proof_run_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 597,
+      "raw": {
+        "column": "status",
+        "data": {
+          "from": "varchar(20)",
+          "to": "text"
+        },
+        "detail": "ORM text vs database character varying(20)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "organizations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 598,
+      "raw": {
+        "column": "member_category",
+        "data": {
+          "from": "varchar(21)",
+          "to": "text"
+        },
+        "detail": "ORM text vs database character varying(21)",
+        "kind": "NARROWER_PHYSICAL",
+        "table": "organization_members"
+      }
+    },
+    {
+      "rawFindingOrdinal": 599,
+      "raw": {
+        "column": "is_current_role",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "role_tenure_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 600,
+      "raw": {
+        "column": "term_number",
+        "detail": "declared default 1 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "role_tenure_history"
+      }
+    },
+    {
+      "rawFindingOrdinal": 601,
+      "raw": {
+        "column": "revision",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "case_authority_scopes"
+      }
+    },
+    {
+      "rawFindingOrdinal": 602,
+      "raw": {
+        "column": "respondent_user_ids",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "case_scope_proposals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 603,
+      "raw": {
+        "column": "recorded_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "case_respondents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 604,
+      "raw": {
+        "column": "messages_sent",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 605,
+      "raw": {
+        "column": "messages_delivered",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 606,
+      "raw": {
+        "column": "messages_failed",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 607,
+      "raw": {
+        "column": "messages_opened",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 608,
+      "raw": {
+        "column": "messages_clicked",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 609,
+      "raw": {
+        "column": "unique_recipients",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 610,
+      "raw": {
+        "column": "opt_outs",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 611,
+      "raw": {
+        "column": "bounces",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 612,
+      "raw": {
+        "column": "complaints",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "communication_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 613,
+      "raw": {
+        "column": "overall_score",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 614,
+      "raw": {
+        "column": "email_score",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 615,
+      "raw": {
+        "column": "sms_score",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 616,
+      "raw": {
+        "column": "push_score",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 617,
+      "raw": {
+        "column": "total_emails_received",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 618,
+      "raw": {
+        "column": "total_emails_opened",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 619,
+      "raw": {
+        "column": "total_sms_received",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 620,
+      "raw": {
+        "column": "total_sms_replied",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 621,
+      "raw": {
+        "column": "total_push_received",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 622,
+      "raw": {
+        "column": "total_push_opened",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 623,
+      "raw": {
+        "column": "calculated_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "user_engagement_scores"
+      }
+    },
+    {
+      "rawFindingOrdinal": 624,
+      "raw": {
+        "column": "status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_tests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 625,
+      "raw": {
+        "column": "target_sample_size",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_tests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 626,
+      "raw": {
+        "column": "current_sample_size",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_tests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 627,
+      "raw": {
+        "column": "confidence",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_tests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 628,
+      "raw": {
+        "column": "metadata",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_tests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 629,
+      "raw": {
+        "column": "weight",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_test_variants"
+      }
+    },
+    {
+      "rawFindingOrdinal": 630,
+      "raw": {
+        "column": "impressions",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_test_variants"
+      }
+    },
+    {
+      "rawFindingOrdinal": 631,
+      "raw": {
+        "column": "conversions",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_test_variants"
+      }
+    },
+    {
+      "rawFindingOrdinal": 632,
+      "raw": {
+        "column": "is_control",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_test_variants"
+      }
+    },
+    {
+      "rawFindingOrdinal": 633,
+      "raw": {
+        "column": "assigned_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_test_assignments"
+      }
+    },
+    {
+      "rawFindingOrdinal": 634,
+      "raw": {
+        "column": "timestamp",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "ab_test_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 635,
+      "raw": {
+        "column": "request_source",
+        "detail": "declared default 'portal' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "dsr_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 636,
+      "raw": {
+        "column": "verified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "dsr_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 637,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'submitted' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "dsr_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 638,
+      "raw": {
+        "column": "submitted_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "dsr_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 639,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "dsr_requests"
+      }
+    },
+    {
+      "rawFindingOrdinal": 640,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "dsr_activity_log"
+      }
+    },
+    {
+      "rawFindingOrdinal": 641,
+      "raw": {
+        "column": "allow_cross_border_transfer",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "data_residency_configs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 642,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'active' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "data_residency_configs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 643,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "data_residency_configs"
+      }
+    },
+    {
+      "rawFindingOrdinal": 644,
+      "raw": {
+        "column": "auth_type",
+        "detail": "declared default 'bearer' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 645,
+      "raw": {
+        "column": "retry_enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 646,
+      "raw": {
+        "column": "max_retries",
+        "detail": "declared default 3 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 647,
+      "raw": {
+        "column": "retry_backoff",
+        "detail": "declared default 'exponential' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 648,
+      "raw": {
+        "column": "enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 649,
+      "raw": {
+        "column": "delivery_success_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 650,
+      "raw": {
+        "column": "delivery_failure_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 651,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "webhook_subscriptions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 652,
+      "raw": {
+        "column": "rate_limit",
+        "detail": "declared default 1000 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "api_access_tokens"
+      }
+    },
+    {
+      "rawFindingOrdinal": 653,
+      "raw": {
+        "column": "enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "api_access_tokens"
+      }
+    },
+    {
+      "rawFindingOrdinal": 654,
+      "raw": {
+        "column": "usage_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "api_access_tokens"
+      }
+    },
+    {
+      "rawFindingOrdinal": 655,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "api_access_tokens"
+      }
+    },
+    {
+      "rawFindingOrdinal": 656,
+      "raw": {
+        "column": "token_hash",
+        "data": {
+          "columns": [
+            "token_hash"
+          ],
+          "origin": "unique api_access_tokens_token_hash_unique"
+        },
+        "detail": "unique api_access_tokens_token_hash_unique has no unique constraint or index over (token_hash)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "api_access_tokens"
+      }
+    },
+    {
+      "rawFindingOrdinal": 657,
+      "raw": {
+        "column": "preferred_contact_method",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 658,
+      "raw": {
+        "column": "preferred_language",
+        "detail": "declared default 'en' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 659,
+      "raw": {
+        "column": "email_opt_in",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 660,
+      "raw": {
+        "column": "sms_opt_in",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 661,
+      "raw": {
+        "column": "phone_opt_in",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 662,
+      "raw": {
+        "column": "mail_opt_in",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 663,
+      "raw": {
+        "column": "interpreter_required",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_contact_preferences"
+      }
+    },
+    {
+      "rawFindingOrdinal": 664,
+      "raw": {
+        "column": "employment_status",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 665,
+      "raw": {
+        "column": "benefits_eligible",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 666,
+      "raw": {
+        "column": "pension_plan_enrolled",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 667,
+      "raw": {
+        "column": "is_probationary",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 668,
+      "raw": {
+        "column": "steward",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 669,
+      "raw": {
+        "column": "officer",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 670,
+      "raw": {
+        "column": "committee_member",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_employment_details"
+      }
+    },
+    {
+      "rawFindingOrdinal": 671,
+      "raw": {
+        "column": "requires_renewal",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_consents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 672,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_consents"
+      }
+    },
+    {
+      "rawFindingOrdinal": 673,
+      "raw": {
+        "column": "identity_state",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_history_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 674,
+      "raw": {
+        "column": "is_public",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_history_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 675,
+      "raw": {
+        "column": "visible_to_member",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_history_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 676,
+      "raw": {
+        "column": "created_at",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "member_history_events"
+      }
+    },
+    {
+      "rawFindingOrdinal": 677,
+      "raw": {
+        "column": "data",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 678,
+      "raw": {
+        "column": "priority",
+        "detail": "declared default 'normal' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 679,
+      "raw": {
+        "column": "provider_response",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_notifications"
+      }
+    },
+    {
+      "rawFindingOrdinal": 680,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'pending' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_sync_queue"
+      }
+    },
+    {
+      "rawFindingOrdinal": 681,
+      "raw": {
+        "column": "retry_count",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_sync_queue"
+      }
+    },
+    {
+      "rawFindingOrdinal": 682,
+      "raw": {
+        "column": "max_retries",
+        "detail": "declared default 3 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_sync_queue"
+      }
+    },
+    {
+      "rawFindingOrdinal": 683,
+      "raw": {
+        "column": "properties",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 684,
+      "raw": {
+        "column": "timestamp",
+        "detail": "NOT NULL, no database default, ORM relies on the DEFAULT keyword",
+        "kind": "NO_DB_DEFAULT",
+        "table": "mobile_analytics"
+      }
+    },
+    {
+      "rawFindingOrdinal": 685,
+      "raw": {
+        "column": "push_enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 686,
+      "raw": {
+        "column": "notification_types",
+        "detail": "declared default '{\"claims\":true,\"dues\":true,\"meetings\":true,\"bargaining\":true,\"strike\":true,\"general\":true}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 687,
+      "raw": {
+        "column": "offline_enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 688,
+      "raw": {
+        "column": "offline_data_retention",
+        "detail": "declared default 30 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 689,
+      "raw": {
+        "column": "sync_on_wifi_only",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 690,
+      "raw": {
+        "column": "biometric_enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 691,
+      "raw": {
+        "column": "session_timeout",
+        "detail": "declared default 30 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 692,
+      "raw": {
+        "column": "require_pin_on_launch",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 693,
+      "raw": {
+        "column": "organization_id",
+        "data": {
+          "columns": [
+            "organization_id"
+          ],
+          "origin": "unique mobile_app_config_organization_id_unique"
+        },
+        "detail": "unique mobile_app_config_organization_id_unique has no unique constraint or index over (organization_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "mobile_app_config"
+      }
+    },
+    {
+      "rawFindingOrdinal": 694,
+      "raw": {
+        "column": "can_be_held",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "retention_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 695,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'active' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "retention_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 696,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "retention_policies"
+      }
+    },
+    {
+      "rawFindingOrdinal": 697,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'active' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "legal_holds"
+      }
+    },
+    {
+      "rawFindingOrdinal": 698,
+      "raw": {
+        "column": "notifications_sent",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "legal_holds"
+      }
+    },
+    {
+      "rawFindingOrdinal": 699,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "legal_holds"
+      }
+    },
+    {
+      "rawFindingOrdinal": 700,
+      "raw": {
+        "column": "authenticated_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sso_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 701,
+      "raw": {
+        "column": "last_access_at",
+        "detail": "declared default now() is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sso_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 702,
+      "raw": {
+        "column": "status",
+        "detail": "declared default 'active' is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sso_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 703,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "sso_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 704,
+      "raw": {
+        "column": "session_id",
+        "data": {
+          "columns": [
+            "session_id"
+          ],
+          "origin": "unique sso_sessions_session_id_unique"
+        },
+        "detail": "unique sso_sessions_session_id_unique has no unique constraint or index over (session_id)",
+        "kind": "UNIQUE_ABSENT",
+        "table": "sso_sessions"
+      }
+    },
+    {
+      "rawFindingOrdinal": 705,
+      "raw": {
+        "column": "webauthn_counter",
+        "detail": "declared default 0 is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mfa_configurations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 706,
+      "raw": {
+        "column": "enabled",
+        "detail": "declared default true is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mfa_configurations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 707,
+      "raw": {
+        "column": "verified",
+        "detail": "declared default false is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mfa_configurations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 708,
+      "raw": {
+        "column": "metadata",
+        "detail": "declared default '{}'::jsonb is not applied by the database",
+        "kind": "DEFAULT_ABSENT",
+        "table": "mfa_configurations"
+      }
+    },
+    {
+      "rawFindingOrdinal": 709,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "workbook_stewardship_signals"
+      }
+    },
+    {
+      "rawFindingOrdinal": 710,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "workbook_continuity_breakpoints"
+      }
+    },
+    {
+      "rawFindingOrdinal": 711,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "workbook_modernization_alignment"
+      }
+    },
+    {
+      "rawFindingOrdinal": 712,
+      "raw": {
+        "detail": "declared by the ORM, absent from the database",
+        "kind": "TABLE_ABSENT",
+        "table": "workbook_transformation_roadmap"
+      }
+    }
+  ]
+}

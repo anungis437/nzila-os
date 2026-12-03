@@ -54,13 +54,15 @@ export async function healthSafetyIncidentFixture(options:{databaseOwner?:'ue_v2
  // Immutable0081 remains a strict old reference. This component installs the
  // effective current source directly; native forward proof separately executes0081→0084.
  const immutable=await immutableHealthSafetyCoreReference()
+ const authorityProgramme=options.corePhase?immutable.programme:compileHealthSafetyIncidentAuthoritySql()
+ const effectiveAuthorityProgrammes=Object.freeze([authorityProgramme,f.canonicalAuditHeadProgramme])
  await f.db.exec('BEGIN')
- try{await f.db.exec(options.corePhase?immutable.programme:compileHealthSafetyIncidentAuthoritySql());await f.db.exec('COMMIT')}catch(error){await f.db.exec('ROLLBACK');throw error}
+ try{await f.db.exec(authorityProgramme);await f.db.exec('COMMIT')}catch(error){await f.db.exec('ROLLBACK');throw error}
  const observed=(await f.db.query(HS_AUTHORITY_CATALOG_QUERY)).rows
- const failures=options.corePhase?currentFunctionViolations(immutable.profiles,observed):await healthSafetyIncidentObjectViolations(observed,ownerTopology)
+ const failures=options.corePhase?currentFunctionViolations(immutable.profiles,observed):await healthSafetyIncidentObjectViolations(observed,ownerTopology,effectiveAuthorityProgrammes)
  if(failures.length)throw Error('Whole H&S constructor object contract refused: '+failures.join('; '))
  await f.db.query("UPDATE user_management.organization_users SET role='health_safety_rep' WHERE user_id=$1 AND organization_id=$2",[f.actor,f.org])
 
- return {...f,historical,additionalSourcePolicies,ownerTopology}
+ return {...f,historical,additionalSourcePolicies,ownerTopology,effectiveAuthorityProgrammes}
  }catch(error){await f.db.close();throw error}
 }
