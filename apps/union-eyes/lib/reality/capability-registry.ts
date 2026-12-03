@@ -1605,7 +1605,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     state: 'NOT_IMPLEMENTED',
     ownedBy: ['app/[locale]/surveys/[surveyId]/page.tsx'],
     evidence: [
-      'There is no route that lists a survey\'s questions and none that records an answer, so a survey form could only appear to submit.',
+      'app/api/communications/surveys/[surveyId]/submissions/route.ts — GET serves an open survey\'s questions to a member and POST records one checked, audited submission (response and answers together), once per member unless the survey allows more; an anonymous survey limited to one response per member answers 501 (no participation ledger exists). Nothing writes survey_questions, and the page below is not wired to these routes, so the capability stays NOT_IMPLEMENTED (DEF-0B5-SURVEY-ANSWERS-HAVE-NO-ROUTE).',
       'app/[locale]/surveys/[surveyId]/page.tsx — shows CapabilityUnavailable and makes no request.',
     ],
     targetWave: 8,

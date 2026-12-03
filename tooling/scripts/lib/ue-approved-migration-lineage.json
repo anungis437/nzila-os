@@ -860,6 +860,13 @@
         "status": "UNQUALIFIED",
         "introducedBy": "fix/ue-g0-wave1-d1",
         "note": "Nullable organization_id on location_tracking, geofence_events and location_deletion_log, so the retention sweep and a member's erasure log one entry per organization of the rows removed (DEF-0B6-SYS-LOCATION-DELETION-LOG-FABRICATES-DATES-AND-HAS-NO-ORGANIZATION). No backfill; rollback refuses while a value exists."
+      },
+      {
+        "tag": "0082_w2d_ohs_record_author",
+        "sha256": "3608adf8c18d77e2affcf07115af22316c9d89f21dad0568473b206d8d8b118a",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-g0-wave2-d",
+        "note": "Nullable created_by on preventive_withdrawals and right_of_refusal_events, set from the session on create, so a member's withdrawal or refusal record is read and changed only by the person who recorded it (DEF-0B5-OHS-WITHDRAWAL-REFUSAL-NO-CASE-AUTHORITY). No backfill; rollback refuses while a value exists."
       }
     ]
   }

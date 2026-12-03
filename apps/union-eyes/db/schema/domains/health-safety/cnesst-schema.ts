@@ -213,6 +213,8 @@ export const rightOfRefusalEvents = pgTable("right_of_refusal_events", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  // The session user who recorded the refusal (platform 0082_w2d_ohs_record_author); NULL on a row written before it, which names no holder.
+  createdBy: text("created_by"),
 }, (table) => ({
   idxRefusalOrg: index("idx_refusal_org").on(table.organizationId),
   idxRefusalMember: index("idx_refusal_member").on(table.memberId),
@@ -257,6 +259,8 @@ export const preventiveWithdrawals = pgTable("preventive_withdrawals", {
 
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  // The session user who recorded the withdrawal (platform 0082_w2d_ohs_record_author); NULL on a row written before it, which names no holder.
+  createdBy: text("created_by"),
 }, (table) => ({
   idxWithdrawalOrg: index("idx_withdrawal_org").on(table.organizationId),
   idxWithdrawalMember: index("idx_withdrawal_member").on(table.memberId),

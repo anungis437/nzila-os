@@ -4,6 +4,8 @@
  * GET    /api/cnesst/pay-equity/:id
  * PATCH  /api/cnesst/pay-equity/:id
  * DELETE /api/cnesst/pay-equity/:id
+ *
+ * The status moves only through POST /api/cnesst/pay-equity/:id/transition.
  */
 import { crudRoutes } from '@/lib/api/crud-factory';
 import { payEquityExercises } from '@/db/schema';
@@ -18,12 +20,11 @@ const { GET, PATCH, DELETE } = crudRoutes({
   itemRoute: true,
   readRole: 'steward',
   writeRole: 'officer',
-  // The exercise's committee and job-class facts. Status, the adjustment amount and payment date, the CNESST declaration and
-  // documents are not set through the generic route.
+  // The exercise's committee members and job-class facts. The status and every fact a lifecycle step records (committee formation,
+  // adjustment total, posting date and contest deadline, payment date, maintenance dates) change only through
+  // POST /api/cnesst/pay-equity/:id/transition (lib/pay-equity/pay-equity-lifecycle.ts); the CNESST declaration and documents are not set here.
   writableFields: [
-    'exerciseType', 'committeeFormed', 'committeeFormationDate', 'workerMembers', 'employerMembers', 'maleJobClasses',
-    'femaleJobClasses', 'mixedJobClasses', 'evaluationMethod', 'resultsPostedDate', 'contestDeadline',
-    'maintenanceEvaluationDate', 'nextMaintenanceDue', 'notes',
+    'exerciseType', 'workerMembers', 'employerMembers', 'maleJobClasses', 'femaleJobClasses', 'mixedJobClasses', 'evaluationMethod', 'notes',
   ],
 });
 export { GET, PATCH, DELETE };

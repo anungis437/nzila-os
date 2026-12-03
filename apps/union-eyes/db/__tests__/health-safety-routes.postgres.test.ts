@@ -69,7 +69,8 @@ interface Family {
   required: string
   enumField?: { field: string; value: string }
   uuidField?: string
-  dateField: string
+  /** A writable calendar-day column, when the route has one (a pay equity date is a lifecycle fact, not a generic field). */
+  dateField?: string
   timestampField?: string
   hasCreatedBy: boolean
 }
@@ -83,6 +84,9 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
   const ORG_B = randomUUID()
   const A = { steward: person(ORG_A, 'steward'), officer: person(ORG_A, 'officer'), admin: person(ORG_A, 'admin') }
   const B = { steward: person(ORG_B, 'steward'), officer: person(ORG_B, 'officer'), admin: person(ORG_B, 'admin') }
+  // The member a withdrawal, a refusal or a filing concerns must be a live member of the caller's organization
+  // (DEF-0B4-OHS-FILINGS-NO-CASE-AUTHORITY, DEF-0B5-OHS-WITHDRAWAL-REFUSAL-NO-CASE-AUTHORITY): one person, live in both organizations.
+  const SUBJECT = randomUUID()
   let admin: pg.Client
 
   const call = <T,>(handler: (ctx: unknown) => Promise<T>, who: { id: string; organizationId: string }, options: { body?: unknown; id?: string; query?: string } = {}) =>
@@ -108,15 +112,15 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
         },
         {
           key: 'refusals', label: 'right-of-refusal events', table: 'right_of_refusal_events', tableRef: () => schema!.rightOfRefusalEvents as never, retained: true, writer: 'steward',
-          create: () => ({ memberId: randomUUID(), memberName: `Worker ${tag}`, refusalDate: '2026-01-15T10:30:00.000Z', taskRefused: 'Operate the press', dangerDescription: 'The guard is removed.' }),
+          create: () => ({ memberId: SUBJECT, refusalDate: '2026-01-15T10:30:00.000Z', taskRefused: 'Operate the press', dangerDescription: 'The guard is removed.' }),
           patch: { field: 'outcomeNotes', column: 'outcome_notes', value: `Supervisor notified ${tag}` },
-          required: 'taskRefused', enumField: { field: 'outcome', value: 'not_an_outcome' }, uuidField: 'memberId', dateField: 'inspectorDecisionDate', timestampField: 'refusalDate', hasCreatedBy: false,
+          required: 'taskRefused', enumField: { field: 'outcome', value: 'not_an_outcome' }, uuidField: 'memberId', dateField: 'inspectorDecisionDate', timestampField: 'refusalDate', hasCreatedBy: true,
         },
         {
           key: 'withdrawals', label: 'preventive withdrawals', table: 'preventive_withdrawals', tableRef: () => schema!.preventiveWithdrawals as never, retained: false, writer: 'steward',
-          create: () => ({ memberId: randomUUID(), memberName: `Worker ${tag}`, reason: first(schema!.preventiveWithdrawals.reason), requestDate: '2026-02-01' }),
+          create: () => ({ memberId: SUBJECT, reason: first(schema!.preventiveWithdrawals.reason), requestDate: '2026-02-01' }),
           patch: { field: 'notes', column: 'notes', value: `Certificate received ${tag}` },
-          required: 'memberName', enumField: { field: 'reason', value: 'not_a_reason' }, uuidField: 'memberId', dateField: 'requestDate', hasCreatedBy: false,
+          required: 'requestDate', enumField: { field: 'reason', value: 'not_a_reason' }, uuidField: 'memberId', dateField: 'requestDate', hasCreatedBy: true,
         },
         {
           key: 'committees', label: 'joint H&S committees', table: 'joint_hs_committees', tableRef: () => schema!.jointHsCommittees as never, retained: true, writer: 'officer',
@@ -128,7 +132,7 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
           key: 'payEquity', label: 'pay equity exercises', table: 'pay_equity_exercises', tableRef: () => schema!.payEquityExercises as never, retained: false, writer: 'officer',
           create: () => ({ exerciseType: 'initial', notes: `Exercise ${tag}` }),
           patch: { field: 'notes', column: 'notes', value: `Revised ${tag}` },
-          required: 'exerciseType', enumField: { field: 'status', value: 'not_a_status' }, dateField: 'resultsPostedDate', hasCreatedBy: false,
+          required: 'exerciseType', enumField: { field: 'status', value: 'not_a_status' }, hasCreatedBy: false,
         },
         {
           key: 'antiScab', label: 'anti-scab violations', table: 'anti_scab_violations', tableRef: () => schema!.antiScabViolations as never, retained: true, writer: 'steward',
@@ -153,6 +157,18 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
   beforeAll(async () => {
     admin = await harness.start(URL!)
     for (const who of [...Object.values(A), ...Object.values(B)]) harness.setRole(who.id, who.organizationId, who.role)
+    for (const org of [ORG_A, ORG_B]) {
+      await admin.query(
+        `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
+         VALUES ($1,$2,$3,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`,
+        [org, `hs-${org.slice(0, 8)}`, `hs-${tag}-${org.slice(0, 8)}`],
+      )
+      await admin.query(
+        `INSERT INTO organization_members (id, user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at)
+         VALUES ($1,$2,$3,'member','active',false,$4,$5,now(),now(),now())`,
+        [randomUUID(), SUBJECT, org, `Worker ${tag}`, `${SUBJECT}@union.test`],
+      )
+    }
   }, 60_000)
 
   afterAll(async () => {
@@ -254,23 +270,29 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
       faults.push(['a missing required field', missing, [family.required]])
       if (family.enumField) faults.push(['a value outside the enum', { ...body, [family.enumField.field]: family.enumField.value }, [family.enumField.field]])
       if (family.uuidField) faults.push(['a malformed uuid', { ...body, [family.uuidField]: 'not-a-uuid' }, [family.uuidField]])
-      faults.push(['a malformed date', { ...body, [family.dateField]: 'not-a-date' }, [family.dateField]])
-      faults.push(['an impossible date', { ...body, [family.dateField]: '2026-02-31' }, [family.dateField]])
+      if (family.dateField) {
+        faults.push(['a malformed date', { ...body, [family.dateField]: 'not-a-date' }, [family.dateField]])
+        faults.push(['an impossible date', { ...body, [family.dateField]: '2026-02-31' }, [family.dateField]])
+      }
       for (const [label, payload, fields] of faults) {
         const error = await rejection(call(collectionOf(family).POST, writerOf(family, 'A'), { body: payload }))
         expect(error, label).toBeInstanceOf(ApiError)
         expect((error as InstanceType<typeof ApiError>).code, label).toBe(ErrorCode.VALIDATION_ERROR)
         for (const field of fields) expect((error as Error).message, label).toContain(field)
       }
-      const patchFault = await rejection(call(itemOf(family).PATCH, writerOf(family, 'A'), { id: created.a, body: { [family.dateField]: 'not-a-date' } }))
-      expect((patchFault as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.VALIDATION_ERROR)
+      if (family.dateField) {
+        const patchFault = await rejection(call(itemOf(family).PATCH, writerOf(family, 'A'), { id: created.a, body: { [family.dateField]: 'not-a-date' } }))
+        expect((patchFault as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.VALIDATION_ERROR)
+      }
     })
 
     it('stores a well-formed ISO date and timestamp as sent', async () => {
-      const body = { ...family.create(), [family.dateField]: '2026-04-02' }
+      const body = family.dateField ? { ...family.create(), [family.dateField]: '2026-04-02' } : family.create()
       const result = await call(collectionOf(family).POST, writerOf(family, 'A'), { body })
-      const stored = (await admin.query(`SELECT ${snake(family.dateField)}::text AS value FROM public.${family.table} WHERE id = $1`, [result.data.id])).rows[0]
-      expect(stored.value).toBe('2026-04-02')
+      if (family.dateField) {
+        const stored = (await admin.query(`SELECT ${snake(family.dateField)}::text AS value FROM public.${family.table} WHERE id = $1`, [result.data.id])).rows[0]
+        expect(stored.value).toBe('2026-04-02')
+      }
       if (family.timestampField) {
         const timestamp = (await admin.query(`SELECT extract(epoch FROM ${snake(family.timestampField)})::float8 AS epoch FROM public.${family.table} WHERE id = $1`, [result.data.id])).rows[0]
         expect(timestamp.epoch * 1000).toBe(Date.parse(String((body as Record<string, unknown>)[family.timestampField])))
@@ -287,13 +309,62 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
     expect((await admin.query(`SELECT count(*)::int AS n FROM public.cnesst_filings WHERE title = $1`, [title])).rows[0].n).toBe(0)
   })
 
-  it('lets a steward file on behalf of a member, and shows the organization\'s filings to its staff', async () => {
+  // DEF-0B4-OHS-FILINGS-NO-CASE-AUTHORITY: this used to assert that every staff member of the organization lists a filing made on a member's
+  // behalf. A steward or officer role is the floor, not the authority: the filer, the representative it names and the member it concerns read it.
+  it('lets a steward file on behalf of a live member, and lists the filing to the filer and the member, not to the rest of the staff', async () => {
     const family = families[0]
-    const member = randomUUID()
-    const result = await call(collectionOf(family).POST, A.steward, { body: { ...family.create(), memberId: member, title: `On behalf of a member ${tag}` } })
-    expect((await rowOf('cnesst_filings', result.data.id as string))!.member_id).toBe(member)
-    const listed = await call(collectionOf(family).GET, A.officer, { query: '?limit=100' })
-    expect(idsOf(listed.data)).toContain(result.data.id)
+    const result = await call(collectionOf(family).POST, A.steward, { body: { ...family.create(), memberId: SUBJECT, title: `On behalf of a member ${tag}` } })
+    expect((await rowOf('cnesst_filings', result.data.id as string))!.member_id).toBe(SUBJECT)
+    expect(idsOf((await call(collectionOf(family).GET, A.steward, { query: '?limit=100' })).data)).toContain(result.data.id)
+    harness.setRole(SUBJECT, ORG_A, 'steward')
+    expect(idsOf((await call(collectionOf(family).GET, { id: SUBJECT, organizationId: ORG_A }, { query: '?limit=100' })).data)).toContain(result.data.id)
+    expect(idsOf((await call(collectionOf(family).GET, A.officer, { query: '?limit=100' })).data)).not.toContain(result.data.id)
+    const officerRead = await rejection(call(itemOf(family).GET, A.officer, { id: result.data.id as string }))
+    expect((officerRead as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+    const officerWrite = await rejection(call(itemOf(family).PATCH, A.officer, { id: result.data.id as string, body: { title: 'taken over' } }))
+    expect((officerWrite as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+    const unknown = await rejection(call(collectionOf(family).POST, A.steward, { body: { ...family.create(), memberId: randomUUID() } }))
+    expect((unknown as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+    const foreignMember = randomUUID()
+    await admin.query(
+      `INSERT INTO organization_members (id, user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at)
+       VALUES ($1,$2,$3,'member','active',false,'Other worker',$4,now(),now(),now())`,
+      [randomUUID(), foreignMember, ORG_B, `${foreignMember}@union.test`],
+    )
+    const foreign = await rejection(call(collectionOf(family).POST, A.steward, { body: { ...family.create(), memberId: foreignMember } }))
+    expect((foreign as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+  })
+
+  // DEF-0B5-OHS-WITHDRAWAL-REFUSAL-NO-CASE-AUTHORITY: the record carries the roster name and its author, and another steward neither reads nor changes it.
+  it('records the roster name and the author of a withdrawal, and keeps it from another steward of the organization', async () => {
+    const family = families.find((f) => f.key === 'withdrawals')!
+    const result = await call(collectionOf(family).POST, A.steward, { body: family.create() })
+    const stored = (await rowOf('preventive_withdrawals', result.data.id as string))!
+    expect(stored).toMatchObject({ member_name: `Worker ${tag}`, created_by: A.steward.id })
+    const named = await rejection(call(collectionOf(family).POST, A.steward, { body: { ...family.create(), memberName: 'Invented' } }))
+    expect((named as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.VALIDATION_ERROR)
+    const other = person(ORG_A, 'steward')
+    harness.setRole(other.id, ORG_A, 'steward')
+    expect(idsOf((await call(collectionOf(family).GET, other, { query: '?limit=100' })).data)).not.toContain(result.data.id)
+    const write = await rejection(call(itemOf(family).PATCH, other, { id: result.data.id as string, body: { notes: 'taken over' } }))
+    expect((write as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+    expect((await rowOf('preventive_withdrawals', result.data.id as string))!.notes).not.toBe('taken over')
+  })
+
+  // DEF-0B5-PAY-EQUITY-NO-STATE-MACHINE-OR-DEADLINES: the status moves one audited step at a time.
+  it('moves a pay equity exercise one audited step at a time, and refuses a jump', async () => {
+    const family = families.find((f) => f.key === 'payEquity')!
+    const { POST: transition } = await import('@/app/api/cnesst/pay-equity/[id]/transition/route') as unknown as { POST: One }
+    const id = (await call(collectionOf(family).POST, A.officer, { body: family.create() })).data.id as string
+    const jump = await rejection(call(transition, A.officer, { id, body: { to: 'adjustments_paid', adjustmentsPaidDate: '2026-05-01' } }))
+    expect((jump as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.CONFLICT)
+    expect((await rowOf('pay_equity_exercises', id))!.status).toBe('not_started')
+    const before = harness.audits.length
+    await call(transition, A.officer, { id, body: { to: 'committee_formed', committeeFormationDate: '2026-01-10' } })
+    expect((await rowOf('pay_equity_exercises', id))!).toMatchObject({ status: 'committee_formed', committee_formed: true })
+    expect(harness.audits.slice(before)).toEqual([expect.objectContaining({ action: 'pay_equity.transition', resourceId: id, organizationId: ORG_A })])
+    const foreign = await rejection(call(transition, B.officer, { id, body: { to: 'evaluation_in_progress' } }))
+    expect((foreign as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
   })
 
   it('refuses a caller below the role floor before any statement runs', async () => {
