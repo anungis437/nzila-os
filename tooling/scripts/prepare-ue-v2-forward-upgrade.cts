@@ -149,7 +149,10 @@ async function main() {
   assertSpace()
   const buildBinding={assemblyRuntimeBaseImage,schema:qualificationOnly?'UE_STAGING_FORWARD_OPERATOR_QUALIFICATION_BINDING/1':'UE_STAGING_FORWARD_OPERATOR_BUILD_BINDING/1',qualificationOnly,changeId:'CHG-2026-0114',applicationSourceSha,applicationTreeSha:git(['rev-parse',applicationSourceSha+'^{tree}']),sourcePlanFileSha256:planRef.sha256,sourcePlanDigest,applicationImageRef:qualificationOnly?null:admission.applicationImageRef,predecessorApplicationSourceSha:baseline.manifest.applicationSourceSha,operatorSourceSha,operatorTreeSha:git(['rev-parse','HEAD^{tree}']),operatorCiRunId:qualificationOnly?null:String(observations!.operator.ci.id),sourceAdmissionSha256:admissionBytes?hash(admissionBytes):null,changeRecordSha256:recordBytes?hash(recordBytes):null,exportQualificationSourceSha:report.applicationSourceSha}
   const origins=new Map<string,string>()
-  const compiled=await build({metafile:true,entryPoints:[path.join(root,'tooling/scripts/ue-v2-staging-forward-upgrade.cts')],bundle:true,platform:'node',format:'cjs',target:'node22',external:['pg-native','libpg-query','drizzle-kit/api'],tsconfig:path.join(root,'apps/union-eyes/tsconfig.json'),outfile:path.join(path.dirname(out),'main.cjs'),define:{UE_FORWARD_APPLICATION_ADMISSION:qualificationOnly?'undefined':JSON.stringify(buildBinding),UE_FORWARD_OPERATOR_QUALIFICATION:qualificationOnly?JSON.stringify(buildBinding):'undefined'},plugins:[{name:'reviewed-source-module-origins',setup(builder){builder.onLoad({filter:/\.[cm]?[jt]sx?$/},async args=>{
+  const operatorDefines={UE_FORWARD_APPLICATION_ADMISSION:qualificationOnly?'undefined':JSON.stringify(buildBinding),UE_FORWARD_OPERATOR_QUALIFICATION:qualificationOnly?JSON.stringify(buildBinding):'undefined'}
+  // esbuild records each object-valued define as a virtual metafile input; only these exact names are not files.
+  const defineVirtualInputs=new Set(Object.keys(operatorDefines).map(name=>'<define:'+name+'>'))
+  const compiled=await build({metafile:true,entryPoints:[path.join(root,'tooling/scripts/ue-v2-staging-forward-upgrade.cts')],bundle:true,platform:'node',format:'cjs',target:'node22',external:['pg-native','libpg-query','drizzle-kit/api'],tsconfig:path.join(root,'apps/union-eyes/tsconfig.json'),outfile:path.join(path.dirname(out),'main.cjs'),define:operatorDefines,plugins:[{name:'reviewed-source-module-origins',setup(builder){builder.onLoad({filter:/\.[cm]?[jt]sx?$/},async args=>{
     const relative=path.relative(root,args.path);if(relative.startsWith('..')||path.isAbsolute(relative)||relative.split(path.sep).includes('node_modules'))return undefined
     assert(fs.lstatSync(args.path).isFile());const logical=path.join(containerRoot,'source',relative);origins.set(relative,logical)
     const loader=args.path.endsWith('.tsx')?'tsx':args.path.endsWith('.jsx')?'jsx':/\.[cm]?ts$/.test(args.path)?'ts':'js'
@@ -161,6 +164,7 @@ async function main() {
   assert(!Object.values(compiled.metafile!.outputs).some(output=>output.imports.some(input=>input.path==='drizzle-kit/api')),'UE_UPGRADE_BUILD_ONLY_SCHEMA_API_REACHABLE_IN_RUNTIME')
   const exactBundledInputs=[]
   for(const name of Object.keys(compiled.metafile!.inputs).sort()){
+    if(defineVirtualInputs.has(name))continue
     const absolute=path.resolve(root,name),relative=path.relative(root,absolute)
     if(relative.startsWith('..')||path.isAbsolute(relative)||relative.split(path.sep).includes('node_modules'))continue
     operatorSourceRelativePath(relative);assert(fs.lstatSync(absolute).isFile()&&!fs.lstatSync(absolute).isSymbolicLink())
