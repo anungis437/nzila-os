@@ -1,3 +1,4 @@
+import { preparePrimaryCaseWorkflowIn } from '@/lib/procedural-rules/case-workflow';
 /**
  * Case Status Transition API — PATCH /api/cases/[caseId]/transition
  *
@@ -132,6 +133,9 @@ export async function PATCH(
             .map(claimResponseStatus),
         };
       }
+
+      const procedure = await preparePrimaryCaseWorkflowIn(tx, actor, claim, targetStatus);
+      if (!procedure.allowed) return { found: true as const, allowed: false as const, reason: procedure.refusal ?? 'Procedural calculation requires review before this case proceeds.', nextAllowedStatuses: [] as string[] };
 
       // 5. Apply transition
       const fromStatus = claim.status;

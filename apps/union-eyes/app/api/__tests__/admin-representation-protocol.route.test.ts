@@ -17,6 +17,8 @@ vi.mock('@/lib/representation/protocol-service', () => ({
   saveRepresentationProtocol: m.saveRepresentationProtocol,
   approveRepresentationProtocol: m.approveRepresentationProtocol,
   submitLegacyRepresentationProtocolForApproval: m.submitLegacyRepresentationProtocolForApproval,
+  // The version history is proven natively (db/__tests__/governance-instrument-versions.postgres.test.ts).
+  representationProtocolVersions: async () => ({ current: null, pending: [], versions: 0 }),
 }));
 vi.mock('@/lib/middleware/api-security', () => ({ logApiAuditEvent: m.logApiAuditEvent }));
 

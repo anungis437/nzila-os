@@ -8,6 +8,7 @@ on:
       - 'tooling/scripts/lib/ue-disposable-container-ownership*.mjs'
       - 'tooling/scripts/lib/ue-native-*'
       - 'tooling/scripts/run-union-eyes-drizzle-bootstrap.mjs'
+      - 'services/clamav-adapter/**'
       - '.github/workflows/ue-native-postgres.yml'
   workflow_dispatch:
 
@@ -67,7 +68,7 @@ jobs:
         timeout-minutes: 35
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: node tooling/scripts/ue-runtime-up.mjs db --fresh --postgres-version ${{ matrix.pg }}
+        run: node tooling/scripts/ue-runtime-up.mjs db --fresh --redis --postgres-version ${{ matrix.pg }}
 
       - name: Verify that the native database is NOT publicly bound
         shell: bash
@@ -78,6 +79,8 @@ jobs:
             echo "::error::PostgreSQL published beyond loopback"
             exit 1
           }
+          test "$(docker port ue-runtime-redis 6379/tcp)" = 127.0.0.1:56379
+          test "$(docker exec ue-runtime-redis redis-cli ping)" = PONG
 
       - name: Set isolated database URLs without printing generated credentials
         shell: bash
@@ -96,6 +99,8 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, [
             // The pristine converged database: every native test file runs in its own clone of it.
             'UE_NATIVE_TEMPLATE_URL=' + connection,
+            // Real rate limiting for the actual intake handler; no always-allow replacement.
+            'REDIS_URL=redis://127.0.0.1:56379/15',
             // The server, for the suites that create and drop their own databases.
             'UE_AUTHORITY_PG_URL=' + onDatabase('postgres'),
             // A scratch database for the legacy RLS-enforcement suites, which drop real table names: never the converged one.
@@ -125,6 +130,49 @@ jobs:
       - name: Provide the pinned image of the queued case mail proof
         shell: bash
         run: docker pull pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
+
+      - name: Build and start the actual document scanner on loopback
+        timeout-minutes: 8
+        shell: bash
+        env:
+          SCANNER_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pg }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "$(docker ps -aq --filter name='^/ue-native-clamav$')"
+          docker build --tag "ue-native-clamav:$SCANNER_OWNER" services/clamav-adapter
+          docker run --detach --name ue-native-clamav --memory 2g --cpus 1 \
+            --label "nzila.native-scanner-owner=$SCANNER_OWNER" \
+            --publish 127.0.0.1:58084:8080 --env CLAMAV_NO_FRESHCLAMD=true \
+            "ue-native-clamav:$SCANNER_OWNER"
+          test "$(docker port ue-native-clamav 8080/tcp)" = 127.0.0.1:58084
+          echo 'CLAMAV_URL=http://127.0.0.1:58084' >> "$GITHUB_ENV"
+
+      - name: Require the real scanner to become healthy
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { mkdirSync, writeFileSync } from 'node:fs'
+          import { setTimeout } from 'node:timers/promises'
+          const deadline = Date.now() + 180_000
+          while (Date.now() < deadline) {
+            try {
+              const response = await fetch(process.env.CLAMAV_URL + '/health', { signal: AbortSignal.timeout(3000) })
+              const health = await response.json()
+              if (response.status === 200 && health.status === 'ok' && health.clamd === true) {
+                mkdirSync('artifacts/ue-native-pg', { recursive: true })
+                writeFileSync('artifacts/ue-native-pg/scanner-health.json', JSON.stringify({
+                  observedAt: new Date().toISOString(), status: response.status, health,
+                  source: 'services/clamav-adapter', freshSignatureUpdates: false,
+                }, null, 2) + '\n')
+                process.exit(0)
+              }
+            } catch {}
+            await setTimeout(1000)
+          }
+          throw new Error('Actual ClamAV scanner did not become healthy; native admission cannot be qualified')
+          NODE
 
       - name: Run every native PostgreSQL test, each file in its own clone of the converged database
         shell: bash
@@ -228,11 +276,28 @@ jobs:
           DJANGO_SETTINGS_MODULE: config.settings
           DJANGO_SECRET_KEY: ci-django-suite-only
           DJANGO_DEBUG: 'True'
-          REDIS_URL: redis://127.0.0.1:6379/15
+          REDIS_URL: redis://127.0.0.1:56379/15
         run: |
           set -euo pipefail
           python manage.py test --noinput --parallel 1
           python -m pytest auth_core/tests/test_health_contract.py -q -p no:cacheprovider
+
+      - name: Preserve this run's scanner diagnostics
+        if: always()
+        shell: bash
+        env:
+          SCANNER_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pg }}
+        run: |
+          set -euo pipefail
+          if docker inspect ue-native-clamav >/dev/null 2>&1; then
+            owner="$(docker inspect --format '{{ index .Config.Labels "nzila.native-scanner-owner" }}' ue-native-clamav)"
+            test "$owner" = "$SCANNER_OWNER"
+            mkdir -p artifacts/ue-native-pg
+            docker logs ue-native-clamav > artifacts/ue-native-pg/scanner.log 2>&1
+            docker inspect --format '{{ .Image }}' ue-native-clamav > artifacts/ue-native-pg/scanner-image.txt
+            sha256sum services/clamav-adapter/Dockerfile services/clamav-adapter/server.js services/clamav-adapter/start.sh \
+              > artifacts/ue-native-pg/scanner-source-sha256.txt
+          fi
 
       - name: Upload exact-SHA, version-scoped evidence
         if: always()
@@ -242,3 +307,16 @@ jobs:
           path: artifacts/ue-native-pg/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Remove only this run's document scanner
+        if: always()
+        shell: bash
+        env:
+          SCANNER_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pg }}
+        run: |
+          set -euo pipefail
+          if docker inspect ue-native-clamav >/dev/null 2>&1; then
+            owner="$(docker inspect --format '{{ index .Config.Labels "nzila.native-scanner-owner" }}' ue-native-clamav)"
+            test "$owner" = "$SCANNER_OWNER"
+            docker rm --force ue-native-clamav
+          fi

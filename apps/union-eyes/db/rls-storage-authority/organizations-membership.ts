@@ -195,9 +195,9 @@ export const organizationsMembershipEntries: StorageAuthorityEntry[] = [
   {
     table: "member_history_events",
     classification: "TENANT_RLS_REQUIRED",
-    reason: "Verified 2026-09-01 (round 6, Phase-3A priority tranche): direct NOT NULL organization_id column, reachable via live HTTP route(s) app/api/members/[id]/history/route.ts. org-scoped member history endpoint; SELECT+UPDATE+DELETE confirmed (event correction/removal). Minimum runtime privilege set from confirmed DML verbs (crudRoutes handler destructuring and/or direct .insert/.update/.delete/.select call-site evidence), not defaulted to FULL_DML.",
+    reason: "Member history integrity: canonical-session own reads and live direct-administrator record/correction commands. SELECT+INSERT only; source-owned database guard refuses all UPDATE/DELETE and unresolved new identities. Corrections append a successor and preserve the original. Generic Django/admin ingress has no records authority and is contained. Local implementation, deployment unqualified.",
     supportingCapability: ["app/api/members/[id]/history/route.ts"],
-    requiredRuntimePrivileges: ["SELECT","INSERT","UPDATE","DELETE"],
+    requiredRuntimePrivileges: ["SELECT","INSERT"],
     requiredSystemPrivileges: [],
     invocationAuthority: "TENANT_USER",
     dbExecutionPrincipal: "TENANT_RUNTIME",
@@ -505,5 +505,16 @@ export const organizationsMembershipEntries: StorageAuthorityEntry[] = [
     invocationAuthority: "TENANT_USER",
     dbExecutionPrincipal: "TENANT_RUNTIME",
     reviewPriority: "HIGH",
+  },
+  {
+    table: "ue_support_access_grants",
+    classification: "TENANT_RLS_REQUIRED",
+    reason: "Support (break-glass) access lifecycle (OPS-02): direct organization_id uuid NOT NULL, created by platform migration 0100 and protected by scoped 0073 (FORCE RLS, ue_create_direct_org_rls_policy). Every write is a tenant write: the organization's administrators request access for a named platform staff grantee, a second administrator decides, and either revokes, in the organization's own context. The system role only reads whether a grantee holds a live grant (platform support route, after the grantee's live platform mandate is verified). Rows are never deleted.",
+    supportingCapability: ["app/api/platform/support-access/route.ts","app/api/admin/support-access/route.ts","app/api/admin/support-access/[id]/route.ts","lib/support-access/support-access-service.ts"],
+    requiredRuntimePrivileges: ["SELECT","INSERT","UPDATE"],
+    requiredSystemPrivileges: ["SELECT"],
+    invocationAuthority: "MIXED",
+    dbExecutionPrincipal: "MIXED",
+    reviewPriority: "NONE",
   },
 ]

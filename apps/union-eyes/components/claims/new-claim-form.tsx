@@ -1,5 +1,7 @@
 "use client";
 
+import { CASE_SUBMISSION_MIME_TYPES } from '@/lib/documents/case-submission-contract';
+import { uploadCaseSubmission } from '@/lib/documents/case-submission-client';
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -289,17 +291,7 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
       let failedUploads = 0;
       if (formData.documents.length > 0) {
         const uploads = await Promise.allSettled(formData.documents.map(async (file) => {
-          const uploadFormData = new FormData();
-          uploadFormData.append("file", file);
-
-          const uploadResponse = await fetch(`/api/cases/${claimId}/evidence`, {
-            method: "POST",
-            body: uploadFormData,
-          });
-
-          if (!uploadResponse.ok) {
-            throw new Error(`Failed to upload ${file.name}`);
-          }
+          await uploadCaseSubmission(file, claimId);
         }));
         // The case already exists, so an upload failure must not look like a failed submission
         // (a retry would only file a duplicate).
@@ -619,6 +611,7 @@ setIsSubmitting(false);
                   <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-400 transition-colors">
                     <input
                       type="file"
+                      accept={CASE_SUBMISSION_MIME_TYPES.join(',')}
                       multiple
                       onChange={handleFileUpload}
                       className="hidden"

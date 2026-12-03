@@ -580,6 +580,10 @@ class NotificationDeliveryLog(BaseModel):
     class Meta:
         db_table = 'notification_delivery_log'
         verbose_name = 'NotificationDeliveryLog'
+        constraints = [
+            models.UniqueConstraint(fields=['external_event_id', 'event'], condition=models.Q(external_event_id__isnull=False),
+                name='notification_delivery_log_provider_event_uidx'),
+        ]
 
 class NotificationBounces(BaseModel):
     """Migrated from drizzle: notifications.ts"""

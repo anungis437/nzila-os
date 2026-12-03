@@ -111,6 +111,20 @@ export function decideCase(
     })
   }
 
+  if (action === 'case:submit_own_evidence') {
+    if (req.delegationId) return deny(req, now, { code: 'ACTION_NOT_COVERED', detail: 'subject-authored submissions cannot use delegated authority' })
+    if (c.primarySubmissionOpen !== true) return deny(req, now, { code: 'STATE_NOT_ELIGIBLE', detail: 'the source is not an open primary submission' })
+    if (c.counselControlled) return deny(req, now, { code: 'COUNSEL_CONTROLLED' })
+    if (!hasCapacity(membership, ['member'])) return deny(req, now, { code: 'CAPACITY_NOT_ELIGIBLE' })
+    const own = facts.relationships.find(r => r.principalUserId === principalId && r.organizationId === orgId
+      && r.resource.type === 'case' && r.resource.id === c.id && r.origin === 'derived'
+      && (r.relation === 'creator' || r.relation === 'represented_member') && isLive(r, now))
+    if (!own) return deny(req, now, { code: 'NO_SOURCE_OF_AUTHORITY', detail: 'no current source-authored subject relationship' })
+    return build({ req, now, effect: 'allow', reasons: [{ code: 'ALLOWED_AS_SUBJECT', ref: own.id }],
+      authority: [{ kind: 'subject', id: own.id, instrument: `own evidence submission to case ${c.id}` }],
+      scope: { visibility: 'member_visible' }, obligations: ['audit_required'] })
+  }
+
   // A member's OWN submission is a separate information domain from the case file: it needs no privileged
   // access and survives a privileged classification of the case, but it reaches nothing the member did not
   // author, and only the creator or represented member (a live, derived relationship) can use it.

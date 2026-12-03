@@ -83,3 +83,18 @@ export { chartOfAccounts, chartOfAccountsRelations } from './erp';
 
 // syncStatusEnum - use erp.ts (primary definition)
 export { syncStatusEnum } from './erp';
+
+// Durable inbound integration (platform 0090, RLS scoped 0063)
+export {
+  ueIntegrationSources,
+  ueIntegrationMappingVersions,
+  ueIntegrationInboundReceipts,
+  ueIntegrationIdentityLinks,
+  ueIntegrationOutbox,
+  ueIntegrationSourceCredentials,
+  ueIntegrationMappingAdoptions,
+  ueIntegrationInboundDeliveries,
+  ueIntegrationQuarantineResolutions,
+} from './inbound-integration';
+// Support (break-glass) access grants (platform 0100, RLS scoped 0073)
+export { ueSupportAccessGrants, type UeSupportAccessGrant } from './support-access';

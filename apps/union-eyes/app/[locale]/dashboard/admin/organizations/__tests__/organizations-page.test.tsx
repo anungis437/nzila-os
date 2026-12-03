@@ -38,8 +38,8 @@ const organization = (overrides: Record<string, unknown>) => ({
 type Answer = { ok: boolean; status: number; json: () => Promise<unknown> };
 const answer = (body: unknown, status = 200): Answer => ({ ok: status < 400, status, json: async () => body });
 
-function renderPage(respond: (url: string) => Answer | Promise<Answer>) {
-  const fetchMock = vi.fn(async (url: string) => respond(url));
+function renderPage(respond: (url: string, init?: RequestInit) => Answer | Promise<Answer>) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => respond(url, init));
   vi.stubGlobal('fetch', fetchMock);
   render(
     <NextIntlClientProvider locale="en-CA" messages={enCA}>
@@ -54,14 +54,29 @@ function renderPage(respond: (url: string) => Answer | Promise<Answer>) {
 const statValue = (label: string) => within(screen.getByText(label).parentElement as HTMLElement).getByText(/^(\d+|—)$/);
 
 describe('OrganizationsPage', () => {
-  it('offers no bulk import: no button, no dialog, and nothing sent to the bulk-import route', async () => {
-    const fetchMock = renderPage(() => answer({ data: [organization({ memberCount: 40, childCount: 2, activeClaims: 3 })] }));
+  it('withholds provisioning when platform authority is denied and makes no import writes', async () => {
+    const fetchMock = renderPage((url) => url.includes('bulk-import')
+      ? answer({ error: 'Forbidden' }, 403)
+      : answer({ data: [organization({ memberCount: 40, childCount: 2, activeClaims: 3 })] }));
 
     expect(await screen.findByText('Local 100')).toBeInTheDocument();
     expect(screen.queryByText(/bulk import/i)).toBeNull();
     expect(screen.queryByRole('button', { name: /import/i })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(fetchMock.mock.calls.some(([url]) => url.includes('bulk-import'))).toBe(false);
+    expect(screen.queryByLabelText(/CSV file/)).toBeNull();
+    const capabilityReads = fetchMock.mock.calls.filter(([url]) => url.includes('bulk-import'));
+    expect(capabilityReads.length).toBeGreaterThan(0);
+    expect(capabilityReads.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
+  });
+
+  it('shows inactive-only hierarchy review when the actual platform capability is available', async () => {
+    renderPage((url) => url.includes('bulk-import')
+      ? answer({ data: { initialStatus: 'inactive' } })
+      : answer({ data: [organization({ memberCount: 40, childCount: 2, activeClaims: 3 })] }));
+    expect(await screen.findByRole('heading', { name: 'Import a new organization structure' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/CSV file/)).toHaveAttribute('accept', '.csv,text/csv');
+    expect(screen.getByRole('button', { name: 'Review structure' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Create inactive organizations' })).toBeNull();
   });
 
   it('still adds an organization, from the one button that does', async () => {

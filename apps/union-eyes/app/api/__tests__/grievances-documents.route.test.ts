@@ -1,125 +1,151 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const m = vi.hoisted(() => ({
-  getEffectiveCaseAccess: vi.fn(),
-  withRLSContext: vi.fn(),
-  persistAtomicAudit: vi.fn(),
-  trackPilotEvent: vi.fn(),
-  buildUnionEvidencePack: vi.fn(),
-  logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
-  tx: { insert: vi.fn() },
-  db: { select: vi.fn() },
-}));
-
-vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
-vi.mock('@/lib/services/case-access-service', () => ({ getEffectiveCaseAccess: m.getEffectiveCaseAccess }));
-vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
-vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.persistAtomicAudit }));
-vi.mock('@/lib/evidence', () => ({ buildUnionEvidencePack: m.buildUnionEvidencePack }));
-vi.mock('@/lib/services/pilot-tracking', () => ({ trackPilotEvent: m.trackPilotEvent }));
-vi.mock('@/lib/logger', () => ({ logger: m.logger }));
-vi.mock('@/db/db', () => ({ db: m.db }));
-
-const { caller, declared, resetCaller } = await import('./support/with-api-stub');
-
-async function loadRoute() {
-  return import('../grievances/[id]/documents/route');
-}
-
-const GRIEVANCE = '22222222-2222-4222-8222-222222222222';
-const payload = {
-  fileUrl: 'https://example.com/doc.pdf',
-  title: 'Evidence Document',
-  filename: 'evidence.pdf',
-  mimeType: 'application/pdf',
+import { NextRequest } from 'next/server'
+/** Route transport contract only: the actual case/intake admission service and side effects are controlled ports.
+ * Actual authority, same-byte scanning and transactional persistence belong to the separate native service proof. */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const m = vi.hoisted(() => ({ accept: vi.fn(), build: vi.fn(), settle: vi.fn(), track: vi.fn() }))
+vi.mock(
+  '@/lib/api/framework',
+  async () => (await import('./support/with-api-stub')).frameworkModule,
+)
+vi.mock('@/lib/documents/formal-case-document', () => ({
+  acceptFormalCaseDocumentIntake: m.accept,
+}))
+vi.mock('@/lib/evidence', () => ({ buildUnionEvidencePack: m.build }))
+vi.mock('@/lib/evidence-settlement', () => ({ settleUnionEvidencePack: m.settle }))
+vi.mock('@/lib/services/pilot-tracking', () => ({ trackPilotEvent: m.track }))
+const { caller, declared, resetCaller } = await import('./support/with-api-stub')
+const { ApiError } = await import('@/lib/api/errors')
+const CASE = '22222222-2222-4222-8222-222222222222',
+  INTAKE = '33333333-3333-4333-8333-333333333333',
+  DOC = '44444444-4444-4444-8444-444444444444',
+  VERSION = '55555555-5555-4555-8555-555555555555'
+const body = {
+  intakeId: INTAKE,
+  title: 'Actual evidence',
   documentType: 'evidence',
   privacyLabel: 'team_confidential',
-};
-const upload = (body: unknown = payload) => new Request(`http://localhost/api/grievances/${GRIEVANCE}/documents`, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-});
-const grievanceRow = (createdBy = 'u1') => vi.fn(() => ({ from: vi.fn(() => ({ where: vi.fn(async () => [{ id: GRIEVANCE, organizationId: 'org_1', createdBy }]) })) }));
-
-describe('grievances/[id]/documents route', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    resetCaller();
-    caller.params = { id: GRIEVANCE };
-    m.db.select = grievanceRow();
-    m.getEffectiveCaseAccess.mockResolvedValue({ isPrimaryOwner: true, canUploadDocuments: true });
-    m.withRLSContext.mockImplementation(async (_context: unknown, fn: any) => fn(m.tx));
-    m.persistAtomicAudit.mockResolvedValue(undefined);
-    m.buildUnionEvidencePack.mockResolvedValue({});
-    m.trackPilotEvent.mockResolvedValue(undefined);
-    m.tx.insert = vi.fn(() => ({ values: vi.fn(() => ({ returning: vi.fn(async () => [{ id: 'd1', privacyLabel: 'team_confidential', documentType: 'evidence' }]) })) }));
-  });
-
-  it('declares what it asks of the wrapper: a member, the case-suite entitlement and a tenant transaction', async () => {
-    await loadRoute();
-    const config = declared.find((entry) => entry.openapi?.summary === 'Attach a document to a grievance');
-    expect(config?.auth).toEqual({ required: true, minRole: 'member' });
-    expect(config?.entitlement).toBe('grievance_case_suite');
-    expect(config?.rlsOrgContext).toBe(true);
-  });
-
-  it('returns 403 below the member role and 400 for a grievance id that is not a uuid, reading nothing', async () => {
-    const { POST } = await loadRoute();
-    caller.role = 'guest';
-    expect((await POST(upload())).status).toBe(403);
-    caller.role = 'member';
-    caller.params = { id: 'g1' };
-    expect((await POST(upload())).status).toBe(400);
-    expect(m.db.select).not.toHaveBeenCalled();
-  });
-
-  it('returns 400 for missing required fields and for a body that is not JSON', async () => {
-    const { POST } = await loadRoute();
-    expect((await POST(upload({ title: 'Document' }))).status).toBe(400);
-    const notJson = new Request(`http://localhost/api/grievances/${GRIEVANCE}/documents`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{not json' });
-    expect((await POST(notJson)).status).toBe(400);
-    expect(m.db.select).not.toHaveBeenCalled();
-  });
-
-  it('returns 400 for a file address that is not a web address, and stores nothing', async () => {
-    const { POST } = await loadRoute();
-    for (const fileUrl of ['javascript:alert(document.cookie)', 'data:text/html,<script>alert(1)</script>', 'file:///etc/passwd', 'ftp://example.com/doc.pdf', 'not a url']) {
-      expect((await POST(upload({ ...payload, fileUrl }))).status, fileUrl).toBe(400);
-    }
-    expect(m.db.select).not.toHaveBeenCalled();
-    expect(m.tx.insert).not.toHaveBeenCalled();
-    expect((await POST(upload({ ...payload, fileUrl: 'HTTP://storage.example.com/a/doc.pdf' }))).status).toBe(200);
-  });
-
-  it('returns 404 when the grievance is not in the caller organization', async () => {
-    m.db.select = vi.fn(() => ({ from: vi.fn(() => ({ where: vi.fn(async () => []) })) }));
-    const { POST } = await loadRoute();
-    expect((await POST(upload())).status).toBe(404);
-    expect(m.tx.insert).not.toHaveBeenCalled();
-  });
-
-  it('returns 403 for a user without a case relationship or upload grant and stores nothing', async () => {
-    m.db.select = grievanceRow('someone-else');
-    m.getEffectiveCaseAccess.mockResolvedValueOnce({ canViewCase: false, isPrimaryOwner: false, canUploadDocuments: false });
-    const { POST } = await loadRoute();
-    expect((await POST(upload())).status).toBe(403);
-    expect(m.tx.insert).not.toHaveBeenCalled();
-  });
-
-  it('stores the document in the organization transaction and audits inside the same transaction', async () => {
-    const { POST } = await loadRoute();
-    const response = await POST(upload());
-    expect(response.status).toBe(200);
-    expect(m.withRLSContext).toHaveBeenCalledWith({ organizationId: 'org_1' }, expect.any(Function));
-    expect(m.tx.insert).toHaveBeenCalled();
-    expect(m.persistAtomicAudit).toHaveBeenCalledWith(m.tx, expect.objectContaining({
-      action: 'grievance.document_upload', organizationId: 'org_1', userId: 'u1', resourceId: 'd1',
-    }));
-  });
-
-  it('fails the upload when the audit record cannot be written', async () => {
-    m.persistAtomicAudit.mockRejectedValue(new Error('audit write failed'));
-    const { POST } = await loadRoute();
-    const response = await POST(upload());
-    expect(response.status).toBe(500);
-  });
-});
+}
+const receipt = { documentId: DOC, versionId: VERSION, grievanceId: CASE, replay: false }
+const upload = (value: unknown = body) =>
+  new NextRequest('https://app.example.test/api/grievances/' + CASE + '/documents', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(value),
+  })
+const route = () => import('../grievances/[id]/documents/route')
+beforeEach(() => {
+  vi.clearAllMocks()
+  resetCaller()
+  caller.params = { id: CASE }
+  m.accept.mockReset().mockResolvedValue(receipt)
+  m.build.mockReturnValue(Promise.resolve({ kind: 'controlled pack' }))
+  m.settle.mockResolvedValue(undefined)
+  m.track.mockResolvedValue(undefined)
+})
+describe('formal case intake route boundary', () => {
+  it('requires member/entitlement and leaves storage/transaction ownership with the actual admission service', async () => {
+    await route()
+    const config = declared.find(
+      (entry) => entry.openapi?.summary === 'Accept uploaded evidence for a grievance',
+    )
+    expect(config?.auth).toEqual({ required: true, minRole: 'member' })
+    expect(config?.entitlement).toBe('grievance_case_suite')
+    expect(config?.rlsOrgContext).toBe(false)
+  })
+  it('refuses guest or invalid formal identity before calling admission', async () => {
+    const { POST } = await route()
+    caller.role = 'guest'
+    expect((await POST(upload())).status).toBe(403)
+    caller.role = 'member'
+    caller.params = { id: 'not-a-case' }
+    expect((await POST(upload())).status).toBe(400)
+    expect(m.accept).not.toHaveBeenCalled()
+  })
+  it('refuses missing fields, malformed JSON and fake inline hashes without admission', async () => {
+    const { POST } = await route()
+    for (const value of [
+      { title: 'missing receipt' },
+      { ...body, contentHash: 'a'.repeat(64) },
+      { ...body, organizationId: 'foreign' },
+      { ...body, userId: 'another-person' },
+    ])
+      expect((await POST(upload(value))).status).toBe(400)
+    expect(
+      (
+        await POST(
+          new NextRequest('https://app.example.test', { method: 'POST', body: '{bad json' }),
+        )
+      ).status,
+    ).toBe(400)
+    expect(m.accept).not.toHaveBeenCalled()
+  })
+  it('refuses every URL/blob registration path including a syntactically valid HTTPS address', async () => {
+    const { POST } = await route()
+    for (const fileUrl of [
+      'javascript:alert(1)',
+      'data:text/plain,x',
+      'file:///etc/passwd',
+      'https://storage.example.test/file.pdf',
+    ])
+      expect((await POST(upload({ ...body, fileUrl }))).status).toBe(400)
+    expect((await POST(upload({ ...body, blobPath: 'documents/owned/file.pdf' }))).status).toBe(400)
+    expect(m.accept).not.toHaveBeenCalled()
+  })
+  it('passes only the actual wrapper actor/org, exact formal identity and validated source receipt to admission', async () => {
+    const { POST } = await route()
+    const response = await POST(upload())
+    expect(response.status).toBe(200)
+    expect(m.accept).toHaveBeenCalledWith({ organizationId: 'org_1', userId: 'u1' }, CASE, body)
+    expect((await response.json()).data).toEqual(receipt)
+    expect(m.settle).toHaveBeenCalledTimes(1)
+    expect(m.track).toHaveBeenCalledTimes(2)
+    for (const [input] of m.track.mock.calls)
+      expect(input).toMatchObject({
+        userId: 'u1',
+        organizationId: 'org_1',
+        metadata: { grievanceId: CASE, documentId: DOC },
+      })
+  })
+  it.each([
+    ['missing', () => ApiError.notFound('Grievance'), 404],
+    ['denied', () => ApiError.forbidden('No upload authority'), 403],
+    ['stale', () => ApiError.conflict('The intake is no longer eligible'), 409],
+  ] as const)(
+    'propagates %s admission refusal without running derivative effects',
+    async (_label, error, status) => {
+      const { POST } = await route()
+      m.accept.mockRejectedValueOnce(error())
+      expect((await POST(upload())).status).toBe(status)
+      expect(m.settle).not.toHaveBeenCalled()
+      expect(m.track).not.toHaveBeenCalled()
+    },
+  )
+  it('does not hide actual audit/admission infrastructure failure as a successful save', async () => {
+    const { POST } = await route()
+    m.accept.mockRejectedValueOnce(new Error('Controlled audit settlement failure'))
+    expect((await POST(upload())).status).toBe(500)
+    expect(m.track).not.toHaveBeenCalled()
+  })
+  it('returns a replay receipt without repeating pilot or derivative pack effects', async () => {
+    const { POST } = await route()
+    m.accept.mockResolvedValueOnce({ ...receipt, replay: true })
+    const response = await POST(upload())
+    expect(response.status).toBe(200)
+    expect((await response.json()).data).toEqual({ ...receipt, replay: true })
+    expect(m.build).not.toHaveBeenCalled()
+    expect(m.settle).not.toHaveBeenCalled()
+    expect(m.track).not.toHaveBeenCalled()
+  })
+  it('allows exact receipt replay after a late derivative acknowledgement failure', async () => {
+    const { POST } = await route()
+    m.settle.mockRejectedValueOnce(new Error('Controlled derived acknowledgement loss'))
+    expect((await POST(upload())).status).toBe(500)
+    m.accept.mockResolvedValueOnce({ ...receipt, replay: true })
+    const replay = await POST(upload())
+    expect(replay.status).toBe(200)
+    expect((await replay.json()).data.documentId).toBe(DOC)
+    expect(m.accept.mock.calls[1]).toEqual(m.accept.mock.calls[0])
+    expect(m.settle).toHaveBeenCalledTimes(1)
+    expect(m.track).not.toHaveBeenCalled()
+  })
+})

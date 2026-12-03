@@ -474,6 +474,7 @@ const ENTRIES: EnvEntry[] = [
     { name: 'UE_VOICE_DISCLOSURE_APPROVAL_REFERENCE', kind: 'config', required: 'optional', whenMissing: 'fail-closed', provisionedBy: operator('the institution supplies the reference of its approval'), description: 'Reference of the institutional approval of the voice-processing disclosure. Unset, voice upload answers 503.' },
   ]),
   ...section('integrations', 'integrations', [
+    { name: 'UE_INBOUND_OUTBOX_TARGETS', kind: 'config', required: 'optional', whenMissing: 'fail-closed', provisionedBy: operator('deployment-approved JSON array of exact organizationId/sourceKey/url/keyId/secretRef bindings; a dedicated managed secret is provisioned separately'), description: 'One HTTPS publication receiver per inbound source. The administration route accepts no destination or credential and cannot publish without an exact tenant/source binding.' },
     member('workday', 'WORKDAY_CLIENT_ID', 'config', 'the Workday integration reports unavailable and lists what is missing', 'Workday OAuth client id.'),
     member('workday', 'WORKDAY_CLIENT_SECRET', 'secret', 'the Workday integration reports unavailable and lists what is missing', 'Workday OAuth client secret.'),
     member('workday', 'WORKDAY_TENANT_ID', 'config', 'the Workday integration reports unavailable and lists what is missing', 'Workday tenant id.'),
@@ -567,12 +568,27 @@ export const ENV_REGISTRY: readonly EnvEntry[] = ENTRIES
 
 export const ENV_PATTERNS: readonly EnvPattern[] = [
   {
+    file: 'lib/integrations/inbound/outbox-transport.ts',
+    key: 'validateManagedCredentialRef(target.secretRef)',
+    produces: 'UE_INTEGRATION_<NAME> from the deployment-approved outbound target managed secret reference',
+    capability: 'integrations', whenMissing: 'fail-closed',
+    description: 'The source-bound outbound target uses a dedicated managed signing secret of at least 32 bytes. No plaintext secret is accepted in the publication route.',
+  },
+  {
     file: 'lib/integrations/credential-store.ts',
     key: 'validateManagedCredentialRef(binding.secretRef)',
     produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> managed credential reference',
     capability: 'integrations',
     whenMissing: 'fail-closed',
     description: 'Tenant integration credentials are resolved only from a validated managed reference; an absent value leaves the configuration disabled and unresolvable.',
+  },
+  {
+    file: 'lib/integrations/inbound/signed-delivery.ts',
+    key: 'name',
+    produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> inbound signing-secret reference',
+    capability: 'integrations',
+    whenMissing: 'fail-closed',
+    description: 'An inbound source\'s signing secret is resolved only from its registered managed reference; an absent or shorter-than-32-byte value refuses every request signed with that credential.',
   },
   {
     file: 'lib/services/rewards/shopify-secret-store.ts',

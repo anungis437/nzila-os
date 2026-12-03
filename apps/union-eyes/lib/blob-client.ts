@@ -41,7 +41,7 @@ export interface PutBlobResult {
 export async function putBlob(
   path: string,
   data: File | Blob | Buffer,
-  opts?: { contentType?: string; addRandomSuffix?: boolean },
+  opts?: { contentType?: string; addRandomSuffix?: boolean; createOnly?: boolean },
 ): Promise<PutBlobResult> {
   let buffer: Buffer
   let contentType = opts?.contentType ?? 'application/octet-stream'
@@ -76,6 +76,7 @@ export async function putBlob(
     blobPath,
     buffer,
     contentType,
+    ...(opts?.createOnly ? { createOnly: true } : {}),
   })
 
   const url = await generateSasUrl(UE_CONTAINER, result.blobPath)

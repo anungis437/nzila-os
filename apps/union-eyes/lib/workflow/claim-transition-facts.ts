@@ -9,6 +9,7 @@ export interface ClaimTransitionFactSource {
   claimId: string
   claimNumber?: string | null
   status: string
+  formalized?: boolean
   description?: string | null
   memberId?: string | null
   assignedTo?: string | null

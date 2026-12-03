@@ -45,7 +45,9 @@ describe('Gate 0 batch B68: registers, sinks and honest answers', () => {
   it('verified: the realtime sweep dedupes per organization, signal and hour and the steward and organization-facade routes are explicit', () => {
     expect(src('services/observability/realtime-alerting-service.ts')).toContain('alertDedupeKey')
     expect(src('app/api/stewards/route.ts')).toContain('export const GET')
-    expect(src('app/api/stewards/route.ts')).not.toContain('export const POST')
+    // A steward write is an appointment proposal decided by the authority kernel, never a generic table write.
+    expect(src('app/api/stewards/route.ts')).toContain('proposeStewardAppointment')
+    expect(src('app/api/stewards/route.ts')).not.toContain('crudRoutes')
     for (const path of ['app/api/organizations/[id]/access-logs/route.ts', 'app/api/organizations/[id]/sharing-settings/route.ts']) {
       expect(src(path), path).toContain('status: 501')
       expect(src(path), path).not.toContain('crudRoutes')

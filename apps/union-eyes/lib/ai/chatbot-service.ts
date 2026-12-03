@@ -27,6 +27,8 @@ import { buildOrgAiTrace, getAiClient, toGatewayDataClass, UE_APP_KEY, UE_PROFIL
 import { searchKnowledgeBaseByEmbedding } from '@/lib/ai/knowledge-base-embeddings';
 import { KNOWLEDGE_BASE_EMBEDDING, VectorSearchUnavailableError, requireVectorColumn } from '@/lib/ai/vector-readiness';
 import { knowledgeBaseSourceCondition } from '@/lib/knowledge-transfer/governance/interview-access';
+import { filterRetrievedKnowledge } from '@/lib/ai/retrieval-authorization';
+import { RETRIEVED_CONTENT_RULES, removeExfiltrationChannels, renderRetrievedRecords } from '@/lib/ai/retrieved-content';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
@@ -247,6 +249,8 @@ export class RAGService {
     query: string,
     options: {
       organizationId: string;
+      /** The person asking. Every match is decided for this user, one resource at a time, before it is returned. */
+      userId: string;
       documentTypes?: string[];
       limit?: number;
       similarityThreshold?: number;
@@ -266,12 +270,15 @@ export class RAGService {
     if (!options.organizationId?.trim()) {
       throw new Error('Organization context required for knowledge search');
     }
+    if (!options.userId?.trim()) {
+      throw new Error('Caller required for knowledge search');
+    }
     await requireVectorColumn(KNOWLEDGE_BASE_EMBEDDING);
     const queryEmbedding = await aiEmbed(query, options.organizationId);
 
     // Both the SQL predicate and the transaction RLS context bind the read.
     // Do not let an omitted organization broaden the query to every tenant.
-    const matches = await withRLSContext({ organizationId: options.organizationId }, async (tx) =>
+    const candidates = await withRLSContext({ organizationId: options.organizationId }, async (tx) =>
       searchKnowledgeBaseByEmbedding(tx, {
         organizationId: options.organizationId,
         embedding: queryEmbedding,
@@ -284,6 +291,9 @@ export class RAGService {
         ),
       }),
     );
+
+    // A match made from a case or document is released only on that resource's decision for this caller; unknown sources are excluded.
+    const matches = await filterRetrievedKnowledge({ organizationId: options.organizationId, userId: options.userId, candidates });
 
     return matches.map((match) => ({
       documentId: match.id,
@@ -403,6 +413,7 @@ export class ChatbotService {
           try {
             docs = await this.ragService.searchDocuments(data.content, {
               organizationId: session.organizationId,
+              userId: data.userId,
               limit: 3,
               readableLevels: data.readableLevels,
             });
@@ -420,16 +431,17 @@ export class ChatbotService {
             }
           }
 
-          // Add context to conversation
+          // Retrieved text never enters the system message. The rules are the system message; the records follow as one escaped data
+          // block, placed just before the member's question.
           if (docs.length > 0) {
-            const context = docs
-              .map((doc) => `[${doc.title}]: ${doc.excerpt}`)
-              .join("\n\n");
-
+            const records = renderRetrievedRecords(
+              docs.map((doc) => ({ kind: 'knowledge' as const, id: doc.documentId, title: doc.title, content: doc.excerpt })),
+            );
             conversationMessages.unshift({
               role: "system",
-              content: `You are a helpful union rights assistant. Use the following context to answer questions:\n\n${context}`,
+              content: `You are a helpful union rights assistant. ${RETRIEVED_CONTENT_RULES}`,
             });
+            conversationMessages.splice(conversationMessages.length - 1, 0, { role: "user", content: records });
           }
         }
 
@@ -449,6 +461,9 @@ export class ChatbotService {
           });
           throw new ChatbotUnavailableError();
         }
+
+        // The reply is advisory text shown to the member: it carries no links or images that could send data elsewhere.
+        generated.content = removeExfiltrationChannels(generated.content);
 
         // NZ-RISK-026: Cap response length to prevent full CBA clause extraction
         if (generated.content.length > MAX_RESPONSE_LENGTH) {

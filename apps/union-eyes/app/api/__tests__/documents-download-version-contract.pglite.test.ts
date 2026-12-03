@@ -3,6 +3,7 @@
 // kernel and the session are stood in for.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { caller, resetCaller } from './support/with-api-stub';
@@ -18,6 +19,7 @@ const state = vi.hoisted(() => ({
   sas: vi.fn(),
 }));
 
+vi.mock('@/lib/documents/document-read-lock', () => ({ lockDocumentDownloadIn: async () => undefined })); // Lock admission is exercised by the actual native concurrency suite.
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
 vi.mock('@/lib/api-auth-guard', () => ({
   hasMinRole: async (role: string) => role === 'member',
@@ -33,8 +35,14 @@ vi.mock('@/db/db', () => ({
 }));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (_context: unknown, work: (tx: unknown) => Promise<unknown>) =>
-    (state.db as { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }).transaction((tx) => work(tx)),
+    (state.db as { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }).transaction(async (tx) => { await (tx as {execute:(statement:unknown)=>Promise<unknown>}).execute((await import('drizzle-orm')).sql`SELECT set_config('app.current_user_id',${USER},true)`); return work(tx); }),
 }));
+vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: async () => ({ status: 'clean', engine: 'clamav', scannedAt: new Date().toISOString() }) }));
+vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: {
+  put: async (key: string, value: Buffer) => { state.blobs.set(key, Buffer.from(value)); },
+  read: async (key: string, max: number) => { const value = state.blobs.get(key); if (!value || value.length > max) throw new Error('Missing or out of bounds'); return Buffer.from(value); },
+  remove: async (key: string) => { state.blobs.delete(key); },
+} }));
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: async () => ({ isPrimaryOwner: false, canViewCase: false, canViewPrivateDocuments: false, canModifyDocuments: false }),
 }));
@@ -54,6 +62,8 @@ vi.mock('@/lib/blob-client', () => ({
 
 const { POST: bulkPost } = await import('@/app/api/documents/repository/downloads/route');
 const { GET: download } = await import('@/app/api/documents/[id]/download/route');
+const { openIntake } = await import('@/lib/documents/intake-lifecycle');
+const { blobIntakeStorage } = await import('@/lib/documents/intake-storage');
 const { POST: appendVersion } = await import('@/app/api/documents/repository/[id]/versions/route');
 const { backfillLegacyDocumentVersions } = await import('@/lib/documents/legacy-storage-backfill');
 
@@ -136,7 +146,7 @@ beforeAll(async () => {
     CREATE TRIGGER inject_fault BEFORE INSERT ON audit_security.audit_logs FOR EACH ROW EXECUTE FUNCTION audit_security.refuse_marked();
     CREATE TABLE documents (
       id uuid PRIMARY KEY, organization_id uuid NOT NULL, title text, name text NOT NULL, filename text, file_url text,
-      mime_type text, privacy_label text NOT NULL, uploaded_by text, metadata jsonb DEFAULT '{}'::jsonb,
+      blob_path text,sha256 text,checksum text,file_size bigint,size_bytes bigint,content_type text, mime_type text, privacy_label text NOT NULL, uploaded_by text, import_batch_id uuid, metadata jsonb DEFAULT '{}'::jsonb,
       updated_at timestamp NOT NULL DEFAULT now(), deleted_at timestamp
     );
     CREATE TABLE document_links (
@@ -154,6 +164,10 @@ beforeAll(async () => {
     );
     CREATE UNIQUE INDEX idx_document_versions_unique ON document_versions (document_id, version_no);
   `);
+  for (const name of ['0022_document_intake_and_transcription.sql', '0080_document_intake_matter_binding.sql']) {
+    const migration = readFileSync(new URL('../../../db/migrations-platform/' + name, import.meta.url), 'utf8');
+    for (const statement of migration.split('--> statement-breakpoint')) if (statement.trim()) await pg.exec(statement);
+  }
   const database = drizzle(pg);
   state.db = new Proxy(database, {
     get(target, property) {
@@ -173,7 +187,7 @@ beforeEach(async () => {
   state.blobs.clear();
   state.sasFailFor.clear();
   state.sas.mockClear();
-  await pg.exec('TRUNCATE document_versions, document_links, document_access_grants, documents, audit_security.audit_logs CASCADE');
+  await pg.exec('TRUNCATE document_transcript_publications,document_transcript_revisions,document_intakes,document_versions, document_links, document_access_grants, documents, audit_security.audit_logs CASCADE');
 });
 
 afterAll(async () => {
@@ -305,31 +319,33 @@ describe('B3: a bulk download is N independent downloads with an honest report',
 });
 
 describe('B4: a version is judged by the server against storage, hash, linkage and current state', () => {
-  const bytes = (docId: string, text: string) => {
-    const path = `documents/${ORG_A}/${docId}-${text}.pdf`;
-    state.blobs.set(path, Buffer.from(text));
-    return { path, hash: sha(text) };
+  const bytes = async (docId: string, text: string) => {
+    const result = await openIntake({ organizationId: ORG_A, userId: USER, operation: 'append_version', targetDocumentId: docId,
+      filename: 'synthetic.txt', mimeType: 'text/plain', bytes: Buffer.from(text) }, blobIntakeStorage);
+    if (!result.ok) throw new Error('Fixture upload failed');
+    const row = (await q('SELECT storage_key FROM document_intakes WHERE id=$1', [result.intake.intakeId])).rows[0] as { storage_key: string };
+    return { path: row.storage_key, hash: sha(text), intakeId: result.intake.intakeId };
   };
 
   it('appends a version whose hash the server computed from storage, and audits it in the same transaction', async () => {
     await addDocument(id(50), ORG_A, { storageKey: `documents/${ORG_A}/orig.pdf`, uploadedBy: USER });
-    const next = bytes('50', 'second');
-    const response = await append(id(50), { blobPath: next.path, contentHash: next.hash, expectedVersionNo: 1 });
+    const next = await bytes(id(50), 'second');
+    const response = await append(id(50), { intakeId: next.intakeId, contentHash: next.hash, expectedVersionNo: 1 });
     expect(response.status).toBe(200);
 
     const versions = (await q('SELECT version_no, storage_key, content_hash FROM document_versions WHERE document_id = $1 ORDER BY version_no', [id(50)])).rows;
     expect(versions[1]).toEqual({ version_no: 2, storage_key: next.path, content_hash: next.hash });
-    expect(((await q('SELECT file_url FROM documents WHERE id = $1', [id(50)])).rows[0] as { file_url: string }).file_url).toContain(next.path);
-    expect((await auditRows()).map((row) => row.action)).toEqual(['document.version_append']);
+    expect(((await q('SELECT file_url FROM documents WHERE id = $1', [id(50)])).rows[0] as { file_url: string }).file_url).toBe(`/api/documents/${id(50)}/download`);
+    expect((await auditRows()).map((row) => row.action).sort()).toEqual(['document.intake.open', 'document.intake.accept', 'document.version_append'].sort());
   });
 
   it('refuses a forged hash with 409 and records nothing', async () => {
     await addDocument(id(51), ORG_A, { storageKey: `documents/${ORG_A}/orig.pdf` });
-    const next = bytes('51', 'real-content');
-    const response = await append(id(51), { blobPath: next.path, contentHash: sha('something-else') });
+    const next = await bytes(id(51), 'real-content');
+    const response = await append(id(51), { intakeId: next.intakeId, contentHash: sha('something-else') });
     expect(response.status).toBe(409);
     expect((await q('SELECT 1 FROM document_versions WHERE document_id = $1', [id(51)])).rows).toHaveLength(1);
-    expect(await auditRows()).toHaveLength(0);
+    expect((await auditRows()).map(row => row.action)).toEqual(['document.intake.open']);
   });
 
   it.each([
@@ -348,44 +364,44 @@ describe('B4: a version is judged by the server against storage, hash, linkage a
 
   it('refuses a stale update', async () => {
     await addDocument(id(53), ORG_A, { storageKey: `documents/${ORG_A}/orig.pdf` });
-    expect((await append(id(53), { blobPath: bytes('53', 'v2').path, expectedVersionNo: 1 })).status).toBe(200);
-    const stale = await append(id(53), { blobPath: bytes('53', 'v3').path, expectedVersionNo: 1 });
+    expect((await append(id(53), { intakeId: (await bytes(id(53), 'v2')).intakeId, expectedVersionNo: 1 })).status).toBe(200);
+    const stale = await append(id(53), { intakeId: (await bytes(id(53), 'v3')).intakeId, expectedVersionNo: 1 });
     expect(stale.status).toBe(409);
     expect((await q('SELECT 1 FROM document_versions WHERE document_id = $1', [id(53)])).rows).toHaveLength(2);
   });
 
   it('lets only one of two concurrent updates from the same base win', async () => {
     await addDocument(id(54), ORG_A, { storageKey: `documents/${ORG_A}/orig.pdf` });
-    const a = bytes('54', 'left');
-    const b = bytes('54', 'right');
+    const a = await bytes(id(54), 'left');
+    const b = await bytes(id(54), 'right');
     const results = await Promise.all([
-      append(id(54), { blobPath: a.path, expectedVersionNo: 1 }),
-      append(id(54), { blobPath: b.path, expectedVersionNo: 1 }),
+      append(id(54), { intakeId: a.intakeId, expectedVersionNo: 1 }),
+      append(id(54), { intakeId: b.intakeId, expectedVersionNo: 1 }),
     ]);
     expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
     expect((await q('SELECT 1 FROM document_versions WHERE document_id = $1', [id(54)])).rows).toHaveLength(2);
   });
 
-  it('refuses a file that another document version already holds (no content substitution between documents)', async () => {
+  it('refuses a direct reference to a file another version holds, requiring a newly issued intake', async () => {
     await addDocument(id(55), ORG_A, { storageKey: `documents/${ORG_A}/shared.pdf` });
     await addDocument(id(56), ORG_A, { storageKey: `documents/${ORG_A}/other-orig.pdf` });
     state.blobs.set(`documents/${ORG_A}/shared.pdf`, Buffer.from('shared'));
     const response = await append(id(56), { blobPath: `documents/${ORG_A}/shared.pdf` });
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(400);
     expect((await q('SELECT 1 FROM document_versions WHERE document_id = $1', [id(56)])).rows).toHaveLength(1);
   });
 
   it('is a 404 for a deleted document and for a document that is not the caller\'s', async () => {
     await addDocument(id(57), ORG_A, { storageKey: `documents/${ORG_A}/orig.pdf`, deleted: true });
     await addDocument(id(58), ORG_A, { storageKey: `documents/${ORG_A}/orig2.pdf`, uploadedBy: 'someone-else' });
-    expect((await append(id(57), { blobPath: bytes('57', 'x').path })).status).toBe(404);
-    expect((await append(id(58), { blobPath: bytes('58', 'x').path })).status).toBe(404);
+    expect((await append(id(57), { intakeId: (await bytes(id(57), 'x')).intakeId })).status).toBe(404);
+    expect((await append(id(58), { intakeId: (await bytes(id(58), 'x')).intakeId })).status).toBe(404);
   });
 
   it('honours a legal hold recorded on the document, re-read under the row lock', async () => {
     await addDocument(id(59), ORG_A, { storageKey: `documents/${ORG_A}/orig.pdf` });
     await q(`UPDATE documents SET metadata = '{"legalHold": {"active": true}}'::jsonb WHERE id = $1`, [id(59)]);
-    const response = await append(id(59), { blobPath: bytes('59', 'x').path });
+    const response = await append(id(59), { intakeId: (await bytes(id(59), 'x')).intakeId });
     expect(response.status).toBe(409);
     expect((await q('SELECT 1 FROM document_versions WHERE document_id = $1', [id(59)])).rows).toHaveLength(1);
   });

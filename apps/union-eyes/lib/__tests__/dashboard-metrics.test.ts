@@ -12,9 +12,10 @@ import {
   type CaseRow,
 } from '../dashboard-metrics';
 
+let caseSequence = 0;
 function makeCase(overrides: Partial<CaseRow> = {}): CaseRow {
   return {
-    id: '1',
+    id: String(++caseSequence),
     status: 'submitted',
     priority: 'medium',
     type: 'grievance',
@@ -31,6 +32,7 @@ describe('dashboard-metrics', () => {
 
   beforeEach(() => {
     clearMetricsCache();
+    caseSequence = 0;
   });
 
   describe('computeKPIs', () => {

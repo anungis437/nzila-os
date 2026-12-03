@@ -71,7 +71,11 @@ async function member(user: string, org: string, role: string, status = 'active'
 beforeAll(async () => {
   const { organizations, organizationMembers } = await import('@/db/schema-organizations');
   const { createTableDatabase } = await import('./support/pglite-tables');
-  const created = await createTableDatabase([organizations, organizationMembers], ['CREATE TABLE grievances (organization_id uuid, status text, created_at timestamptz default now(), resolved_at timestamptz, closed_at timestamptz)']);
+  const created = await createTableDatabase([organizations, organizationMembers], [
+    'CREATE TABLE grievances (id uuid DEFAULT gen_random_uuid(), organization_id uuid, status text, created_at timestamptz default now(), resolved_at timestamptz, closed_at timestamptz)',
+    "CREATE TABLE claims (claim_id uuid,organization_id uuid,status text,created_at timestamptz DEFAULT now(),resolved_at timestamptz,closed_at timestamptz,resolution_outcome text,metadata jsonb DEFAULT '{}'::jsonb)",
+    'CREATE TABLE case_authority_scopes (organization_id uuid,case_id uuid,claim_id uuid,grievance_id uuid,grievance_mirror_id uuid,mirror_recorded_at timestamptz)',
+  ]);
   pg = created.pg;
   state.db = created.db;
   // The table helper creates columns only; the production uniqueness of a user on a roster is a separate index.
@@ -86,7 +90,7 @@ beforeEach(async () => {
   state.platformAdmins.clear();
   state.ctxRoles = {};
   state.userId = 'u-member-a';
-  await pg.exec('TRUNCATE organizations, organization_members, grievances CASCADE');
+  await pg.exec('TRUNCATE organizations, organization_members, grievances, claims, case_authority_scopes CASCADE');
   const org = (id: string, name: string, type: string, parent: string | null, path: string[]) =>
     pg.query(
       `INSERT INTO organizations (id, name, slug, organization_type, parent_id, hierarchy_path, settings, billing_contact_id, subscription_tier, created_by)
@@ -354,6 +358,18 @@ describe('analytics', () => {
     for (const other of [LOCAL_B, FED]) {
       expect((await GET(get(`/api/organizations/${other}/analytics`), params(other))).status, other).toBe(404);
     }
+  });
+
+  it('counts the primary app caseload with zero formal grievances and keeps path and privacy gates', async () => {
+    await pg.exec('DELETE FROM grievances');
+    await pg.query(`INSERT INTO claims(claim_id,organization_id,status) SELECT gen_random_uuid(),$1::uuid,'submitted' FROM generate_series(1,5000)`,[LOCAL_A]);
+    await pg.query(`INSERT INTO claims(claim_id,organization_id,status) VALUES(gen_random_uuid(),$1::uuid,'submitted')`,[LOCAL_B]);
+    const { GET } = await import('../organizations/[id]/analytics/route');
+    state.userId='u-officer-a';
+    const {data}=await(await GET(get(`/api/organizations/${LOCAL_A}/analytics`),params(LOCAL_A))).json();
+    expect(data).toMatchObject({totalClaims:5000,activeClaims:5000,resolvedClaims:0,claimsByStatus:{submitted:5000},suppression:{claims:false}});
+    state.userId='u-member-a';
+    expect((await GET(get(`/api/organizations/${LOCAL_A}/analytics`),params(LOCAL_A))).status).toBe(404);
   });
 
   it('gives a direct officer the same suppressed, path-organization figures as an administrator', async () => {

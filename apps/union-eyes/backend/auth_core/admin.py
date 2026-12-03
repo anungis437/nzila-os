@@ -137,10 +137,22 @@ class MemberConsentsAdmin(admin.ModelAdmin):
 
 @admin.register(MemberHistoryEvents)
 class MemberHistoryEventsAdmin(admin.ModelAdmin):
-    list_display = ['id', 'created_at']
-    list_filter = ['is_public', 'visible_to_member']
-    search_fields = ['event_type', 'event_category', 'event_title', 'event_description']
-    ordering = ['-created_at']
+    """Generic admin has no canonical records/session authority; preserve rows without exposing them."""
+
+    def has_module_permission(self, request):
+        return False
+
+    def has_view_permission(self, request, obj=None):
+        return False
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(OrganizationMembers)

@@ -169,8 +169,9 @@ class MemberHistoryEventsSerializer(serializers.ModelSerializer):
             'id', 'updated_at', 'user_id', 'organization_id', 'event_type', 'event_category',
             'event_date', 'event_title', 'event_description', 'event_data', 'actor_id',
             'actor_name', 'is_public', 'visible_to_member', 'metadata', 'created_at', 'created_by',
+            'identity_state', 'operation_id', 'supersedes_event_id', 'correction_reason',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = fields
 
 
 class OrganizationMembersSerializer(serializers.ModelSerializer):

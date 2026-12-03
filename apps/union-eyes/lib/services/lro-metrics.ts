@@ -31,6 +31,7 @@
  */
 
 import { db } from '@/db/db';
+import { formalMatterPhaseSql } from '@/lib/cases/case-matter-rollup';
  
 import { logger } from '@/lib/logger';
 
@@ -229,12 +230,12 @@ export async function getAggregatedMetrics(
       conditions.push(eq(grievances.organizationId, organizationId));
     }
     
-    // Query case metrics from grievances table
+    // Formal-grievance metrics only; this dormant helper has no enabled product caller.
     const caseMetrics = await db
       .select({
         total: count(),
-        open: sql<number>`count(*) filter (where ${grievances.status} not in ('closed', 'settled', 'resolved'))`,
-        resolved: sql<number>`count(*) filter (where ${grievances.status} in ('closed', 'settled', 'resolved'))`,
+        open: sql<number>`count(*) filter (where ${formalMatterPhaseSql(sql`${grievances.status}`)} = 'active')`,
+        resolved: sql<number>`count(*) filter (where ${formalMatterPhaseSql(sql`${grievances.status}`)} = 'resolved')`,
         avgResolutionHours: sql<number>`avg(extract(epoch from (${grievances.resolvedAt} - ${grievances.createdAt})) / 3600) filter (where ${grievances.resolvedAt} is not null)`,
       })
       .from(grievances)

@@ -2,7 +2,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/db/db';
 import type { Document } from '@/db/schema/documents-schema';
 import { documentAccessGrants } from '@/db/schema/documents-schema';
-import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
+import { withRLSContext } from '@/lib/db/with-rls-context';
+import { caseDocumentReadDecisionsIn } from '@/lib/documents/case-document-read';
 import { isDocumentVisibleByPolicy, toGovernanceLabel } from '@/lib/services/document-governance-service';
 
 export interface DocumentAuthorizationActor {
@@ -49,26 +50,6 @@ async function getExplicitGrantDocumentIds(params: {
   return new Set(grantRows.map((row) => row.documentId));
 }
 
-async function getCaseAccessMap(params: {
-  organizationId: string;
-  actor: DocumentAuthorizationActor;
-  grievanceIds: string[];
-}) {
-  const uniqueIds = [...new Set(params.grievanceIds.filter(Boolean))];
-  const entries = await Promise.all(
-    uniqueIds.map(async (grievanceId) => {
-      const access = await getEffectiveCaseAccess({
-        organizationId: params.organizationId,
-        grievanceId,
-        userId: params.actor.userId,
-      });
-      return [grievanceId, access] as const;
-    }),
-  );
-
-  return new Map(entries);
-}
-
 export async function authorizeDocumentsForActor<T extends AuthorizationCandidateDocument>(params: {
   organizationId: string;
   actor: DocumentAuthorizationActor;
@@ -81,34 +62,17 @@ export async function authorizeDocumentsForActor<T extends AuthorizationCandidat
     documentIds: docIds,
   });
 
-  const grievanceIds = params.documents
-    .filter((doc) => doc.linkedEntityType === 'grievance' && doc.linkedEntityId)
-    .map((doc) => doc.linkedEntityId as string);
-
-  const caseAccessMap = await getCaseAccessMap({
-    organizationId: params.organizationId,
-    actor: params.actor,
-    grievanceIds,
-  });
+  const caseDocumentIds = params.documents.filter(document => document.linkedEntityType === 'case' || document.linkedEntityType === 'grievance').map(document => document.id);
+  const caseReads = await withRLSContext({ organizationId: params.organizationId }, tx =>
+    caseDocumentReadDecisionsIn(tx, { organizationId: params.organizationId, userId: params.actor.userId }, caseDocumentIds));
 
   return params.documents.map((document): AuthorizedDocumentResult<T> => {
-    const caseAccess =
-      document.linkedEntityType === 'grievance' && document.linkedEntityId
-        ? caseAccessMap.get(document.linkedEntityId)
-        : null;
-
-    const allowed = isDocumentVisibleByPolicy(
-      toGovernanceLabel({ privacyLabel: document.privacyLabel } as Partial<Document>),
-      {
-        isOrgMember: true,
-        isPrimaryOwner: caseAccess?.isPrimaryOwner ?? false,
-        hasCaseAccess:
-          document.linkedEntityType !== 'grievance' ||
-          Boolean(caseAccess?.canViewCase),
-        canViewPrivateDocuments: caseAccess?.canViewPrivateDocuments ?? false,
+    const caseBound = document.linkedEntityType === 'case' || document.linkedEntityType === 'grievance';
+    const allowed = caseBound ? caseReads.get(document.id)?.effect === 'allow' : isDocumentVisibleByPolicy(
+      toGovernanceLabel({ privacyLabel: document.privacyLabel } as Partial<Document>), {
+        isOrgMember: true, isPrimaryOwner: false, hasCaseAccess: true, canViewPrivateDocuments: false,
         hasExplicitDocumentGrant: explicitGrantIds.has(document.id),
-      },
-    );
+      });
 
     if (!allowed) {
       return {
@@ -121,13 +85,7 @@ export async function authorizeDocumentsForActor<T extends AuthorizationCandidat
     return {
       document,
       allowed: true,
-      reason: explicitGrantIds.has(document.id)
-        ? 'explicit_grant'
-        : caseAccess?.isPrimaryOwner
-          ? 'primary_owner_access'
-          : caseAccess?.canViewCase
-            ? 'case_access'
-            : 'org_scope_access',
+      reason: caseBound ? 'case_authority' : explicitGrantIds.has(document.id) ? 'explicit_grant' : 'org_scope_access',
     };
   });
 }

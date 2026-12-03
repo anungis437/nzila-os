@@ -1,3 +1,4 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup'
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/api-auth-guard';
 import { getOrganizationIdForUser } from '@/lib/organization-utils';
@@ -97,9 +98,8 @@ export async function GET(req: NextRequest) {
     await Promise.all(administered.map(async (organizationId) => {
       const counted = await withRLSContext({ organizationId }, async (tx) => rowsOf<{ cnt: number }>(await tx.execute(
         sql`SELECT count(*)::int as cnt
-            FROM grievances
-            WHERE organization_id = ${organizationId}
-              AND status::text IN ('draft','filed','acknowledged','investigating','response_due','response_received','escalated','mediation','arbitration')`
+            FROM ${organizationCaseMatterRows(organizationId)}
+            WHERE phase='active'`
       )));
       claimsByOrg[organizationId] = Number(counted[0]?.cnt ?? 0);
     }));

@@ -14,6 +14,7 @@ import { withRLSContext } from '@/lib/db/with-rls-context';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
 import { logger } from '@/lib/logger';
 import { authorizeExternalDocumentAccess } from '@/lib/services/external-resource-authorization-service';
+import { importedVersionContentAdmitted } from '@/lib/ingestion/document-admission-contract';
 
 /**
  * The file is served by this route, not handed over as a storage link. A link is a bearer URL: whoever holds it reads the file until
@@ -89,6 +90,7 @@ export const GET = withExternalMatterResourceAuth(
           name: documents.name,
           filename: documents.filename,
           mimeType: documents.mimeType,
+          importBatchId: documents.importBatchId,
           privacyLabel: documents.privacyLabel,
           containsLegalPrivilege: documents.containsLegalPrivilege,
           containsMedicalSensitive: documents.containsMedicalSensitive,
@@ -130,6 +132,10 @@ export const GET = withExternalMatterResourceAuth(
           ),
         )
         .limit(1);
+
+      if (row.importBatchId && (!pinnedVersion || !await importedVersionContentAdmitted(tx, {
+        organizationId, documentId, versionId: pinnedVersion.id,
+      }))) return { kind: 'forbidden' as const };
 
       return { kind: 'located' as const, row, pinnedVersion, decision };
     });

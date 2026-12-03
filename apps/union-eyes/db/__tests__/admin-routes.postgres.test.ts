@@ -260,10 +260,12 @@ describe.skipIf(!URL)('the admin routes on the combined schema, as the real role
       const saved = await answer(await save(adminA, body('lro')))
       expect(saved.status).toBe(200)
       expect(saved.body.execution).toEqual({ status: 'pending_approval', executable: false })
-      const rows = await query(`SELECT organization_id, updated_by, value FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_A])
+      // A save appends version 1 (platform 0093); it never writes the historical org_configurations row.
+      const rows = await query(`SELECT version, authored_by, approved_by, content FROM ue_governance_instrument_versions WHERE instrument_kind = 'representation_protocol' AND organization_id = $1 ORDER BY version`, [ORG_A])
       expect(rows).toHaveLength(1)
-      expect(rows[0].value.approval).toMatchObject({ configuredBy: adminA.userId })
-      expect(rows[0].value.approval.approvedBy).toBeUndefined()
+      expect(rows[0]).toMatchObject({ version: 1, authored_by: adminA.userId, approved_by: null })
+      expect(rows[0].content.primaryRepresentative).toBe('lro')
+      expect(await query(`SELECT 1 FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_A])).toEqual([])
       expect(harness.audits.slice(before)).toEqual([expect.objectContaining({ action: 'representation_protocol.save', organizationId: ORG_A, userId: adminA.userId })])
 
       const readA = await answer(await run(protocol!.GET, as(adminA, url)))
@@ -271,14 +273,14 @@ describe.skipIf(!URL)('the admin routes on the combined schema, as the real role
       expect(readA.body.execution).toMatchObject({ status: 'pending_approval', executable: false })
       const readB = await answer(await run(protocol!.GET, as(adminB, url)))
       expect(readB.body.execution.status).toBe('missing')
-      expect(await query(`SELECT 1 FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_B])).toEqual([])
+      expect(await query(`SELECT version, authored_by, approved_by, content FROM ue_governance_instrument_versions WHERE instrument_kind = 'representation_protocol' AND organization_id = $1 ORDER BY version`, [ORG_B])).toEqual([])
     })
 
     it('is refused a forged approval or a malformed protocol, and stores nothing new', async () => {
-      const before = (await query(`SELECT value FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_A]))[0].value
+      const before = await query(`SELECT version, authored_by, approved_by, content FROM ue_governance_instrument_versions WHERE instrument_kind = 'representation_protocol' AND organization_id = $1 ORDER BY version`, [ORG_A])
       expect((await answer(await save(adminA, { protocol: { ...body().protocol, version: 2 } }))).status).toBe(400)
       expect((await answer(await save(adminA, 'not json'))).status).toBe(400)
-      expect((await query(`SELECT value FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_A]))[0].value).toEqual(before)
+      expect(await query(`SELECT version, authored_by, approved_by, content FROM ue_governance_instrument_versions WHERE instrument_kind = 'representation_protocol' AND organization_id = $1 ORDER BY version`, [ORG_A])).toEqual(before)
     })
 
     it('is not approved by its author, nor by a body that is not an approval, and is approved by a different administrator, with the audit', async () => {
@@ -286,13 +288,13 @@ describe.skipIf(!URL)('the admin routes on the combined schema, as the real role
       for (const payload of ['{bad', JSON.stringify({ action: 'delete' }), JSON.stringify(['approve'])]) {
         expect((await answer(await run(protocol!.POST, post(secondAdminA, url, payload)))).status).toBe(400)
       }
-      expect((await query(`SELECT value->'approval'->>'approvedBy' AS approver FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_A]))[0].approver).toBeNull()
+      expect((await query(`SELECT version, authored_by, approved_by, content FROM ue_governance_instrument_versions WHERE instrument_kind = 'representation_protocol' AND organization_id = $1 ORDER BY version`, [ORG_A]))[0].approved_by).toBeNull()
 
       const before = harness.audits.length
       const approved = await answer(await run(protocol!.POST, post(secondAdminA, url)))
       expect(approved.status).toBe(200)
       expect(approved.body.execution).toEqual({ status: 'approved', executable: true })
-      expect((await query(`SELECT value->'approval'->>'approvedBy' AS approver FROM org_configurations WHERE key = 'representation_protocol' AND organization_id = $1`, [ORG_A]))[0].approver).toBe(secondAdminA.userId)
+      expect((await query(`SELECT version, authored_by, approved_by, content FROM ue_governance_instrument_versions WHERE instrument_kind = 'representation_protocol' AND organization_id = $1 ORDER BY version`, [ORG_A]))[0].approved_by).toBe(secondAdminA.userId)
       expect(harness.audits.slice(before)).toEqual([expect.objectContaining({ action: 'representation_protocol.approve', organizationId: ORG_A, userId: secondAdminA.userId })])
     })
 

@@ -8,16 +8,16 @@ const mocks = vi.hoisted(() => {
       from: vi.fn(() => ({
         leftJoin: vi.fn(() => ({
           where: vi.fn(() => ({
-            limit: vi.fn(async () => selectQueue.shift() ?? []),
+            limit: vi.fn(() => { const rows=selectQueue.shift()??[];return Object.assign(Promise.resolve(rows),{for:vi.fn(async()=>rows)}) }),
             orderBy: vi.fn(() => ({
-              limit: vi.fn(async () => selectQueue.shift() ?? []),
+              limit: vi.fn(() => { const rows=selectQueue.shift()??[];return Object.assign(Promise.resolve(rows),{for:vi.fn(async()=>rows)}) }),
             })),
           })),
         })),
         where: vi.fn(() => ({
-          limit: vi.fn(async () => selectQueue.shift() ?? []),
+          limit: vi.fn(() => { const rows=selectQueue.shift()??[];return Object.assign(Promise.resolve(rows),{for:vi.fn(async()=>rows)}) }),
           orderBy: vi.fn(() => ({
-            limit: vi.fn(async () => selectQueue.shift() ?? []),
+            limit: vi.fn(() => { const rows=selectQueue.shift()??[];return Object.assign(Promise.resolve(rows),{for:vi.fn(async()=>rows)}) }),
           })),
         })),
       })),
@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+vi.mock('@/lib/documents/document-read-lock', () => ({ lockDocumentDownloadIn: async () => undefined })); // Lock admission is exercised by the actual native concurrency suite.
 vi.mock('@/lib/api/framework', async () => (await import('@/app/api/__tests__/support/with-api-stub')).frameworkModule);
 
 // The route opens its own organization transaction: here that is the scripted handle every statement of the issuance goes through.
@@ -51,6 +52,7 @@ vi.mock('@/db/db', () => ({
   db: new Proxy({}, { get() { throw new Error('the ambient database handle was used'); } }),
 }));
 
+vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadAllowedIn: async () => mocks.isDocumentVisibleByPolicy() })); // Controlled policy outcome; no actual kernel proof.
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: mocks.getEffectiveCaseAccess,
 }));

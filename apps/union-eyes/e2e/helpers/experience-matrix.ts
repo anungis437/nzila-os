@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
-import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runAxe } from './accessibility';
 import { captureVisualEvidence, EXPERIENCE_VIEWPORTS, inspectVisualStructure, waitForVisualReadiness, type VisualIdentity } from './visual-acceptance';
 
 export type ExperienceDestination = {
@@ -21,8 +21,6 @@ export async function runExperienceMatrix(options: {
   const versionResponse = await page.request.get(origin + '/api/version');
   const version = await versionResponse.json();
   if (versionResponse.status() !== 200 || version.gitSha !== identity.sourceSha) throw new Error('CANDIDATE_SOURCE_MISMATCH');
-  const require = createRequire(resolve(process.cwd(), 'package.json'));
-  const axePath = require.resolve('axe-core/axe.min.js');
   mkdirSync(output, { recursive: true });
   const results: Record<string, unknown>[] = [];
   const report = resolve(output, 'matrix.json');
@@ -69,12 +67,7 @@ export async function runExperienceMatrix(options: {
           await drawer.waitFor({ state: 'hidden' });
           drawerInteraction = await trigger.evaluate(element => document.activeElement === element) ? 'PASS_OPEN_ESCAPE_FOCUS_RETURN' : 'FAIL_FOCUS_RETURN';
         }
-        await page.addScriptTag({ path: axePath });
-        const accessibility = await page.evaluate(async () => {
-          const axe = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: unknown[]; incomplete: unknown[] }> } }).axe;
-          const result = await axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } });
-          return { violations: result.violations, incomplete: result.incomplete };
-        });
+        const accessibility = await runAxe(page, ['wcag2a', 'wcag2aa', 'wcag21aa']);
         const evidence = await captureVisualEvidence(page, resolve(output, 'normal'), { ...identity, route, locale, state: 'normal' });
         const automaticPass = !structure.duplicateActive && structure.criticalFailures.length === 0 && !structure.documentOverflow
           && !drawerInteraction.startsWith('FAIL') && accessibility.violations.length === 0 && errors.length === 0;

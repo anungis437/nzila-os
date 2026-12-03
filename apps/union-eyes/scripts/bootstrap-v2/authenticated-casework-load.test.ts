@@ -32,38 +32,167 @@ afterEach(() => {
 describe('reusable owned authenticated casework profile', () => {
   it('binds a real-password/MFA fixture through the canonical switch and returns its rotated session', async () => {
     const organizationId = '11111111-1111-4111-8111-111111111111'
-    const request = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ requiresMfa: true, mfaChallengeToken: 'synthetic-challenge' }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, userId: 'synthetic-member' }), {
-        status: 200, headers: { 'set-cookie': 'nzila_session=synthetic-unbound; HttpOnly; Path=/' },
-      }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, organization: { id: organizationId }, organizationAuthority: 'CANONICAL_CURRENT_STATE_V2', activeOrganizationId: organizationId }), {
-        status: 200, headers: { 'set-cookie': 'nzila_session=synthetic-bound; HttpOnly; Path=/' },
-      }))
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ requiresMfa: true, mfaChallengeToken: 'synthetic-challenge' }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, userId: 'synthetic-member' }), {
+          status: 200,
+          headers: { 'set-cookie': 'nzila_session=synthetic-unbound; HttpOnly; Path=/' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            organization: { id: organizationId },
+            organizationAuthority: 'CANONICAL_CURRENT_STATE_V2',
+            activeOrganizationId: organizationId,
+          }),
+          {
+            status: 200,
+            headers: { 'set-cookie': 'nzila_session=synthetic-bound; HttpOnly; Path=/' },
+          },
+        ),
+      )
     vi.stubGlobal('fetch', request)
-    expect(await login('http://127.0.0.1:43210', { id: 'synthetic-member', email: 'synthetic-member@example.invalid' },
-      'synthetic-password', 'JBSWY3DPEHPK3PXP', organizationId)).toBe('nzila_session=synthetic-bound')
+    expect(
+      await login(
+        'http://127.0.0.1:43210',
+        { id: 'synthetic-member', email: 'synthetic-member@example.invalid' },
+        'synthetic-password',
+        'JBSWY3DPEHPK3PXP',
+        organizationId,
+      ),
+    ).toBe('nzila_session=synthetic-bound')
     expect(request.mock.calls[2][0]).toBe('http://127.0.0.1:43210/api/organizations/switch')
     expect(request.mock.calls[2][1].headers.cookie).toBe('nzila_session=synthetic-unbound')
     expect(JSON.parse(request.mock.calls[2][1].body)).toEqual({ organizationId })
   })
 
-  it.each(['denied', 'substitution', 'unrotated'])('refuses an unusable fixture organization binding: %s', async (kind) => {
+  it('retries only the throttled MFA stage, retains non-JSON429 evidence and sends no proxy spoofing headers', async () => {
+    vi.useFakeTimers()
     const organizationId = '11111111-1111-4111-8111-111111111111'
-    const request = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ requiresMfa: true, mfaChallengeToken: 'synthetic-challenge' }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, userId: 'synthetic-member' }), {
-        status: 200, headers: { 'set-cookie': 'nzila_session=synthetic-unbound; HttpOnly; Path=/' },
-      }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, organization: { id: organizationId }, organizationAuthority: 'CANONICAL_CURRENT_STATE_V2',
-        activeOrganizationId: kind === 'substitution' ? '22222222-2222-4222-8222-222222222222' : organizationId }), {
-        status: kind === 'denied' ? 403 : 200,
-        headers: { 'set-cookie': `nzila_session=${kind === 'unrotated' ? 'synthetic-unbound' : 'synthetic-bound'}; HttpOnly; Path=/` },
-      }))
+    const observations: unknown[] = []
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ requiresMfa: true, mfaChallengeToken: 'synthetic-challenge' }),
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response('throttled, not JSON', { status: 429, headers: { 'retry-after': '1' } }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, userId: 'synthetic-member' }), {
+          headers: { 'set-cookie': 'nzila_session=synthetic-unbound; Path=/' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            success: true,
+            organization: { id: organizationId },
+            organizationAuthority: 'CANONICAL_CURRENT_STATE_V2',
+            activeOrganizationId: organizationId,
+          }),
+          { headers: { 'set-cookie': 'nzila_session=synthetic-bound; Path=/' } },
+        ),
+      )
     vi.stubGlobal('fetch', request)
-    await expect(login('http://127.0.0.1:43210', { id: 'synthetic-member', email: 'synthetic-member@example.invalid' },
-      'synthetic-password', 'JBSWY3DPEHPK3PXP', organizationId)).rejects.toThrow()
+    const pending = login(
+      'http://127.0.0.1:43210',
+      { id: 'synthetic-member', email: 'synthetic-member@example.invalid' },
+      'synthetic-password',
+      'JBSWY3DPEHPK3PXP',
+      organizationId,
+      {
+        deadlineAt: performance.now() + 60_000,
+        maxRetries: 2,
+        maxWaitMs: 60_000,
+        observe: (event) => {
+          observations.push(event)
+        },
+      },
+    )
+    await vi.runAllTimersAsync()
+    expect(await pending).toBe('nzila_session=synthetic-bound')
+    expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+      '/api/auth/login',
+      '/api/auth/mfa/challenge',
+      '/api/auth/mfa/challenge',
+      '/api/organizations/switch',
+    ])
+    for (const [, init] of request.mock.calls) {
+      expect(init.headers).not.toHaveProperty('x-forwarded-for')
+      expect(init.headers).not.toHaveProperty('x-real-ip')
+    }
+    expect(observations).toContainEqual(
+      expect.objectContaining({ stage: 'mfa', status: 429, retryScheduled: true, waitMs: 1000 }),
+    )
+    const serialized = JSON.stringify(observations)
+    for (const secret of [
+      'synthetic-password',
+      'synthetic-challenge',
+      'synthetic-bound',
+      'synthetic-member@example.invalid',
+    ])
+      expect(serialized).not.toContain(secret)
   })
+
+  it.each(['denied', 'substitution', 'unrotated'])(
+    'refuses an unusable fixture organization binding: %s',
+    async (kind) => {
+      const organizationId = '11111111-1111-4111-8111-111111111111'
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ requiresMfa: true, mfaChallengeToken: 'synthetic-challenge' }),
+            { status: 200 },
+          ),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true, userId: 'synthetic-member' }), {
+            status: 200,
+            headers: { 'set-cookie': 'nzila_session=synthetic-unbound; HttpOnly; Path=/' },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              success: true,
+              organization: { id: organizationId },
+              organizationAuthority: 'CANONICAL_CURRENT_STATE_V2',
+              activeOrganizationId:
+                kind === 'substitution' ? '22222222-2222-4222-8222-222222222222' : organizationId,
+            }),
+            {
+              status: kind === 'denied' ? 403 : 200,
+              headers: {
+                'set-cookie': `nzila_session=${kind === 'unrotated' ? 'synthetic-unbound' : 'synthetic-bound'}; HttpOnly; Path=/`,
+              },
+            },
+          ),
+        )
+      vi.stubGlobal('fetch', request)
+      await expect(
+        login(
+          'http://127.0.0.1:43210',
+          { id: 'synthetic-member', email: 'synthetic-member@example.invalid' },
+          'synthetic-password',
+          'JBSWY3DPEHPK3PXP',
+          organizationId,
+        ),
+      ).rejects.toThrow()
+    },
+  )
   it('retains every recovered profile constraint without shortening the measured stages', () => {
     const prior = JSON.parse(
       readFileSync(

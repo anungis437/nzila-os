@@ -10,6 +10,7 @@ import path from "node:path";
 export const heavyTests = [
   "**/*postgres.test.ts",
   "**/*.native.test.ts",
+  "**/*.node-contract.test.ts",
   "scripts/bootstrap-v2/**/*.test.ts",
   "scripts/__tests__/generate-*.test.ts",
   "scripts/__tests__/canonical-schema-map.test.ts",
@@ -65,4 +66,8 @@ export const sharedExclude = [
   "e2e/**",
   "tests/e2e/**",
   "services/financial-service/**",
+  // These use node:test. Their heavy-project adapter executes both in child
+  // processes and verifies actual assertions, failures and skipped counts.
+  "db/auth/enterprise-workflow-guards.test.cjs",
+  "scripts/codemods/migration-registration.test.cjs",
 ];

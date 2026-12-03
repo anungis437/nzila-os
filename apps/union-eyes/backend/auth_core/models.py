@@ -12,6 +12,7 @@ from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.search import SearchVectorField
 from django.db import models
 from django.db.models import Func
+from django.db.models.expressions import CombinedExpression
 from django.db.models.functions import Now
 from core import defaults as column_defaults
 from django.utils import timezone
@@ -812,8 +813,12 @@ class MemberConsents(BaseModel):
 class MemberHistoryEvents(BaseModel):
     """Migrated from drizzle: member-profile-v2-schema.ts"""
 
-    user_id = models.UUIDField()
+    user_id = models.TextField()
     organization_id = models.UUIDField()
+    identity_state = models.TextField(default="legacy_unresolved")
+    operation_id = models.UUIDField(null=True, blank=True)
+    supersedes_event_id = models.UUIDField(null=True, blank=True)
+    correction_reason = models.TextField(null=True, blank=True)
     event_type = models.TextField()
     event_category = models.TextField()
     event_date = models.DateTimeField()
@@ -832,6 +837,29 @@ class MemberHistoryEvents(BaseModel):
         db_table = "member_history_events"
         verbose_name = "MemberHistoryEvents"
         ordering = ["-created_at"]
+
+        # Exact source-owned SQL conditions are shared with Drizzle and native integrity tests.
+        constraints = [
+            models.CheckConstraint(
+                name='member_history_identity_state_check',
+                condition=models.expressions.RawSQL("identity_state IN ('legacy_unresolved', 'canonical')", (), output_field=models.BooleanField()),
+            ),
+            models.CheckConstraint(
+                name='member_history_canonical_record_check',
+                condition=models.expressions.RawSQL("identity_state <> 'canonical' OR (operation_id IS NOT NULL AND actor_id IS NOT NULL AND btrim(actor_id) <> '' AND created_by IS NOT NULL AND created_by = actor_id AND btrim(user_id) <> '' AND is_public = false AND is_public IS NOT NULL AND visible_to_member IS NOT NULL)", (), output_field=models.BooleanField()),
+            ),
+            models.CheckConstraint(
+                name='member_history_correction_check',
+                condition=models.expressions.RawSQL("supersedes_event_id IS NULL OR (identity_state = 'canonical' AND correction_reason IS NOT NULL AND btrim(correction_reason) <> '' AND supersedes_event_id <> id)", (), output_field=models.BooleanField()),
+            ),
+            models.CheckConstraint(
+                name='member_history_legacy_unresolved_check',
+                condition=models.expressions.RawSQL("identity_state <> 'legacy_unresolved' OR (operation_id IS NULL AND supersedes_event_id IS NULL AND correction_reason IS NULL)", (), output_field=models.BooleanField()),
+            ),
+            models.UniqueConstraint(fields=["organization_id", "operation_id"], condition=models.Q(operation_id__isnull=False), name="member_history_operation_idx"),
+            models.UniqueConstraint(fields=["supersedes_event_id"], condition=models.Q(supersedes_event_id__isnull=False), name="member_history_successor_idx"),
+        ]
+        indexes = [models.Index(fields=["organization_id", "user_id", "event_date", "id"], name="member_history_order_idx")]
 
 
 class OrganizationMembers(BaseModel):
@@ -853,6 +881,10 @@ class OrganizationMembers(BaseModel):
     role = models.TextField()
     status = models.TextField(db_default='active')
     membership_number = models.TextField(null=True, blank=True)
+    # The member's stable identifier in an external system of record (platform 0089): whole or absent, one membership per
+    # (organization, source, external id). The database enforces both; the platform migration owns the columns.
+    external_member_source = models.CharField(max_length=100, null=True, blank=True)
+    external_member_id = models.CharField(max_length=255, null=True, blank=True)
     is_primary = models.BooleanField(default=False)
     member_category = models.CharField(
         choices=MEMBER_CATEGORY_CHOICES,
@@ -891,7 +923,25 @@ class OrganizationMembers(BaseModel):
             models.UniqueConstraint(
                 fields=["organization", "user_id"],
                 name="unique_org_membership",
-            )
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(external_member_id__isnull=True, external_member_source__isnull=True)
+                    | (
+                        models.Q(external_member_id__isnull=False)
+                        & models.Q(CombinedExpression(
+                            Func(models.F("external_member_id"), function="btrim"),
+                            "<>", models.Value(""), output_field=models.BooleanField(),
+                        ))
+                        & models.Q(external_member_source__isnull=False)
+                        & models.Q(CombinedExpression(
+                            Func(models.F("external_member_source"), function="btrim"),
+                            "<>", models.Value(""), output_field=models.BooleanField(),
+                        ))
+                    )
+                ),
+                name="organization_members_external_identity_whole",
+            ),
         ]
 
 

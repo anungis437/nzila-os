@@ -277,38 +277,13 @@ describe('Query resolvers', () => {
 });
 
 describe('Mutation resolvers', () => {
-  it('createClaim inserts and returns the row', async () => {
-    h.q.push([{ claimId: 'new' }]);
-    const r = await M.createClaim(null, { input: { organizationId: 'o', memberId: 'm', description: 'd' } }, ctx);
-    expect(r).toEqual({ claimId: 'new' });
-  });
-
-  it('createClaim applies defaults for optional fields', async () => {
-    h.q.push([{ claimId: 'new2' }]);
-    const r = await M.createClaim(null, { input: { organizationId: 'o', memberId: 'm', claimType: 'safety', priority: 'high', incidentDate: new Date(), location: 'site', desiredOutcome: 'fix' } }, ctx);
-    expect(r).toEqual({ claimId: 'new2' });
-  });
-
-  it('updateClaim updates and returns the row', async () => {
-    h.q.push([{ claimId: 'c1', status: 'closed' }]);
-    const r = await M.updateClaim(null, { id: 'c1', input: { status: 'closed' } }, orgCtx);
-    expect(r.status).toBe('closed');
-  });
-
-  it('claim mutations are denied without an organization context and never take the owner from the payload', async () => {
-    await expect(M.updateClaim(null, { id: 'c1', input: { status: 'closed' } }, ctx)).rejects.toThrow('Organization context required');
-    await expect(M.deleteClaim(null, { id: 'c1' }, ctx)).rejects.toThrow('Organization context required');
-    h.q.push([{ claimId: 'c1' }]);
-    const { eq } = await import('drizzle-orm');
-    vi.mocked(eq).mockClear();
-    await M.updateClaim(null, { id: 'c1', input: { organizationId: 'attacker-org', status: 'closed' } }, orgCtx);
-    const bound = vi.mocked(eq).mock.calls.filter((c) => (c[0] as { __col?: string })?.__col === 'organizationId').map((c) => c[1]);
-    expect(bound).toEqual(['org-1']);
-  });
-
-  it('deleteClaim returns true', async () => {
-    h.q.push([]);
-    expect(await M.deleteClaim(null, { id: 'c1' }, orgCtx)).toBe(true);
+  it('refuses all retired claim mutations even with a claimed organization or destructive body', async () => {
+    for (const context of [ctx, orgCtx]) {
+      await expect(M.createClaim(null, { input: { organizationId: 'o', memberId: 'm', description: 'd' } }, context)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      await expect(M.updateClaim(null, { id: 'c1', input: { organizationId: 'attacker-org', status: 'closed' } }, context)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      await expect(M.deleteClaim(null, { id: 'c1' }, context)).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    }
+    expect(h.q).toHaveLength(0);
   });
 
   it('castVote returns true', async () => {

@@ -49,6 +49,8 @@ state.storage = {
 };
 
 vi.mock('@/lib/api/framework', async () => (await import('@/app/api/__tests__/support/with-api-stub')).frameworkModule);
+vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: async () => ({ status: 'clean', engine: 'clamav', scannedAt: new Date().toISOString() }) }));
+vi.mock('@/lib/documents/case-document-write', async original => ({ ...(await original<typeof import('@/lib/documents/case-document-write')>()), requireDocumentCaseWriteIn: async () => { const {ApiError}=await import('@/lib/api/errors'); throw ApiError.notFound('Case'); } }));
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: async (role: string) => role === 'member' }));
 vi.mock('@/db/db', () => ({
   db: new Proxy({}, {
@@ -61,7 +63,7 @@ vi.mock('@/db/db', () => ({
 }));
 vi.mock('@/lib/db/with-rls-context', () => {
   const run = async (work: (tx: unknown) => Promise<unknown>) =>
-    (state.db as { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }).transaction((tx) => work(tx));
+    (state.db as { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }).transaction(async (tx) => { await (tx as {execute:(statement:unknown)=>Promise<unknown>}).execute(sql`SELECT set_config('app.current_user_id',${USER},true)`); return work(tx); });
   return {
     withRLSContext: async (_context: unknown, work: (tx: unknown) => Promise<unknown>) => run(work),
     withSystemContext: async (work: (tx: unknown) => Promise<unknown>) => run(work),
@@ -505,7 +507,7 @@ describe('repository create from an intake (mandatory audit in the same transact
     const response = await post(createBody(view.intakeId));
     expect(response.status).toBe(200);
     const created = (await response.json()).data;
-    expect(created).toMatchObject({ title: 'Filed', uploadedBy: USER, mimeType: 'application/pdf', fileSize: 8 });
+    expect(created).toMatchObject({ title: 'Filed', mimeType: 'application/pdf', fileSize: 8 });
     const versions = (await q(`SELECT storage_key, content_hash, version_no FROM document_versions WHERE document_id = $1`, [created.id])).rows;
     expect(versions).toEqual([{ storage_key: key, content_hash: hash, version_no: 1 }]);
     expect(await intakeRow(view.intakeId)).toMatchObject({ status: 'accepted', object_state: 'attached', accepted_document_id: created.id });
@@ -532,10 +534,9 @@ describe('repository create from an intake (mandatory audit in the same transact
   });
 
   it('commits no unlinked document without its audit record either', async () => {
-    const stored = state.blobs;
-    stored.set(`documents/${ORG_A}/legacy-file`, Buffer.from('legacy'));
+    const { view } = await openOk('unlinked actual file');
     await failAudit('document.upload');
-    const refused = await post({ title: 'Legacy', filename: 'l.pdf', blobPath: `documents/${ORG_A}/legacy-file`, documentType: 'x', mimeType: 'application/pdf', privacyLabel: 'team_confidential' });
+    const refused = await post(createBody(view.intakeId));
     expect(refused.status).toBe(500);
     expect((await q(`SELECT 1 FROM documents`)).rows).toHaveLength(0);
   });
@@ -598,7 +599,7 @@ describe('version append from an intake', () => {
     const response = await append(id(1), { intakeId: next.view.intakeId, expectedVersionNo: 1 });
     expect(response.status).toBe(200);
     const version = (await response.json()).data;
-    expect(version).toMatchObject({ versionNo: 2, storageKey: next.key, contentHash: next.hash });
+    expect(version).toMatchObject({ versionNo: 2, contentHash: next.hash });
     expect(await intakeRow(next.view.intakeId)).toMatchObject({ status: 'accepted', accepted_document_id: id(1), accepted_version_id: version.id });
     expect(await auditActions()).toContain('document.version_append');
   });

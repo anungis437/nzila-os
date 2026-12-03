@@ -4,6 +4,8 @@ import { caseReadScope, caseTriageQueueScope, type CaseActor } from './case-auth
 import { decideCaseCapabilities } from '@/lib/authority/store/route-adapter'
 import { claimIdentitySelect } from './claim-identity'
 import { projectWorkbenchRow } from './workbench-projection'
+import { formalContinuationReadColumns,formalContinuationReadJoins } from './formal-continuation-read'
+import { isFormalReferral } from './case-matter-state'
 
 /** Candidate discovery is not access. Every returned case still needs a live kernel decision or a live triage designation. */
 export async function loadWorkbenchCases(tx: RLSTx, actor: CaseActor, status: string | null) {
@@ -31,8 +33,8 @@ export async function loadWorkbenchCases(tx: RLSTx, actor: CaseActor, status: st
     const canAssign = !row.assignedTo && !['resolved','rejected','closed'].includes(String(row.status)) &&
       capabilities['case:assign'].effect === 'allow'
     if (read.effect === 'allow') {
-      const detailResult = await tx.execute(sql`SELECT c.description,c.is_anonymous AS "isAnonymous",${claimIdentitySelect(actor,true)}
-        FROM claims c LEFT JOIN organization_members m ON m.organization_id=c.organization_id AND m.user_id=c.member_id
+      const detailResult = await tx.execute(sql`SELECT c.description,c.is_anonymous AS "isAnonymous",c.resolution_outcome AS "resolutionOutcome",${formalContinuationReadColumns()},${claimIdentitySelect(actor,true)}
+        FROM claims c ${formalContinuationReadJoins()} LEFT JOIN organization_members m ON m.organization_id=c.organization_id AND m.user_id=c.member_id
         WHERE c.organization_id=${actor.organizationId}::uuid AND c.claim_id=${String(row.claimId)}::uuid`)
       const details = Array.isArray(detailResult) ? detailResult : (detailResult as unknown as { rows: Record<string, unknown>[] }).rows
       const { triageEligible: _triage, ...metadata } = row
@@ -40,8 +42,9 @@ export async function loadWorkbenchCases(tx: RLSTx, actor: CaseActor, status: st
         const allowed = (action: 'case:comment' | 'case:write_notes' | 'case:transition' | 'case:close' | 'case:export_sealed_evidence') =>
           capabilities[action].effect === 'allow'
         const canAddNote = allowed('case:comment') && (read.scope.visibility === 'member_visible' || allowed('case:write_notes'))
+        const archivedPrimary = isFormalReferral({status:String(row.status),resolutionOutcome:details[0].resolutionOutcome as string|null})
         visible.push(projectWorkbenchRow({ ...metadata,...details[0],canAddNote,
-          canTransition: allowed('case:transition'),canClose: allowed('case:close'),
+          canTransition: !archivedPrimary && allowed('case:transition'),canClose: !archivedPrimary && allowed('case:close'),
           canExportSealedEvidence: allowed('case:export_sealed_evidence') }, 'case', canAssign))
       }
     } else if (row.triageEligible === true || canAssign) visible.push(projectWorkbenchRow(row, 'triage', canAssign))

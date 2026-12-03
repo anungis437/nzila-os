@@ -489,27 +489,17 @@ class MemberConsentsViewSet(viewsets.ModelViewSet):
     ordering = ["-created_at"]
 
 
-class MemberHistoryEventsViewSet(viewsets.ModelViewSet):
-    """API endpoint for MemberHistoryEvents operations."""
+class MemberHistoryEventsViewSet(viewsets.ReadOnlyModelViewSet):
+    """History is served only by the canonical member-history command/read boundary."""
 
-    queryset = MemberHistoryEvents.objects.all()
+    queryset = MemberHistoryEvents.objects.none()
     serializer_class = MemberHistoryEventsSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    filter_backends = [
-        DjangoFilterBackend,
-        filters.SearchFilter,
-        filters.OrderingFilter,
-    ]
-    filterset_fields = ["is_public", "visible_to_member"]
-    search_fields = [
-        "event_type",
-        "event_category",
-        "event_title",
-        "event_description",
-        "actor_id",
-    ]
-    ordering_fields = ["created_at", "updated_at"]
-    ordering = ["-created_at"]
+    permission_classes = [DenyAllPermission]
+    http_method_names = ["get", "head", "options"]
+
+    def get_queryset(self):
+        # A Django login does not establish the Union Eyes canonical business session or records authority.
+        return MemberHistoryEvents.objects.none()
 
 
 class OrganizationMembersViewSet(viewsets.ModelViewSet):
