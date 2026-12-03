@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9056915e-8039-43c7-8d5d-40b869b3ac61",
+  "serialNumber": "urn:uuid:f0c3f3de-9340-4c97-b8ee-75dd58035552",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T03:39:37Z",
+    "timestamp": "2026-12-03T07:29:12Z",
     "tools": [
       {
         "vendor": "nzila",
@@ -20,11 +20,11 @@
     "properties": [
       {
         "name": "nzila:lockfile-sha256",
-        "value": "2fc6b28f60c48914f2812506ee4415f4dcfc6ebfa134c460d554111e456a7dd4"
+        "value": "4c3b56e7cfac4a5ab5840b433c3911055352d98278370df5184e1daa6c7c9fc3"
       },
       {
         "name": "nzila:registry-metadata-sha256",
-        "value": "ae1bb13849be56efdd15e44f11af31e0a16b6b2a824111241dd01df164bede67"
+        "value": "806c30fc9c99989b8f54b3c42c5e578a4bdc53f96903af179cd67ea3e6d36d87"
       }
     ]
   },
@@ -89987,8 +89987,8 @@
     {
       "type": "library",
       "name": "websocket-driver",
-      "version": "0.8.1",
-      "purl": "pkg:npm/websocket-driver@0.8.1",
+      "version": "0.8.3",
+      "purl": "pkg:npm/websocket-driver@0.8.3",
       "licenses": [
         {
           "license": {
@@ -89999,7 +89999,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3e9d838a8fd713ac4223989ff67a054d1a6716c1c8ea0fdb0b620fcca596b631e8764f6ff2ff3138713f5d097ae1f2e236e2650d22bb82c15d541f96d3c67b67"
+          "content": "a7cf945f47761fe80a7db6873a1af6d35b0d43ffaf9a40942d21aa449a79a4ec73386f0a2869dbbb3a83ba1a0faa728d0bfbe033573408e74c2924e36ac0cda4"
         }
       ],
       "properties": [
@@ -90009,7 +90009,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/websocket-driver/0.8.1"
+          "value": "https://registry.npmjs.org/websocket-driver/0.8.3"
         },
         {
           "name": "nzila:license-field",

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "recordedAt": "2026-12-02T03:39:36Z",
-  "lockfileSha256": "2fc6b28f60c48914f2812506ee4415f4dcfc6ebfa134c460d554111e456a7dd4",
+  "recordedAt": "2026-12-03T07:29:10Z",
+  "lockfileSha256": "4c3b56e7cfac4a5ab5840b433c3911055352d98278370df5184e1daa6c7c9fc3",
   "packages": {
     "@adobe/css-tools@4.4.4": {
       "integrity": "sha512-Elp+iwUx5rN5+Y8xLt5/GRoG20WGoDCQ/1Fb+1LiGtvwbDavuSk0jhD/eZdckHAuzcDzccnkv+rEjyWfRx18gg==",
@@ -26804,9 +26804,9 @@
         }
       }
     },
-    "websocket-driver@0.8.1": {
-      "integrity": "sha512-Pp2Dio/XE6xCI5if9noFTRpnFsHI6g/bC2IPzKWWtjHodk9v8v8xOHE/XQl64fLiNuJlDSK7gsFdVB+W08Z7Zw==",
-      "sourceUrl": "https://registry.npmjs.org/websocket-driver/0.8.1",
+    "websocket-driver@0.8.3": {
+      "integrity": "sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==",
+      "sourceUrl": "https://registry.npmjs.org/websocket-driver/0.8.3",
       "license": "Apache-2.0",
       "licenseProvenance": {
         "field": "license",

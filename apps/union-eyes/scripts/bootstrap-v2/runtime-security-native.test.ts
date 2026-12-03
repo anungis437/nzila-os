@@ -94,8 +94,9 @@ const ownedNativeDatabase = await vi.hoisted(async () => {
         `ue-v2-runtime-${randomUUID()}`,
         '--label',
         'nzila.mission=UE_BOOTSTRAP_V2_RUNTIME',
+        // The data tmpfs is charged to this cgroup; 1g let the OOM killer end a backend mid-matrix.
         '--memory',
-        '1g',
+        '2g',
         '--cpus',
         '2',
         '--tmpfs',
@@ -849,6 +850,16 @@ native('current tenant positive writes with genuine restricted execution', () =>
     }
   })
 
+  // The first table of each fixture family pulls that family's whole batch (the source family
+  // alone qualifies dozens of tables before its first report); later tables read cached reports.
+  // Only that leading test carries the batch budget; every assertion is unchanged.
+  const familyLeaders = new Set(
+    [
+      rules.find((rule) => GUARDED_CASE_RUNTIME_TABLES.some((table) => table === rule.table)),
+      rules.find((rule) => isWorkflowRuntimeTable(rule.table)),
+      rules.find((rule) => isSourceFamilyRuntimeTable(rule.table)),
+    ].flatMap((rule) => (rule ? [rule.table] : [])),
+  )
   for (const rule of rules) {
     it(`${rule.table}: qualifies every source-authorized actor operation and constraints`, async ({
       signal,
@@ -1028,7 +1039,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
         )
         expect(report.cases, rule.table).toContain('FOREIGN_TENANT_INSERT_RLS_DENIED')
       }
-    }, 120000)
+    }, familyLeaders.has(rule.table) ? 900000 : 120000)
   }
 
   it('finishes the exact complete native matrix and verifies role-escalation denials', async ({

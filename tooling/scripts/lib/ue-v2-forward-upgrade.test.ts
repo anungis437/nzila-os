@@ -610,7 +610,9 @@ test('closed pending retirement canonical execution SQL survives asynchronous ca
   f.unit.sql = 'DROP TABLE public.deadline_reminders CASCADE'; f.create.sql = 'SELECT 1'; f.before[0].definition.valid = false
   assert.equal(prepared.get(1)?.sql, original)
   assert(Object.isFrozen(prepared.get(1)))
-  assert.throws(() => { const statement = prepared.get(1)! as UpgradeStatement; statement.sql = 'SELECT 1' }, TypeError)
+  // Reflect.set reports the refused write whether or not this module runs in strict mode.
+  assert.equal(Reflect.set(prepared.get(1)! as UpgradeStatement, 'sql', 'SELECT 1'), false)
+  assert.equal(prepared.get(1)?.sql, original)
 })
 
 test('managed pending geometry uses actual emitted SQL and hashes without prescribing constructor comments', () => {
