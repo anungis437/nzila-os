@@ -103,8 +103,12 @@ export function useMembersConsoleData(
         const failedOrgs: string[] = [];
         for (const org of organizations) {
           const response = await fetch(`/api/organizations/${org.id}/members`);
-          const data: unknown = response.ok ? await response.json().catch(() => null) : null;
-          if (response.ok && isRecord(data) && Array.isArray(data.data)) {
+          if (!response.ok) {
+            failedOrgs.push(org.name);
+            continue;
+          }
+          const data: unknown = await response.json().catch(() => null);
+          if (isRecord(data) && Array.isArray(data.data)) {
             allMembers.push(...(data.data as MembersConsoleMember[]));
           } else {
             failedOrgs.push(org.name);

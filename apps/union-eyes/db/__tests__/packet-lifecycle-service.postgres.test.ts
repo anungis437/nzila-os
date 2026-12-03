@@ -448,19 +448,24 @@ it('does not count an unsigned pre-attestation archive as receipt evidence',asyn
   expect((await as('recipient',()=>readPacketLifecycle(actor('recipient'),CASE,packet.packetId))).permissions.canAcknowledge).toBe(false)
   expect(await count(packet.packetId,'packet_recipient_receipt')).toBe(0)
 })
+const hasCause=(marker:string)=>(error:unknown)=>{let value=error as {message?:string;cause?:unknown}|undefined;for(let n=0;value&&n<10;n++,value=value.cause as typeof value)if(value.message?.includes(marker))return true;return false}
 it('refuses counterfeit generic audit evidence without producing an application-signed receipt',async()=>{
   const packet=await source(),signed=await sign(packet),before=state.reads,downloadAuditId=randomUUID(),downloadNonce=randomUUID()
   const evidence={purpose:'ue-packet-download-evidence/1',organizationId:ORG,caseKind:'grievance',caseId:CASE,packetId:packet.packetId,
     packetSha256:packet.manifest.packetSha256,recipientUserId:people.recipient,handoffRecordId:signed.value.handoffRecordId,
     attestationRecordId:signed.recordId,attestationSeal:signed.value.seal,sourceSha256:signed.value.sourceSha256,
     downloadedBy:people.recipient,downloadAuditId,downloadNonce,archiveSha256:'f'.repeat(64),verifiedAt:new Date().toISOString(),seal:'0'.repeat(64)}
+  const counterfeitDetails={sourcePacketSha256:packet.manifest.packetSha256,recipientUserId:people.recipient,attestationRecordId:signed.recordId,
+    attestationSeal:signed.value.seal,sourceSha256:signed.value.sourceSha256,downloadNonce,archiveSha256:evidence.archiveSha256}
+  // An unchained generic row is refused by the database itself; the forgery below uses the generic chained writer instead.
+  await expect(as('recipient',tx=>tx.execute(sql`INSERT INTO audit_logs(id,audit_id,organization_id,user_id,action,resource_type,resource_id,details)
+    VALUES(${randomUUID()}::uuid,${randomUUID()}::uuid,${ORG}::uuid,${people.recipient},'grievance_handoff_packet.download',
+      'grievance_handoff_packets',${packet.packetId},${JSON.stringify(counterfeitDetails)}::jsonb)`))).rejects.toSatisfy(hasCause('AUDIT_CHAIN_PREDECESSOR_REQUIRED'))
   await as('recipient',async tx=>{
-    // Same restricted LOGIN and generic audit INSERT privilege; no archive producer or signing secret used.
-    await tx.execute(sql`INSERT INTO audit_logs(id,audit_id,organization_id,user_id,action,resource_type,resource_id,details)
-      VALUES(${downloadAuditId}::uuid,${randomUUID()}::uuid,${ORG}::uuid,${people.recipient},'grievance_handoff_packet.download',
-        'grievance_handoff_packets',${packet.packetId},${JSON.stringify({sourcePacketSha256:packet.manifest.packetSha256,
-          recipientUserId:people.recipient,attestationRecordId:signed.recordId,attestationSeal:signed.value.seal,
-          sourceSha256:signed.value.sourceSha256,downloadNonce,archiveSha256:evidence.archiveSha256})}::jsonb)`)
+    // Same restricted LOGIN and generic audit privilege; no archive producer or signing secret used.
+    await (await import('@/lib/audit/canonical-audit-chain')).appendCanonicalAuditLog(tx,{organizationId:ORG,userId:people.recipient,
+      action:'grievance_handoff_packet.download',resourceType:'grievance_handoff_packets',resourceId:packet.packetId,details:counterfeitDetails},
+      {recordId:downloadAuditId})
     await (await import('@/lib/audit/atomic-audit')).persistAtomicAudit(tx,{organizationId:ORG,userId:people.recipient,
       action:'grievance_handoff_packet.download_proof',resourceType:'grievance_handoff_packets',resourceId:packet.packetId,
       details:{downloadAuditId,evidence}})

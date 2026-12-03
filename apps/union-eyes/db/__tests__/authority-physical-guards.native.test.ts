@@ -5,4 +5,7 @@
  * native mode (an owned disposable PostgreSQL 16 container). No assertion is copied or relaxed.
  */
 process.env.UE_AUTHORITY_GUARDS_NATIVE = '1'
+// The suite installs its own legacy-shaped fixture in an owned container, not the canonical current database, so the
+// canonical audit chain-head companion does not exist there: audit writes take the fixture's direct path, as in the fast lane.
+process.env.UE_CANONICAL_BOOTSTRAP_V2 = '0'
 await import('../auth/authority-physical-guards.pglite.test')

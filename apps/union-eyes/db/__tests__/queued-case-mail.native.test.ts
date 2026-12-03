@@ -9,6 +9,8 @@ import { QUEUED_CASE_MAIL_FUNCTION_CATALOG_QUERY, queuedCaseMailFunctionViolatio
 import { issueQueuedCaseMailCapability, queuedCaseMailContext } from '../../lib/authority/store/queued-case-mail'
 import { loadRelationships } from '../../lib/authority/store/facts'
 
+// The fixture is an owned legacy-shaped container, not the canonical current database (no canonical audit chain-head companion).
+process.env.UE_CANONICAL_BOOTSTRAP_V2='0'
 const native=process.env.UE_QUEUED_MAIL_NATIVE==='1'?describe:describe.skip
 native('queued case mail on disposable native PostgreSQL',()=>{
   const owner=randomUUID(),name=`ue-mail-authority-${owner}`,password=randomBytes(24).toString('hex')

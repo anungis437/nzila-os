@@ -205,7 +205,8 @@ test('invitation: create, refuse a forged token, redeem, and revoke a second off
     [expiredOffer.inviteId],
   )
   expect(expiredRow[0]?.organization_id).toBe(PRIMARY)
-  await sql(`UPDATE user_management.invites SET expires_at = now() - interval '1 minute' WHERE id = $1`, [expiredOffer.inviteId])
+  // A stored invite always expires after it was created (invite_valid_expiry); an elapsed one is backdated whole.
+  await sql(`UPDATE user_management.invites SET created_at = now() - interval '8 days', expires_at = now() - interval '1 minute' WHERE id = $1`, [expiredOffer.inviteId])
   const expiredToken = invitationBearer(expiredEmail)
   expect(expiredToken).toBeTruthy()
   const expiredAccept = await guest.post('/api/auth/invite/accept', {

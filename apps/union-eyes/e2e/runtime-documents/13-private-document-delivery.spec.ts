@@ -242,9 +242,10 @@ test.describe('private document delivery: authenticate, authorize, bind, read, r
   test('restricted labels: a case-linked document needs the case relationship, a grant alone never opens it; an organization-level restricted document needs a download grant that revocation removes', async () => {
     const owner = await as(U.stewardPrimary.userId)
     const other = await as(U.stewardPrimaryTwo.userId)
-    const content = pdf('highly sensitive')
+    // Third-party restricted case material is read through the case relationship (the primary handler holds it).
+    const content = pdf('third-party restricted')
     documents.sensitive = await createDocument(owner, {
-      title: 'Highly sensitive', filename: 'sensitive.pdf', bytes: content, label: 'highly_sensitive', link: { type: 'case', id: caseOne },
+      title: 'Third-party restricted', filename: 'sensitive.pdf', bytes: content, label: 'case_restricted', link: { type: 'case', id: caseOne },
     })
     expect((await issue(owner, documents.sensitive)).status, 'the primary owner of the case').toBe(200)
     expect((await issue(other, documents.sensitive)).status).toBe(403)
@@ -254,6 +255,13 @@ test.describe('private document delivery: authenticate, authorize, bind, read, r
       [PRIMARY, documents.sensitive, U.stewardPrimaryTwo.userId, U.stewardPrimary.userId],
     )
     expect((await issue(other, documents.sensitive)).status, 'seniority and a grant are not a case relationship').toBe(403)
+    // Privileged material needs an independent explicit privileged-access grant on the case: neither the primary
+    // relationship nor having uploaded it opens it (canonical kernel, lib/authority/policies/case.ts).
+    documents.privileged = await createDocument(owner, {
+      title: 'Privileged', filename: 'privileged.pdf', bytes: pdf('privileged'), label: 'highly_sensitive', link: { type: 'case', id: caseOne },
+    })
+    expect((await issue(owner, documents.privileged)).status, 'privileged material without a privileged-access grant').toBe(403)
+    expect((await issue(other, documents.privileged)).status).toBe(403)
 
     documents.orgRestricted = await createDocument(owner, {
       title: 'Organization restricted', filename: 'org-restricted.pdf', bytes: pdf('org restricted'), label: 'highly_sensitive',
@@ -272,7 +280,7 @@ test.describe('private document delivery: authenticate, authorize, bind, read, r
     await sql(`UPDATE document_access_grants SET status='revoked', revoked_at=NOW() WHERE document_id=$1 AND user_id=$2`, [documents.orgRestricted, U.stewardPrimaryTwo.userId])
     expect((await issue(other, documents.orgRestricted)).status).toBe(403)
     expect((await bytesVia(other, allowed.url!)).status, 'a lease issued under a revoked grant releases nothing').toBe(403)
-    record('explicit grant lifecycle', { caseLinkedPrimaryOwner: 200, caseLinkedGrantAlone: 403, orgNoGrant: 403, orgViewOnly: 403, orgDownloadGrant: 200, orgRevoked: 403, staleLease: 403 })
+    record('explicit grant lifecycle', { caseLinkedPrimaryOwner: 200, caseLinkedGrantAlone: 403, caseLinkedPrivilegedWithoutPrivilegedGrant: 403, orgNoGrant: 403, orgViewOnly: 403, orgDownloadGrant: 200, orgRevoked: 403, staleLease: 403 })
   })
 
   test('an organization-level document: a representative reads it, a member is refused and another organization never reads it', async () => {

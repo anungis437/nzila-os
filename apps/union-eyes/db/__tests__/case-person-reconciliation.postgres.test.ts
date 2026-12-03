@@ -139,8 +139,8 @@ async function rawAppend(who:Who,receipt:CasePersonReviewReceipt,withAudit=false
   const exec=drizzleExecutor(tx),id=receipt.phase==='proposed'?receipt.proposalId:randomUUID()
   const digest=(await exec.query<{value:string}>("SELECT encode(sha256(convert_to(jsonb_build_object('operation',$1::text,'payload',$2::jsonb)::text,'UTF8')),'hex') AS value",[CASE_PERSON_REVIEW_OPERATION,JSON.stringify(receipt.request)])).rows[0].value
   await exec.query('INSERT INTO ue_authority_requests(id,organization_id,idempotency_key,operation,request_hash,actor,result) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)',[id,ORG,casePersonReviewKey(receipt.proposalId,receipt.phase),CASE_PERSON_REVIEW_OPERATION,digest,people[who],JSON.stringify(receipt)])
-  if(withAudit)await exec.query(`INSERT INTO audit_logs(id,audit_id,organization_id,user_id,action,resource_type,resource_id,details)
-   VALUES(gen_random_uuid(),gen_random_uuid(),$1,$2,$3,'case_person_reconciliation',$4,$5::jsonb)`,[ORG,people[who],'case.person_identity.'+receipt.phase,id,JSON.stringify({requestHash:digest,proposalId:receipt.proposalId,caseId:CASE,sourceFingerprint:receipt.sourceFingerprint})])
+  // The canonical database refuses an unchained audit row; a raw caller still uses the generic chained writer the runtime holds.
+  if(withAudit)await (await import('@/lib/audit/canonical-audit-chain')).appendCanonicalAuditLog(tx,{organizationId:ORG,userId:people[who],action:'case.person_identity.'+receipt.phase,resourceType:'case_person_reconciliation',resourceId:id,details:{requestHash:digest,proposalId:receipt.proposalId,caseId:CASE,sourceFingerprint:receipt.sourceFingerprint}})
   await beforeCommit?.()
   return id
  })

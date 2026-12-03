@@ -212,11 +212,12 @@ describe('Integration: personal tax with capital gains', () => {
 
 describe('Integration: data freshness audit', () => {
   it('evaluates the recorded registry from an explicit instant', () => {
-    expect(getStaleModules(new Date('2026-08-26T12:00:00.000Z'))).toHaveLength(0)
-    const staleOnCiDate = getStaleModules(new Date('2026-11-26T00:00:00.000Z'))
-    expect(staleOnCiDate).toHaveLength(DATA_VERSIONS.length)
-    expect(staleOnCiDate.map((module) => module.lastVerified)).toEqual(
-      Array.from({ length: DATA_VERSIONS.length }, () => '2026-08-26'),
+    // Re-verified 2026-11-23; the 90-day threshold elapses on 2027-02-22.
+    expect(getStaleModules(new Date('2026-11-26T00:00:00.000Z'))).toHaveLength(0)
+    const staleAfterThreshold = getStaleModules(new Date('2027-02-22T00:00:00.000Z'))
+    expect(staleAfterThreshold).toHaveLength(DATA_VERSIONS.length)
+    expect(staleAfterThreshold.map((module) => module.lastVerified)).toEqual(
+      Array.from({ length: DATA_VERSIONS.length }, () => '2026-11-23'),
     )
   })
 
