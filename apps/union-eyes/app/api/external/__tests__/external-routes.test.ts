@@ -621,7 +621,7 @@ describe('external grievance intake', () => {
   });
 
   it('opens an intake bound to the representative, the organization and this grievance', async () => {
-    const response = await postFile(new File([new Uint8Array([1, 2, 3])], 'a.pdf', { type: 'application/pdf' }));
+    const response = await postFile(new File([Buffer.from('%PDF-1.7\n')], 'a.pdf', { type: 'application/pdf' }));
     expect(response.status).toBe(201);
     expect(mocks.authorizeExternalMatterAccess).toHaveBeenCalledWith(mocks.db, expect.objectContaining({ requiredPermission: 'upload_documents' }), expect.anything());
     expect(mocks.openIntake).toHaveBeenCalledWith(
@@ -641,6 +641,36 @@ describe('external grievance intake', () => {
   it('refuses a missing file and a file type that is not allowed', async () => {
     expect((await postFile()).status).toBe(400);
     expect((await postFile(new File([new Uint8Array([1])], 'a.exe', { type: 'application/x-msdownload' }))).status).toBe(400);
+    expect(mocks.openIntake).not.toHaveBeenCalled();
+  });
+
+  // DEF-0B8-FED-EXTERNAL-UPLOAD-CLIENT-CLAIMED-TYPE-SIZE-NO-SCAN-WHOLE-BLOB-READ
+  it('refuses a file whose bytes are not the declared type, and records the type the server recognized', async () => {
+    const forged = await postFile(new File([Buffer.from('MZ\x90\x00 not a pdf')], 'a.pdf', { type: 'application/pdf' }));
+    expect(forged.status).toBe(400);
+    expect((await forged.json()).error).toMatch(/does not match/);
+    expect(mocks.openIntake).not.toHaveBeenCalled();
+
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    expect((await postFile(new File([png], 'p.png', { type: 'image/png' }))).status).toBe(201);
+    expect(mocks.openIntake).toHaveBeenCalledWith(expect.objectContaining({ mimeType: 'image/png', bytes: png }), expect.anything());
+  });
+
+  it('refuses archives and SVG from an outside party, though the internal intake list holds them', async () => {
+    expect((await postFile(new File([Buffer.from('PK\x03\x04')], 'a.zip', { type: 'application/zip' }))).status).toBe(400);
+    expect((await postFile(new File([Buffer.from('<svg/>')], 'a.svg', { type: 'image/svg+xml' }))).status).toBe(400);
+    expect(mocks.openIntake).not.toHaveBeenCalled();
+  });
+
+  it('refuses a body announced larger than the limit before reading it', async () => {
+    const { POST } = await import('@/app/api/external/grievances/[id]/documents/intakes/route');
+    const response = await POST(
+      new Request(`https://example.test/api/external/grievances/${GRIEVANCE}/documents/intakes?organizationId=${ORGANIZATION}`, {
+        method: 'POST', body: 'x', headers: { 'content-length': String(60 * 1024 * 1024), 'content-type': 'multipart/form-data; boundary=x' },
+      }),
+      { params: { id: GRIEVANCE } },
+    );
+    expect(response.status).toBe(413);
     expect(mocks.openIntake).not.toHaveBeenCalled();
   });
 });
