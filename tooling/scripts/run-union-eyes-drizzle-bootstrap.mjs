@@ -42,6 +42,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
 import pg from 'pg';
+import { parseSnapshotRestoreReceipt, redactRestoreDiagnostic } from './restore-union-eyes-snapshot.mjs';
 import {
   applyScopedMigrations as applyScopedMigrationsShared,
   baselineScopedMigrations as baselineScopedMigrationsShared,
@@ -155,9 +156,9 @@ async function maybeRestoreSnapshot() {
         'In demo/pilot environments this MUST be set per ' +
         'docs/architecture/orm-governance/environment-bootstrap-strategy.md.',
     );
-    return { restored: false, snapshotDigest: null };
+    return { restored: false, snapshotDigest: null, snapshotDigestKind: null, archiveBytes: null };
   }
-  info(`Snapshot restore requested: ${restoreSnapshotUrl}`);
+  info('Snapshot restore requested; source locator is redacted');
   // The actual pg_restore is delegated to a sibling script so this
   // orchestrator does not invoke shell tooling directly. The restore
   // contract is documented in
@@ -170,19 +171,14 @@ async function maybeRestoreSnapshot() {
   );
   const { spawnSync } = await import('node:child_process');
   const result = spawnSync(process.execPath, [restoreScript], {
-    stdio: 'inherit',
+    stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
     env: { ...process.env, DATABASE_URL: databaseUrl, UE_DB_RESTORE_SNAPSHOT_URL: restoreSnapshotUrl },
   });
-  if (result.status !== 0) {
-    fail(`Snapshot restore failed (exit ${result.status}).`);
-  }
-  return {
-    restored: true,
-    snapshotDigest: crypto
-      .createHash('sha256')
-      .update(restoreSnapshotUrl)
-      .digest('hex'),
-  };
+  if (result.stdout) process.stdout.write(redactRestoreDiagnostic(result.stdout));
+  if (result.stderr) process.stderr.write(redactRestoreDiagnostic(result.stderr));
+  if (result.error || result.signal || result.status !== 0) fail('Snapshot restore process failed; no successful archive-byte receipt accepted');
+  const receipt = parseSnapshotRestoreReceipt(result.stdout);
+  return { restored: true, snapshotDigest: receipt.archiveSha256, snapshotDigestKind: 'ARCHIVE_BYTES_SHA256', archiveBytes: receipt.archiveBytes };
 }
 
 async function applyScopedMigrations(client, boundary) {
@@ -543,6 +539,8 @@ async function main() {
     await writeBootstrapAttestation(client, {
       migrationLedger: { rowCount: sealedLedger.rowCount, digest: sealedLedger.digest },
       snapshotDigest: restoreSummary.snapshotDigest,
+      snapshotDigestKind: restoreSummary.snapshotDigestKind,
+      snapshotArchiveBytes: restoreSummary.archiveBytes,
       restored: restoreSummary.restored,
       qaBaselineApplied: baselineSummary.applied,
       productionBootstrapOrder: stageIds,

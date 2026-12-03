@@ -8,18 +8,28 @@ import {
 } from '../../scripts/bootstrap-v2/framework-contract'
 
 const repoRoot = resolve(__dirname, '../../../..')
-const restoreSource = readFileSync(resolve(repoRoot, 'tooling/scripts/restore-union-eyes-snapshot.mjs'), 'utf8')
+const restoreSource = readFileSync(
+  resolve(repoRoot, 'tooling/scripts/restore-union-eyes-snapshot.mjs'),
+  'utf8',
+)
 const reconciliation = readFileSync(
-  resolve(repoRoot, 'apps/union-eyes/db/migrations-cache/0017_snapshot_authority_reconciliation.sql'),
+  resolve(
+    repoRoot,
+    'apps/union-eyes/db/migrations-cache/0017_snapshot_authority_reconciliation.sql',
+  ),
   'utf8',
 )
 
 describe('snapshot restore authority', () => {
   it('uses PostgreSQL 15 membership grants for framework gateways', () => {
     expect(reconciliation).not.toMatch(/WITH\s+INHERIT/)
-    expect(reconciliation).toContain('GRANT ue_framework_identity, ue_framework_admin TO ue_framework_gateway')
+    expect(reconciliation).toContain(
+      'GRANT ue_framework_identity, ue_framework_admin TO ue_framework_gateway',
+    )
     expect(reconciliation).toContain('GRANT ue_framework_worker TO ue_framework_worker_gateway')
-    expect(reconciliation).toContain('NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE')
+    expect(reconciliation).toContain(
+      'NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
+    )
   })
 
   it('does not grant the public schema to PostgreSQL PUBLIC', () => {
@@ -30,17 +40,34 @@ describe('snapshot restore authority', () => {
   })
 
   it('refuses the destructive pre-clean against a serving database', () => {
-    expect(() => assertDisposableRestoreTarget('union_eyes', { QA_TEST_ENV: 'true' })).toThrow(/Refusing/)
-    expect(() => assertDisposableRestoreTarget('ci_e2e', { UE_ENVIRONMENT: 'production', QA_TEST_ENV: 'true' })).toThrow(
-      /production/,
+    expect(() => assertDisposableRestoreTarget('union_eyes', { QA_TEST_ENV: 'true' })).toThrow(
+      /Refusing/,
     )
+    for (const database of ['ue_v2_staging', 'ue_v2_production', 'UE_V2_STAGING'])
+      expect(() =>
+        assertDisposableRestoreTarget(database, {
+          QA_TEST_ENV: 'true',
+          UE_DISPOSABLE_DATABASE: '1',
+        }),
+      ).toThrow(/Refusing/)
+    expect(() =>
+      assertDisposableRestoreTarget('ci_e2e', {
+        UE_ENVIRONMENT: 'production',
+        QA_TEST_ENV: 'true',
+      }),
+    ).toThrow(/production/)
     expect(() => assertDisposableRestoreTarget('ci_e2e', {})).toThrow(/Refusing/)
     expect(() => assertDisposableRestoreTarget('ci_e2e', { QA_TEST_ENV: 'true' })).not.toThrow()
-    expect(() => assertDisposableRestoreTarget('ue_auth_restore', { UE_DISPOSABLE_DATABASE: '1' })).not.toThrow()
+    expect(() =>
+      assertDisposableRestoreTarget('ue_auth_restore', { UE_DISPOSABLE_DATABASE: '1' }),
+    ).not.toThrow()
   })
 
   it('names every dedicated framework relation in the reconciliation', () => {
-    for (const table of [...Object.keys(FRAMEWORK_MODEL_OWNERS), ...Object.keys(FRAMEWORK_LEDGER_OWNERS)]) {
+    for (const table of [
+      ...Object.keys(FRAMEWORK_MODEL_OWNERS),
+      ...Object.keys(FRAMEWORK_LEDGER_OWNERS),
+    ]) {
       expect(reconciliation, table).toContain(`'${table}'`)
     }
     for (const table of [

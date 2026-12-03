@@ -6,6 +6,66 @@ import { currentFunctionViolations, type CatalogRow } from '../../../apps/union-
 import { projectCurrentCompilerSecurity } from './union-eyes-current-security-contract'
 import { compileGuardFunction, type PhysicalGuardContract } from '../../../apps/union-eyes/db/auth/physical-guard-catalog'
 import { AUTHORITY_PHYSICAL_GUARDS } from '../../../apps/union-eyes/db/auth/authority-physical-guards'
+import { compileAuthBootstrapSql } from '../../../apps/union-eyes/scripts/bootstrap-v2/auth-sql'
+import { compileAuthorityMembershipReaderSql } from '../../../apps/union-eyes/lib/authority/store/platform-identity'
+import { compileQueuedCaseMailSql } from '../../../apps/union-eyes/db/auth/queued-case-mail'
+import { compileCaseDomainSupportSql } from '../../../apps/union-eyes/db/auth/case-primary-domain-guards'
+import { compileDeadlineReminderAuthoritySql, DEADLINE_REMINDER_OWNER } from '../../../apps/union-eyes/db/auth/deadline-reminder-authority'
+import { compileExternalReadRolePreparationSql, EXTERNAL_READ_OWNER } from '../../../apps/union-eyes/lib/external-resource-read/source'
+import type { CanonicalPostgresMajor } from '../../../packages/db/src/auth-storage-authority/membership-semantics'
+
+/** Django fresh bootstrap has no canonical companions yet. An anchored upgrade admits only exact source-owned prerequisites. */
+export async function compileDeadlineReminderUpgradeSql(options:{postgresMajor?:CanonicalPostgresMajor}={}) {
+  const prerequisites=(await projectCurrentCompilerSecurity([
+    compileAuthBootstrapSql({rolesPreprovisioned:true,...options}),compileAuthorityMembershipReaderSql(),compileQueuedCaseMailSql(),compileCaseDomainSupportSql(),compileExternalReadRolePreparationSql({rolesPreprovisioned:true}),
+  ])).functions
+  if(!prerequisites.length) throw new Error('Exact deadline prerequisite source contract required')
+  const literal=(value:string)=>`'${value.replaceAll("'","''")}'`
+  const expected=literal(JSON.stringify(prerequisites))
+  const source=compileDeadlineReminderAuthoritySql()
+  return `DO $ue_deadline_upgrade$
+  DECLARE expected jsonb:=${expected}::jsonb; item jsonb; actual record; acl jsonb; wanted_acl jsonb;
+  BEGIN
+    IF to_regprocedure('user_management.auth_business_org_authorized(uuid,text[])') IS NULL THEN
+      IF EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+        WHERE n.nspname='public' AND p.proname IN ('ue_case_domain_authorized','ue_load_queued_case_mail','ue_issue_queued_case_mail','ue_queued_case_mail_context','ue_load_deadline_reminder','ue_issue_deadline_reminder','ue_deadline_reminder_context','ue_deadline_recipient_candidates','ue_guard_deadline_reminder_capability','ue_lock_deadline_source'))
+        THEN RAISE EXCEPTION 'Partial canonical deadline prerequisite refuses fresh-bootstrap skip'; END IF;
+      RETURN;
+    END IF;
+    IF NOT EXISTS(SELECT FROM pg_roles WHERE rolname='${EXTERNAL_READ_OWNER}' AND NOT(rolsuper OR rolbypassrls OR rolcanlogin OR rolinherit OR rolcreatedb OR rolcreaterole))
+      OR NOT EXISTS(SELECT FROM pg_roles WHERE rolname='${DEADLINE_REMINDER_OWNER}' AND NOT(rolsuper OR rolbypassrls OR rolcanlogin OR rolinherit OR rolcreatedb OR rolcreaterole))
+      OR NOT has_schema_privilege('${DEADLINE_REMINDER_OWNER}','public','USAGE') OR has_schema_privilege('${DEADLINE_REMINDER_OWNER}','public','CREATE')
+      OR has_schema_privilege('${DEADLINE_REMINDER_OWNER}','public','USAGE WITH GRANT OPTION')
+      OR NOT has_schema_privilege('${DEADLINE_REMINDER_OWNER}','user_management','USAGE')
+      OR has_schema_privilege('${DEADLINE_REMINDER_OWNER}','user_management','CREATE')
+      OR has_schema_privilege('${DEADLINE_REMINDER_OWNER}','user_management','USAGE WITH GRANT OPTION')
+      THEN RAISE EXCEPTION 'Deadline prerequisite reader/schema authority differs'; END IF;
+    FOR item IN SELECT value FROM jsonb_array_elements(expected) LOOP
+      SELECT p.*,l.lanname AS language,pg_get_userbyid(p.proowner) AS owner_name,p.prorettype::regtype::text AS result_type INTO actual
+        FROM pg_proc p JOIN pg_language l ON l.oid=p.prolang WHERE p.oid=to_regprocedure(item->>'signature');
+      IF NOT FOUND OR actual.owner_name IS DISTINCT FROM item->>'owner' OR actual.language IS DISTINCT FROM item->>'language'
+        OR encode(sha256(convert_to(actual.prosrc,'UTF8')),'hex') IS DISTINCT FROM item->>'bodyDigest'
+        OR actual.prosecdef IS DISTINCT FROM (item->>'definer')::boolean OR actual.provolatile::text IS DISTINCT FROM item->>'volatility'
+        OR actual.proisstrict IS DISTINCT FROM (item->>'strict')::boolean OR actual.proleakproof IS DISTINCT FROM (item->>'leakproof')::boolean
+        OR actual.proretset IS DISTINCT FROM (item->>'returnsSet')::boolean OR actual.pronargdefaults IS DISTINCT FROM (item->>'defaultCount')::integer
+        OR pg_get_expr(actual.proargdefaults,0) IS DISTINCT FROM item->>'defaults'
+        OR actual.result_type IS DISTINCT FROM item->>'returns'
+        OR COALESCE(to_jsonb(actual.proargnames),'null'::jsonb) IS DISTINCT FROM item->'argumentNames'
+        OR COALESCE(to_jsonb(actual.proargmodes::text[]),'null'::jsonb) IS DISTINCT FROM item->'argumentModes'
+        OR COALESCE(to_jsonb(actual.proconfig),'null'::jsonb) IS DISTINCT FROM item->'config'
+        THEN RAISE EXCEPTION 'Deadline prerequisite function source/metadata differs: %',item->>'signature'; END IF;
+      IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=item->>'schema' AND p.proname=item->>'name')
+        <> (SELECT count(*) FROM jsonb_array_elements(expected) e WHERE e->>'schema'=item->>'schema' AND e->>'name'=item->>'name')
+        THEN RAISE EXCEPTION 'Deadline prerequisite function overload differs: %',item->>'signature'; END IF;
+      SELECT COALESCE(jsonb_agg(jsonb_build_object('role',CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,'grantable',a.is_grantable)),'[]'::jsonb) INTO acl
+        FROM aclexplode(COALESCE(actual.proacl,acldefault('f',actual.proowner))) a WHERE a.privilege_type='EXECUTE';
+      wanted_acl:=item->'executeAcl';
+      IF jsonb_array_length(acl)<>jsonb_array_length(wanted_acl) OR NOT (acl @> wanted_acl AND wanted_acl @> acl)
+        THEN RAISE EXCEPTION 'Deadline prerequisite function exact EXECUTE authority differs: %',item->>'signature'; END IF;
+    END LOOP;
+    EXECUTE $ue_deadline_upgrade_program$${source}$ue_deadline_upgrade_program$;
+  END $ue_deadline_upgrade$;`
+}
 
 const references = {
   'apps/union-eyes/db/migrations-cache/0006_external_specialist_runtime_privilege_closure.sql': 'aa9a3314fc70de80e3064e8dedbc31b12a09caa3d99632ac75ae0c0a19731003',

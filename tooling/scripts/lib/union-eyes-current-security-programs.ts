@@ -1,3 +1,4 @@
+import { currentEnterpriseWorkflowGuards } from '../../../apps/union-eyes/db/auth/enterprise-workflow-guards'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { compileAuthBootstrapSql } from '../../../apps/union-eyes/scripts/bootstrap-v2/auth-sql'
@@ -8,6 +9,7 @@ import { compileAuthorityMembershipReaderSql } from '../../../apps/union-eyes/li
 import { compileMemberAccessProjectionSql } from '../../../apps/union-eyes/db/auth/member-access-projection'
 import { compileCaseAssigneePredicateSql } from '../../../apps/union-eyes/db/auth/case-assignee-predicate'
 import { compileConversationAssigneePredicateSql } from '../../../apps/union-eyes/db/auth/conversation-assignee-predicate'
+import { compileDeadlineReminderAuthoritySql } from '../../../apps/union-eyes/db/auth/deadline-reminder-authority'
 import { compileQueuedCaseMailSql } from '../../../apps/union-eyes/db/auth/queued-case-mail'
 import { compileCaseDomainSupportSql, CASE_PRIMARY_DOMAIN_GUARDS } from '../../../apps/union-eyes/db/auth/case-primary-domain-guards'
 import { AUTHORITY_PHYSICAL_GUARDS } from '../../../apps/union-eyes/db/auth/authority-physical-guards'
@@ -40,8 +42,8 @@ export function currentSecurityPrograms(plan: V2Plan, options: { postgresMajor?:
   return {
     auth: [compileAuthBootstrapSql({ rolesPreprovisioned: true, ...options }), compileAuthorityMembershipReaderSql()],
     framework: compileFrameworkSql(plan, { rolesPreprovisioned: true, ...options }),
-    companions: [compileMemberAccessProjectionSql(), compileCaseAssigneePredicateSql(), compileConversationAssigneePredicateSql(), compileQueuedCaseMailSql(), compileCaseDomainSupportSql()],
-    guardFunctions: CURRENT_CASE_GUARDS.flatMap(contract => contract.functions.flatMap(compileGuardFunction)),
+    companions: [compileMemberAccessProjectionSql(), compileCaseAssigneePredicateSql(), compileConversationAssigneePredicateSql(), compileQueuedCaseMailSql(), compileCaseDomainSupportSql(), compileDeadlineReminderAuthoritySql()],
+    guardFunctions: [...CURRENT_CASE_GUARDS, ...currentEnterpriseWorkflowGuards(plan.tables)].flatMap(contract => contract.functions.flatMap(compileGuardFunction)),
     messaging: compileMessagingPhysicalGuards(plan.tables),
     externalRead: {
       prepare: compileExternalReadRolePreparationSql({ rolesPreprovisioned: true }),
@@ -82,7 +84,7 @@ export async function currentSecurityProjection(plan: V2Plan, options: { postgre
     columnGrants: projection.columnGrants,
     tableGrants: projection.tableGrants,
     requiredContainedParentPolicies: security.containedParentPolicies,
-    requiredPhysicalTriggers: await projectSourcePhysicalTriggers(CURRENT_CASE_GUARDS, sourcePrograms, relationOwners),
+    requiredPhysicalTriggers: await projectSourcePhysicalTriggers([...CURRENT_CASE_GUARDS, ...currentEnterpriseWorkflowGuards(plan.tables)], sourcePrograms, relationOwners),
     requiredSessionPolicy: {
       name: BUSINESS_SESSION_POLICY, command: '*', permissive: false,
       roles: ['union_eyes_runtime'], predicate: BUSINESS_SESSION_CATALOG_PREDICATE,
