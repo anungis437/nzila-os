@@ -1,11 +1,11 @@
-/** Function-upgrade and real membership facts; not a full ledger, case journey or serving proof. */
+import { withAdditionalHistoricalCase, closeAdditionalHistoricalCases } from './fixtures/additional-historical-case'
+/** Constructor/replay uses an independent702a managed profile; membership/security uses the current fixture. Neither context alone proves serving readiness. */
 import { readFileSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { CASE_SCOPE_PHYSICAL_GUARDS } from '../auth/case-scope-physical-guards'
 import { AUTHORITY_ISSUER_BODY } from '../auth/authority-issuer-guards'
-import { DEADLINE_REMINDER_LOAD_BODY } from '../auth/deadline-reminder-authority'
 import { mapMembershipRows } from '../../lib/authority/store/identity'
 import { nativeActionUrl, setNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
@@ -17,7 +17,6 @@ const governance = readFileSync(new URL('../migrations-platform/0110_authority_p
 const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 const scope = CASE_SCOPE_PHYSICAL_GUARDS.functions.find(f => f.name === 'ue_case_scope_amendment_authorized')!
 const signatures = ['public.ue_case_scope_amendment_authorized(uuid,uuid,uuid)', 'public.ue_authority_guard_issuer()', 'public.ue_load_deadline_reminder(uuid,jsonb,boolean)']
-const bodies = [scope.body, AUTHORITY_ISSUER_BODY, DEADLINE_REMINDER_LOAD_BODY]
 const org = randomUUID(), foreign = randomUUID(), clerk = 'native-clerk:' + randomUUID()
 const membershipRefused = (error: unknown): boolean => {
   for (let value = error as { code?: string; message?: string; cause?: unknown } | null, depth = 0;
@@ -30,7 +29,6 @@ const membershipRefused = (error: unknown): boolean => {
 
 describe.skipIf(!url)('preserving local membership capacity upgrade', () => {
   let fixture: Awaited<ReturnType<typeof openRestrictedNativeInstaller>>
-  let before: Record<string, unknown>[]
   const snapshot = (client: pg.Client) => client.query<Record<string, unknown>>(
     `SELECT p.oid::text,p.oid::regprocedure::text AS signature,pg_get_userbyid(p.proowner) AS owner,
       p.proacl::text AS acl,p.proconfig::text[] AS config,p.prosrc AS body
@@ -50,32 +48,34 @@ describe.skipIf(!url)('preserving local membership capacity upgrade', () => {
     const issuer = (await current()).find(r => String(r.signature).endsWith('ue_authority_guard_issuer()'))
     if (!issuer || digest(String(issuer.body)) !== digest(AUTHORITY_ISSUER_BODY))
       await fixture.asOwner(client => client.query(governance))
-    before = await current()
     for (const id of [org, foreign]) await fixture.operator.query(
       `INSERT INTO organizations(id,name,slug,organization_type,hierarchy_path,hierarchy_level,sectors,clc_affiliated,member_count,active_member_count,settings,features_enabled,status,created_at,updated_at,remittance_day)
        VALUES($1,'Local capacity fixture',$2,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`, [id, 'capacity-' + id],
     )
     await seedDeclaredCanonicalActor(fixture.operator, clerk, org, 'clerk')
   }, 120_000)
-  afterAll(async () => { await fixture?.dispose() })
+  afterAll(async () => { try { await fixture?.dispose() } finally { await closeAdditionalHistoricalCases() } })
 
-  it('executes the entire constructor as the genuine restricted installer and preserves identities and grants', async () => {
-    await fixture.asOwner(client => client.query(migration))
-    const after = await current()
-    for (const [index, signature] of signatures.entries()) {
+  it('executes the entire constructor as the genuine restricted installer and preserves identities and grants', async () => withAdditionalHistoricalCase("local-member-capacity.postgres.test.ts", "preserving local membership capacity upgrade executes the entire constructor as the genuine restricted installer and preserves identities and grants", async historical => {
+    const before = await snapshot(historical.client)
+    await historical.asProtectedInstaller(client => client.query(migration))
+    const after = await snapshot(historical.client)
+    for (const signature of signatures) {
       const row = after.find(r => String(r.signature).replaceAll('public.', '') === signature.replaceAll('public.', ''))!
       expect(row).toBeDefined()
-      expect(row.body).toBe(bodies[index])
+      const expected = historical.releasedAfter.find(descriptor => descriptor.signature === signature)
+      expect(expected).toBeDefined()
+      expect(digest(String(row.body))).toBe(expected!.bodyDigest)
       const prior = before.find(r => r.oid === row.oid)!
       expect(prior).toBeDefined()
       for (const key of ['oid', 'owner', 'acl', 'config']) expect(row[key]).toEqual(prior[key])
     }
-  })
-  it('replays without changing source or catalog identities', async () => {
-    const prior = await current()
-    await fixture.asOwner(client => client.query(migration))
-    expect(await current()).toEqual(prior)
-  })
+  }))
+  it('replays without changing source or catalog identities', async () => withAdditionalHistoricalCase("local-member-capacity.postgres.test.ts", "preserving local membership capacity upgrade replays without changing source or catalog identities", async historical => {
+    const prior = await snapshot(historical.client)
+    await historical.asProtectedInstaller(client => client.query(migration))
+    expect(await snapshot(historical.client)).toEqual(prior)
+  }))
   it('refuses an unreviewed body atomically', async () => {
     await refused(`CREATE OR REPLACE FUNCTION public.ue_case_scope_amendment_authorized(${scope.args}) RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp AS $body$${scope.body}\n-- unreviewed source\n$body$`, /exact source, metadata or ACL differs/)
     expect((await current()).find(r => r.body === scope.body)).toBeDefined()

@@ -16,6 +16,7 @@ import type { V2Plan } from '../../scripts/bootstrap-v2/source'
 import { REWARD_NOMINATION_GUARDS } from '../auth/reward-nomination-guards'
 import { inspectPhysicalGuards, planPhysicalGuards } from '../auth/physical-guard-catalog'
 import { compileAuthorityMembershipReaderSql } from '../../lib/authority/store/platform-identity'
+import { installCanonicalAuditHeadFixture } from './canonical-audit-head-testkit'
 
 export function createRewardsFixtureIds() {
   const org = randomUUID()
@@ -273,6 +274,7 @@ export async function createRewardsBoundaryFixture(
     GRANT UPDATE(approved_by_user_id) ON public.recognition_awards TO union_eyes_runtime;`)
     Object.assign(history, await preserved())
     await db.exec(compileSecurity(currentPlan()).statements.join('\n'))
+    if (options.withAudit) await installCanonicalAuditHeadFixture(db)
     await db.exec('ALTER SCHEMA public OWNER TO ue_v2_owner;SET ROLE ue_v2_owner')
     try {
       const guards = planPhysicalGuards(

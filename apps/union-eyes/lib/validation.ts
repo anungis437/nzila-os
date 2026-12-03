@@ -1,3 +1,4 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 import { z, ZodError, ZodSchema } from 'zod';
 import { NextResponse } from 'next/server';
 
@@ -64,7 +65,7 @@ export const paramSchemas = {
 export const bodySchemas = {
   // Create voting session
   createVotingSession: z.object({
-    title: z.string().min(3, 'Title must be at least 3 characters').max(200, 'Title too long'),
+    title: votingSessionTitleSchema.refine(value => Array.from(value).length >= 3, { message: 'Title must be at least 3 characters' }),
     description: z.string().max(5000, 'Description too long').optional(),
     type: z.enum(['convention', 'ratification', 'special_vote'], {
       error: 'Invalid type. Must be convention, ratification, or special_vote'
@@ -95,7 +96,7 @@ export const bodySchemas = {
   
   // Update voting session
   updateVotingSession: z.object({
-    title: z.string().min(1).max(200).optional(),
+    title: votingSessionTitleSchema.optional(),
     description: z.string().max(5000).optional(),
     status: z.enum(['draft', 'active', 'closed']).optional(),
     endDate: z.string().datetime().optional(),

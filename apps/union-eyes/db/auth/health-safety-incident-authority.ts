@@ -353,7 +353,7 @@ export const HS_AUTHORITY_CATALOG_QUERY=`SELECT n.nspname AS schema,p.proname AS
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang CROSS JOIN pg_roles reader
  WHERE ((n.nspname='public' AND p.proname IN(${HS_FUNCTIONS.map(fn=>literal(fn.name)).join(',')})) OR ${HS_HELPER_PREIMAGES.map(fn=>`(n.nspname=${literal(fn.schema)} AND p.proname=${literal(fn.name)})`).join(' OR ')}) AND reader.rolname='${owner}' ORDER BY p.proname,p.oid`
 export interface HealthSafetyPolicyContract{table:string;name:string;command:string;permissive:boolean;roles:readonly string[];using:string|null;check:string|null;functions?:readonly string[]}
-export async function healthSafetyIncidentObjectViolations(rows:Record<string,unknown>[],expectedTopology?:InstallerOwnerContext):Promise<string[]>{
+export async function healthSafetyIncidentObjectViolations(rows:Record<string,unknown>[],expectedTopology?:InstallerOwnerContext,effectiveProgrammes?:readonly string[]):Promise<string[]>{
  const {currentFunctionViolations}=await import('../../lib/operations/catalog-admission-core.mjs')
  const violations=currentFunctionViolations(await healthSafetyCurrentFunctions(),rows),first=rows[0]
  if(!first)return [...violations,'H&S authority programme absent']
@@ -363,7 +363,12 @@ export async function healthSafetyIncidentObjectViolations(rows:Record<string,un
  for(const expected of await healthSafetyExecutionAttributes()){const actual=rows.find(row=>row.signature===expected.signature);if(!actual||Object.entries(expected).some(([key,value])=>!isDeepStrictEqual(actual[key],value)))violations.push(expected.signature+': exact source execution attributes differ')}
  const tables=first.protected_tables as Array<Record<string,unknown>>|undefined
  const columns={workplace_incidents:['created_at','created_by','id','incident_number','is_anonymous','organization_id','xmin'],ue_health_safety_incident_bindings:['bound_at','bound_by','claim_id','grievance_id','incident_id','organization_id'],audit_logs:['action','content_hash','created_at','details','organization_id','resource_id','resource_type','user_id','xmin']}
- for(const [name,wanted] of Object.entries(columns)){
+ // Historical standalone facets retain their minimum contract. Composed current
+ // installations derive the exact shared-reader union from their real compilers.
+ const effective=effectiveProgrammes?await projectCurrentCompilerSecurity(effectiveProgrammes):undefined
+ for(const [name,minimumColumns] of Object.entries(columns)){
+  const wanted=effective?effective.columnGrants.filter(grant=>grant.schema==='public'&&grant.table===name&&grant.role===owner&&grant.privilege==='SELECT'&&!grant.grantable).flatMap(grant=>grant.columns).sort():minimumColumns
+  if(minimumColumns.some(column=>!wanted.includes(column)))violations.push(name+': effective source omits required H&S purpose columns')
   const actual=tables?.find(table=>table.table===name)
   if(name==='ue_health_safety_incident_bindings'&&(JSON.stringify(actual?.runtimePrivileges)!=='["SELECT","INSERT"]'||actual?.systemAny!==false))violations.push('H&S exact binding runtime/SYSTEM grants differ')
   if(!actual||actual.owner!=='ue_v2_owner'||actual.rls!==true||actual.forceRls!==true||JSON.stringify(actual.readerColumns)!==JSON.stringify(wanted)||JSON.stringify(actual.readerTablePrivileges)!=='[]')violations.push(`${name}: exact H&S owner/RLS/private metadata grants differ`)
@@ -394,8 +399,8 @@ export async function healthSafetyIncidentObjectViolations(rows:Record<string,un
 
 export const HS_POLICY_TABLES=['public.workplace_incidents','public.ue_health_safety_incident_bindings','public.audit_logs'] as const
 /** Full admission requires the same independent whole-source policy and declared topology contracts as every companion. */
-export async function healthSafetyIncidentAuthorityViolations(rows:Record<string,unknown>[],expectedPolicies?:readonly CurrentPolicyDescriptor[],expectedTopology?:InstallerOwnerContext){
- const violations=await healthSafetyIncidentObjectViolations(rows,expectedTopology)
+export async function healthSafetyIncidentAuthorityViolations(rows:Record<string,unknown>[],expectedPolicies?:readonly CurrentPolicyDescriptor[],expectedTopology?:InstallerOwnerContext,effectiveProgrammes?:readonly string[]){
+ const violations=await healthSafetyIncidentObjectViolations(rows,expectedTopology,effectiveProgrammes)
  if(!expectedPolicies)return [...violations,'Complete independently source-bound H&S policy context required']
  if(!expectedTopology)return [...violations,'Complete declared H&S installer owner topology required']
  const actual=rows[0]?.programme_policies as CurrentPolicyDescriptor[]|undefined

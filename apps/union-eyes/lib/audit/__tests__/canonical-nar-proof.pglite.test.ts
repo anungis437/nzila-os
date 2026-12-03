@@ -6,7 +6,7 @@ import type { DecisionProofAdapterRequest, DecisionRecord } from '@nzila/decisio
 import { verifyNarRecord, type NarRecord } from '@nzila/nar'
 
 const state = vi.hoisted(() => ({ execute: undefined as unknown,
-  tenant: '11111111-1111-4111-8111-111111111111' }))
+  tenant: '11111111-1111-4111-8111-111111111111', driverEnvelope: 'rows' as 'rows' | 'array' }))
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (context: { organizationId: string }, operation: (tx: unknown) => unknown) => {
     if (context.organizationId !== state.tenant) throw new Error('MEMBERSHIP_REQUIRED')
@@ -52,12 +52,12 @@ beforeAll(async () => {
   state.execute = (operation: Parameters<typeof db.transaction>[0]) => db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL ROLE nar_runtime`)
     await tx.execute(sql`SELECT set_config('test.tenant', ${state.tenant}, true)`)
-    // Production uses postgres-js row arrays; PGlite's driver wraps them in { rows }.
-    // Adapt only that driver result envelope, retaining real SQL and transaction errors.
+    // Exercise the real wrapped driver result by default; also retain the
+    // postgres-js array contract without masking wrapped-result regressions.
     const postgresJsTx = new Proxy(tx, {
       get(target, property) {
         if (property === 'execute') return async (query: Parameters<typeof tx.execute>[0]) =>
-          (await target.execute(query)).rows
+          state.driverEnvelope === 'array' ? (await target.execute(query)).rows : target.execute(query)
         return Reflect.get(target, property)
       },
     })
@@ -66,6 +66,7 @@ beforeAll(async () => {
 })
 beforeEach(async () => {
   state.tenant = org
+  state.driverEnvelope = 'rows'
   await pg.exec('TRUNCATE audit_logs')
 })
 afterAll(async () => { await pg?.close() })
@@ -85,6 +86,14 @@ describe('canonical signed decision proof persistence', () => {
       expect((await verifyNarRecord(row.details.narRecord, 'test-only-canonical-nar-secret')).valid).toBe(true)
       expect(row.details.narRecord.storage).toBeUndefined()
     }
+  })
+
+  it('retains postgres-js array compatibility for signed proof readback and chaining', async () => {
+    state.driverEnvelope = 'array'
+    const first = await canonicalNarProofAdapter.createProof(decision, context)
+    const second = await canonicalNarProofAdapter.createProof({ ...decision, id: 'decision-array-2' }, context)
+    expect(second.previousHash).toBe(first.hash)
+    expect((await pg.query('SELECT id FROM audit_logs')).rows).toHaveLength(2)
   })
 
   it('refuses a tampered head and rolls back without appending', async () => {

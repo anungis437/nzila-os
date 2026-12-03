@@ -144,9 +144,9 @@
     "programmesSha256": "524c2e793e1bb28ffdd6b4b3fe2182962f718ca05bd15bb51c7782ce5fe09330",
     "sourceSha256": "1aa4806ecf99920eac1c48bc90cec8b15c9af700bbc55e1c1d7d5a510cdfc993",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "e77fdbc25514aabbfc207e892ed2dab917b54d9fa58fce9dcd537fff51115c59"
+    "physicalSourceSha256": "8abe85f927f0619f2ac1277bad1c39a841810d2e93311a27dc6dcc9bb7f2a44e"
   },
-  "freshGeometryArtifactSha256": "49a6ba39a47e188936a544ee1ff87434f6f56dc9325410e6f14be08d5084773a",
+  "freshGeometryArtifactSha256": "a11b5ae3a3c43e436b3ab17f54fb3a0e3f401c9e3734cef4a96949bdef18f2c8",
   "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
   "geometryInputs": {
     "baseline": {
@@ -110520,11 +110520,6 @@
       },
       {
         "phase": "index",
-        "object": "public.ue_v2_claims_claims_org_publ_4b0fb8a506b3",
-        "sqlSha256": "7804108f8bd473b78497f85507193f4090fe0112a329082a85a255377d9746fd"
-      },
-      {
-        "phase": "index",
         "object": "public.ue_v2_collective_agreement_agreements_org__8bebedef5d4a",
         "sqlSha256": "51568e7997565ff7e0cab6e8dc97c528907b34189566131b6792171fb5137d0e"
       },
@@ -110541,7 +110536,7 @@
       {
         "phase": "index",
         "object": "public.ue_v2_deadline_reminders_deadline_remind_c6e9b8c8e725",
-        "sqlSha256": "1e4c34166fdcede43c46b823951cb2a63ccdc2f0a2ff3e8a44df130ecc33e1f4"
+        "sql": "--\n\nCREATE UNIQUE INDEX ue_v2_deadline_reminders_deadline_remind_c6e9b8c8e725 ON public.deadline_reminders USING btree (organization_id, source_table, source_deadline_id, recipient_email_hash, offset_days, reminder_kind) WHERE (status = 'pending'::text)"
       },
       {
         "phase": "index",
@@ -110642,11 +110637,6 @@
         "phase": "index",
         "object": "public.ue_v2_grievance_representa_ux_grievance_re_a0266bce3f41",
         "sqlSha256": "82e49731d3c5d7d722b7d2b1e3724fadacb6d3228992a4c52974fc5e33d8be15"
-      },
-      {
-        "phase": "index",
-        "object": "public.ue_v2_grievances_grievances_org__d67cec7497fe",
-        "sqlSha256": "124af461c544459d14603e2a829e1a9d4b1a378cb99d5bef289da511814352c8"
       },
       {
         "phase": "index",
@@ -145488,10 +145478,15 @@
         "object": "-.DEFAULT PRIVILEGES FOR FUNCTIONS",
         "sqlSha256": "48c9e1728ed0913522f7ebab6a6ddce0d3d5ea1bcc364aff399877cb1f7d903d",
         "role": "ue_v2_owner"
+      },
+      {
+        "phase": "retire-index",
+        "object": "public.ue_v2_deadline_reminders_deadline_remind_b3dba5d3910d",
+        "sql": "DROP INDEX \"public\".\"ue_v2_deadline_reminders_deadline_remind_b3dba5d3910d\""
       }
     ]
   },
-  "managedGeometryArtifactSha256": "c62aa4eafeb0e61d07d1d3c2ea7fc6c2a8affa5fa693a47db4ffced7d24acd83",
+  "managedGeometryArtifactSha256": "12386ed096a0058335f30fb2d3e68335244b83ed98292c6d6f1bbc920b21c3b9",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

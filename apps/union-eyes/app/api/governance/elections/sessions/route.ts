@@ -1,3 +1,4 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 /**
  * GET POST /api/governance/elections/sessions
  * Voting sessions management — replaces Django proxy.
@@ -13,7 +14,7 @@ import { z } from 'zod';
 // The organization and the opening status are never caller input: a session is created in the caller's own
 // organization as a draft and moves through the lifecycle (PATCH) under the session-lifecycle rules.
 const createSessionSchema = z.object({
-  title: z.string().min(1).max(500),
+  title: votingSessionTitleSchema,
   description: z.string().max(5000).optional(),
   type: z.string().min(1).max(50),
   meetingType: z.string().min(1).max(50),
@@ -53,6 +54,7 @@ export const GET = withApi(
 
 export const POST = withApi(
   {
+    body: createSessionSchema,
     auth: { required: true, minRole: 'admin' },
     entitlement: 'governance_suite',
     openapi: { tags: ['Governance'], summary: 'Create voting session' },

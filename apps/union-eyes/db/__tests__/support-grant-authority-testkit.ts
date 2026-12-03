@@ -7,6 +7,7 @@ import {operationalControlsFixture} from './operational-controls-testkit'
 import {compileSecurity} from '../../scripts/bootstrap-v2/security'
 import type {V2Plan} from '../../scripts/bootstrap-v2/source'
 import {compileSupportGrantAuthoritySql,supportGrantObjectViolations,SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY,SUPPORT_GRANT_OWNER_TOPOLOGY_SQL,type SupportGrantOwnerTopology} from '../auth/support-grant-authority'
+import {compileSupportGrantCurrentSql} from '../auth/support-grant-current-programme'
 import {AUDIT_AUTHOR_GUARDS} from '../auth/audit-author-guards'
 import {applyPhysicalGuards,inspectPhysicalGuards,planPhysicalGuards} from '../auth/physical-guard-catalog'
 export async function supportGrantAuthorityFixture(options:{databaseOwner?:'ue_v2_owner';beforeAuthorityInstall?:(fixture:Awaited<ReturnType<typeof operationalControlsFixture>>)=>Promise<void>}={}){
@@ -39,7 +40,8 @@ export async function supportGrantAuthorityFixture(options:{databaseOwner?:'ue_v
   if(JSON.stringify(before)!==JSON.stringify(after))throw new Error('0115 rewrote retained grant evidence')
   const afterIdentities=(await f.db.query("SELECT 'function' AS kind,p.oid::text AS oid FROM pg_proc p WHERE p.oid IN('public.ue_support_grant_write_lock()'::regprocedure,'public.ue_support_diagnostic_snapshot(uuid,uuid)'::regprocedure) UNION ALL SELECT 'trigger',oid::text FROM pg_trigger WHERE tgrelid='ue_support_access_grants'::regclass AND tgname='ue_support_grant_write_lock' ORDER BY kind,oid")).rows
   if(JSON.stringify(identities)!==JSON.stringify(afterIdentities))throw new Error('0115 changed retained function/trigger identities')
-  const objectFailures=await supportGrantObjectViolations((await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,ownerTopology)
+  const effectiveAuthorityProgrammes=Object.freeze([compileSupportGrantCurrentSql(),f.canonicalAuditHeadProgramme])
+  const objectFailures=await supportGrantObjectViolations((await f.db.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,ownerTopology,effectiveAuthorityProgrammes)
   if(objectFailures.length)throw new Error('0115 complete constructor object contract refused: '+objectFailures.join('; '))
   await f.db.query('INSERT INTO organizations(id) VALUES($1)',[platform])
   for(const [user,org,role] of [['support-reviewer',f.org,'admin'],['support-third-admin',f.org,'president'],['customer-platform-lead',f.org,'platform_lead'],['customer-system-admin',f.org,'system_admin'],[grantee,platform,'executive']]){
@@ -47,6 +49,6 @@ export async function supportGrantAuthorityFixture(options:{databaseOwner?:'ue_v
    await f.db.query('INSERT INTO user_management.organization_users VALUES($1,$2,$3,true)',[user,org,role])
    await f.db.query("INSERT INTO user_management.user_sessions(user_id,organization_id,session_token_hash,is_active,expires_at) VALUES($1,$2,$3,true,now()+interval '1 hour')",[user,org,createHash('sha256').update(f.bearer).digest('hex')])
   }
-  return {...f,malformed,legacy,legacyRequested,grantee,platform,ownerTopology}
+  return {...f,malformed,legacy,legacyRequested,grantee,platform,ownerTopology,effectiveAuthorityProgrammes}
  }catch(error){await f.db.close();throw error}
 }

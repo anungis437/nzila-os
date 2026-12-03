@@ -5,10 +5,13 @@
  */
 import { CATALOG_INSTALLED_PROFILE_OBJECT_ID } from '../../../apps/union-eyes/db/auth/catalog-installed-profile-source'
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { createHash } from 'node:crypto'
 import { EXTERNAL_READ_OWNER } from '../../../apps/union-eyes/lib/external-resource-read/source'
 import { EXTERNAL_PACKET_OWNER } from '../../../apps/union-eyes/lib/representation-workflows/external-packet-owner'
 import { parseSql } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
+import { closedPendingReminderRetirement } from './ue-deadline-pending-index-retirement'
+import { sourceIndexSemantics } from '../../../apps/union-eyes/scripts/bootstrap-v2/current-index-semantics'
 import { canonicalCatalogObject } from '../../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
 import {
   currentDeadlineGuardBody,
@@ -148,11 +151,113 @@ const retainedFunctions = new Set([
   'ue_guard_deadline_reassignment_convergence_policy()',
 ])
 
-export function retainedForwardProfile(
-  before: UpgradeObject[],
-  fresh: UpgradeObject[],
+/** Independently qualified old-source catalogue and already source-owned forward
+ * units. A caller must never use observed target rows or bundle.before as origin.
+ * Managed admission independently reloads its hash-bound source archive before
+ * supplying this input. These values confer no target/execution authority. */
+export interface FrozenForwardObjectSource {
+  sourceCatalogue: readonly UpgradeObject[]
+  statements?: readonly UpgradeStatement[]
+}
+
+const catalogueKey = (object: UpgradeObject) => `${object.kind}|${object.id}`
+const sourceOrder = (a: UpgradeObject, b: UpgradeObject) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`)
+const supportedName = /^[a-z_][a-z0-9_]{0,62}$/
+
+async function retainedFrozenSourceObjects(
+  before: readonly UpgradeObject[], target: readonly UpgradeObject[], source?: FrozenForwardObjectSource,
+): Promise<UpgradeObject[]> {
+  const refuse: (reason: string) => never = (reason) => { throw Error('UE_UPGRADE_RETAINED_OBJECT_' + reason) }
+  const unique = (objects: readonly UpgradeObject[], label: string) => {
+    const map = new Map(objects.map(object => [catalogueKey(object), object]))
+    if (map.size !== objects.length) refuse('DUPLICATE_' + label)
+    return map
+  }
+  const old = unique(before, 'BEFORE'), next = unique(target, 'TARGET')
+  const missing = before.filter(object => ['index', 'constraint'].includes(object.kind) && !next.has(catalogueKey(object)))
+  if (!missing.length && !source?.statements?.length) return []
+  if (!source || !Array.isArray(source.sourceCatalogue) || !source.sourceCatalogue.length) refuse('INDEPENDENT_SOURCE_REQUIRED')
+  const origin = unique(source.sourceCatalogue, 'SOURCE')
+  const parent = async (object: UpgradeObject): Promise<string> => {
+    if (!object.definition || typeof object.definition !== 'object' || Array.isArray(object.definition)) refuse('DEFINITION_REQUIRED:' + object.id)
+    if (object.kind === 'index') {
+      const parts = object.id.split('.')
+      if (parts.length !== 2 || parts[0] !== 'public' || !supportedName.test(parts[1])) refuse('INDEX_SCOPE:' + object.id)
+      const parsed = await parseSql(String(object.definition.definition))
+      const index = parsed.ok && parsed.statements.length === 1 ? parsed.statements[0].IndexStmt : undefined
+      if (!index || index.idxname !== parts[1] || (index.relation?.schemaname ?? 'public') !== 'public' ||
+          typeof index.relation?.relname !== 'string' || !supportedName.test(index.relation.relname) ||
+          !Array.isArray(index.indexParams) || !index.indexParams.length ||
+          !!index.unique !== object.definition.unique || !!index.nulls_not_distinct !== object.definition.nulls_not_distinct ||
+          object.definition.valid !== true || object.definition.ready !== true || object.definition.live !== true)
+        refuse('INDEX_AST_OR_STATE:' + object.id)
+      return 'public.' + index.relation.relname
+    }
+    const parts = object.id.split('.')
+    const types: Record<string, string> = { p: 'CONSTR_PRIMARY', u: 'CONSTR_UNIQUE', f: 'CONSTR_FOREIGN', c: 'CONSTR_CHECK', x: 'CONSTR_EXCLUSION' }
+    if (object.kind !== 'constraint' || parts.length !== 2 || parts.some(name => !supportedName.test(name)) ||
+        typeof object.definition.type !== 'string' || !types[object.definition.type] || object.definition.validated !== true)
+      refuse('CONSTRAINT_SCOPE_OR_STATE:' + object.id)
+    const parsed = await parseSql(`ALTER TABLE public.${q(parts[0])} ADD CONSTRAINT ${q(parts[1])} ${String(object.definition.definition)}`)
+    const alter = parsed.ok && parsed.statements.length === 1 ? parsed.statements[0].AlterTableStmt : undefined
+    const command = alter?.cmds?.length === 1 ? alter.cmds[0].AlterTableCmd : undefined
+    const constraint = command?.def?.Constraint
+    if (!alter || alter.relation?.relname !== parts[0] || (alter.relation.schemaname ?? 'public') !== 'public' ||
+        command?.subtype !== 'AT_AddConstraint' || !constraint || constraint.conname !== parts[1] ||
+        constraint.contype !== types[object.definition.type] || !!constraint.deferrable !== object.definition.deferrable ||
+        !!constraint.initdeferred !== object.definition.deferred || constraint.skip_validation)
+      refuse('CONSTRAINT_AST:' + object.id)
+    return 'public.' + parts[0]
+  }
+  const parents = new Map<string, string>()
+  for (const object of missing) {
+    const declared = origin.get(catalogueKey(object))
+    if (!declared || !isDeepStrictEqual(declared, object)) refuse('SOURCE_OBJECT_DIFFERS:' + object.id)
+    const relation = await parent(object)
+    for (const [label, catalogue] of [['SOURCE', origin], ['BEFORE', old], ['TARGET', next]] as const) {
+      const table = catalogue.get('relation|' + relation)
+      if (!table || !['r', 'p'].includes(String(table.definition?.kind))) refuse('PARENT_' + label + '_REQUIRED:' + object.id)
+    }
+    parents.set(catalogueKey(object), relation)
+  }
+  const retired = new Set<string>()
+  for (const statement of source.statements ?? []) {
+    if (!['retire-index', 'retire-constraint'].includes(statement.phase)) {
+      if (statement.phase.startsWith('retire-') && !['retire-policy', 'retire-function'].includes(statement.phase)) refuse('UNSUPPORTED_RETIREMENT_PHASE')
+      continue
+    }
+    const kind = statement.phase === 'retire-index' ? 'index' : 'constraint', id = `${kind}|${statement.object}`
+    const object = old.get(id)
+    if (!object || next.has(id) || !parents.has(id) || retired.has(id)) refuse('RETIREMENT_IDENTITY:' + statement.object)
+    const parsed = await parseSql(statement.sql)
+    const node = parsed.ok && parsed.statements.length === 1 ? parsed.statements[0] : undefined
+    if (kind === 'index') {
+      const drop = node?.DropStmt, names = drop?.objects?.[0]?.List?.items?.map((part: { String?: { sval?: string } }) => part.String?.sval)
+      if (!drop || drop.removeType !== 'OBJECT_INDEX' || drop.behavior === 'DROP_CASCADE' || drop.concurrent ||
+          drop.objects?.length !== 1 || JSON.stringify(names) !== JSON.stringify(statement.object.split('.')))
+        refuse('RETIREMENT_INDEX_AST:' + statement.object)
+    } else {
+      const alter = node?.AlterTableStmt, command = alter?.cmds?.length === 1 ? alter.cmds[0].AlterTableCmd : undefined
+      const [table, name] = statement.object.split('.')
+      if (!alter || (alter.relation?.schemaname ?? 'public') !== 'public' || alter.relation?.relname !== table ||
+          command?.subtype !== 'AT_DropConstraint' || command.name !== name || command.behavior === 'DROP_CASCADE')
+        refuse('RETIREMENT_CONSTRAINT_AST:' + statement.object)
+    }
+    retired.add(id)
+  }
+  // Projection only. No supplied retirement SQL is returned or executed here.
+  return missing.filter(object => !retired.has(catalogueKey(object))).map(object => structuredClone(object))
+}
+
+export async function retainedForwardProfile(
+  beforeInput: UpgradeObject[],
+  freshInput: UpgradeObject[],
   dump: string,
+  sourceInput?: FrozenForwardObjectSource,
 ) {
+  // Bind source bytes before the first asynchronous grammar parse.
+  const before = structuredClone(beforeInput), fresh = structuredClone(freshInput)
+  const source = sourceInput ? structuredClone(sourceInput) : undefined
   const target = structuredClone(fresh)
   for (const retained of before.filter((object) => object.kind === 'retained_audit_acl')) {
     const approved = canonicalCatalogContract().payload.nonPublic.find(
@@ -193,6 +298,30 @@ export function retainedForwardProfile(
       retainedColumn.definition.acl = null
       target.push(retainedColumn)
     }
+  }
+  const pendingRetirement = closedPendingReminderRetirement(before, fresh)
+  if (pendingRetirement) {
+    const origin = source?.sourceCatalogue.find(object => catalogueKey(object) === 'index|' + pendingRetirement.statement.object)
+    assert(origin && isDeepStrictEqual(origin, before.find(object => catalogueKey(object) === 'index|' + pendingRetirement.statement.object)), 'UE_DEADLINE_PENDING_RETIREMENT_INDEPENDENT_SOURCE_REQUIRED')
+    const originParent = source?.sourceCatalogue.find(object => object.kind === 'relation' && object.id === 'public.deadline_reminders')
+    const beforeParent = before.find(object => object.kind === 'relation' && object.id === 'public.deadline_reminders')
+    assert(originParent && beforeParent && isDeepStrictEqual(canonicalCatalogObject(originParent), canonicalCatalogObject(beforeParent)), 'UE_DEADLINE_PENDING_RETIREMENT_INDEPENDENT_PARENT_REQUIRED')
+    const replacementSections = splitUpgradeDump(dump).filter(section => section.type === 'INDEX' && section.schema === 'public' && 'public.' + section.name === pendingRetirement.replacement.id)
+    assert.equal(replacementSections.length, 1, 'UE_DEADLINE_PENDING_RETIREMENT_SOURCE_DUMP_REQUIRED')
+    const replacementGrammar = await parseSql(replacementSections[0].sql)
+    assert(replacementGrammar.ok && replacementGrammar.statements.length === 1 && replacementGrammar.statements[0].IndexStmt, 'UE_DEADLINE_PENDING_RETIREMENT_SINGLE_SOURCE_INDEX_REQUIRED')
+    const selected = await sourceIndexSemantics([String(pendingRetirement.replacement.definition.definition)])
+    const emitted = await sourceIndexSemantics([replacementSections[0].sql])
+    assert.deepEqual(emitted.map(({ identity, semantics }) => ({ identity, semantics })), selected.map(({ identity, semantics }) => ({ identity, semantics })), 'UE_DEADLINE_PENDING_RETIREMENT_SOURCE_DUMP_DIFFERS')
+  }
+  const projectionSource = pendingRetirement && source ? { ...source, statements: [...(source.statements ?? []), pendingRetirement.statement] } : source
+  const retainedObjects = await retainedFrozenSourceObjects(before, target, projectionSource)
+  if (retainedObjects.length) {
+    assert(fresh.every((object, index) => index === 0 || sourceOrder(fresh[index - 1], object) <= 0), 'UE_UPGRADE_RETAINED_OBJECT_SOURCE_ORDER_REQUIRED')
+    // Native source catalogues have the inspector's kind:id order. Restore the
+    // source objects into that prefix; legacy metadata/profile suffix order stays exact.
+    const prefix = [...target.slice(0, fresh.length), ...retainedObjects].sort(sourceOrder)
+    target.splice(0, fresh.length, ...prefix)
   }
   // Retain this immutable migration's transaction-clock spelling. Both defaults
   // are declared built-in transaction timestamps; no stored value is rewritten.
@@ -326,6 +455,7 @@ export function retainedForwardProfile(
       )
       .join('\n')
   }
+  if (pendingRetirement) suffix.push(pendingRetirement.statement)
   return { target, dump: translatedDump, prefix, suffix }
 }
 

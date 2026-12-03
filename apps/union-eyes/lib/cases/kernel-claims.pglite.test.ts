@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { sql } from 'drizzle-orm'
 import type { PGlite } from '@electric-sql/pglite'
 import { newUuid, ORG, ORG_B, seedMembership, U } from '../../db/__tests__/authority-kernel-harness'
-import { appDrizzle, freshDb, kit, minutesAgo } from '../../db/__tests__/authority-kernel-testkit'
+import { appDrizzle, canonicalAuditFixtureSession, freshDb, kit, minutesAgo } from '../../db/__tests__/authority-kernel-testkit'
 import { assignCase, declareOwnRecusal, reassignCase, revokeCaseAssignment } from '../authority/store/lifecycle'
 import { TRIAGE_DESIGNATIONS_DDL, designate } from '@/lib/triage/__tests__/fixture'
 import type { RLSTx } from '@/lib/db/with-rls-context'
@@ -20,9 +20,9 @@ vi.mock('@nzila/platform-auth/entra/server', () => ({ auth: vi.fn() }))
 vi.mock('@/lib/organization-utils', () => ({ getOrganizationIdForUser: vi.fn(), getUserRoleInOrganization: vi.fn() }))
 vi.mock('@/lib/audit-logger', () => ({ auditLog: m.audit, AuditEventType: { AUTH_FAILED: 'AUTH_FAILED' }, AuditSeverity: { HIGH: 'HIGH' } }))
 vi.mock('@/lib/auth/canonical-bootstrap', () => ({ currentStateContextEnabled: () => m.v2.on }))
-// The in-process database here is legacy-shaped, so membership is read from the tables directly whichever way the V2 toggle is set;
-// the topology-aware source (definer function under V2) has its own tests.
-vi.mock('@/lib/authority/store/active-membership-source', async () => ({ activeMembershipSource: (await import('@/lib/authority/store/identity')).canonicalMembershipSource }))
+// The reduced business fixture installs genuine canonical sessions and membership-reader SQL.
+// The topology toggle remains a component port; native transport acceptance is proved separately.
+vi.mock('@/lib/authority/store/active-membership-source', async () => ({ activeMembershipSource: (await import('@/lib/authority/store/platform-identity')).membershipSourceViaDefiner }))
 
 import { CONVERSATION_ASSIGNEE_ROLES } from '@/lib/authority/capacity'
 import { caseReadScope, caseTriageQueueScope, findReadableCase, type CaseActor } from './case-authorization'
@@ -38,9 +38,10 @@ const actorOf = (userId: string, organizationId = ORG): CaseActor => ({ userId, 
 
 /** One transaction as `userId`, the way withRLSContext binds it. */
 async function as<T>(userId: string, fn: (tx: RLSTx) => Promise<T>, org = ORG): Promise<T> {
+  const sessionToken = await canonicalAuditFixtureSession(pg, userId, org)
   await pg.exec('BEGIN')
   try {
-    await pg.query(`SELECT set_config('app.current_org_id', $1, true), set_config('app.current_user_id', $2, true)`, [org, userId])
+    await pg.query(`SELECT set_config('app.current_org_id', $1, true), set_config('app.current_user_id', $2, true), set_config('app.current_session_token', $3, true)`, [org, userId, sessionToken ?? ''])
     const out = await fn(appDrizzle(pg) as unknown as RLSTx)
     await pg.exec('COMMIT')
     return out
@@ -57,7 +58,7 @@ const assign = (issuer: string, assignee: string, id: string) =>
   k.as(issuer)((t) => assignCase(t, k.deps, { organizationId: ORG, issuerUserId: issuer, caseId: id, assigneeUserId: assignee, permissions: ['read', 'read_internal', 'comment', 'write_notes', 'draft_action', 'upload_evidence', 'modify_document'], effectiveAt: minutesAgo() }))
 
 beforeAll(async () => {
-  pg = await freshDb()
+  pg = await freshDb({ canonicalAudit: true })
   k = kit(pg)
   await k.asAdmin(async () => {
     await pg.exec(TRIAGE_DESIGNATIONS_DDL)

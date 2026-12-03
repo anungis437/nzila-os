@@ -31,6 +31,7 @@ import { closeNativeCanonicalSessions, createNativeCanonicalSession, nativeClone
 
 let engine: PGlite | undefined
 afterEach(async () => { await closeNativeCanonicalSessions(); await engine?.close(); engine = undefined; vi.unstubAllEnvs() })
+import { installCanonicalAuditHeadFixture } from '../__tests__/canonical-audit-head-testkit'
 const sourcePath = new URL('./authority-physical-guards.ts', import.meta.url)
 const deps = { memberships: activeMembershipSource }
 
@@ -66,6 +67,7 @@ async function fixture(physicalContract: PhysicalGuardContract = AUTHORITY_PHYSI
       CREATE POLICY fixture_organization ON public."${table}" TO union_eyes_runtime
         USING(organization_id::text=current_setting('app.current_org_id',true))
         WITH CHECK(organization_id::text=current_setting('app.current_org_id',true));${compileBusinessSessionPolicy(table)}`)
+  await installCanonicalAuditHeadFixture(pg)
   await pg.exec('SET ROLE ue_v2_owner')
   const execute = async (statement: string) => (await pg.query(statement)).rows as Record<string, unknown>[]
   for (const contract of [physicalContract, AUTHORITY_ISSUER_GUARDS]) {
@@ -193,17 +195,20 @@ describe('institutional rule adoption at actual SQL write boundaries', () => {
     expect(await f.status(forged)).toEqual([])
   }, 30000)
 
-  it.each([
+  for (const state of [
     { status: 'retired', approved: [] as string[], activated: null, retired: new Date() },
     { status: 'draft', approved: ['approver-one', 'approver-two'], activated: null, retired: null },
     { status: 'draft', approved: [] as string[], activated: new Date(), retired: null },
-  ])('requires a clean draft rather than importing lifecycle claims %j', async state => {
+]) {
+    const title=state.retired?'retired state with a retirement timestamp':state.activated?'draft state with an activation timestamp':JSON.stringify(state)
+    it('requires a clean draft rather than importing lifecycle claims '+title, async () => {
     const f = await fixture(), id = randomUUID()
     await expect(f.raw('drafter', `INSERT INTO public.ue_authority_issuance_rules(id,organization_id,domain,operation,issuer_capacities,allowed_powers,version,status,source_instrument,drafted_by,approved_by,activated_at,retired_at)
       VALUES($1,$2,'case_assignment','issue',ARRAY['officer'],ARRAY['read'],1,$3,'Synthetic lifecycle claim','drafter',$4::text[],$5,$6)`,
     [id, f.org, state.status, state.approved, state.activated, state.retired])).rejects.toMatchObject({ code: '42501' })
     expect(await f.status(id)).toEqual([])
-  }, 30000)
+    }, 30000)
+  }
 
   it.each(['satisfied', 'rejected', 'withdrawn'])('refuses an initially %s approval request without decision history', async status => {
     const f = await fixture(), rule = await f.draft(), id = randomUUID()

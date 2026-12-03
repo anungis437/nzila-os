@@ -1,3 +1,4 @@
+import { qualifyCurrentCensusContext, assertCurrentCensusPolicies, assertCurrentCensusSourceUnchanged } from './fixtures/current-census-context'
 /**
  * Native PostgreSQL qualification of cache migration 0030_precedent_explicit_share_select.
  *
@@ -285,27 +286,47 @@ describe.skipIf(!URL_)('migration 0030 fails closed on native PostgreSQL', () =>
 })
 
 describe.skipIf(!URL_)('migration 0030 on the combined database', () => {
-  it('holds there: the shared-read policy for the runtime role, the owner policies, forced RLS and the runtime SELECT grant', async () => {
+  it(process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1' ? 'holds the complete selected current precedent policies, verified organization predicate, explicit/public sharing and owner-only writes' : 'holds there: the shared-read policy for the runtime role, the owner policies, forced RLS and the runtime SELECT grant', async () => {
     const combined = new pg.Client({ connectionString: URL_ })
     await combined.connect()
     try {
-      const found = await policies(combined)
-      expect(found.map((p) => p.policyname)).toEqual(expect.arrayContaining([...OWNER_POLICIES, SHARED]))
-      const shared = found.find((p) => p.policyname === SHARED)!
-      expect(shared).toMatchObject({ cmd: 'SELECT', permissive: 'PERMISSIVE', roles: ['union_eyes_runtime'] })
-      expect(shared.qual).toMatch(/shared_with_org_ids/)
-      expect(shared.qual).not.toMatch(/federation|congress/)
-      for (const cmd of ['INSERT', 'UPDATE', 'DELETE']) {
-        // Only one policy may admit a runtime write. Canonical V2 adds RESTRICTIVE policies (ue_v2_*), which can only narrow it.
-        const forCmd = found.filter((p) => p.cmd === cmd && p.roles.includes('union_eyes_runtime'))
-        const writers = forCmd.filter((p) => p.permissive === 'PERMISSIVE').map((p) => p.policyname)
-        expect(writers, `${cmd} policies for union_eyes_runtime`).toEqual([`ue_org_isolation_${cmd.toLowerCase()}`])
-        for (const narrowing of forCmd.filter((p) => p.permissive !== 'PERMISSIVE'))
-          expect(narrowing, `${cmd} narrowing policy for union_eyes_runtime`).toMatchObject({ permissive: 'RESTRICTIVE', policyname: expect.stringMatching(/^ue_v2_/) })
+      const current = process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1'
+        ? await qualifyCurrentCensusContext(combined, URL_!) : null
+      if (current) {
+        const exactPolicies = await assertCurrentCensusPolicies(combined, current, ['arbitration_precedents'])
+        const found = await policies(combined)
+        const shared = found.find(policy => policy.policyname === 'ue_v2_select')
+        expect(shared).toMatchObject({ cmd: 'SELECT', permissive: 'PERMISSIVE', roles: ['union_eyes_runtime'] })
+        expect(shared!.qual).toMatch(/auth_business_org_authorized/)
+        expect(shared!.qual).toMatch(/shared_with_org_ids/)
+        expect(shared!.qual).toMatch(/sharing_level/)
+        expect(shared!.qual).not.toMatch(/federation|congress/)
+        for (const [cmd, code] of [['INSERT', 'a'], ['UPDATE', 'w'], ['DELETE', 'd']]) {
+          const writers = exactPolicies.filter(policy => policy.command === code && policy.permissive && policy.roles.includes('union_eyes_runtime'))
+          expect(writers.map(policy => policy.name)).toEqual([`ue_v2_${cmd.toLowerCase()}`])
+          expect(writers[0].using ?? writers[0].check).toMatch(/source_organization_id/)
+          expect(writers[0].using ?? writers[0].check).toMatch(/auth_business_org_authorized/)
+        }
+      } else {
+        const found = await policies(combined)
+        expect(found.map((p) => p.policyname)).toEqual(expect.arrayContaining([...OWNER_POLICIES, SHARED]))
+        const shared = found.find((p) => p.policyname === SHARED)!
+        expect(shared).toMatchObject({ cmd: 'SELECT', permissive: 'PERMISSIVE', roles: ['union_eyes_runtime'] })
+        expect(shared.qual).toMatch(/shared_with_org_ids/)
+        expect(shared.qual).not.toMatch(/federation|congress/)
+        for (const cmd of ['INSERT', 'UPDATE', 'DELETE']) {
+          // Only one policy may admit a runtime write. Canonical V2 adds RESTRICTIVE policies (ue_v2_*), which can only narrow it.
+          const forCmd = found.filter((p) => p.cmd === cmd && p.roles.includes('union_eyes_runtime'))
+          const writers = forCmd.filter((p) => p.permissive === 'PERMISSIVE').map((p) => p.policyname)
+          expect(writers, `${cmd} policies for union_eyes_runtime`).toEqual([`ue_org_isolation_${cmd.toLowerCase()}`])
+          for (const narrowing of forCmd.filter((p) => p.permissive !== 'PERMISSIVE'))
+            expect(narrowing, `${cmd} narrowing policy for union_eyes_runtime`).toMatchObject({ permissive: 'RESTRICTIVE', policyname: expect.stringMatching(/^ue_v2_/) })
+        }
       }
       const rls = (await combined.query(`SELECT relrowsecurity AS enabled, relforcerowsecurity AS forced FROM pg_class WHERE oid = 'public.arbitration_precedents'::regclass`)).rows[0]
       expect(rls).toEqual({ enabled: true, forced: true })
       expect((await combined.query(`SELECT has_table_privilege('union_eyes_runtime','public.arbitration_precedents','SELECT') AS ok`)).rows[0].ok).toBe(true)
+      if (current) await assertCurrentCensusSourceUnchanged(combined, current)
     } finally {
       await combined.end()
     }

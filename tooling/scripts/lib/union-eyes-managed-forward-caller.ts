@@ -12,11 +12,11 @@ import {evaluateCatalogAdmissionSnapshot} from '../../../apps/union-eyes/lib/ope
 import {projectManagedPg16SourceCatalog} from './ue-managed-pg16-catalog.mjs'
 import {observedLedgerNamespaceCatalog,assertObservedMetadataPreserved,type ObservedForwardBaseline} from './ue-observed-forward-baseline'
 import {retainedForwardProfile,planCanonicalForwardUpgrade,type UpgradeObject} from './ue-v2-forward-upgrade'
-import {executeForwardUpgrade,verifyForwardTarget,assertForwardPreimage,forwardDigest,FORWARD_EVENT_CATALOG_QUERY,type ForwardUpgradeBundle} from './ue-v2-forward-upgrade-runtime'
+import {executeForwardUpgrade,verifyForwardTarget,assertForwardPreimage,forwardDigest,FORWARD_EVENT_CATALOG_QUERY,FORWARD_OPERATOR_QUERY,assertForwardOperator,type ForwardUpgradeBundle} from './ue-v2-forward-upgrade-runtime'
 import {runManagedDefaultPoolProof} from './ue-v2-managed-default-pool-proof.mjs'
 import {CURRENT_ADMISSION_TARGET_QUERY,type CurrentAdmissionTargetIdentity} from './union-eyes-current-metadata-observation'
 import {RETAINED_AUDIT_CATALOG_QUERY} from './ue-v2-retained-audit-acl'
-import {prepareCanonicalManagedForwardSource,bindCanonicalManagedForwardSource,issueCanonicalManagedCurrentWitness,projectCanonicalCurrentAdmission,assertSourceAdmissionEnvelope,type ManagedCurrentInputs,type ManagedForwardSourceContext} from './union-eyes-current-admission-source'
+import {prepareCanonicalManagedForwardSource,prepareCanonicalManagedForwardInitialMetadataLease,withCanonicalManagedForwardFinalMetadataRead,bindCanonicalManagedForwardSource,issueCanonicalManagedCurrentWitness,projectCanonicalCurrentAdmission,assertSourceAdmissionEnvelope,type ManagedCurrentInputs,type ManagedForwardSourceContext} from './union-eyes-current-admission-source'
 
 interface ReviewedFile {path:string;sha256:string}
 const sha=(bytes:string|Buffer)=>createHash('sha256').update(bytes).digest('hex')
@@ -36,7 +36,7 @@ export async function createManagedForwardCallerBundle(baseline:Pick<ObservedFor
  const queries:string[]=[]
  await inspectCatalog({query:async(sql:string)=>sql.includes('server_version_num')?{rows:[{version:'160012'}]}:(queries.push(sql),{rows:[]})} as unknown as pg.Client)
  queries.push(FORWARD_EVENT_CATALOG_QUERY,RETAINED_AUDIT_CATALOG_QUERY)
- const profile=retainedForwardProfile(before,current.catalogue,current.dump)
+ const profile=await retainedForwardProfile(before,current.catalogue,current.dump,{sourceCatalogue:baseline.catalog})
  const statements=[...profile.prefix,...await planCanonicalForwardUpgrade({before,after:profile.target,dump:profile.dump}),...profile.suffix]
  return {version:1,applicationSourceSha:current.applicationSourceSha,catalogSourceSha:current.applicationSourceSha,sourcePlanDigest:current.sourcePlanDigest,catalogQueries:queries,before,target:profile.target,statements}
 }
@@ -158,6 +158,14 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  const inputs:ManagedCurrentInputs={baselineManifest:args.baselineManifest,...(args.baselineLayout?{baselineLayout:args.baselineLayout}:{}),currentDump:args.currentDump,forwardBundle:{path:bundleFile,sha256:sha(fs.readFileSync(bundleFile))}}
  const source=await prepareCanonicalManagedForwardSource(plan,inputs)
  const clients={catalog:operator,receipt:provider,ledger:provider}
+ const restrictedOperatorProfile=assertForwardOperator((await operator.query(FORWARD_OPERATOR_QUERY)).rows[0]);assert.equal(restrictedOperatorProfile.rolbypassrls,false)
+ const metadataClient=async(database=operator.database)=>{
+  assert(typeof operator.password==='string'&&operator.password.length>0,'UE_MANAGED_LEASE_ORIGINAL_ADMIN_CREDENTIAL_REQUIRED')
+  const connection=new (operator.constructor as typeof pg.Client)({host:operator.host,port:operator.port,database,user:operator.user,password:operator.password,ssl:false,application_name:'ue-managed-original-metadata-native-proof'})
+  try{await connection.connect();return connection}catch(error){await connection.end().catch(()=>{});throw error}
+ }
+ const readLease=async(metadata:pg.Client)=>{let transaction=false,metadataHandedOff=false;try{await runtime.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');transaction=true;metadataHandedOff=true;return await prepareCanonicalManagedForwardInitialMetadataLease(source,runtime,metadata,bundle)}finally{try{if(transaction)await runtime.query('ROLLBACK')}finally{if(!metadataHandedOff)await metadata.end()}}}
+ const initialLease=async()=>readLease(await metadataClient())
  const progressStarted=Date.now()
  const progress=(stage:'initial-preflight'|'preservation-seed'|'injected-no-bypass'|'full-no-bypass'|'injected-existing-bypass'|'final-commit'|'runtime-current-admission'|'packaged-snapshot'|'default-pool'|'complete')=>{
   process.stderr.write(JSON.stringify({event:'UE_MANAGED_FORWARD_PHASE',stage,elapsedMs:Date.now()-progressStarted})+'\n')
@@ -172,40 +180,82 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  await preimage()
  assert(bundle.statements.some(statement=>['table','function','constraint','index','canonical-function-owner'].includes(statement.phase)),'UE_MANAGED_CALLER_REAL_SOURCE_DDL_REQUIRED')
  const failureIndex=bundle.statements.length-1
- const injected=async(marker:string)=>{
+ const injected=async(marker:string,useInitialLease=false)=>{
+  const lease=useInitialLease?await initialLease():undefined
   await operator.query('BEGIN')
-  try{await assert.rejects(executeForwardUpgrade(operator,bundle,{managedSource:source,managedClients:clients,afterStatement:index=>{if(index===failureIndex)throw Error(marker)}}),new RegExp(marker))}
+  try{await assert.rejects(executeForwardUpgrade(operator,bundle,{managedSource:source,...(lease?{initialMetadataLease:lease}:{managedClients:clients}),afterStatement:index=>{if(index===failureIndex)throw Error(marker)}}),new RegExp(marker))}
   finally{await operator.query('ROLLBACK')}
   await preimage()
  }
  progress('injected-no-bypass')
- await injected('PROOF_INJECTED_MANAGED_FINAL_SOURCE_NOBYPASS')
+ // Actual owned original-admin refusals and a deliberately unavailable read.
+ // Only the failure is injected: the fixed GRANT/SET, rollback, disconnect and
+ // subsequent full role/data preimage observations use the real PostgreSQL16.
+ await assert.rejects(readLease(await metadataClient('postgres')),/INITIAL_METADATA_WRONG_TARGET/)
+ await preimage()
+ await provider.query('ALTER ROLE ue_staging_runtime BYPASSRLS')
+ try{await assert.rejects(initialLease(),/INITIAL_METADATA_REAL_RUNTIME_REQUIRED/)}finally{await provider.query('ALTER ROLE ue_staging_runtime NOBYPASSRLS')}
+ await preimage()
+ const failingMetadata=await metadataClient(),failedPid=Reflect.get(failingMetadata,'processID')
+ const faultingMetadata=new Proxy(failingMetadata,{get(target,property){
+  if(property==='query')return(...queryArgs:Parameters<pg.Client['query']>)=>{
+   if(typeof queryArgs[0]==='string'&&queryArgs[0].startsWith('SELECT contract_version,source_digest,catalog_digest FROM public.ue_v2_bootstrap_receipt'))return Promise.reject(Error('PROOF_INJECTED_ORIGINAL_METADATA_READ_UNAVAILABLE'))
+   return Reflect.apply(target.query,target,queryArgs)
+  }
+  if(property==='end')return target.end.bind(target)
+  return Reflect.get(target,property,target)
+ }})
+ await assert.rejects(readLease(faultingMetadata),/PROOF_INJECTED_ORIGINAL_METADATA_READ_UNAVAILABLE/)
+ assert(Number.isInteger(failedPid),'UE_MANAGED_REAL_METADATA_BACKEND_REQUIRED')
+ assert.equal((await operator.query('SELECT count(*)::int AS n FROM pg_catalog.pg_stat_activity WHERE pid=$1',[failedPid])).rows[0].n,0,'UE_MANAGED_FAILED_METADATA_SESSION_LEFT_OPEN')
+ await preimage()
+ await operator.query('BEGIN')
+ try{await assert.rejects(executeForwardUpgrade(operator,bundle,{managedSource:source,initialMetadataLease:{version:'UE_ROLLED_BACK_ORIGINAL_METADATA_LEASE/1',sourcePlanDigest:source.sourcePlanDigest}}),/OPAQUE_ROLLED_BACK_METADATA_LEASE_REQUIRED/)}finally{await operator.query('ROLLBACK')}
+ await preimage()
+ const autocommitLease=await initialLease()
+ await assert.rejects(executeForwardUpgrade(operator,bundle,{managedSource:source,initialMetadataLease:autocommitLease}),/INITIAL_METADATA_EXPLICIT_TRANSACTION_REQUIRED/)
+ await preimage()
+ await injected('PROOF_INJECTED_MANAGED_FINAL_SOURCE_NOBYPASS',true)
  progress('full-no-bypass')
+ const rehearsalLease=await initialLease()
  await operator.query('BEGIN')
  let rehearsal
- try{rehearsal=await executeForwardUpgrade(operator,bundle,{managedSource:source,managedClients:clients});assert.equal(rehearsal.operatorProfile.rolbypassrls,false)}finally{await operator.query('ROLLBACK')}
+ try{rehearsal=await executeForwardUpgrade(operator,bundle,{managedSource:source,initialMetadataLease:rehearsalLease});assert.equal(rehearsal.operatorProfile.rolbypassrls,false)}finally{await operator.query('ROLLBACK')}
+ await preimage()
+ await operator.query('BEGIN')
+ try{await assert.rejects(executeForwardUpgrade(operator,bundle,{managedSource:source,initialMetadataLease:rehearsalLease}),/OPAQUE_ROLLED_BACK_METADATA_LEASE_REQUIRED/)}finally{await operator.query('ROLLBACK')}
  await preimage()
  await provider.query('ALTER ROLE uev2admin BYPASSRLS INHERIT')
  progress('injected-existing-bypass')
- await injected('PROOF_INJECTED_MANAGED_FINAL_SOURCE_EXISTING_BYPASS')
+ try{await injected('PROOF_INJECTED_MANAGED_FINAL_SOURCE_EXISTING_BYPASS')}
+ finally{await provider.query('ALTER ROLE uev2admin NOBYPASSRLS '+(restrictedOperatorProfile.rolinherit?'INHERIT':'NOINHERIT'))}
+ assert.deepEqual(assertForwardOperator((await operator.query(FORWARD_OPERATOR_QUERY)).rows[0]),restrictedOperatorProfile,'UE_MANAGED_RESTRICTED_OPERATOR_PROFILE_NOT_RESTORED')
+ await preimage()
  progress('final-commit')
+ const commitLease=await initialLease()
  await operator.query('BEGIN')
  let execution
- try{execution=await executeForwardUpgrade(operator,bundle,{managedSource:source,managedClients:clients});assert.equal(execution.operatorProfile.rolbypassrls,true);await operator.query('COMMIT')}catch(error){await operator.query('ROLLBACK');throw error}
+ try{execution=await executeForwardUpgrade(operator,bundle,{managedSource:source,initialMetadataLease:commitLease});assert.equal(execution.operatorProfile.rolbypassrls,false);await operator.query('COMMIT')}catch(error){await operator.query('ROLLBACK');throw error}
  assert.equal(execution.originalDataDigest,rehearsal.originalDataDigest,'UE_MANAGED_CALLER_DATA_DIGEST_CHANGED')
  assert.equal(execution.sequenceDigest,rehearsal.sequenceDigest,'UE_MANAGED_CALLER_SEQUENCE_DIGEST_CHANGED')
  await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved()
  progress('runtime-current-admission')
- await runtime.query('BEGIN')
- let finalQualification,witness
- try{
-  const runtimeClients={catalog:runtime,receipt:provider,ledger:provider}
-  const bound=await bindCanonicalManagedForwardSource(source,runtimeClients,bundle)
-  finalQualification=await verifyForwardTarget(runtime,bundle,'FINAL',bound)
-  witness=await issueCanonicalManagedCurrentWitness(plan,runtimeClients,inputs)
-  const envelope=await projectCanonicalCurrentAdmission(plan,witness,'replay-current')
-  assertSourceAdmissionEnvelope(envelope,witness,plan,'replay-current');await runtime.query(envelope.sql)
- }finally{await runtime.query('ROLLBACK')}
+ const {finalQualification,witness}=await(async()=>{
+  await runtime.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+  try{
+   return await withCanonicalManagedForwardFinalMetadataRead(source,runtime,await metadataClient(),bundle,async runtimeClients=>{
+    await runtimeClients.receipt.query('SAVEPOINT ue_managed_final_owner_ledger_denial')
+    try{await assert.rejects(runtimeClients.receipt.query('SELECT count(*) FROM drizzle.__drizzle_migrations'),error=>Boolean(error&&typeof error==='object'&&Reflect.get(error,'code')==='42501'))}
+    finally{await runtimeClients.receipt.query('ROLLBACK TO SAVEPOINT ue_managed_final_owner_ledger_denial');await runtimeClients.receipt.query('RELEASE SAVEPOINT ue_managed_final_owner_ledger_denial')}
+    const bound=await bindCanonicalManagedForwardSource(source,runtimeClients,bundle)
+    const finalQualification=await verifyForwardTarget(runtime,bundle,'FINAL',bound)
+    const witness=await issueCanonicalManagedCurrentWitness(plan,runtimeClients,inputs)
+    const envelope=await projectCanonicalCurrentAdmission(plan,witness,'replay-current')
+    assertSourceAdmissionEnvelope(envelope,witness,plan,'replay-current');await runtime.query(envelope.sql)
+    return{finalQualification,witness}
+   })
+  }finally{await runtime.query('ROLLBACK')}
+ })()
  progress('packaged-snapshot')
  const priorCanonical=process.env.UE_CANONICAL_BOOTSTRAP_V2,priorEnvironment=process.env.UE_ENVIRONMENT
  let admission
@@ -229,5 +279,5 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
  assert.deepEqual(await assertOwnedManagedForwardFixture({operator,provider,runtime},args.fixture),fixtureAttestation,'UE_MANAGED_DEFAULT_POOL_FIXTURE_CHANGED_AFTER_CHILD')
  await assertObservedMetadataPreserved(provider,baseline);await preservation.assertPreserved();assertCurrentSourceCommitments(plan)
  progress('complete')
- return {status:'PASS_DISPOSABLE_SOURCE_AUTHORIZED_MANAGED_FORWARD_UPGRADE',fixtureAttestation,sourcePlanFileSha256:args.currentPlan.sha256,sourcePlanDigest:bundle.sourcePlanDigest,sourceBundleSha256:inputs.forwardBundle.sha256,sourceGeometryProfileDigest:source.geometryProfileDigest,sourceProvenanceDigest:source.provenanceDigest,syntheticPreservation:{source:preservationSource,rows:preservation.rows,tenants:preservation.tenants,digest:preservation.digest,sequenceDigest:preservation.sequenceDigest},injectedAfterFinalSourceStatementRollback:true,injectedDdlPhase:bundle.statements[failureIndex].phase,fullNoBypassRehearsalRollback:true,originalMetadataPreserved:true,historicalPrefixExecuted:false,execution,finalQualification,witness:{mode:witness.mode,sourcePlanDigest:witness.sourcePlanDigest,phaseDigest:witness.phaseDigest,geometryProfileDigest:witness.geometryProfileDigest,historicalPrefix:witness.historicalPrefix},defaultPoolAdmission,packagedAdmission:{pipeline:'SAME_DEFAULT_SOURCE_SNAPSHOT_ON_REAL_RUNTIME_READ_ONLY_TRANSACTION',ok:admission.ok,violations:admission.violations},stagingAcceptance:false,businessJourneyAcceptance:false}
+ return {status:'PASS_DISPOSABLE_SOURCE_AUTHORIZED_MANAGED_FORWARD_UPGRADE',fixtureAttestation,sourcePlanFileSha256:args.currentPlan.sha256,sourcePlanDigest:bundle.sourcePlanDigest,sourceBundleSha256:inputs.forwardBundle.sha256,sourceGeometryProfileDigest:source.geometryProfileDigest,sourceProvenanceDigest:source.provenanceDigest,syntheticPreservation:{source:preservationSource,rows:preservation.rows,tenants:preservation.tenants,digest:preservation.digest,sequenceDigest:preservation.sequenceDigest},injectedAfterFinalSourceStatementRollback:true,injectedDdlPhase:bundle.statements[failureIndex].phase,fullNoBypassRehearsalRollback:true,originalMetadataPreserved:true,closedInitialMetadataLease:{originalAdminNoSuperuser:true,injectedNoBypassRollback:true,fullNoBypassRollback:true,forgedOpaqueLeaseRefused:true,replayedLeaseRefused:true,wrongMetadataDatabaseRefusedBeforeGrant:true,privilegedRuntimeLoginRefusedBeforeGrant:true,autocommitExecutorRefusedBeforeGrant:true,injectedMetadataReadFailureRolledBack:true,failedMetadataBackendClosed:true,initialBridgeRolledBackBeforeExecutor:true,finalOriginalAdminMetadataReadRolledBack:true,restrictedOriginalAdminCommitted:true,ownerDirectLedgerReadRefused:true,opaqueFinalMetadataReaderSucceeded:true},legacyExplicitProviderMetadataScopeRetainedForExistingBypassRegression:true,historicalPrefixExecuted:false,execution,finalQualification,witness:{mode:witness.mode,sourcePlanDigest:witness.sourcePlanDigest,phaseDigest:witness.phaseDigest,geometryProfileDigest:witness.geometryProfileDigest,historicalPrefix:witness.historicalPrefix},defaultPoolAdmission,packagedAdmission:{pipeline:'SAME_DEFAULT_SOURCE_SNAPSHOT_ON_REAL_RUNTIME_READ_ONLY_TRANSACTION',ok:admission.ok,violations:admission.violations},stagingAcceptance:false,businessJourneyAcceptance:false}
 }

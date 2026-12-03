@@ -7,6 +7,11 @@ on:
       - 'tooling/scripts/ue-runtime-up.mjs'
       - 'tooling/scripts/lib/ue-disposable-container-ownership*.mjs'
       - 'tooling/scripts/lib/ue-native-*'
+      - 'tooling/scripts/lib/ue-historical-*'
+      - 'tooling/scripts/lib/ue-additional-historical-*'
+      - 'tooling/scripts/lib/ue-historical-profile-programmes/**'
+      - 'tooling/scripts/provision-ue-native-historical-contexts.mjs'
+      - 'tooling/scripts/ue-native-historical-*.mjs'
       - 'tooling/scripts/run-union-eyes-drizzle-bootstrap.mjs'
       - 'services/clamav-adapter/**'
       - '.github/workflows/ue-native-postgres.yml'
@@ -23,7 +28,7 @@ jobs:
   combined-schema:
     name: ${{ matrix.pg == '15' && 'Unsupported PostgreSQL 15 canonical-version denial' || 'Canonical current Django + Drizzle PostgreSQL 16' }}
     runs-on: ubuntu-24.04 # pinned: ubuntu-latest moved to 26.04, where Playwright Chromium and setup-python 3.11.14 are unavailable
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +38,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0 # exact fbd/ca194/6a60 source measurements require their ancestor blobs
 
       - name: Verify JavaScript parser accepts runtime entrypoint before any dependencies or Docker
         run: |
@@ -40,6 +46,8 @@ jobs:
           node --check tooling/scripts/lib/ue-disposable-container-ownership.mjs
 
       - uses: ./.github/actions/setup-monorepo
+        with:
+          node-version: '24'
 
       - name: Refuse unsupported PostgreSQL 15 before any owned resource exists
         if: matrix.pg == '15'
@@ -238,6 +246,31 @@ jobs:
           throw new Error('Actual ClamAV scanner did not become healthy; native admission cannot be qualified')
           NODE
 
+      - name: Prove independent historical context composition and refusal controls
+        if: matrix.pg == '16'
+        run: node --test tooling/scripts/lib/ue-historical-native-bindings.test.mjs tooling/scripts/lib/ue-published-toolchain-config.test.mjs
+
+      - name: Materialize the existing reviewed managed predecessor input
+        if: matrix.pg == '16'
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+          UE_V2_REVIEWED_BASELINE_CI_INPUT: ${{ secrets.UE_V2_REVIEWED_BASELINE_CI_INPUT }}
+        run: |
+          node --import tsx tooling/scripts/prepare-ue-v2-reviewed-forward-baseline.cts \
+            --archive "$GITHUB_WORKSPACE/tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip" \
+            --out "$RUNNER_TEMP/ue-native-reviewed-baseline"
+
+      - name: Provision independently source-qualified historical protocol contexts
+        if: matrix.pg == '16'
+        timeout-minutes: 20
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: |
+          node --import tsx tooling/scripts/provision-ue-native-historical-contexts.mjs \
+            --out "$RUNNER_TEMP/ue-native-historical" \
+            --baseline-binding "$RUNNER_TEMP/ue-native-reviewed-baseline/binding.json" --port-base 55600
+
       - name: Run every native PostgreSQL test, each file in its own clone of the converged database
         if: matrix.pg == '16'
         shell: bash
@@ -256,6 +289,16 @@ jobs:
           pnpm --filter @nzila/union-eyes exec vitest run --config vitest.native.config.ts --maxWorkers=1 \
             --reporter=default --reporter=json \
             --outputFile=../../artifacts/ue-native-pg/results.json
+
+      - name: Require fixed54, additional12 and separate library26 protocol results
+        if: matrix.pg == '16'
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: |
+          node --import tsx tooling/scripts/provision-ue-native-historical-contexts.mjs --verify-results \
+            --bindings "$UE_NATIVE_HISTORICAL_CASE_BINDINGS" --bindings-sha256 "$UE_NATIVE_HISTORICAL_CASE_BINDINGS_SHA256" \
+            --results "$GITHUB_WORKSPACE/artifacts/ue-native-pg/results.json" \
+            --receipt "$GITHUB_WORKSPACE/artifacts/ue-native-pg/historical-protocol-results.json"
 
       - name: Verify every native test ran and passed, and write proof
         if: matrix.pg == '16'

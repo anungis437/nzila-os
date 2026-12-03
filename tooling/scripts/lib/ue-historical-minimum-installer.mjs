@@ -1,0 +1,41 @@
+/** Exact selected published6a60 assertion function, not today's broader source.
+ * Five byte-identical dependency modules are reused only after hash equality.
+ * The selected function/constant AST text is unchanged; TS erasure is recorded.
+ * No database observation supplies expected roles, edges or SQL. */
+import assert from 'node:assert/strict';import{publishedDependencyExports}from'./ue-historical-module-namespace.mjs';export{publishedDependencyExports};import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';import {createRequire} from 'node:module';import {pathToFileURL} from 'node:url';
+const sha=b=>createHash('sha256').update(b).digest('hex');const publication='6a60c95c9de17e9343e0414bb51766afbc190054';
+const refs=Object.freeze({
+ 'apps/union-eyes/scripts/bootstrap-v2/auth-sql.ts':'96f203335b74a702fbcb42a62bc9aafe61621d46da812b98c3c19bca11e231db',
+ 'packages/db/src/auth-storage-authority/index.ts':'9346059cbb76b82ff03db72eb767e26c798db39a238fc57a8a7c67175f882c3c',
+
+ 'apps/union-eyes/lib/external-resource-read/source.ts':'d262fee3c5a062b6eba993e7e20ee2490533738673cf5c1c98f164cb964e0359',
+ 'apps/union-eyes/scripts/bootstrap-v2/minimum-installer.ts':'c5e87852b1866465d1a5fc0b3b8a385ca6b8ed1d58abe884fb293405c6d4de8f',
+ 'apps/union-eyes/scripts/bootstrap-v2/execution-roles.ts':'6179362fce7e3f9788f0c0f421a78d7de4e7265fb6a10b05d9be4d75a1d4d7dc',
+ 'packages/db/src/auth-storage-authority/membership-semantics.ts':'fde5c410d2a98c1bb49bbe5027c1e2c2b6bf6e3d5b28bdca4ac925df963cb2a6',
+ 'packages/db/src/auth-storage-authority/role-prerequisites.ts':'ce6283bcb869fb835dd088ac74ec924d785e81ca440df6ff971a24f1f2bd1ead',
+ 'packages/db/src/auth-storage-authority/execution-boundary.ts':'d47966544ca0e9cde7598ca6af57bf65644f976f4d28a866603d52bb7ec398f8',
+ 'packages/db/src/auth-storage-authority/privilege-expectations.ts':'1fbd4e3f84baf23bd431fb0871dc2d56ab8ca45fddee7b17eb7219e747a04f8a',
+ 'apps/union-eyes/scripts/bootstrap-v2/framework-contract.ts':'cfa2e5dbb565849d587f63585df449ca51d658331ef4a4a02992bcaeb3b525f8',
+});
+// Correct hashes are also checked against the publication, so a transcription
+// error refuses compilation; it can never be replaced from observed database state.
+export async function loadPublished6aMinimumInstaller(repoRoot){
+ const ts=createRequire(path.join(repoRoot,'package.json'))('typescript');const blobs=new Map();for(const [relative,digest]of Object.entries(refs)){const bytes=execFileSync('git',['-c','core.fsmonitor=false','show',publication+':'+relative],{cwd:repoRoot,env:{...process.env,GIT_OPTIONAL_LOCKS:'0'},maxBuffer:64*1024*1024});assert.equal(sha(bytes),digest,'Published minimum assertion source changed: '+relative);blobs.set(relative,bytes.toString())}
+ const authBridge=ts.createSourceFile('auth-sql.ts',blobs.get('apps/union-eyes/scripts/bootstrap-v2/auth-sql.ts'),ts.ScriptTarget.Latest,true);const expectedExports=new Set(['AUTH_EXECUTION_ROLES','AUTH_ROLE_MEMBERSHIP_EXPECTATIONS']);const exported=new Set();for(const n of authBridge.statements)if(ts.isExportDeclaration(n)&&n.moduleSpecifier&&n.moduleSpecifier.text==='../../../../packages/db/src/auth-storage-authority'&&n.exportClause&&ts.isNamedExports(n.exportClause))for(const e of n.exportClause.elements)if(expectedExports.has(e.name.text)){assert.ok(!e.propertyName||e.propertyName.text===e.name.text);exported.add(e.name.text)}assert.deepEqual([...exported].sort(),[...expectedExports].sort());const bridge=ts.createSourceFile('auth-index.ts',blobs.get('packages/db/src/auth-storage-authority/index.ts'),ts.ScriptTarget.Latest,true);const stars=bridge.statements.filter(n=>ts.isExportDeclaration(n)&&!n.exportClause&&n.moduleSpecifier).map(n=>n.moduleSpecifier.text);assert.ok(stars.includes('./execution-boundary')&&stars.includes('./privilege-expectations'));
+ const initializer=(relative,name)=>{const sf=ts.createSourceFile(relative,blobs.get(relative),ts.ScriptTarget.Latest,true);const matches=[];for(const statement of sf.statements)if(ts.isVariableStatement(statement))for(const node of statement.declarationList.declarations)if(ts.isIdentifier(node.name)&&node.name.text===name)matches.push(node);assert.equal(matches.length,1,'Exact published initializer required: '+name);assert.ok(matches[0].initializer);return matches[0].initializer.getText(sf)};
+ const relative='apps/union-eyes/scripts/bootstrap-v2/minimum-installer.ts';const sf=ts.createSourceFile(relative,blobs.get(relative),ts.ScriptTarget.Latest,true);const nodes=sf.statements.filter(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='assertMinimumInstaller');assert.equal(nodes.length,1);const functionSource=nodes[0].getText(sf);assert.ok(!functionSource.includes('EXTERNAL_PACKET_OWNER'));
+ const dependencies=[
+  ['packages/db/src/auth-storage-authority/membership-semantics.ts','membershipCatalogProjectionSql'],
+  ['packages/db/src/auth-storage-authority/role-prerequisites.ts','compileRolePrerequisiteAssertions'],
+  ['packages/db/src/auth-storage-authority/execution-boundary.ts','AUTH_EXECUTION_ROLES'],
+  ['packages/db/src/auth-storage-authority/privilege-expectations.ts','AUTH_ROLE_MEMBERSHIP_EXPECTATIONS'],
+  ['apps/union-eyes/scripts/bootstrap-v2/framework-contract.ts','FRAMEWORK_MEMBERSHIPS,FRAMEWORK_ROLES'],
+ ];
+ const verifyDependencies=()=>{for(const [relative]of dependencies)assert.equal(sha(fs.readFileSync(path.join(repoRoot,relative))),refs[relative],'A current dependency is no longer byte-identical to the published source: '+relative)};verifyDependencies();
+ const roleInitializer=initializer('apps/union-eyes/scripts/bootstrap-v2/execution-roles.ts','INSTALLER_FUNCTION_OWNER_ROLES');
+ // The imported EXTERNAL_READ_OWNER literal is independently source-pinned below
+ // by the full baseline role catalogue AND a direct publication blob commitment.
+ const extPath='apps/union-eyes/lib/external-resource-read/source.ts';const extBytes=Buffer.from(blobs.get(extPath));assert.equal(sha(extBytes),refs[extPath]);const ext=ts.createSourceFile(extPath,extBytes.toString(),ts.ScriptTarget.Latest,true);const vars=ext.statements.filter(ts.isVariableStatement).flatMap(s=>[...s.declarationList.declarations]).filter(n=>ts.isIdentifier(n.name)&&n.name.text==='EXTERNAL_READ_OWNER');assert.equal(vars.length,1);assert.ok(ts.isStringLiteral(vars[0].initializer));assert.equal(vars[0].initializer.text,'ue_external_read_reader');const externalInitializer=vars[0].initializer.getText(ext);
+ const imports=dependencies.map(([relative],index)=>'import*as _published'+index+' from'+JSON.stringify(pathToFileURL(path.join(repoRoot,relative)).href)+';').join('\n'),locals=dependencies.map(([,names],index)=>'const{'+names+'}=publishedDependencyExports(_published'+index+','+JSON.stringify(names.split(','))+');').join('\n');const combined=imports+'\nimport assert from \'node:assert/strict\';\n'+publishedDependencyExports.toString()+'\n'+locals+'\nconst INSTALLER_FUNCTION_OWNER_ROLES='+roleInitializer+';\nconst EXTERNAL_READ_OWNER='+externalInitializer+';\n'+functionSource+'\n';const result=ts.transpileModule(combined,{compilerOptions:{module:ts.ModuleKind.ES2022,moduleResolution:ts.ModuleResolutionKind.Bundler,target:ts.ScriptTarget.ES2022},reportDiagnostics:true});assert.ok(!result.diagnostics?.some(d=>d.category===ts.DiagnosticCategory.Error));const api=await import('data:text/javascript;base64,'+Buffer.from(result.outputText).toString('base64'));assert.equal(typeof api.assertMinimumInstaller,'function');
+ return Object.freeze({provenance:Object.freeze({version:'UE_EXACT_PUBLISHED_MINIMUM_ASSERTION_SELECTION/1',publication,sourceFiles:refs,externalLiteralSource:{path:extPath,sha256:sha(extBytes),initializerSha256:sha(externalInitializer)},selectedFunctionSha256:sha(functionSource),selectedOwnerRolesInitializerSha256:sha(roleInitializer),transpilerVersion:ts.version,transpiledModuleSha256:sha(result.outputText),wholeOldModuleLoaded:false,dependencyNamespaceSelection:'EXACT_NAMED_OR_COMMONJS_WITH_CONFLICT_REFUSAL',dependencyNamespaceBridgeSha256:sha(publishedDependencyExports.toString()),expectedStateFromDatabase:false}),assertMinimumInstaller:async(client,options={})=>{verifyDependencies();await api.assertMinimumInstaller(client,{...options,postgresMajor:16});verifyDependencies()}});
+}

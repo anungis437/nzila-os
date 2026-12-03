@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup'
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/api-auth-guard';
@@ -34,6 +35,13 @@ const _ACTIVE_CLAIM_STATUSES = [
 /** Most organizations one list call returns. */
 const MAX_LISTED_ORGANIZATIONS = 1000;
 const STATUS_FILTER_PATTERN = /^[a-z_]{1,32}$/;
+
+// Selected Organizations.status is varchar(20). PostgreSQL counts Unicode
+// characters rather than JavaScript UTF-16 units; preserve the supplied value.
+const organizationCreateStatusSchema = z.string().refine(
+  value => Array.from(value).length <= 20,
+  { message: 'status must be at most 20 characters' },
+).nullish();
 
 /**
  * GET /api/organizations — the organizations the caller is affiliated with.
@@ -191,6 +199,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Request body must be a JSON object' }, { status: 400 });
   }
 
+  const parsedStatus = organizationCreateStatusSchema.safeParse(body.status);
+  if (!parsedStatus.success) {
+    return NextResponse.json({ error: 'status must be text of at most 20 characters' }, { status: 400 });
+  }
+
   // Known callers post the organization type under three different field names
   // (type, organization_type, organizationType) — normalize rather than pick one
   // and silently drop the others (see #713-class DTO mismatch: this previously
@@ -288,7 +301,7 @@ export async function POST(req: NextRequest) {
           email: body.email,
           phone: body.phone,
           website: body.website,
-          status: body.status ?? 'active',
+          status: parsedStatus.data ?? 'active',
           clcAffiliated: body.clc_affiliated ?? false,
           memberCount: body.member_count ?? 0,
           activeMemberCount: body.active_member_count ?? 0,

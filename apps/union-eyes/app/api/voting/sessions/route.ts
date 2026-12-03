@@ -1,3 +1,4 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 /**
  * Voting sessions collection route
  * GET  /api/voting/sessions — list sessions with filtering
@@ -106,7 +107,7 @@ export const POST = withApi(
   {
     auth: { required: true, minRole: 'steward' },
     body: z.object({
-      title: z.string().min(1),
+      title: votingSessionTitleSchema,
       description: z.string().optional(),
       type: z.enum(['convention', 'ratification', 'special_vote', 'election', 'strike_authorization', 'bylaw_amendment', 'policy', 'pulse_check']),
       meetingType: z.enum(['convention', 'ratification', 'emergency', 'special', 'general_membership', 'annual_general_meeting', 'special_meeting', 'executive_board']),

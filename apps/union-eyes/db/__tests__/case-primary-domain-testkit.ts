@@ -1,5 +1,6 @@
 /** Disposable component fixture: real canonical auth SQL and forced RLS, synthetic pre-existing institutional instruments. */
 import { createHash,randomUUID } from 'node:crypto'
+import { installCanonicalAuditHeadFixture } from './canonical-audit-head-testkit'
 import { execFileSync } from 'node:child_process'
 import pgDriver from 'pg'
 import { PGlite } from '@electric-sql/pglite'
@@ -61,6 +62,7 @@ export async function caseDomainFixture(native=false){
  await db.exec(compileAuthorityMembershipReaderSql())
  await db.exec(compileFormalPersonIdentitySql())
  await db.exec(compileCaseDomainSupportSql())
+ const canonicalAuditHeadProgramme=await installCanonicalAuditHeadFixture(db)
  const execute=async(text:string)=>(await db.query(text)).rows as Record<string,unknown>[]
  await db.exec('SET ROLE ue_v2_owner;BEGIN')
  const plan=planPhysicalGuards(CASE_PRIMARY_DOMAIN_GUARDS,await inspectPhysicalGuards(CASE_PRIMARY_DOMAIN_GUARDS,execute))
@@ -75,6 +77,6 @@ export async function caseDomainFixture(native=false){
  const audit=async(tx:CaseDomainDb,user:string,action='case.transition',resourceType='claims',resourceId=caseId,details:Record<string,unknown>={from:'under_review',to:'investigation'})=>tx.query(`INSERT INTO public.audit_logs(id,audit_id,created_at,updated_at,organization_id,user_id,action,resource_type,resource_id,details) VALUES(gen_random_uuid(),gen_random_uuid(),clock_timestamp(),clock_timestamp(),$1,$2,$3,$4,$5,$6)`,[org,user,action,resourceType,resourceId,details])
  const history=(tx:CaseDomainDb,user:string,previous='under_review',next='investigation',over:Record<string,unknown>={})=>tx.query<{id:string;transition_id:string}>(`INSERT INTO public.claim_updates(claim_id,created_by,update_type,message,metadata,is_internal,visibility_scope,transition_id)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,transition_id`,[internalId,over.createdBy??user,over.type??'status_change',over.message??`Status changed from '${previous}' to '${next}'`,over.metadata??{previousStatus:previous,newStatus:next},over.internal??false,over.visibility??'member',over.transitionId??null])
- return{db,org,caseId,internalId,actor,member,bearer,tenant,seed,allow,audit,history}
+ return{db,org,caseId,internalId,actor,member,bearer,tenant,seed,allow,audit,history,canonicalAuditHeadProgramme}
  }catch(error){await db.close();throw error}
 }

@@ -6,6 +6,7 @@ import path from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import type pg from 'pg'
 import type {UpgradeObject} from './ue-v2-forward-upgrade'
+import {pendingReminderGeometrySourceStatements} from './ue-deadline-pending-index-retirement'
 import {assertCurrentSourceCommitments,hash,type V2Plan} from '../../../apps/union-eyes/scripts/bootstrap-v2/source'
 import {applyV2,catalogDigest,inspectCatalog,type CatalogObject} from '../../../apps/union-eyes/scripts/bootstrap-v2/installer'
 import {admissionQueries,physicalTriggerViolations} from '../../../apps/union-eyes/lib/operations/catalog-admission-core.mjs'
@@ -116,6 +117,17 @@ async function loadAsset(plan:V2Plan){
   throw Error('UE_CURRENT_ADMISSION_EXACT_SOURCE_QUERIES_REQUIRED')
  return {asset,digest,source}
 }
+/** Published SOURCE-only geometry for current schema census; accepts no target observations. */
+export async function loadCurrentAdmissionCensusSource(plan: V2Plan) {
+  const { asset, digest } = await loadAsset(plan)
+  return freezeSource({
+    version: 'UE_SELECTED_CURRENT_CENSUS_SOURCE/1' as const,
+    sourcePlanDigest: hash(JSON.stringify(plan)),
+    sourceAssetDigest: digest,
+    catalogue: asset.catalogue,
+  })
+}
+
 /** Closed SOURCE-only trigger observation for current migration admission.
  * The published rows are independently constructed; callers cannot supply a
  * target catalogue, query, expected rows or witness to this loader. */
@@ -240,6 +252,116 @@ export interface ManagedForwardExecutionContext {
  readonly target:Readonly<TargetIdentity>
 }
 type ManagedClients={catalog:pg.Client;receipt:pg.Client;ledger:pg.Client}
+// Enrollment exists only during this module's rolled-back metadata callback.
+const originalMetadataReadClients=new WeakSet<object>()
+/** A completed, rolled-back original-metadata read is permission for only the
+ * executor's fixed owner bridge. It is never an installed/execution witness. */
+export interface ManagedForwardInitialMetadataLease {
+ readonly version:'UE_ROLLED_BACK_ORIGINAL_METADATA_LEASE/1'
+ readonly sourcePlanDigest:string
+}
+const initialMetadataLeases=new WeakMap<object,{source:ManagedForwardSourceContext;bundleDigest:string;target:TargetIdentity;profile:unknown;state:'ROLLED_BACK'|'CONSUMING'|'CONSUMED';client?:pg.Client;transactionId?:string}>()
+// These are the same two immutable metadata relations and column identities
+// required by the existing installed-profile purpose. No caller SQL is accepted.
+const originalMetadataRelationsQuery=`SELECT n.nspname AS schema,c.relname AS name,pg_catalog.pg_get_userbyid(c.relowner) AS owner,
+ c.relkind::text AS kind,c.relrowsecurity AS rls,c.relforcerowsecurity AS force,c.relhasrules AS rules,am.amname AS method,
+ ARRAY(SELECT a.attname::text||':'||a.atttypid::text||':'||a.atttypmod::text FROM pg_catalog.pg_attribute a
+ WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum) AS columns
+ FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace JOIN pg_catalog.pg_am am ON am.oid=c.relam
+ WHERE (n.nspname='public' AND c.relname='ue_v2_bootstrap_receipt') OR (n.nspname='drizzle' AND c.relname='__drizzle_migrations') ORDER BY n.nspname,c.relname`
+const originalMetadataRelations=[
+ {schema:'drizzle',name:'__drizzle_migrations',owner:'uev2admin',kind:'r',rls:false,force:false,rules:false,method:'heap',columns:['id:23:-1','hash:25:-1','created_at:20:-1']},
+ {schema:'public',name:'ue_v2_bootstrap_receipt',owner:'ue_v2_owner',kind:'r',rls:false,force:false,rules:false,method:'heap',columns:['singleton:16:-1','contract_version:25:-1','source_digest:25:-1','catalog_digest:25:-1']},
+]
+export function assertOriginalManagedMetadataRelationRows(rows:unknown){
+ if(!isDeepStrictEqual(rows,originalMetadataRelations))throw Error('UE_MANAGED_INITIAL_METADATA_RELATION_SOURCE_DRIFT')
+}
+async function assertOriginalMetadataRelations(client:pg.Client){assertOriginalManagedMetadataRelationRows((await client.query(originalMetadataRelationsQuery)).rows)}
+async function assertOriginalOperator(client:pg.Client){
+ const {assertForwardOperator,FORWARD_OPERATOR_QUERY}=await import('./ue-v2-forward-upgrade-runtime')
+ return assertForwardOperator((await client.query(FORWARD_OPERATOR_QUERY)).rows[0])
+}
+async function assertManagedPhaseCatalogue(source:ManagedForwardSourceContext,runtime:pg.Client,bundle:ManagedBundle,phase:'BEFORE'|'FINAL'){
+ await assertManagedForwardSource(source,bundle)
+ const {readForwardCatalog,forwardDigest,normalizeForwardCatalog}=await import('./ue-v2-forward-upgrade-runtime')
+ const expected=phase==='BEFORE'?bundle.before:bundle.target
+ if(forwardDigest(normalizeForwardCatalog(await readForwardCatalog(runtime,bundle.catalogQueries)))!==forwardDigest(normalizeForwardCatalog(expected)))throw Error('UE_MANAGED_INITIAL_METADATA_FULL_SOURCE_PREIMAGE_DRIFT')
+}
+/** The caller supplies a dedicated original-admin connection, never a provider
+ * account. Only source checks, fixed GRANT/SET and original-metadata SELECTs
+ * run here. Every path rolls back/closes before an opaque lease is published. */
+async function withOriginalMetadataRead<T>(source:ManagedForwardSourceContext,runtime:pg.Client,metadata:pg.Client,bundle:ManagedBundle,phase:'BEFORE'|'FINAL',operation:(clients:ManagedClients)=>Promise<T>){
+ let transaction=false,value:T|undefined,primary:unknown,runtimeIdentity:TargetIdentity|undefined,profile:Awaited<ReturnType<typeof assertOriginalOperator>>|undefined
+ try{
+  const saved=await assertManagedForwardSource(source,bundle)
+  if(!saved.publishedRecipeValidated||runtime===metadata)throw Error('UE_MANAGED_INITIAL_METADATA_SOURCE_AND_DISTINCT_CLIENT_REQUIRED')
+  const runtimeProfile=(await runtime.query("SELECT current_user::text AS actor,session_user::text AS login,(SELECT rolsuper OR rolbypassrls FROM pg_catalog.pg_roles WHERE rolname=current_user) AS privileged,(SELECT rolsuper OR rolbypassrls FROM pg_catalog.pg_roles WHERE rolname=session_user) AS login_privileged,current_setting('transaction_read_only') AS read_only,current_setting('transaction_isolation') AS isolation")).rows
+  if(runtimeProfile.length!==1||runtimeProfile[0].actor!=='union_eyes_runtime'||runtimeProfile[0].login!=='ue_staging_runtime'||runtimeProfile[0].privileged!==false||runtimeProfile[0].login_privileged!==false||runtimeProfile[0].read_only!=='on'||runtimeProfile[0].isolation!=='repeatable read')throw Error('UE_MANAGED_INITIAL_METADATA_REAL_RUNTIME_REQUIRED')
+  runtimeIdentity=await targetIdentity(runtime);const metadataIdentity=await targetIdentity(metadata)
+  if(!sameDatabase(runtimeIdentity,metadataIdentity))throw Error('UE_MANAGED_INITIAL_METADATA_WRONG_TARGET')
+  profile=await assertOriginalOperator(metadata)
+  await assertManagedPhaseCatalogue(source,runtime,bundle,phase)
+  await assertOriginalMetadataRelations(metadata)
+  await metadata.query('BEGIN');transaction=true
+  await metadata.query("SET LOCAL lock_timeout='10s';SET LOCAL statement_timeout='60s';SET LOCAL search_path=pg_catalog,public")
+  const {FORWARD_OWNER_SET_BRIDGE_SQL}=await import('./ue-v2-forward-upgrade-runtime')
+  await metadata.query(FORWARD_OWNER_SET_BRIDGE_SQL)
+  await metadata.query('SET LOCAL ROLE ue_v2_owner')
+  await assertOriginalMetadataRelations(metadata)
+  await assertOriginalManagedMetadata(saved,{catalog:metadata,receipt:metadata,ledger:metadata},true)
+  const clients={catalog:runtime,receipt:metadata,ledger:metadata};originalMetadataReadClients.add(clients)
+  try{value=await operation(clients)}finally{originalMetadataReadClients.delete(clients)}
+ }catch(error){primary=error}
+ finally{
+  try{if(transaction)await metadata.query('ROLLBACK');if(profile&&!isDeepStrictEqual(await assertOriginalOperator(metadata),profile))throw Error('UE_MANAGED_INITIAL_METADATA_OPERATOR_PROFILE_CHANGED')}
+  catch(error){primary=primary?new AggregateError([primary,error],'UE_MANAGED_INITIAL_METADATA_ROLLBACK_FAILED'):error}
+  try{await metadata.end()}
+  catch(error){primary=primary?new AggregateError([primary,error],'UE_MANAGED_INITIAL_METADATA_CLOSE_FAILED'):error}
+ }
+ // A failed rollback never emits a lease, even if disconnect removed the edge.
+ if(primary)throw primary
+ if(!runtimeIdentity||!profile)throw Error('UE_MANAGED_INITIAL_METADATA_OBSERVATION_INCOMPLETE')
+ await assertManagedPhaseCatalogue(source,runtime,bundle,phase)
+ return{value:value as T,target:runtimeIdentity,profile}
+}
+export async function prepareCanonicalManagedForwardInitialMetadataLease(source:ManagedForwardSourceContext,runtime:pg.Client,metadata:pg.Client,bundle:ManagedBundle):Promise<ManagedForwardInitialMetadataLease>{
+ const observed=await withOriginalMetadataRead(source,runtime,metadata,bundle,'BEFORE',async()=>undefined)
+ const {forwardDigest}=await import('./ue-v2-forward-upgrade-runtime')
+ const lease=Object.freeze({version:'UE_ROLLED_BACK_ORIGINAL_METADATA_LEASE/1' as const,sourcePlanDigest:source.sourcePlanDigest})
+ initialMetadataLeases.set(lease,{source,bundleDigest:forwardDigest(bundle),target:observed.target,profile:observed.profile,state:'ROLLED_BACK'})
+ return lease
+}
+/** Only the existing executor consumes this one-use closed lease, immediately
+ * before its source-fixed bridge. It must freshly bind original metadata on
+ * its own transaction after that bridge, before any forward statement. */
+export async function consumeCanonicalManagedForwardInitialMetadataLease(source:ManagedForwardSourceContext,lease:ManagedForwardInitialMetadataLease,client:pg.Client,bundle:ManagedBundle){
+ const issued=initialMetadataLeases.get(lease),{forwardDigest}=await import('./ue-v2-forward-upgrade-runtime')
+ if(!issued||issued.source!==source||issued.state!=='ROLLED_BACK'||issued.bundleDigest!==forwardDigest(bundle))throw Error('UE_OPAQUE_ROLLED_BACK_METADATA_LEASE_REQUIRED')
+ issued.state='CONSUMING'
+ try{
+  await assertManagedForwardSource(source,bundle)
+  const target=await targetIdentity(client)
+  if(!sameDatabase(issued.target,target)||!isDeepStrictEqual(await assertOriginalOperator(client),issued.profile))throw Error('UE_MANAGED_INITIAL_METADATA_EXECUTION_TARGET_DRIFT')
+  // Reuse the exact source target reader: distinct autocommit SELECTs cannot
+  // retain one transactionId. Refuse before the executor's fixed GRANT.
+  if((await targetIdentity(client)).transactionId!==target.transactionId)throw Error('UE_MANAGED_INITIAL_METADATA_EXPLICIT_TRANSACTION_REQUIRED')
+  issued.state='CONSUMED';issued.client=client;issued.transactionId=target.transactionId
+ }catch(error){initialMetadataLeases.delete(lease);throw error}
+}
+export async function bindCanonicalManagedForwardAfterInitialMetadataLease(source:ManagedForwardSourceContext,lease:ManagedForwardInitialMetadataLease,client:pg.Client,bundle:ManagedBundle){
+ const issued=initialMetadataLeases.get(lease)
+ if(!issued||issued.source!==source||issued.state!=='CONSUMED'||issued.client!==client)throw Error('UE_MANAGED_INITIAL_METADATA_EXECUTION_TRANSACTION_DRIFT')
+ // Claim once synchronously, before any asynchronous target/catalogue read.
+ initialMetadataLeases.delete(lease)
+ if((await targetIdentity(client)).transactionId!==issued.transactionId)throw Error('UE_MANAGED_INITIAL_METADATA_EXECUTION_TRANSACTION_DRIFT')
+ await assertOriginalMetadataRelations(client)
+ return bindManagedForwardSource(source,{catalog:client,receipt:client,ledger:client},bundle,true)
+}
+/** Post-commit managed admission uses the real runtime catalogue and an exact
+ * original-admin metadata scope. Its temporary SET edge always rolls back. */
+export async function withCanonicalManagedForwardFinalMetadataRead<T>(source:ManagedForwardSourceContext,runtime:pg.Client,metadata:pg.Client,bundle:ManagedBundle,operation:(clients:ManagedClients)=>Promise<T>){
+ return(await withOriginalMetadataRead(source,runtime,metadata,bundle,'FINAL',operation)).value
+}
 type ManagedBundle=import('./ue-v2-forward-upgrade-runtime').ForwardUpgradeBundle
 type PreparedManagedSource={
  plan:V2Plan;inputs:ManagedCurrentInputs;asset:CurrentAdmissionSourceAsset;assetSha256:string;
@@ -283,7 +405,7 @@ async function prepareManagedForwardSourceData(plan:V2Plan,inputs:ManagedCurrent
   if(!object.definition||typeof object.definition!=='object'||Array.isArray(object.definition))throw Error('UE_MANAGED_SOURCE_CATALOGUE_OBJECT_REQUIRED')
   return {...object,definition:object.definition as Record<string,unknown>} satisfies UpgradeObject
  })
- const profile=retainedForwardProfile(bundle.before,currentObjects,reviewedBytes(inputs.currentDump))
+ const profile=await retainedForwardProfile(bundle.before,currentObjects,reviewedBytes(inputs.currentDump),{sourceCatalogue:baseline.catalog})
  const statements=[...profile.prefix,...await planCanonicalForwardUpgrade({before:bundle.before,after:profile.target,dump:profile.dump}),...profile.suffix]
  if(forwardDigest(bundle.target)!==forwardDigest(profile.target)||forwardDigest(bundle.statements)!==forwardDigest(statements))throw Error('UE_MANAGED_CURRENT_BUNDLE_NOT_SOURCE_PRODUCED')
  const predecessorBytes=readFileSync(new URL('../../../'+PREDECESSOR_GEOMETRY_SOURCE_PATH,import.meta.url),'utf8')
@@ -375,7 +497,9 @@ async function readManagedOperatorMetadata(client:pg.Client){
 async function assertOriginalManagedMetadata(saved:PreparedManagedSource,clients:ManagedClients,operatorTransaction?:true){
  const {receipt,ledger}=operatorTransaction
   ?await readManagedOperatorMetadata(clients.catalog)
-  :{receipt:(await clients.receipt.query(receiptQuery)).rows,ledger:(await clients.ledger.query('SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows}
+  :originalMetadataReadClients.has(clients)
+   ?await readManagedOperatorMetadata(clients.receipt)
+   :{receipt:(await clients.receipt.query(receiptQuery)).rows,ledger:(await clients.ledger.query('SELECT id,hash,created_at FROM drizzle.__drizzle_migrations ORDER BY id')).rows}
  if(saved.baseline.ledger.length!==40||!isDeepStrictEqual(receipt,[saved.baseline.bootstrap])||!isDeepStrictEqual(ledger,saved.baseline.ledger))
   throw Error('UE_MANAGED_ORIGINAL_BOOTSTRAP_OR_LEDGER_CHANGED')
 }
@@ -472,7 +596,7 @@ export async function createManagedInstalledProfileSourceRecipe(plan:V2Plan,inpu
   geometryInputs:{baseline:{manifestSha256:saved.baseline.manifestSha256,sourcePlanDigest:saved.baseline.sourcePlanDigest,
     schemaSqlSha256:saved.baseline.manifest.files['schema.sql'].sha256,restoreSqlSha256:saved.baseline.manifest.files['schema-restore.sql'].sha256},
    before:saved.bundle.before.map(({kind,id})=>({kind,id})),
-   statements:saved.bundle.statements.map(({phase,object,sql,role})=>({phase,object,sqlSha256:sha(sql),...(role?{role}:{})}))},
+   statements:pendingReminderGeometrySourceStatements(saved.bundle.before,saved.bundle.target,saved.bundle.statements)},
   managedGeometryArtifactSha256:complete.geometryArtifactSha256,
   originalMetadata:{receiptDigest:installedReceiptSourceDigest(saved.baseline.bootstrap),metadataDigest:installedOriginalMetadataSourceDigest(saved.baseline.bootstrap,saved.baseline.ledger),
    ledgerRows:40,metadataSourceSha256:saved.baseline.metadataFileSha256},

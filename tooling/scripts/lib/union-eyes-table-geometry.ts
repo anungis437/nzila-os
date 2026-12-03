@@ -2,6 +2,7 @@ import { sourceProjectionMemo } from '../../../apps/union-eyes/scripts/lib/sourc
 /** Exact public table geometry, bound to independently executed source DDL.
  * This observes no business rows. OIDs, row counts and physical file locations are excluded. */
 import { createHash } from 'node:crypto'
+import { assertClosedPendingReminderGeometryRetirement } from './ue-deadline-pending-index-retirement'
 import { sourceTableShapes } from '../../../apps/union-eyes/scripts/bootstrap-v2/source-schema-shape'
 import { canonicalAndChains, canonicalDumpExpression } from '../../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
 export const TABLE_GEOMETRY_VERSION = 'UE_COMPLETE_SOURCE_TABLE_GEOMETRY_PG16/1'
@@ -77,7 +78,7 @@ export interface ManagedTableGeometryProfile extends TableGeometrySourceArtifact
  * The managed admission issuer separately proves the complete source bundle and original installed metadata. */
 export function projectManagedTableGeometry(fresh: TableGeometrySourceArtifact, inputs: ManagedGeometrySourceInputs): ManagedTableGeometryProfile {
   const { predecessor: prior, baseline, before, statements } = inputs
-  const refuse = (reason: string): never => { throw Error('UE_MANAGED_GEOMETRY_SOURCE_' + reason) }
+  const refuse: (reason: string) => never = (reason) => { throw Error('UE_MANAGED_GEOMETRY_SOURCE_' + reason) }
   if (fresh.version !== TABLE_GEOMETRY_VERSION || fresh.postgresMajor !== 16 ||
       prior.version !== 'UE_INDEPENDENT_PREDECESSOR_TABLE_GEOMETRY_PG16/1' || prior.postgresMajor !== 16 ||
       !/^[a-f0-9]{64}$/.test(inputs.predecessorSha256) ||
@@ -88,6 +89,14 @@ export function projectManagedTableGeometry(fresh: TableGeometrySourceArtifact, 
   if (tableGeometryViolations(fresh.tables, fresh.tables, fresh.scope).length ||
       tableGeometryViolations(prior.tables, prior.tables, prior.scope).length) refuse('COMPLETE_PROFILE_REQUIRED')
   const previous = new Map(prior.tables.map(row => [row.schema + '.' + row.table, row]))
+  const retiredIndexes = new Set<string>()
+  for (const [index, unit] of statements.entries()) {
+    if (unit.phase !== 'retire-index') continue
+    const old = previous.get('public.deadline_reminders'), current = fresh.tables.find(row => row.schema === 'public' && row.table === 'deadline_reminders')
+    if (!old || !current || retiredIndexes.has(unit.object)) refuse('DUPLICATE_OR_UNSUPPORTED_RETIREMENT:' + unit.object)
+    assertClosedPendingReminderGeometryRetirement(unit, old, current, before, statements.slice(0, index))
+    retiredIndexes.add(unit.object)
+  }
   const additions = new Map<string, string[]>()
   for (const statement of statements) {
     if (!['nullable-column', 'source-initialized-column'].includes(statement.phase)) continue
@@ -122,7 +131,7 @@ export function projectManagedTableGeometry(fresh: TableGeometrySourceArtifact, 
       .sort((a, b) => Number(a.ordinal) - Number(b.ordinal))
     for (const facet of ['indexes', 'constraints'] as const) {
       const names = new Set(row[facet].map(object => object.name))
-      const retained = old[facet].filter(object => !names.has(object.name))
+      const retained = old[facet].filter(object => !names.has(object.name) && !(facet === 'indexes' && retiredIndexes.has(String(object.name))))
       for (const object of retained) {
         const kind = facet === 'indexes' ? 'index' : 'constraint'
         const objectId = facet === 'indexes' ? String(object.name) : row.table + '.' + object.name
