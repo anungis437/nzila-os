@@ -379,6 +379,18 @@ export async function* iterateRuntimeSecurityReports(
     },
     // close by a thread member: no hold, so no hold reference.
     message_thread_lifecycle: { action: 'close', acted_via: 'thread_member', reference: null },
+    // Support access (platform 0100): a pending, read-only request of a bounded duration for a grantee who is not its requester.
+    ue_support_access_grants: {
+      grantee_user_id: 'ue-v2-synthetic-support-grantee',
+      scope: 'read',
+      duration_minutes: 30,
+      status: 'requested',
+      decided_by: null,
+      decided_at: null,
+      expires_at: null,
+      revoked_by: null,
+      revoked_at: null,
+    },
   }
   for (const [name, overrides] of Object.entries(metadataOverrides))
     for (const row of proposed.get(name) ?? []) Object.assign(row, overrides)
