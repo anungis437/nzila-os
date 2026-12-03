@@ -15,7 +15,7 @@ const released=Object.freeze([
  ['0094_procedural_rules.sql','42d6117ab33f06664610d4c1201fadd83e0928faf93eb6d2392516e2922be495'],
  ['0095_representation_workflows.sql','40ae6b8d382098aaeafe7cc14e50398670b1eb01a9961f5312476391dfc68446'],
  ['0097_grievance_handoff_packets.sql','bccd668a5920eed621672a4b21152388fe9f27e5792044a1179f234601637b61'],
- ['0104_case_procedure_sources.sql','90145eb1d5e6a09d22509d40249d02583e3f7e4974a68bc877c4e63b10ee1687'],
+ ['0104_case_procedure_sources.sql','0c062fdce555e45c612660ad4e643e5efcfdedac89426d3aa4c767fff862c0d2'],
  ['0110_authority_platform_kind_parity.sql','33d1cdfcb0a74d5640ecf78aabf68ca2af6eebd5efeaacd90840979ccf78eeb6'],
 ]);
 const finalFile=['0113_local_member_capacity_convergence.sql','b604f348a787130952167fc630306a39356cba174ed5a87c8d5b35a37d5b0696'];
@@ -56,7 +56,7 @@ export function compileCapacityManagedPrefix({repoRoot,baselineManifestPath,base
   }
   phases.push({id:name.slice(0,4),path:relative,sha256,statementCount:statements.length,statements:statements.map((text,index)=>({ordinal:index+1,sha256:hash(text)})),createdRelations:created});sqlByPhase.set(name.slice(0,4),sql);
  }
- const final=sqlByPhase.get('0113'),after=sqlJson(final,'profiles'),accepted=sqlJson(final,'accepted_profiles');assert.equal(after.length,3);assert.equal(accepted.length,6);
+ const final=sqlByPhase.get('0113'),finalMatches=[...final.matchAll(/\n  profiles:='((?:''|[^'])*)'::jsonb;/g)];assert.equal(finalMatches.length,1);/* the final reassignment, not the declared predecessor iteration list, is the post-0113 state */const after=JSON.parse(finalMatches[0][1].replaceAll("''","'")),accepted=sqlJson(final,'accepted_profiles');assert.equal(after.length,3);assert.equal(accepted.length,6);
  for(const descriptor of after)assert.ok(accepted.some(d=>JSON.stringify(d)===JSON.stringify(descriptor)));
  const programme=Object.freeze({version:'UE_SOURCE_QUALIFIED_CAPACITY_MANAGED_PREFIX/1',baselineManifest:{path:baselineManifestPath,sha256:CAPACITY_BASELINE_SHA},applicationSource:CAPACITY_APPLICATION_SOURCE,baselineObjectCount:24885,baselineFunctions,absentReminder:'public.ue_load_deadline_reminder(uuid,jsonb,boolean)',phases,afterDescriptors:after,acceptedDescriptors:accepted,scope:'TWO_0113_CONSTRUCTOR_REPLAY_PROTOCOL_CASES_ONLY',historicalPrefixExecutionProven:false,currentApplicationQualified:false,stagingAcceptance:false,bodyUpgradeClaim:false});
  owned.set(programme,sqlByPhase);return programme;

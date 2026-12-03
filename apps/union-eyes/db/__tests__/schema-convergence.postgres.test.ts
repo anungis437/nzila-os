@@ -5,7 +5,8 @@ import { withAdditionalHistoricalCase, closeAdditionalHistoricalCases } from './
  * Current source equality proves metadata drift only. Every raw discrepancy remains unresolved, and unknown identities fail classification.
  * Only the original doctrine and no-duplicate assertions retain their names; coverage has an explicit selected-source/exclusion title.
  * The seventh rollback protocol requires a distinct historical profile,
- * dispatches only through its independent published-ca194 historical profile before DDL. It is separate from the original historical54 fixture.
+ * dispatches only through its independent historical profile, whose declarations are those of the legacy source publication the
+ * prefix truncates (source-to-schema contract), before DDL. It is separate from the original historical54 fixture.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -270,13 +271,17 @@ describe.skipIf(!URL)('declared-versus-physical convergence', () => {
 
     const before = await measure()
     const strictOf = (findings: readonly Finding[]) => findings.filter(finding => before.strictKinds.includes(finding.kind))
-    expect(strictOf(before.findings)).toEqual([])
+    // Objects the bound publication creates only after the prefix are an exact, SOURCE-derived residual; an absent expected
+    // residual entry throws, and every assertion below applies to the findings outside it.
+    const outside = (phase: string, findings: Finding[]) => historical.partitionPublishedConvergence(phase, findings).protocol as Finding[]
+    expect(strictOf(outside('BASELINE', before.findings))).toEqual([])
 
     // The integrity migrations first: what each added is gone again, the counts are the ones their generator was given, and the shape stays converged.
     await run([...INTEGRITY_MIGRATIONS].reverse().map((tag) => `${tag}.rollback.sql`))
     const integrityOpen = await measure()
-    expect(strictOf(integrityOpen.findings)).toEqual([])
-    const integrityCounts = summarize(integrityOpen.findings)
+    const integrityProtocol = outside('INTEGRITY_OPEN', integrityOpen.findings)
+    expect(strictOf(integrityProtocol)).toEqual([])
+    const integrityCounts = summarize(integrityProtocol)
     expect(integrityCounts.FK_ABSENT).toBe(293)
     // Gate 0 corrective convergence: db/schema/award-templates-schema.ts (a dead duplicate reward_wallet_ledger
     // declaration) was deleted, taking its 3 declared indexes with it. Platform 0088 now owns two later partial
@@ -287,7 +292,7 @@ describe.skipIf(!URL)('declared-versus-physical convergence', () => {
 
     await run([...SHAPE_MIGRATIONS].reverse().map((tag) => `${tag}.rollback.sql`))
     const rolledBack = await measure()
-    const open = summarize(strictOf(rolledBack.findings))
+    const open = summarize(strictOf(outside('SHAPE_OPEN', rolledBack.findings)))
     // What the migrations added or relaxed is gone again; a widening, an enum member and a lossless retype are not reversed, by design.
     expect(open.MISSING_COLUMN ?? 0).toBeGreaterThan(2000)
     expect(open.TABLE_ABSENT).toBe(14)
@@ -298,7 +303,8 @@ describe.skipIf(!URL)('declared-versus-physical convergence', () => {
 
     await run(MIGRATIONS.map((tag) => `${tag}.sql`))
     const reapplied = await measure()
-    expect(strictOf(reapplied.findings), render(strictOf(reapplied.findings))).toEqual([])
+    const reappliedProtocol = outside('REAPPLIED', reapplied.findings)
+    expect(strictOf(reappliedProtocol), render(strictOf(reappliedProtocol))).toEqual([])
     expect(summarize(reapplied.findings)).toEqual(summarize(before.findings))
   }), 1_800_000)
 })

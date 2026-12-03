@@ -9,14 +9,7 @@ RUN apk update && apk upgrade --no-cache zlib && rm -rf /var/cache/apk/*
 
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
-# Patch both pnpm's executable bundle and its external package from fixed vendor bytes.
-COPY tooling/security/patch-pnpm-cross-spawn.mjs /tmp/patch-pnpm-cross-spawn.mjs
-RUN npm install -g npm@11.13.0 --ignore-scripts && \
-    npm install -g pnpm@10.33.0 --ignore-scripts && \
-    npm install --prefix /tmp/pnpm-vendor-fix --ignore-scripts --no-package-lock --no-audit --no-fund cross-spawn@7.1.0 && \
-    node /tmp/patch-pnpm-cross-spawn.mjs /usr/local/lib/node_modules/pnpm /tmp/pnpm-vendor-fix/node_modules/cross-spawn && \
-    pnpm --version && \
-    rm -rf /tmp/pnpm-vendor-fix /tmp/patch-pnpm-cross-spawn.mjs
+RUN npm install -g pnpm@10.11.0 --ignore-scripts
 
 WORKDIR /repo
 
@@ -36,11 +29,6 @@ RUN pnpm deploy --filter @nzila/orchestrator-api --prod=false --legacy --ignore-
 
 # ---- Runtime stage ----
 FROM node:22-alpine AS runtime
-
-# Runtime launches Node directly; package managers are build-only.
-RUN rm -rf /usr/local/lib/node_modules/npm \
-           /usr/local/lib/node_modules/corepack \
-           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 RUN apk update && apk upgrade --no-cache zlib && rm -rf /var/cache/apk/*
 

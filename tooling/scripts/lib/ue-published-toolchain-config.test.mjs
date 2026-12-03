@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { compilePublishedToolchainConfig, installPublishedToolchainLinks, assertPublishedToolchainConfig } from './ue-published-toolchain-config.mjs'
 const W = process.env.UE_PUBLISHED_CONFIG_TEST_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const epochs = ['fbd697f5144ef369d818808079ed7fee84a945b9','ca194fc070aee492d96e81b6874f5ac98702b740','6a60c95c9de17e9343e0414bb51766afbc190054','3c57086c84ed81039afebc4bb0f98d99ce7ced2a']
+const epochs = ['fbd697f5144ef369d818808079ed7fee84a945b9','6a60c95c9de17e9343e0414bb51766afbc190054','3c57086c84ed81039afebc4bb0f98d99ce7ced2a']
 function source(publication) {
  const git = args => execFileSync('git', ['-c','core.fsmonitor=false',...args], { cwd: W, maxBuffer: 64*1024**2, env: {...process.env,GIT_OPTIONAL_LOCKS:'0'} })
  const rows=git(['ls-tree','-rz','--full-tree',publication]).toString().split('\0').filter(Boolean)

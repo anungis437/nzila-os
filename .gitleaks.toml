@@ -117,7 +117,7 @@ id = "sourcegraph-access-token"
   # Exact repository commits, never "any 40-hex": a legacy plain-hex Sourcegraph token in these runners must still be found.
   description = "Published repository commits pinned by native historical-source runners"
   condition = "AND"
-  paths = ['''^tooling/scripts/(?:ue-native-historical-(?:phases|published-source)\.mjs|lib/ue-historical-profile-programmes/[a-z-]+\.mjs)$''']
+  paths = ['''^tooling/scripts/(?:ue-native-historical-(?:phases|published-source)\.mjs|lib/ue-historical-profile-programmes/[a-z-]+\.mjs|lib/ue-historical-source-schema-contract\.test\.mjs)$''']
   regexes = ['''^(?:ca194fc070aee492d96e81b6874f5ac98702b740|fbd697f5144ef369d818808079ed7fee84a945b9)$''']
 
 [[rules]]

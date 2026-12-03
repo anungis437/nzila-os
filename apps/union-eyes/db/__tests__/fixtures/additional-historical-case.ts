@@ -48,6 +48,7 @@ export interface AdditionalCaseHandle {
   asProtectedInstaller<T>(work: (client: pg.Client) => Promise<T>): Promise<T>
   prepareReminderConflict(parameters: { organizationId: string; sourceId: string }): Promise<unknown>
   measurePublishedSource(purpose: 'convergence' | 'declared'): Promise<unknown>
+  partitionPublishedConvergence(phase: string, findings: readonly unknown[]): { residual: unknown[]; protocol: unknown[]; residualKeys: string[] }
 }
 /** Exact original fullName is passed by the test registration, never guessed
  * from a missing relation, database error, caller flag or current receipt. */
@@ -64,6 +65,7 @@ export async function withAdditionalHistoricalCase<T>(file: string, fullName: st
     asProtectedInstaller: operation => state.api.withAdditionalProtectedInstaller(state.context, file, fullName, state.client, operation),
     prepareReminderConflict: parameters => state.api.prepareAdditionalReminderConflict(state.context, file, fullName, state.client, parameters),
     measurePublishedSource: purpose => state.api.measureAdditionalPublishedSource(state.context, file, fullName, state.client, purpose),
+    partitionPublishedConvergence: (phase, findings) => state.api.partitionAdditionalConvergence(state.context, file, fullName, state.client, phase, findings),
   })
   await state.api.verifyAdditionalCasePhase(state.context, file, fullName, state.client, 'after')
   return result

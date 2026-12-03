@@ -10,6 +10,115 @@ export const HISTORICAL_PREFIX_ID = 'platform0103-scoped0077'
 export const HISTORICAL_PLATFORM_THROUGH = '0103_member_history_integrity'
 export const HISTORICAL_SCOPED_THROUGH = '0077_member_history_integrity_rls_closure'
 export const HISTORICAL_CONTRACT_SHA256 = '04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638'
+export const HISTORICAL_SOURCE_SCHEMA_CONTRACT_VERSION = 'UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1'
+export const HISTORICAL_SOURCE_COMPATIBILITY_VERSION = 'UE_HISTORICAL_SOURCE_SCHEMA_COMPATIBILITY/1'
+/** The migration surfaces whose journal prefix builds the historical database, in ledger order. */
+export const HISTORICAL_PREFIX_SURFACES = Object.freeze([
+  Object.freeze({ name: 'platform', directory: 'apps/union-eyes/db/migrations-platform', through: HISTORICAL_PLATFORM_THROUGH }),
+  Object.freeze({ name: 'scoped', directory: 'apps/union-eyes/db/migrations-cache', through: HISTORICAL_SCOPED_THROUGH }),
+])
+/** Reads exact bytes from a commit or, for WORKTREE, the checkout that actually built the historical database. */
+export const HISTORICAL_WORKTREE = 'WORKTREE'
+export function historicalSourceReader(repoRoot) {
+  const git = (args) =>
+    spawnSync('git', ['-c', 'core.fsmonitor=false', ...args], {
+      cwd: repoRoot,
+      maxBuffer: 256 * 1024 * 1024,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    })
+  return Object.freeze({
+    candidate() {
+      const result = git(['rev-parse', 'HEAD'])
+      assert.equal(result.status, 0, 'Candidate source commit is unreadable')
+      return result.stdout.toString().trim()
+    },
+    commit(ref) {
+      const result = git(['rev-parse', '--verify', '--quiet', ref + '^{commit}'])
+      return result.status === 0 ? result.stdout.toString().trim() : null
+    },
+    isAncestor(ancestor, descendant) {
+      const result = git(['merge-base', '--is-ancestor', ancestor, descendant])
+      assert.ok(result.status === 0 || result.status === 1, 'Ancestry of ' + ancestor + ' is undeterminable')
+      return result.status === 0
+    },
+    list(ref, directory) {
+      const result = git(['ls-tree', '--name-only', ref, directory + '/'])
+      assert.equal(result.status, 0, 'Publication directory is unreadable: ' + directory)
+      return result.stdout.toString().split('\n').filter(Boolean).map((name) => path.posix.basename(name))
+    },
+    read(ref, file) {
+      if (ref === HISTORICAL_WORKTREE) {
+        const absolute = path.join(repoRoot, file)
+        return fs.existsSync(absolute) ? fs.readFileSync(absolute) : null
+      }
+      const result = git(['cat-file', 'blob', ref + ':' + file])
+      return result.status === 0 ? result.stdout : null
+    },
+  })
+}
+const refuse = (reason) => {
+  throw new Error('HISTORICAL_SOURCE_SCHEMA_INCOMPATIBLE: ' + reason)
+}
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+function journalPrefix(reader, ref, surface, label) {
+  const bytes = reader.read(ref, surface.directory + '/meta/_journal.json')
+  if (!bytes) refuse(label + ' has no ' + surface.name + ' journal')
+  const tags = (JSON.parse(bytes).entries ?? []).map((entry) => entry.tag)
+  const end = tags.indexOf(surface.through)
+  if (end < 0) refuse(label + ' ' + surface.name + ' journal does not contain the declared boundary ' + surface.through)
+  return tags.slice(0, end + 1)
+}
+/** Deterministic refusal of any source/declaration pairing whose declaration publication is not the source that
+ * the candidate's historical prefix database represents. Runs before any database is cloned or measured. */
+export function assertHistoricalSourceSchemaCompatibility(contract, reader) {
+  assert.equal(contract?.version, HISTORICAL_SOURCE_SCHEMA_CONTRACT_VERSION, 'Explicit source-to-schema contract required')
+  assert.equal(contract.prefix?.id, HISTORICAL_PREFIX_ID, 'Contract prefix differs from the fixed historical prefix')
+  assert.equal(contract.prefix.platformThrough, HISTORICAL_PLATFORM_THROUGH)
+  assert.equal(contract.prefix.scopedThrough, HISTORICAL_SCOPED_THROUGH)
+  const publication = contract.sourcePublication
+  assert.match(publication ?? '', /^[a-f0-9]{40}$/, 'Contract source publication must be an exact commit')
+  if (contract.declarationPublication !== null)
+    assert.equal(contract.declarationPublication, publication, 'Declarations must come from the source publication itself')
+  if (reader.commit(publication) !== publication) refuse('publication ' + publication + ' is not an available commit')
+  const candidate = reader.candidate()
+  if (!reader.isAncestor(publication, candidate))
+    refuse('publication ' + publication + ' is not an ancestor of candidate ' + candidate)
+  const surfaces = HISTORICAL_PREFIX_SURFACES.map((surface) => {
+    const published = journalPrefix(reader, publication, surface, 'publication ' + publication),
+      current = journalPrefix(reader, HISTORICAL_WORKTREE, surface, 'candidate ' + candidate)
+    if (published.join('\n') !== current.join('\n'))
+      refuse(surface.name + ' journal prefix through ' + surface.through + ' differs between publication and candidate')
+    if (published.length !== contract.prefix[surface.name + 'Entries'])
+      refuse(surface.name + ' prefix has ' + published.length + ' entries; the contract declares ' + contract.prefix[surface.name + 'Entries'])
+    const entries = published.map((tag) => {
+      const file = surface.directory + '/' + tag + '.sql',
+        a = reader.read(publication, file),
+        b = reader.read(HISTORICAL_WORKTREE, file)
+      if (!a || !b) refuse('prefix migration ' + file + ' is absent from ' + (a ? 'the candidate' : 'the publication'))
+      if (sha256(a) !== sha256(b)) refuse('prefix migration ' + file + ' bytes differ between publication and candidate')
+      return { tag, sha256: sha256(a) }
+    })
+    return { name: surface.name, through: surface.through, entries: entries.length, digest: sha256(JSON.stringify(entries)) }
+  })
+  const bootstrapInputs = (contract.prefix.bootstrapInputs ?? []).map((file) => {
+    const a = reader.read(publication, file),
+      b = reader.read(HISTORICAL_WORKTREE, file)
+    if (!a || !b || sha256(a) !== sha256(b)) refuse('legacy bootstrap input ' + file + ' differs between publication and candidate')
+    return { path: file, sha256: sha256(a) }
+  })
+  return Object.freeze({
+    version: HISTORICAL_SOURCE_COMPATIBILITY_VERSION,
+    sourcePublication: publication,
+    declarationPublication: contract.declarationPublication,
+    candidate,
+    publicationIsAncestor: true,
+    prefixId: HISTORICAL_PREFIX_ID,
+    surfaces,
+    bootstrapInputs,
+    compatible: true,
+  })
+}
+
 export const CANONICAL_RECEIPT_PRESENCE_SQL = "SELECT EXISTS(SELECT FROM pg_catalog.pg_namespace n JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid WHERE n.nspname='public' AND c.relname='ue_v2_bootstrap_receipt' AND c.relkind='r') AS present"
 
 export function historicalQualificationOptions(env, databaseUrl) {

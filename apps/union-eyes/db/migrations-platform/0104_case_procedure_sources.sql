@@ -97,11 +97,14 @@ END ')) AS v(table_name,trigger_name,function_name,body) LOOP
       OR EXISTS (SELECT FROM aclexplode(coalesce(actual.proacl,acldefault('f',actual.proowner))) a
         WHERE a.privilege_type<>'EXECUTE' OR a.is_grantable OR a.grantee NOT IN (0,actual.proowner))
       OR (actual.proconfig IS NULL AND actual.proowner<>actual.relowner)
+      -- Owner-only EXECUTE is accepted in both forms: an owner whose default privileges revoke PUBLIC (managed databases)
+      -- creates these functions without the PUBLIC grant. PUBLIC EXECUTE is accepted only on the unconfigured legacy form.
       OR (SELECT count(*) FROM aclexplode(coalesce(actual.proacl,acldefault('f',actual.proowner))))
-        <> (CASE WHEN actual.proconfig IS NULL THEN 2 ELSE 1 END)
+        <> (CASE WHEN EXISTS (SELECT FROM aclexplode(coalesce(actual.proacl,acldefault('f',actual.proowner))) a
+        WHERE a.grantee=0 AND a.grantor=actual.proowner AND a.privilege_type='EXECUTE' AND NOT a.is_grantable) THEN 2 ELSE 1 END)
       OR NOT EXISTS (SELECT FROM aclexplode(coalesce(actual.proacl,acldefault('f',actual.proowner))) a
         WHERE a.grantee=actual.proowner AND a.grantor=actual.proowner AND a.privilege_type='EXECUTE' AND NOT a.is_grantable)
-      OR ((actual.proconfig IS NULL) IS DISTINCT FROM EXISTS (SELECT FROM aclexplode(coalesce(actual.proacl,acldefault('f',actual.proowner))) a
+      OR (actual.proconfig IS NOT NULL AND EXISTS (SELECT FROM aclexplode(coalesce(actual.proacl,acldefault('f',actual.proowner))) a
         WHERE a.grantee=0 AND a.grantor=actual.proowner AND a.privilege_type='EXECUTE' AND NOT a.is_grantable))
       OR (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
         WHERE n.nspname='public' AND p.proname=expected.function_name)<>1 THEN
@@ -185,11 +188,37 @@ ALTER TABLE public.deadline_reminders ADD COLUMN authority_capability text, ADD 
 --> statement-breakpoint
 ALTER TABLE public.deadline_reminders ADD CONSTRAINT deadline_reminders_dispatch_intent_ck CHECK ((first_dispatch_at IS NULL AND delivery_intent IS NULL) OR (first_dispatch_at IS NOT NULL AND delivery_intent IS NOT NULL AND jsonb_typeof(delivery_intent) = 'object' AND delivery_intent <> '{}'::jsonb));
 --> statement-breakpoint
-DROP INDEX public.deadline_reminders_pending_uidx;
+-- The predecessor index is found by its exact definition, so a database whose installer named it differently (a canonical
+-- V2 database) is upgraded too; anything other than exactly one such index refuses.
+DO $ue_0104_index$
+DECLARE target text;
+BEGIN
+  SELECT string_agg(format('%I.%I',n.nspname,c.relname),',') INTO target FROM pg_index i
+    JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE i.indrelid='public.deadline_reminders'::regclass
+     AND regexp_replace(pg_get_indexdef(i.indexrelid),'^(CREATE (UNIQUE )?INDEX )\S+ ON ','\1ON ')='CREATE UNIQUE INDEX ON public.deadline_reminders USING btree (source_deadline_id, recipient_email_hash, offset_days, reminder_kind) WHERE (status = ''pending''::text)';
+  IF target IS NULL OR position(',' IN target)>0 THEN
+    RAISE EXCEPTION 'CASE_PROCEDURE_PREDECESSOR_INDEX_NOT_UNIQUE: deadline_reminders_pending_uidx';
+  END IF;
+  EXECUTE 'DROP INDEX '||target;
+END $ue_0104_index$;
 --> statement-breakpoint
 CREATE UNIQUE INDEX deadline_reminders_pending_uidx ON public.deadline_reminders(organization_id,source_table,source_deadline_id,recipient_email_hash,offset_days,reminder_kind) WHERE status='pending';
 --> statement-breakpoint
-DROP INDEX public.deadline_reminders_source_lookup_idx;
+-- The predecessor index is found by its exact definition, so a database whose installer named it differently (a canonical
+-- V2 database) is upgraded too; anything other than exactly one such index refuses.
+DO $ue_0104_index$
+DECLARE target text;
+BEGIN
+  SELECT string_agg(format('%I.%I',n.nspname,c.relname),',') INTO target FROM pg_index i
+    JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE i.indrelid='public.deadline_reminders'::regclass
+     AND regexp_replace(pg_get_indexdef(i.indexrelid),'^(CREATE (UNIQUE )?INDEX )\S+ ON ','\1ON ')='CREATE INDEX ON public.deadline_reminders USING btree (source_deadline_id, status)';
+  IF target IS NULL OR position(',' IN target)>0 THEN
+    RAISE EXCEPTION 'CASE_PROCEDURE_PREDECESSOR_INDEX_NOT_UNIQUE: deadline_reminders_source_lookup_idx';
+  END IF;
+  EXECUTE 'DROP INDEX '||target;
+END $ue_0104_index$;
 --> statement-breakpoint
 CREATE INDEX deadline_reminders_source_lookup_idx ON public.deadline_reminders(organization_id,source_table,source_deadline_id,status);
 --> statement-breakpoint
@@ -393,7 +422,20 @@ ALTER TABLE public.deadline_reassignment_convergence ADD COLUMN case_kind text N
   ADD CONSTRAINT deadline_reassignment_convergence_case_parent_ck CHECK ((case_kind='grievance' AND grievance_id IS NOT NULL AND claim_id IS NULL) OR (case_kind='claim' AND claim_id IS NOT NULL AND grievance_id IS NULL)),
   ADD CONSTRAINT deadline_reassignment_convergence_claim_org_fk FOREIGN KEY(organization_id,claim_id) REFERENCES public.claims(organization_id,claim_id),
   ADD CONSTRAINT deadline_reassignment_convergence_grievance_org_fk FOREIGN KEY(organization_id,grievance_id) REFERENCES public.grievances(organization_id,id);
-DROP INDEX public.deadline_reassignment_convergence_pending_idx;
+-- The predecessor index is found by its exact definition, so a database whose installer named it differently (a canonical
+-- V2 database) is upgraded too; anything other than exactly one such index refuses.
+DO $ue_0104_index$
+DECLARE target text;
+BEGIN
+  SELECT string_agg(format('%I.%I',n.nspname,c.relname),',') INTO target FROM pg_index i
+    JOIN pg_class c ON c.oid=i.indexrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE i.indrelid='public.deadline_reassignment_convergence'::regclass
+     AND regexp_replace(pg_get_indexdef(i.indexrelid),'^(CREATE (UNIQUE )?INDEX )\S+ ON ','\1ON ')='CREATE INDEX ON public.deadline_reassignment_convergence USING btree (grievance_id) WHERE (status = ''pending''::text)';
+  IF target IS NULL OR position(',' IN target)>0 THEN
+    RAISE EXCEPTION 'CASE_PROCEDURE_PREDECESSOR_INDEX_NOT_UNIQUE: deadline_reassignment_convergence_pending_idx';
+  END IF;
+  EXECUTE 'DROP INDEX '||target;
+END $ue_0104_index$;
 CREATE INDEX deadline_reassignment_convergence_pending_idx ON public.deadline_reassignment_convergence(organization_id,case_kind,claim_id,grievance_id) WHERE status='pending';
 --> statement-breakpoint
 CREATE FUNCTION public.procedure_reassignment_guard_v2() RETURNS trigger LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog,public AS $source_guard$

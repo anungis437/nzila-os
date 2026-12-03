@@ -79,7 +79,7 @@ export function auditPublishedToolchains(repoRoot, outputDirectory) {
   fs.mkdirSync(outputDirectory, { mode: 0o700 })
   const git = args => execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], { cwd: repoRoot, maxBuffer: 64 * 1024 ** 2, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } })
   const tsxCli = createRequire(path.join(repoRoot, 'package.json')).resolve('tsx/cli'), results = []
-  for (const [epoch, publication] of Object.entries({ declared: 'fbd697f5144ef369d818808079ed7fee84a945b9', convergence: 'ca194fc070aee492d96e81b6874f5ac98702b740', minimum: '6a60c95c9de17e9343e0414bb51766afbc190054', p4: '3c57086c84ed81039afebc4bb0f98d99ce7ced2a' })) {
+  for (const [epoch, publication] of Object.entries({ declared: 'fbd697f5144ef369d818808079ed7fee84a945b9', convergence: 'fbd697f5144ef369d818808079ed7fee84a945b9', minimum: '6a60c95c9de17e9343e0414bb51766afbc190054', p4: '3c57086c84ed81039afebc4bb0f98d99ce7ced2a' })) {
     assert.equal(git(['rev-parse', publication + '^{commit}']).toString().trim(), publication)
     const entries = new Map(git(['ls-tree', '-rz', '--full-tree', publication]).toString().split('\0').filter(Boolean).map(row => { const match = row.match(/^(\d+) blob ([a-f0-9]{40})\t(.+)$/); assert(match); return [match[3], { mode: match[1], blob: match[2] }] }))
     const read = name => { assert(entries.has(name)); return git(['cat-file', 'blob', entries.get(name).blob]) }
