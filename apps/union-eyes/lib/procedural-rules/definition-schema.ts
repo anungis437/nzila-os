@@ -12,6 +12,7 @@ const key = z.string().regex(/^[a-z0-9][a-z0-9_./-]{0,119}$/, 'lower-case key: l
 /** Stage, clock, event, category and determination identifiers (case-preserving). */
 const ident = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_./-]{0,119}$/, 'identifier: letters, digits, _ . / -');
 const label = z.string().trim().min(1).max(200);
+const workflowStatus = z.string().refine(value => ['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation', 'resolved', 'rejected', 'draft', 'new', 'filed', 'acknowledged', 'investigating', 'response_due', 'response_received', 'escalated', 'mediation', 'arbitration', 'settled', 'withdrawn', 'denied', 'closed', 'converted', 'closed_no_case'].includes(value), 'must be a grievance status');
 const scope = z.union([z.literal('*'), z.array(z.string().trim().min(1).max(120)).min(1).max(500)]);
 
 export const RuleSourceInputSchema = z
@@ -90,6 +91,12 @@ export const RuleDefinitionSchema = z
     clocks: z.array(ClockSchema).min(1).max(100),
     requiredDeterminations: z.array(ident).max(50),
     distinctDecisionMakerPerLevel: z.boolean(),
+    agreementEdition: z.object({ agreementId: z.string().uuid(), version: z.number().int().positive(), documentHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().optional(),
+    workflow: z.object({
+      statusStages: z.record(workflowStatus, ident),
+      statusClocks: z.record(workflowStatus, z.array(ident).max(100)),
+      policyApprovalOffices: z.array(label).min(2).max(10).optional(),
+    }).strict().optional(),
   })
   .strict()
   .superRefine((d, ctx) => {
@@ -98,6 +105,17 @@ export const RuleDefinitionSchema = z
     if (new Set(d.stages.map((s) => s.level)).size !== d.stages.length) ctx.addIssue({ code: 'custom', message: 'stage levels must be unique' });
     if (d.stages.filter((s) => s.isFinal).length !== 1) ctx.addIssue({ code: 'custom', message: 'exactly one stage is final' });
     if (new Set(d.clocks.map((c) => c.key)).size !== d.clocks.length) ctx.addIssue({ code: 'custom', message: 'clock keys must be unique' });
+    if (d.workflow) {
+      for (const stage of Object.values(d.workflow.statusStages)) {
+        if (!stageKeys.has(stage)) ctx.addIssue({ code: 'custom', message: `workflow names an undefined stage ${stage}` });
+      }
+      const clockKeys = new Set(d.clocks.map(c => c.key));
+      for (const keys of Object.values(d.workflow.statusClocks)) {
+        if (new Set(keys).size !== keys.length || keys.some(k => !clockKeys.has(k))) ctx.addIssue({ code: 'custom', message: 'workflow clocks must be distinct defined clock keys' });
+      }
+      const offices = d.workflow.policyApprovalOffices;
+      if (offices && new Set(offices).size !== offices.length) ctx.addIssue({ code: 'custom', message: 'policy approval offices must be distinct' });
+    }
     for (const t of d.transitions) {
       if (!stageKeys.has(t.from) || !stageKeys.has(t.to)) ctx.addIssue({ code: 'custom', message: `transition ${t.from} -> ${t.to} names an undefined stage` });
     }
@@ -142,6 +160,7 @@ const ref = z.string().trim().min(1).max(200);
 
 export const ProcedureBindingInputSchema = z
   .object({
+    agreementId: z.string().uuid().nullable().optional(),
     regime: z.string().trim().min(1).max(120).nullable(),
     procedureRoute: z.string().trim().min(1).max(120).nullable(),
     employerRef: ref.nullable(),

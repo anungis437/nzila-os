@@ -31,6 +31,7 @@ const m = vi.hoisted(() => {
   return {
     state,
     hasMinRole: vi.fn(),
+    caseReads: vi.fn(),
     getEffectiveCaseAccess: vi.fn(),
     isDocumentVisibleByPolicy: vi.fn(),
     normalizeDocumentTitle: vi.fn(),
@@ -52,6 +53,7 @@ const ambient = new Proxy({}, { get: () => { throw new Error('the ambient databa
 vi.mock('@/db/db', () => ({ db: ambient }));
 vi.mock('@/db', () => ({ db: ambient }));
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
+vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadDecisionsIn: m.caseReads }));
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: m.hasMinRole }));
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: m.getEffectiveCaseAccess,
@@ -88,6 +90,7 @@ describe('documents/repository route', () => {
     m.resetQueues();
     m.state.blobInUse = false;
     m.hasMinRole.mockResolvedValue(true);
+    m.caseReads.mockReset().mockImplementation(async (_tx, _actor, ids: string[]) => new Map(ids.map(id => [id, { effect: 'allow' }])));
     m.getEffectiveCaseAccess.mockResolvedValue({
       isPrimaryOwner: true,
       canViewCase: true,
@@ -175,7 +178,7 @@ describe('documents/repository route', () => {
         linkedEntityId: '00000000-0000-0000-0000-0000000000bb',
       },
     ]);
-    m.isDocumentVisibleByPolicy.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    m.caseReads.mockResolvedValueOnce(new Map([['doc-1', { effect: 'allow' }], ['doc-2', { effect: 'deny' }]]));
 
     const response = await GET(new NextRequest('http://localhost/api/documents/repository'));
     const payload = await response.json();
@@ -234,7 +237,7 @@ describe('documents/repository route', () => {
     expect(m.withRLSContext).not.toHaveBeenCalled();
   });
 
-  it('makes the case decision once per case for documents of a page that share it', async () => {
+  it('passes the entire case-document page to the canonical per-document reader in one scope', async () => {
     const { GET } = await loadRoute();
     const row = (id: string) => ({
       id, title: id, name: id, filename: `${id}.pdf`, documentType: 'policy', privacyLabel: 'team_confidential', uploadedBy: TEST_USER_ID,
@@ -247,7 +250,16 @@ describe('documents/repository route', () => {
 
     expect(response.status).toBe(200);
     expect((await response.json()).data).toHaveLength(3);
-    expect(m.getEffectiveCaseAccess).toHaveBeenCalledTimes(1);
+    expect(m.caseReads).toHaveBeenCalledTimes(1);
+    expect(m.caseReads).toHaveBeenCalledWith(expect.anything(), { organizationId: TEST_ORG_ID, userId: TEST_USER_ID }, ['doc-1', 'doc-2', 'doc-3']);
+  });
+
+  it('refuses the reserved original-submission document type through the generic repository writer', async () => {
+    const { POST } = await loadRoute();
+    const response = await POST(new NextRequest('http://localhost/api/documents/repository', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'Forged origin', filename: 'file.txt', blobPath: 'owned/file.txt', documentType: 'member_submission', mimeType: 'text/plain', privacyLabel: 'case_restricted' }) }));
+    expect(response.status).toBe(400);
+    expect(m.resolveStoredBlob).not.toHaveBeenCalled();
+    expect(m.persistAtomicAudit).not.toHaveBeenCalled();
   });
 
   it('returns forbidden on POST when caller lacks upload role', async () => {

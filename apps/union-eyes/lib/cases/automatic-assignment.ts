@@ -1,10 +1,11 @@
+import {assignmentDeadlineParentIn} from './assignment-deadline-convergence'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { AuthorityStoreError } from '@/lib/authority/store/executor'
 import { drizzleExecutor } from '@/lib/authority/store/route-adapter'
 import { assignPrimaryRepresentative, listCaseCollaborators } from '@/lib/services/case-access-service'
 import type { CaseActor } from './case-authorization'
 import { matchingRepresentativeEligible } from './assignment-eligibility'
-import { lockAssignmentScope, representativeWorkloads } from './assignment-capacity'
+import {prelockProductAssignmentIn,  representativeWorkloads } from './assignment-capacity'
 
 export class AssignmentMatchingError extends Error {
   readonly code = 'NO_ELIGIBLE_MATCH'
@@ -14,11 +15,10 @@ import { matchingExpertise, rankMatchingProfiles } from './assignment-ranking'
 export { matchingExpertise, rankMatchingProfiles } from './assignment-ranking'
 
 /** Called only after the route has locked and authorized this case for case:assign. The kernel still decides every attempted grant. */
-export async function automaticallyAssignRepresentative(tx: RLSTx, actor: Pick<CaseActor, 'userId' | 'organizationId'>, caseId: string, caseType: string | null) {
-  await lockAssignmentScope(tx, actor.organizationId)
-  const states = (await drizzleExecutor(tx).query<{ status: string }>(`SELECT status::text FROM public.grievances WHERE organization_id=$1::uuid AND id=$2::uuid
-    UNION ALL SELECT status::text FROM public.claims WHERE organization_id=$1::uuid AND claim_id=$2::uuid`, [actor.organizationId, caseId])).rows
-  if (states.length !== 1 || ['resolved','rejected','closed','settled','withdrawn','denied','converted','closed_no_case'].includes(states[0]!.status))
+export async function automaticallyAssignRepresentative(tx: RLSTx, actor: Pick<CaseActor, 'userId' | 'organizationId'> & {caseKind?:'claim'|'grievance'}, caseId: string, caseType: string | null) {
+  await prelockProductAssignmentIn(tx,{organizationId:actor.organizationId,userId:actor.userId,caseId,automatic:true})
+  const parent=await assignmentDeadlineParentIn(tx,{organizationId:actor.organizationId,caseId,caseKind:actor.caseKind})
+  if (['resolved','rejected','closed','settled','withdrawn','denied','converted','closed_no_case'].includes(parent.status))
     throw new AssignmentMatchingError('An open case is required for automatic assignment.')
   const current = await listCaseCollaborators(tx, actor.organizationId, caseId)
   if (current.some(relation => relation.relation === 'owner' || relation.relation === 'assignee'))
@@ -37,7 +37,7 @@ export async function automaticallyAssignRepresentative(tx: RLSTx, actor: Pick<C
     try {
       // A refused candidate leaves no partial revocation, grant or audit. Infrastructure/audit faults abort the operation.
       const kernel = await tx.transaction(nested => assignPrimaryRepresentative(nested, {
-        organizationId: actor.organizationId, grievanceId: caseId, issuerUserId: actor.userId, assigneeUserId: profile.userId,
+        organizationId: actor.organizationId, grievanceId: caseId, issuerUserId: actor.userId, assigneeUserId: profile.userId,caseKind:actor.caseKind,
       }))
       return { assigneeId: profile.userId, stewardProfileId: profile.id, kernel, matching: {
         strategy: 'recorded_expertise_live_workload_v1', specialization: profile.specialization,

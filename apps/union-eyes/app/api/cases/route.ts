@@ -1,3 +1,4 @@
+import { recordIntakeProcedureReviewIn } from '@/lib/procedural-rules/grievance-procedure';
 import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 /**
  * Cases collection route — list and create cases (claims).
@@ -215,6 +216,8 @@ export const POST = withApi(
           sourceIntakeId: sourceIntakeId ?? null,
         },
       });
+      if (!created || typeof created.claimId !== 'string') throw new Error('Case creation identity unavailable');
+      await recordIntakeProcedureReviewIn(tx, { organizationId, userId: userId!, caseKind: 'claim' }, created.claimId);
       // Seal before this mutation transaction can commit.
       await settleUnionEvidencePack(buildUnionEvidencePack({
         actionType: 'CASE_CREATED',

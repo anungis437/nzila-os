@@ -10,6 +10,8 @@ import type { PGlite } from '@electric-sql/pglite';
 
 const state = vi.hoisted(() => ({ db: null as unknown, deny: new Map<string, 'read' | 'action'>(), audits: [] as Array<{ action: string; outcome: string }> }));
 
+vi.mock('@/lib/procedural-rules/grievance-procedure', () => ({ selectedWorkflowRuleIn: async () => ({ ruleSet: { id: 'synthetic-rule', version: 1, workflow: { policyApprovalOffices: ['president', 'vice_president'] } } }) }));
+vi.mock('@/lib/auth/canonical-bootstrap', () => ({ currentStateContextEnabled: () => false }));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (...a: unknown[]) => {
     const db = state.db as { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> };
@@ -49,6 +51,9 @@ beforeAll(async () => {
   const created = await createTableDatabase([], [
     'CREATE TABLE organizations (id uuid primary key)',
     'CREATE TABLE grievances (id uuid primary key, organization_id uuid not null references organizations(id), is_group_grievance boolean default false, status text default \'filed\')',
+    'CREATE SCHEMA user_management',
+    'CREATE TABLE user_management.users (user_id text primary key, is_active boolean, lifecycle_state text)',
+    'CREATE TABLE user_management.organization_users (user_id text, organization_id uuid, role text, is_active boolean)',
     'CREATE TABLE organization_members (organization_id uuid, user_id text, role text, status text, deleted_at timestamptz)',
     'CREATE TABLE grievance_deadlines (id uuid primary key, grievance_id uuid not null, due_date timestamptz not null, status text not null)',
   ]);
@@ -63,7 +68,9 @@ beforeAll(async () => {
       ('${ORG_A}', 'vp-1', 'vice_president', 'active', null), ('${ORG_A}', 'president-2', 'president', 'active', null),
       ('${ORG_A}', 'm1', 'member', 'active', null), ('${ORG_A}', 'm2', 'member', 'active', null), ('${ORG_A}', 'm3', 'member', 'active', null),
       ('${ORG_A}', 'gone', 'member', 'inactive', null), ('${ORG_B}', 'b1', 'member', 'active', null);
-    INSERT INTO grievance_deadlines VALUES ('${DEADLINE_MISSED}', '${GROUP}', now() - interval '3 days', 'pending'), ('${DEADLINE_FUTURE}', '${GROUP}', now() + interval '3 days', 'pending');`);
+    INSERT INTO grievance_deadlines VALUES ('${DEADLINE_MISSED}', '${GROUP}', now() - interval '3 days', 'pending'), ('${DEADLINE_FUTURE}', '${GROUP}', now() + interval '3 days', 'pending');
+    INSERT INTO user_management.users SELECT DISTINCT user_id,true,'active' FROM organization_members;
+    INSERT INTO user_management.organization_users SELECT user_id,organization_id,role,status='active' FROM organization_members;`);
 });
 
 afterAll(async () => {
@@ -73,6 +80,7 @@ afterAll(async () => {
 beforeEach(async () => {
   state.deny.clear();
   state.audits.length = 0;
+  await pg.exec("UPDATE organization_members SET role='president' WHERE user_id='president-1'; UPDATE organization_members SET role='vice_president' WHERE user_id='vp-1'; UPDATE user_management.organization_users SET role='president' WHERE user_id='president-1'; UPDATE user_management.organization_users SET role='vice_president' WHERE user_id='vp-1'");
   await pg.exec(`ALTER TABLE grievance_group_participants DISABLE TRIGGER USER; ALTER TABLE grievance_representation_records DISABLE TRIGGER USER;
     DELETE FROM grievance_group_participants; DELETE FROM grievance_representation_records;
     ALTER TABLE grievance_group_participants ENABLE TRIGGER USER; ALTER TABLE grievance_representation_records ENABLE TRIGGER USER;`);
@@ -222,4 +230,13 @@ describe('tenant and authority negatives', () => {
     await expect(svc.addGroupParticipant(steward, GROUP, consent('m1'))).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(svc.recordRepresentation(president, GROUP, 'policy_filing', { routeToFinalLevel: true, requiredApprovals: 2, summary: 'Policy matter' }, null)).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
+  it('canonical office capacity wins over stale business roster labels in both directions', async () => {
+    const svc = await import('../service');
+    const filing = await svc.recordRepresentation(steward, GROUP, 'policy_filing', { routeToFinalLevel: true, requiredApprovals: 2, summary: 'Synthetic canonical office check' }, null);
+    await pg.exec("UPDATE organization_members SET role='member' WHERE user_id='president-1'");
+    await expect(svc.recordRepresentation(president, GROUP, 'filing_approval', {decision:'approve',note:null}, filing.recordId)).resolves.toMatchObject({kind:'filing_approval'});
+    await pg.exec("UPDATE organization_members SET role='vice_president' WHERE user_id='vp-1'; UPDATE user_management.organization_users SET role='member' WHERE user_id='vp-1'");
+    await expect(svc.recordRepresentation(vicePresident, GROUP, 'filing_approval', {decision:'approve',note:null}, filing.recordId)).rejects.toMatchObject({code:'FORBIDDEN'});
+  });
+
 });

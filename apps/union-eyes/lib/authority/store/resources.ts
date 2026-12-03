@@ -18,6 +18,8 @@
  * No authoritative source exists for: case unit/territory, case respondents,
  * member financial records keyed to a principal, or WorkAid counsel content.
  */
+import { loadTypedDocumentCaseTarget } from '@/lib/documents/case-document-target'
+import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source'
 import { createHash } from 'node:crypto'
 import { requireBaseFinancialAuthority } from '@/lib/finance/base-release-boundary'
 import type {
@@ -111,6 +113,11 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
       if (!claim) throw new Error('canonical claim parent is missing')
       row = claim
       if (grievance) {
+        const original = (await exec.query<{ metadata: Record<string, unknown> | null }>(
+          'SELECT metadata FROM public.claims WHERE organization_id=$1::uuid AND claim_id=$2::uuid', [org, req.resource.id],
+        )).rows[0]
+        if (original?.metadata?.escalatedGrievanceId !== req.resource.id || original.metadata.escalationKernelIdentity !== req.resource.id)
+          throw new Error('same-id formal continuation has no coherent original-record provenance')
         const recordedAt = scope.mirror_recorded_at == null ? null : toDate(scope.mirror_recorded_at)
         if (String(scope.grievance_mirror_id) !== req.resource.id || !recordedAt || recordedAt.getTime() > now.getTime()
           || !isPrincipalId(scope.mirror_recorded_by) || grievance.represented_member_user_id !== claim.represented_member_id) {
@@ -158,6 +165,20 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
     confidential: row.is_confidential === true,
     counselControlled: counsel,
     adverseUserIds: [...new Set(respondents.map(party => String(party.respondent_user_id)))],
+  }
+  if (req.action === 'case:submit_own_evidence') {
+    // This fact never comes from a request/role/metadata label. A formalized primary
+    // phase cannot accept another original submission under its shared case identity.
+    facts.primarySubmissionOpen = false
+    if (claim && !grievance) {
+      const current = (await exec.query<{ status: string; closed_at: unknown; resolution_outcome: string | null; metadata: Record<string, unknown> | null }>(
+        'SELECT status::text AS status,closed_at,resolution_outcome,metadata FROM public.claims WHERE organization_id=$1::uuid AND claim_id=$2::uuid',
+        [org, req.resource.id],
+      )).rows[0]
+      facts.primarySubmissionOpen = !!current && current.closed_at == null && current.resolution_outcome !== 'escalated_to_grievance'
+        && !current.metadata?.escalatedGrievanceId && !current.metadata?.escalationKernelIdentity
+        && ['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation'].includes(current.status)
+    }
   }
   if (req.action === 'case:read_own_submission' && isUuid(req.documentId)) {
     const doc = await loadDocument(exec, org, req.documentId, policy)
@@ -240,14 +261,10 @@ export async function loadDocument(
     )
   ).rows[0]
   if (!doc) return null
-  // Only grievance links are authoritative. A bare 'case' link may refer to the legacy claims model.
-  const links = (
-    await exec.query<Row>(
-      `SELECT DISTINCT linked_entity_id::text AS id FROM public.document_links
-        WHERE document_id = $1::uuid AND linked_entity_type::text = 'grievance'`,
-      [documentId],
-    )
-  ).rows
+  const target = await loadTypedDocumentCaseTarget(exec, organizationId, documentId)
+  const submission = target?.kind === 'claim' ? await loadCaseSubmissionSource(exec, organizationId, documentId) : null
+  if (submission && (submission.caseId !== target?.id || submission.principalUserId !== doc.uploaded_by))
+    throw new Error('The admitted document creator or typed primary source changed')
   return {
     id: String(doc.id),
     organizationId: String(doc.organization_id),
@@ -256,7 +273,7 @@ export async function loadDocument(
     containsLegalPrivilege: doc.contains_legal_privilege === true,
     thirdPartySensitive: doc.third_party_sensitive === true,
     label: doc.privacy_label ? String(doc.privacy_label) : null,
-    caseIds: links.map((l) => String(l.id)),
+    caseIds: target ? [target.id] : [],
   }
 }
 

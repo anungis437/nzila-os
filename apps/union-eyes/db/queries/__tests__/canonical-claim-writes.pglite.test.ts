@@ -115,18 +115,18 @@ describe('claim writes against canonical Django column defaults', () => {
     expect(history[0].updatedAt).toBeInstanceOf(Date)
   })
 
-  it('writes and reads notes, transitions and assignment history with distinct internal and public IDs', async () => {
+  it('writes public-id notes while retired direct transitions/assignments leave physical case state untouched', async () => {
     const result=await db.transaction(async tx=>{
       const typed=tx as unknown as RLSTx
       const created=await createClaim({organizationId:org,memberId:member},typed)
       expect(created.id).not.toBe(created.claimId)
       const note=await addClaimUpdate(created.claimId,'Synthetic mapped note',member,'note',typed)
       expect(note.claimId).toBe(created.claimId)
-      await updateClaimStatus(created.claimId,'under_review',member,org,undefined,typed)
-      await assignClaim(created.claimId,member,member,org,typed)
+      await expect(updateClaimStatus(created.claimId,'under_review',member,org,undefined,typed)).rejects.toMatchObject({code:'NOT_IMPLEMENTED'})
+      await expect(assignClaim(created.claimId,member,member,org,typed)).rejects.toMatchObject({code:'NOT_IMPLEMENTED'})
       return {created,history:await getRecentClaimUpdates(created.claimId,typed)}
     })
-    expect(result.history).toHaveLength(3)
+    expect(result.history).toHaveLength(1)
     expect(result.history.every(row=>row.claimId===result.created.claimId)).toBe(true)
     const persisted=(await pg.query<{claim_id:string}>('SELECT claim_id FROM claim_updates')).rows
     expect(persisted.every(row=>row.claim_id===result.created.id)).toBe(true)

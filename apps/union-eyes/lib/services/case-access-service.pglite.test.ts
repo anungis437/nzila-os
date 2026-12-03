@@ -228,18 +228,18 @@ describe('the primary representative is assigned through the kernel', () => {
   })
 
   it('a first assignment makes the assignee the primary representative', async () => {
-    expect(await assignAs(U.chief, U.steward)).toEqual({ previousUserId: null })
+    expect(await assignAs(U.chief, U.steward)).toMatchObject({ previousUserId: null,convergenceTaskId:expect.any(String) })
     expect(await access(U.steward, NEW_CASE)).toMatchObject({ canViewCase: true, isPrimaryOwner: true })
   })
 
   it('assigning the same person again changes nothing', async () => {
     const before = await live()
-    expect(await assignAs(U.chief, U.steward)).toEqual({ previousUserId: U.steward })
+    expect(await assignAs(U.chief, U.steward)).toMatchObject({ previousUserId: U.steward })
     expect(await live()).toBe(before)
   })
 
   it('a reassignment ends the outgoing representative and starts the incoming one in one step', async () => {
-    expect(await assignAs(U.chief, 'user_steward_c')).toEqual({ previousUserId: U.steward })
+    expect(await assignAs(U.chief, 'user_steward_c')).toMatchObject({ previousUserId: U.steward })
     expect((await access(U.steward, NEW_CASE)).canViewCase).toBe(false)
     expect(await access('user_steward_c', NEW_CASE)).toMatchObject({ canViewCase: true, isPrimaryOwner: true })
   })

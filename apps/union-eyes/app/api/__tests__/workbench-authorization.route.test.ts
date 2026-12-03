@@ -27,6 +27,7 @@ class TestAuthorityStoreError extends Error {
   constructor(code: string, message: string) { super(message); this.code = code; }
 }
 
+vi.mock('@/lib/cases/assignment-capacity',()=>({prelockProductAssignmentIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/cases/workbench-queue', () => ({ loadWorkbenchCases: m.loadWorkbenchCases }));
 vi.mock('@/lib/services/case-access-service', () => ({ assignPrimaryRepresentative: m.assignPrimaryRepresentative }));
 vi.mock('@/lib/authority/store/executor', () => ({ AuthorityStoreError: TestAuthorityStoreError }));

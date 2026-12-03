@@ -17,6 +17,7 @@ const m = vi.hoisted(() => ({
   tx: { update: vi.fn(), insert: vi.fn(), select: vi.fn() },
 }))
 
+vi.mock('@/lib/cases/assignment-capacity',()=>({prelockProductAssignmentIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/cases/case-authorization', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/cases/case-authorization')>()
   return { ...actual, getCaseActor: m.getCaseActor, findReadableCase: m.findReadableCase, caseAssigneeEligible: m.caseAssigneeEligible }

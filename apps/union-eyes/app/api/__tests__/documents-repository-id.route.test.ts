@@ -6,6 +6,7 @@ const CASE = '22222222-2222-4222-8222-222222222222';
 
 const m = vi.hoisted(() => ({
   hasMinRole: vi.fn(),
+  caseRead: vi.fn(),
   isDocumentVisibleByPolicy: vi.fn(),
   normalizeDocumentTitle: vi.fn(),
   toGovernanceLabel: vi.fn(),
@@ -46,6 +47,7 @@ const ambient = new Proxy({}, { get: () => { throw new Error('the ambient databa
 vi.mock('@/db/db', () => ({ db: ambient }));
 vi.mock('@/db', () => ({ db: ambient }));
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
+vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadAllowedIn: m.caseRead }));
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: m.hasMinRole }));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (a: any, b?: any) => {
@@ -88,6 +90,7 @@ const params = (id: string) => ({ params: { id } });
 describe('documents/repository/[id] route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    m.caseRead.mockResolvedValue(true);
     resetCaller();
     caller.role = 'steward';
     m.selectQueue = [];
@@ -196,7 +199,7 @@ describe('documents/repository/[id] route', () => {
 
     const response = await GET(get(DOCUMENT), params(DOCUMENT));
     expect(response.status).toBe(200);
-    expect(m.getEffectiveCaseAccess).toHaveBeenCalledWith({ organizationId: 'org_1', grievanceId: CASE, userId: 'u7' });
+    expect(m.caseRead).toHaveBeenCalledWith(mockTx, { organizationId: 'org_1', userId: 'u7' }, DOCUMENT);
   });
 
   it('GET returns 403 when the classification policy does not let the caller see the document', async () => {

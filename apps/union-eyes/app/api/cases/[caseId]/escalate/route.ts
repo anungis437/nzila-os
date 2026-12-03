@@ -1,3 +1,8 @@
+import { currentStateContextEnabled } from '@/lib/auth/canonical-bootstrap';
+import { canonicalNarProofAdapter, createCanonicalNarProofAdapter } from '@/lib/audit/canonical-nar-proof';
+import { currentBinding, transferPrimaryProcedureIn } from '@/lib/procedural-rules/grievance-procedure';
+import { FACT_KINDS, ProcedureBindingInputSchema, type FactKind } from '@/lib/procedural-rules/definition-schema';
+import { prepareGrievanceWorkflowIn } from '@/lib/procedural-rules/case-workflow';
 import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 /**
  * POST /api/cases/[caseId]/escalate
@@ -16,8 +21,8 @@ import { grievanceEvents } from '@/db/schema/domains/claims/grievance-lifecycle'
 import { eq, and } from 'drizzle-orm';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { withRLSContext } from '@/lib/db/with-rls-context';
-import { updateClaimStatusById } from '@/lib/workflow-engine';
-import { enforceDecision } from '@nzila/decision-core';
+import { completePrimaryFormalizationIn } from '@/lib/cases/formalization';
+import { enforceDecision, type DecisionProofAdapter } from '@nzila/decision-core';
 import { drizzleExecutor,kernelDeps } from '@/lib/authority/store/route-adapter';
 import { ensureCaseAuthorityScope,bindCaseGrievanceMirror } from '@/lib/authority/store/case-scope';
 import { getCaseActor, findReadableCase } from '@/lib/cases/case-authorization';
@@ -56,6 +61,10 @@ const escalateSchema = z.object({
   priority: z.enum(['low', 'medium', 'high', 'urgent']).optional(),
   notes: z.string().max(2000).optional(),
   cbaArticle: z.string().max(100).optional(),
+  agreementId: z.string().uuid().optional(),
+  prepareForFiling: z.boolean().optional().default(false),
+  procedureBinding: ProcedureBindingInputSchema.optional(),
+  procedureFacts: z.array(z.object({ kind: z.enum(FACT_KINDS as [FactKind, ...FactKind[]]), payload: z.record(z.string(), z.unknown()) }).strict()).max(200).optional(),
 });
 
 export const POST = withApi(
@@ -121,23 +130,23 @@ export const POST = withApi(
       );
     }
 
-    const { priority, notes, cbaArticle } = parsed.data;
+    const { priority, notes, cbaArticle, agreementId, prepareForFiling, procedureBinding, procedureFacts } = parsed.data;
     const grievanceType = claimTypeToGrievanceType[claim.claimType ?? 'other'] ?? 'other';
     const orgId = claim.organizationId ?? ctx.organizationId ?? '';
 
-    const preflightDecision = await enforceDecision({
+    const decideEscalation = (resourceId: string, proofAdapter: DecisionProofAdapter) => enforceDecision({
       decisionType: 'union.case.escalated',
       organizationId: orgId,
-      resourceId: caseId,
+      resourceId,
       actor: {
-        id: ctx.userId ?? 'system',
+        id: actor.userId,
         type: 'user',
-        role: 'steward',
+        role: actor.role,
         authorityScope: ['case:escalate'],
       },
       authorityScope: ['case:escalate'],
       input: {
-        caseId,
+        caseId: resourceId,
         reason: notes ?? 'escalated_to_grievance',
       },
       policy: {
@@ -146,9 +155,10 @@ export const POST = withApi(
         domain: 'labour',
       },
       actionType: 'case:escalate',
-      proofAdapter: narProofAdapter,
+      proofAdapter,
       emitAuditPayload: true,
     });
+    const preflightDecision = await decideEscalation(claim.claimId, currentStateContextEnabled() ? canonicalNarProofAdapter : narProofAdapter);
 
     if (!preflightDecision.allowed) {
       return NextResponse.json(
@@ -170,6 +180,7 @@ export const POST = withApi(
       // The canonical parent stays the original claim. This empty binding grants no
       // jurisdiction or party powers and cannot overwrite an adopted scope.
       await ensureCaseAuthorityScope(drizzleExecutor(tx),kernelDeps,{organizationId:actor.organizationId,caseId:lockedClaim.claimId,actorUserId:actor.userId});
+      const primaryBinding = await currentBinding(tx, { ...actor, caseKind: 'claim' }, lockedClaim.claimId);
       const [g] = await tx
         .insert(grievances)
         .values({
@@ -179,10 +190,11 @@ export const POST = withApi(
           title: lockedClaim.description?.substring(0, 500) ?? 'Escalated from case queue',
           description: lockedClaim.description ?? '',
           priority: (priority ?? lockedClaim.priority ?? 'medium') as 'medium',
-          status: 'filed',
+          status: 'draft',
+          cbaId: agreementId ?? procedureBinding?.agreementId ?? primaryBinding?.agreement_id ?? null,
           representedMemberUserId: lockedClaim.memberId,
           incidentDate: lockedClaim.incidentDate,
-          filedDate: new Date(),
+          filedDate: null,
           cbaArticle: cbaArticle ?? undefined,
           organizationId: orgId,
           createdBy: actor.userId,
@@ -191,26 +203,6 @@ export const POST = withApi(
         .returning();
 
       await bindCaseGrievanceMirror(drizzleExecutor(tx),kernelDeps,{organizationId:actor.organizationId,caseId:lockedClaim.claimId,actorUserId:actor.userId});
-
-      // Insert lifecycle event
-      await tx.insert(grievanceEvents).values({
-        grievanceId: g.id,
-        eventType: 'created',
-        actorUserId: actor.userId,
-        notes: `Escalated from case ${lockedClaim.claimNumber ?? caseId}.`,
-      });
-
-      const transitionResult = await updateClaimStatusById(
-        lockedClaim.claimId,
-        'resolved',
-        actor.userId,
-        notes ?? 'Escalated to formal grievance',
-        tx,
-      );
-
-      if (!transitionResult.success) {
-        throw new EscalationRefused(transitionResult.error ?? 'Escalation requires a valid FSM transition to resolved');
-      }
 
       // Store the link in the claim's metadata
       const existingMeta = (lockedClaim.metadata as Record<string, unknown>) ?? {};
@@ -228,6 +220,26 @@ export const POST = withApi(
         })
         .where(and(eq(claims.claimId, lockedClaim.claimId), eq(claims.organizationId, orgId)));
 
+      await transferPrimaryProcedureIn(tx, actor, lockedClaim.claimId, procedureBinding, procedureFacts ?? []);
+      if (!prepareForFiling) {
+        const prepared = await prepareGrievanceWorkflowIn(tx, actor, { id: g.id, status: 'draft', type: g.type, isGroupGrievance: g.isGroupGrievance }, 'filed');
+        if (!prepared.allowed) throw new EscalationRefused('The formal grievance requires procedural review before filing. Prepare a draft to retain evidence for review.');
+        await tx.update(grievances).set({ status: 'filed', filedDate: new Date(), updatedAt: new Date() }).where(and(eq(grievances.id,g.id),eq(grievances.organizationId,orgId)));
+        g.status = 'filed';
+        await tx.insert(grievanceEvents).values({ grievanceId:g.id,eventType:'status_changed',actorUserId:actor.userId,notes:'Status changed: draft → filed' });
+        await persistAtomicAudit(tx,{organizationId:orgId,userId:actor.userId,action:'grievance.status_change',resourceType:'grievances',resourceId:g.id,details:{previousState:{status:'draft'},newState:{status:'filed'},purpose:'governed_primary_formal_referral'}});
+      }
+
+      // Insert lifecycle event
+      await tx.insert(grievanceEvents).values({
+        grievanceId: g.id,
+        eventType: 'created',
+        actorUserId: actor.userId,
+        notes: `Escalated from case ${lockedClaim.claimNumber ?? caseId}.`,
+      });
+
+      await completePrimaryFormalizationIn(tx, actor, lockedClaim.claimId);
+
       // The grievance, the claim's resolution and the audit record commit together.
       await persistAtomicAudit(tx, {
         organizationId: orgId,
@@ -244,7 +256,9 @@ export const POST = withApi(
         },
       });
 
-      return { success: true as const, grievance: g };
+      const canonicalDecision = currentStateContextEnabled() ? await decideEscalation(lockedClaim.claimId, createCanonicalNarProofAdapter(tx)) : null;
+      if (canonicalDecision && !canonicalDecision.allowed) throw new EscalationRefused('The escalation decision proof was refused.');
+      return { success: true as const, grievance: g, canonicalDecision };
     });
     }
 
@@ -260,30 +274,7 @@ export const POST = withApi(
 
     const grievance = escalationResult.grievance;
 
-    const recordedDecision = await enforceDecision({
-      decisionType: 'union.case.escalated',
-      organizationId: orgId,
-      resourceId: caseId,
-      actor: {
-        id: ctx.userId ?? 'system',
-        type: 'user',
-        role: 'steward',
-        authorityScope: ['case:escalate'],
-      },
-      authorityScope: ['case:escalate'],
-      input: {
-        caseId,
-        reason: notes ?? 'escalated_to_grievance',
-      },
-      policy: {
-        id: 'labour.case.escalation',
-        version: '1.0.0',
-        domain: 'labour',
-      },
-      actionType: 'case:escalate',
-      proofAdapter: narProofAdapter,
-      emitAuditPayload: true,
-    });
+    const recordedDecision = escalationResult.canonicalDecision ?? await decideEscalation(claim.claimId, narProofAdapter);
 
     return {
       claim: { claimId: claim.claimId, status: 'resolved', resolutionOutcome: 'escalated_to_grievance' },

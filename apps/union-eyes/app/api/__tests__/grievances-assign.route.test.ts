@@ -25,7 +25,7 @@ vi.mock('@/lib/db/with-rls-context', () => ({
   withSystemContext: m.withSystemContext,
 }));
 vi.mock('@/lib/cases/case-authorization', () => ({ requireKernelCaseAction: m.requireKernelCaseAction }));
-vi.mock('@/lib/cases/assignment-capacity', () => ({ lockAssignmentScope: vi.fn(), refreshRepresentativeWorkloads: vi.fn() }));
+vi.mock('@/lib/cases/assignment-capacity', () => ({ prelockProductAssignmentIn:vi.fn(),lockAssignmentScope: vi.fn(), refreshRepresentativeWorkloads: vi.fn() }));
 vi.mock('@/lib/cases/automatic-assignment', async original => ({ ...(await original<typeof import('@/lib/cases/automatic-assignment')>()), automaticallyAssignRepresentative: m.automaticallyAssignRepresentative }));
 vi.mock('@/lib/services/case-access-service', () => ({ assignPrimaryRepresentative: m.assignPrimaryRepresentative }));
 vi.mock('@/lib/services/steward-assignment', () => ({ assignSteward: m.assignSteward }));
@@ -61,7 +61,7 @@ describe('grievances/[id]/assign route', () => {
     caller.role = 'officer';
     caller.params = { id: GRIEVANCE };
     m.requireKernelCaseAction.mockResolvedValue(undefined);
-    m.automaticallyAssignRepresentative.mockResolvedValue({ assigneeId: NEW_STEWARD, stewardProfileId: NEW_STEWARD_PROFILE, kernel: { previousUserId: null }, matching: { specialization: 'safety', maxCaseload: 5 } });
+    m.automaticallyAssignRepresentative.mockResolvedValue({ assigneeId: NEW_STEWARD, stewardProfileId: NEW_STEWARD_PROFILE, kernel: { previousUserId: null,convergenceTaskId:'task-1' }, matching: { specialization: 'safety', maxCaseload: 5 } });
     m.committed = false;
     m.committedWhenSystemRan = undefined;
     m.assignSteward.mockResolvedValue({ grievanceId: GRIEVANCE, stewardId: NEW_STEWARD });
@@ -77,7 +77,7 @@ describe('grievances/[id]/assign route', () => {
       m.committedWhenSystemRan = m.committed;
       return fn();
     });
-    m.assignPrimaryRepresentative.mockResolvedValue({ previousUserId: 'officer-A' });
+    m.assignPrimaryRepresentative.mockResolvedValue({ previousUserId: 'officer-A',convergenceTaskId:'task-1' });
     m.requestAssignmentConvergence.mockResolvedValue({ taskId: 'task-1' });
     m.processAssignmentConvergence.mockResolvedValue({
       taskId: 'task-1',
@@ -158,22 +158,10 @@ describe('grievances/[id]/assign route', () => {
     expect(m.withRLSContext).toHaveBeenCalledWith({ organizationId: 'org_1' }, expect.any(Function));
     expect(m.assignSteward).toHaveBeenCalledWith('org_1', GRIEVANCE, NEW_STEWARD_PROFILE, m.tx);
     expect(m.tx.update).toHaveBeenCalled();
-    expect(m.requestAssignmentConvergence).toHaveBeenCalledTimes(1);
-    expect(m.requestAssignmentConvergence).toHaveBeenCalledWith(
-      m.tx,
-      expect.objectContaining({
-        grievanceId: GRIEVANCE,
-        organizationId: 'org_1',
-        previousAssigneeId: 'officer-A',
-        newAssigneeId: NEW_STEWARD,
-      }),
-    );
-    // The convergence task is inserted INSIDE the same transaction as the
-    // assignment update — an assignment can never commit without a durable
-    // retryable task existing.
-    expect(m.requestAssignmentConvergence.mock.invocationCallOrder[0]).toBeLessThan(
-      m.processAssignmentConvergence.mock.invocationCallOrder[0],
-    );
+    expect(m.requestAssignmentConvergence).not.toHaveBeenCalled();expect(m.assignPrimaryRepresentative).toHaveBeenCalledTimes(1);
+    expect(m.assignPrimaryRepresentative).toHaveBeenCalledWith(m.tx,expect.objectContaining({caseKind:'grievance',grievanceId:GRIEVANCE,assigneeUserId:NEW_STEWARD}));
+    // Shared setter owns the one durable enqueue; this route must not manufacture a duplicate task.
+    expect(m.assignPrimaryRepresentative.mock.invocationCallOrder[0]).toBeLessThan(m.processAssignmentConvergence.mock.invocationCallOrder[0]);
     expect(m.processAssignmentConvergence).toHaveBeenCalledWith('task-1', { type: 'user', id: 'u1' });
     expect(m.withSystemContext).toHaveBeenCalledTimes(1);
     expect(m.persistAtomicAudit).toHaveBeenCalledWith(m.tx, expect.objectContaining({ action: 'grievance.assign_steward', organizationId: 'org_1', userId: 'u1', resourceId: GRIEVANCE }));
@@ -188,14 +176,11 @@ describe('grievances/[id]/assign route', () => {
 
   it('takes the OUTGOING representative from the kernel, not from the legacy column (a stale legacy value is ignored)', async () => {
     m.tx.select = vi.fn(() => grievanceSelection([{ id: GRIEVANCE, unionRepId: 'stale-legacy-value' }]));
-    m.assignPrimaryRepresentative.mockResolvedValue({ previousUserId: 'officer-OLD' });
+    m.assignPrimaryRepresentative.mockResolvedValue({ previousUserId: 'officer-OLD',convergenceTaskId:'task-1' });
     const { PATCH } = await loadRoute();
     await PATCH(assignRequest());
 
-    expect(m.requestAssignmentConvergence).toHaveBeenCalledWith(
-      m.tx,
-      expect.objectContaining({ previousAssigneeId: 'officer-OLD', newAssigneeId: NEW_STEWARD }),
-    );
+    expect(m.assignPrimaryRepresentative).toHaveBeenCalledWith(m.tx,expect.objectContaining({grievanceId:GRIEVANCE,caseKind:'grievance',assigneeUserId:NEW_STEWARD}));expect(m.requestAssignmentConvergence).not.toHaveBeenCalled();
   });
 
   it('does not claim success when reminder continuity cannot be guaranteed (convergence fails)', async () => {
@@ -215,26 +200,23 @@ describe('grievances/[id]/assign route', () => {
     // The task was recorded (atomically with the assignment) BEFORE the
     // failing convergence attempt — it remains pending in the DB for the
     // reminder worker's sweep to retry, rather than being lost with the 500.
-    expect(m.requestAssignmentConvergence).toHaveBeenCalledTimes(1);
+    expect(m.requestAssignmentConvergence).not.toHaveBeenCalled();expect(m.assignPrimaryRepresentative).toHaveBeenCalledTimes(1);
     expect(m.committedWhenSystemRan).toBe(true);
   });
 
   it('handles a grievance with no prior representative (previousAssigneeId is null)', async () => {
-    m.assignPrimaryRepresentative.mockResolvedValue({ previousUserId: null });
+    m.assignPrimaryRepresentative.mockResolvedValue({ previousUserId: null,convergenceTaskId:'task-1' });
     const { PATCH } = await loadRoute();
     const response = await PATCH(assignRequest());
     expect(response.status).toBe(200);
-    expect(m.requestAssignmentConvergence).toHaveBeenCalledWith(
-      m.tx,
-      expect.objectContaining({ previousAssigneeId: null, newAssigneeId: NEW_STEWARD }),
-    );
+    expect(m.assignPrimaryRepresentative).toHaveBeenCalledWith(m.tx,expect.objectContaining({grievanceId:GRIEVANCE,caseKind:'grievance',assigneeUserId:NEW_STEWARD}));expect(m.requestAssignmentConvergence).not.toHaveBeenCalled();
   });
 
   it('asks the kernel to assign as the authenticated officer, inside the same transaction', async () => {
     const { PATCH } = await loadRoute();
     await PATCH(assignRequest());
     expect(m.assignPrimaryRepresentative).toHaveBeenCalledWith(m.tx, {
-      organizationId: 'org_1', grievanceId: GRIEVANCE, issuerUserId: 'u1', assigneeUserId: NEW_STEWARD,
+      organizationId: 'org_1', grievanceId: GRIEVANCE, issuerUserId: 'u1', assigneeUserId: NEW_STEWARD,caseKind:'grievance',
     });
   });
 
@@ -276,7 +258,7 @@ describe('grievances/[id]/assign route', () => {
     expect(m.assignPrimaryRepresentative).not.toHaveBeenCalled();
     expect(m.assignSteward).toHaveBeenCalledWith('org_1', GRIEVANCE, NEW_STEWARD_PROFILE, m.tx);
     expect(m.persistAtomicAudit.mock.calls[0][1].details).toMatchObject({ matching: { specialization: 'safety' } });
-    expect(m.requestAssignmentConvergence).toHaveBeenCalled();
+    expect(m.requestAssignmentConvergence).not.toHaveBeenCalled();expect(m.processAssignmentConvergence).toHaveBeenCalledWith('task-1',{type:'user',id:'u1'});
   });
   it('does not look for a match when the live kernel refuses the caller', async () => {
     const { ApiError } = await import('@/lib/api/errors');

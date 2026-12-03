@@ -9,14 +9,17 @@ import {
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
-import { documents, documentLinks, documentVersions } from '@/db/schema/documents-schema';
+import { documents, documentLinks, documentVersions, type DocumentIntake } from '@/db/schema/documents-schema';
 import { resolveStoredBlob, storedBlobFailure } from '@/lib/services/document-blob-integrity-service';
 import { bindIntakeInTx, checkIntakeForAcceptance, IntakeConflictError } from '@/lib/documents/intake-lifecycle';
 import { blobIntakeStorage } from '@/lib/documents/intake-storage';
 import { intakeRefusal } from '@/lib/documents/intake-acceptance';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
 import { generateSasUrl } from '@/lib/blob-client';
+import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source';
+import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
 import { getDocumentMutabilityBlockReason } from '@/lib/services/document-retention-guard';
+import { prepareImportedVersionAdmission, commitImportedVersionAdmission, importedVersionMetadata, ImportedAdmissionError } from '@/lib/ingestion/document-admission';
 
 // contentHash is a claim, not a fact: when supplied it must equal the SHA-256 the server computes from storage.
 // expectedVersionNo is the version the caller edited from; a newer version makes the request stale.
@@ -62,6 +65,7 @@ export const POST = withApi(
   }
 
   let intakeId: string | null = null;
+  let admissionIntake: DocumentIntake | null = null;
   let resolvedBlob;
   try {
     if (parsed.data.intakeId) {
@@ -82,6 +86,7 @@ export const POST = withApi(
         return existing ? standardSuccessResponse({ ...existing, replay: true }) : standardErrorResponse(ErrorCode.CONFLICT, 'The intake was already used');
       }
       intakeId = check.intake.id;
+      admissionIntake = check.intake;
       resolvedBlob = {
         blobPath: check.intake.storageKey,
         contentHash: check.intake.contentHash,
@@ -110,6 +115,7 @@ export const POST = withApi(
           id: documents.id,
           metadata: documents.metadata,
           uploadedBy: documents.uploadedBy,
+          importBatchId: documents.importBatchId,
           linkedEntityType: documentLinks.linkedEntityType,
           linkedEntityId: documentLinks.linkedEntityId,
         })
@@ -127,7 +133,7 @@ export const POST = withApi(
   // Replacing a document's content is an authority, not a membership: the document's own uploader, or the kernel's
   // document-modification decision on the grievance it is linked to. Another member's, or another case's, is not.
   let mayVersion = doc.uploadedBy === userId;
-  if (doc.linkedEntityType === 'grievance' && doc.linkedEntityId) {
+  if ((doc.linkedEntityType === 'case' || doc.linkedEntityType === 'grievance') && doc.linkedEntityId) {
     const access = await getEffectiveCaseAccess({ organizationId, grievanceId: doc.linkedEntityId, userId });
     mayVersion = access.canModifyDocuments;
   }
@@ -135,12 +141,24 @@ export const POST = withApi(
     return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
   }
 
+  const retained = doc.linkedEntityType === 'case' ? await withRLSContext({ organizationId }, tx => loadCaseSubmissionSource(drizzleExecutor(tx), organizationId, documentId)) : null;
+  if (retained?.proof.mode === 'member_submission') return standardErrorResponse(ErrorCode.CONFLICT, 'The original member submission is retained; create a separate authorized document instead.');
   const blockedReason = getDocumentMutabilityBlockReason({ metadata: doc.metadata });
   if (blockedReason) {
     return standardErrorResponse(
       ErrorCode.CONFLICT,
       `Document versioning blocked: ${blockedReason}`,
     );
+  }
+
+  let importedAdmission;
+  try {
+    importedAdmission = doc.importBatchId ? await prepareImportedVersionAdmission({ organizationId, documentId, actorId: userId, intake: admissionIntake }, blobIntakeStorage) : null;
+  } catch (error) {
+    if (!(error instanceof ImportedAdmissionError)) throw error;
+    return standardErrorResponse(error.code === 'SCAN_UNAVAILABLE' ? ErrorCode.SERVICE_UNAVAILABLE
+      : error.code === 'INTAKE_REQUIRED' || error.code === 'SCAN_REJECTED' ? ErrorCode.VALIDATION_ERROR : ErrorCode.CONFLICT,
+    `Imported content admission refused: ${error.code}`);
   }
 
   // The new version, the document's current file and the audit record commit together. The document row is locked
@@ -189,6 +207,7 @@ export const POST = withApi(
         storageKey: resolvedBlob.blobPath,
         contentHash: resolvedBlob.contentHash,
         uploadedBy: userId,
+        ...(importedAdmission ? { metadata: importedVersionMetadata(importedAdmission) } : {}),
       })
       .returning();
     await tx
@@ -196,6 +215,7 @@ export const POST = withApi(
       .set({ fileUrl: resolvedBlob.fileUrl, updatedAt: new Date() })
       .where(and(eq(documents.id, params.id), eq(documents.organizationId, organizationId)));
     if (intakeId) await bindIntakeInTx(tx, { organizationId, userId, intakeId, documentId: params.id, versionId: created.id });
+    if (importedAdmission) await commitImportedVersionAdmission(tx, importedAdmission, created.id);
     await persistAtomicAudit(tx, {
       organizationId,
       userId,
@@ -208,6 +228,7 @@ export const POST = withApi(
   });
   } catch (error) {
     if (error instanceof IntakeConflictError) return standardErrorResponse(ErrorCode.CONFLICT, 'The intake is no longer open');
+    if (error instanceof ImportedAdmissionError) return standardErrorResponse(ErrorCode.CONFLICT, `Imported content admission refused: ${error.code}`);
     throw error;
   }
 

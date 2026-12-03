@@ -22,13 +22,16 @@ import {
   toGovernanceLabel,
 } from '@/lib/services/document-governance-service';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { verifiedAgreementDocumentIdsIn } from '@/lib/documents/agreement-target';
 import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
 import { resolveStoredBlob, storedBlobFailure } from '@/lib/services/document-blob-integrity-service';
 import { bindIntakeInTx, checkIntakeForAcceptance, IntakeConflictError } from '@/lib/documents/intake-lifecycle';
 import { blobIntakeStorage } from '@/lib/documents/intake-storage';
+import { caseDocumentReadDecisionsIn } from '@/lib/documents/case-document-read';
 import { intakeRefusal } from '@/lib/documents/intake-acceptance';
 import { generateSasUrl } from '@/lib/blob-client';
 import { listPage } from '@/lib/api/list-page';
+import { requireAgreementSourceAdministratorIn } from '@/lib/services/cba-source-document';
 import { loadUploaderNames } from '@/lib/documents/uploader-names';
 
 const uploadDocumentSchema = z.object({
@@ -40,7 +43,7 @@ const uploadDocumentSchema = z.object({
   intakeId: z.guid().optional(),
   // A claim, not a fact: when supplied it must equal the SHA-256 the server computes from storage.
   contentHash: z.string().regex(/^[0-9a-fA-F]{64}$/, 'contentHash must be a SHA-256 hex digest').optional(),
-  documentType: z.string().min(1).max(120),
+  documentType: z.string().min(1).max(120).refine(value => value !== 'member_submission', 'Original member submissions use the case submission intake.'),
   // Required unless an intakeId is given: the server then uses the type it recorded when it received the file.
   mimeType: z.string().min(1).max(120).optional(),
   privacyLabel: z.enum([
@@ -176,52 +179,22 @@ export const GET = withApi(
   // A representative sees who filed each document by name (never by id alone); a member sees neither.
   const uploaderNames = isStaff ? await loadUploaderNames(organizationId, rows.map((row) => row.uploadedBy)) : {};
 
-  // Many documents hang off the same case: its kernel decision is made once per page, not once per document.
-  const caseAccessByCase = new Map<string, ReturnType<typeof getEffectiveCaseAccess>>();
-  const caseAccessFor = (grievanceId: string) => {
-    let access = caseAccessByCase.get(grievanceId);
-    if (!access) {
-      access = getEffectiveCaseAccess({ organizationId, grievanceId, userId });
-      caseAccessByCase.set(grievanceId, access);
-    }
-    return access;
-  };
+  const caseDocumentIds = rows.filter(row => row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance').map(row => row.id);
+  const caseReads = await withRLSContext({ organizationId }, tx => caseDocumentReadDecisionsIn(tx, { organizationId, userId }, caseDocumentIds));
 
+  const agreementIds = rows.filter(row => row.linkedEntityType === 'collective_agreement').map(row => row.id);
+  const agreementDocuments = agreementIds.length ? await withRLSContext({ organizationId }, tx => verifiedAgreementDocumentIdsIn(tx, organizationId, agreementIds)) : new Set<string>();
   const visible = await Promise.all(
     rows.map(async (row) => {
-      let caseAccess = {
-        isPrimaryOwner: false,
-        canViewCase: false,
-        canViewPrivateDocuments: false,
-      };
-
-      if (row.linkedEntityType === 'grievance' && row.linkedEntityId) {
-        const effective = await caseAccessFor(row.linkedEntityId);
-        caseAccess = {
-          isPrimaryOwner: effective.isPrimaryOwner,
-          canViewCase: effective.canViewCase,
-          canViewPrivateDocuments: effective.canViewPrivateDocuments,
-        };
-      }
-
-      const allowed = isDocumentVisibleByPolicy(
-        toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }),
-        {
-          isOrgMember: true,
-          isPrimaryOwner: caseAccess.isPrimaryOwner,
-          hasCaseAccess: hasDocumentContextAccess({
-            isStaff,
-            canViewCase: caseAccess.canViewCase,
-            hasExplicitGrant: false,
-            linkedEntityId: row.linkedEntityId,
-            privacyLabel: row.privacyLabel,
-            uploadedBy: row.uploadedBy,
-            userId,
-          }),
-          canViewPrivateDocuments: caseAccess.canViewPrivateDocuments,
-          hasExplicitDocumentGrant: false,
-        },
-      );
+      const caseBound = row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance';
+      const allowed = caseBound ? caseReads.get(row.id)?.effect === 'allow' : isDocumentVisibleByPolicy(
+        toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
+          isOrgMember: true, isPrimaryOwner: false,
+          hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: false,
+            linkedEntityId: row.linkedEntityId, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+            privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
+          canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
+        });
 
       if (!allowed) {
         return null;
@@ -340,6 +313,9 @@ export const POST = withApi(
   let created;
   try {
   created = await withRLSContext({ organizationId }, async (tx) => {
+    if (parsed.data.linkedEntityType === 'collective_agreement' && parsed.data.linkedEntityId) {
+      await requireAgreementSourceAdministratorIn(tx, { organizationId, userId }, parsed.data.linkedEntityId);
+    }
     // A stored file belongs to one document version; one another document already holds cannot be claimed again.
     const inUse = (
       await tx

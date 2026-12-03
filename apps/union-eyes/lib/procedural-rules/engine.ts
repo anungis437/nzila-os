@@ -35,12 +35,14 @@ export interface ProceduralCalculationInput {
   pauses: PauseRecord[];
   extensions: ExtensionRecord[];
   timeZone: string;
+  caseSource?: { kind: 'claim' | 'grievance'; publicId: string; organizationId: string; bindingId: string | null; factIds: string[] };
 }
 
 export interface ProceduralEvidence {
   engineVersion: string;
+  caseSource?: ProceduralCalculationInput['caseSource'];
   evidenceDigest: string;
-  ruleSet: { id: string; key: string; version: number; status: string; source: RuleSet['source'] } | null;
+  ruleSet: { id: string; key: string; version: number; status: string; source: RuleSet['source']; agreementEdition?: RuleSet['agreementEdition'] } | null;
   clock: ClockRule | null;
   holidayCalendar: { id: string; calendarKey: string; version: number; sourceReference: string; coverageFrom: string; coverageTo: string } | null;
   inputs: {
@@ -118,6 +120,7 @@ export function calculateProceduralDeadline(input: ProceduralCalculationInput): 
   const evidence: ProceduralEvidence = {
     engineVersion: PROCEDURAL_ENGINE_VERSION,
     evidenceDigest: '',
+    ...(input.caseSource ? { caseSource: input.caseSource } : {}),
     ruleSet: null,
     clock: null,
     holidayCalendar: null,
@@ -149,7 +152,7 @@ export function calculateProceduralDeadline(input: ProceduralCalculationInput): 
   evidence.selection = selected.considered;
   if (!selected.ok) return fail(selected.exception.code, selected.exception.message, selected.exception.detail);
   const rs = selected.ruleSet;
-  evidence.ruleSet = { id: rs.id, key: rs.key, version: rs.version, status: rs.status, source: rs.source };
+  evidence.ruleSet = { id: rs.id, key: rs.key, version: rs.version, status: rs.status, source: rs.source, ...(rs.agreementEdition ? { agreementEdition: rs.agreementEdition } : {}) };
 
   const missingDeterminations = rs.requiredDeterminations.filter((d) => input.matter.determinations[d] !== true);
   if (missingDeterminations.length > 0) {

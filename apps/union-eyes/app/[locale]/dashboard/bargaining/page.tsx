@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { requireUser, hasMinRole } from "@/lib/api-auth-guard";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { AgreementSourceConsole } from '@/components/bargaining/agreement-source-console';
 import { NegotiationDashboard } from "@/components/bargaining/NegotiationDashboard";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -31,11 +32,14 @@ async function BargainingDashboardContent() {
     redirect("/dashboard");
   }
 
-  const organizationId = user.organizationId || "default";
+  const organizationId = user.organizationId;
+  if (!organizationId) redirect('/dashboard');
+  const canManageAgreements = await hasMinRole('steward');
 
   return (
     <div className="container mx-auto py-8 px-4">
       <NegotiationDashboard organizationId={organizationId} />
+      <AgreementSourceConsole key={organizationId} organizationId={organizationId} canManage={canManageAgreements} />
     </div>
   );
 }

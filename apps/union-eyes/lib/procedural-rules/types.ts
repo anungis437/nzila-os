@@ -125,6 +125,39 @@ export interface RuleSetApplicability {
   classifications: string[] | '*';
 }
 
+/** Explicit operational mapping adopted with the immutable rule version. It never assumes that case status means
+ * an employer has received a filing or issued a decision: clock instants remain separate evidenced trigger facts. */
+export interface ProcedureWorkflow {
+  statusStages: Record<string, string>;
+  /** Clock keys to recalculate on each actual grievance status transition. */
+  statusClocks: Record<string, string[]>;
+  /** Required distinct office holders for a policy filing. No requester-selected approval count. */
+  policyApprovalOffices?: string[];
+}
+
+export interface AgreementEditionPointer {
+  agreementId: string;
+  version: number;
+  documentHash: string;
+}
+
+/** Server-captured from the tenant agreement store, frozen with the rule version. No caller-provided snapshot fields. */
+export interface AgreementEditionSnapshot extends AgreementEditionPointer {
+  admission?: import('@/lib/documents/agreement-source-contract').AgreementSourceRecord;
+  number: string;
+  title: string;
+  jurisdiction: string;
+  language: string;
+  employerRef: string | null;
+  effectiveAt: string;
+  expiryAt: string;
+  effectiveFromDay: string;
+  expiryDay: string;
+  timeZone: string;
+  rawTextDigest: string | null;
+  snapshotDigest: string;
+}
+
 export interface RuleSet {
   id: string;
   key: string;
@@ -142,6 +175,8 @@ export interface RuleSet {
   requiredDeterminations: string[];
   /** Refuse the same employer decision-maker at more than one level. */
   distinctDecisionMakerPerLevel: boolean;
+  workflow?: ProcedureWorkflow;
+  agreementEdition?: AgreementEditionSnapshot;
 }
 
 /** One recorded fact that can start a clock. */
@@ -186,6 +221,7 @@ export interface MatterFacts {
 
 export type ProceduralExceptionCode =
   | 'no_applicable_rule_set'
+  | 'agreement_source_requires_review'
   | 'ambiguous_rule_sets'
   | 'rule_set_not_adopted'
   | 'rule_source_expired'

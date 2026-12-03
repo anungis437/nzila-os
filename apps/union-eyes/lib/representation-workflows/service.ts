@@ -22,6 +22,8 @@ import { ApiError } from '@/lib/api/errors';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { decideCase } from '@/lib/authority/store/route-adapter';
 import { withRLSContext, type RLSTx } from '@/lib/db/with-rls-context';
+import { liveMembershipRoleIn } from '@/lib/authority/store/live-membership-role';
+import { selectedWorkflowRuleIn } from '@/lib/procedural-rules/grievance-procedure';
 import { isCalendarDay } from '@/lib/deadline-engine/deadline-day';
 
 /** Membership roles that count as an executive office for approvals and handoff signature. */
@@ -50,9 +52,8 @@ async function requireGrievance(tx: RLSTx, actor: RepresentationActor, grievance
 }
 
 async function officeOf(tx: RLSTx, actor: RepresentationActor): Promise<string | null> {
-  const [row] = await queryRows<{ role: string }>(tx, sql`SELECT role FROM organization_members
-    WHERE organization_id = ${actor.organizationId}::uuid AND user_id = ${actor.userId} AND status = 'active' AND deleted_at IS NULL LIMIT 1`);
-  return row && (EXECUTIVE_OFFICES as readonly string[]).includes(row.role) ? row.role : null;
+  const role = await liveMembershipRoleIn(tx, actor.organizationId, actor.userId);
+  return role && (EXECUTIVE_OFFICES as readonly string[]).includes(role) ? role : null;
 }
 
 const day = z.string().refine(isCalendarDay, 'must be a calendar day (YYYY-MM-DD)');
@@ -159,7 +160,7 @@ export const RECORD_PAYLOAD_SCHEMAS = {
     })
     .strict(),
   policy_filing: z
-    .object({ routeToFinalLevel: z.literal(true), requiredApprovals: z.number().int().min(1).max(3), summary: text })
+    .object({ routeToFinalLevel: z.literal(true), requiredApprovals: z.number().int().min(1).max(10).optional(), summary: text })
     .strict(),
   filing_approval: z.object({ decision: z.literal('approve'), note: z.string().trim().max(2000).nullable() }).strict(),
   final_level_handoff: z
@@ -224,6 +225,20 @@ export async function recordRepresentation(actor: RepresentationActor, grievance
       throw status === 'forbidden' ? ApiError.forbidden(message) : ApiError.conflict(message, { code });
     };
 
+    if (kind === 'policy_filing') {
+      const selected = await selectedWorkflowRuleIn(tx, actor, grievanceId);
+      const requiredOffices = selected?.ruleSet.workflow?.policyApprovalOffices;
+      if (!selected || !requiredOffices || requiredOffices.length < 2) {
+        throw ApiError.conflict('An adopted procedural rule must specify the policy filing approval offices.', { code: 'policy_approval_rule_required' });
+      }
+      if (data.requiredApprovals !== undefined && data.requiredApprovals !== requiredOffices.length) {
+        throw ApiError.conflict('The adopted rule determines the required approvals.', { code: 'policy_approval_count_mismatch' });
+      }
+      data.requiredApprovals = requiredOffices.length;
+      data.requiredOffices = requiredOffices;
+      data.ruleSetId = selected.ruleSet.id;
+      data.ruleSetVersion = selected.ruleSet.version;
+    }
     if (parentRecordId !== null) {
       const parent = existing.find((r) => r.id === parentRecordId);
       if (!parent) throw ApiError.notFound('Parent record');
@@ -232,6 +247,8 @@ export async function recordRepresentation(actor: RepresentationActor, grievance
         if (parent.recorded_by === actor.userId) await refuse('self_approval', 'The requester cannot approve their own filing.', 'forbidden');
         office = await officeOf(tx, actor);
         if (!office) await refuse('approver_holds_no_executive_office', 'An approval needs a holder of an executive office.', 'forbidden');
+        const requiredOffices = parent.payload.requiredOffices;
+        if (!Array.isArray(requiredOffices) || !requiredOffices.includes(office)) await refuse('office_not_required_by_policy', 'This office is not an approval office in the adopted filing policy.', 'forbidden');
         const prior = existing.filter((r) => r.record_kind === 'filing_approval' && r.parent_record_id === parentRecordId);
         if (prior.some((r) => r.recorded_by === actor.userId)) await refuse('already_approved', 'This approver has already approved.');
         if (prior.some((r) => r.actor_office === office)) await refuse('office_already_approved', 'This office has already approved; the next approval must come from another office.');
@@ -271,4 +288,36 @@ export async function readRepresentationRecords(actor: RepresentationActor, grie
       .map((h) => ({ recordId: h.id, received: all.some((r) => r.record_kind === 'handoff_receipt' && r.parent_record_id === h.id) }));
     return { records: all, approvals: approvalState(all), handoffs };
   });
+}
+
+/** Filing gate called by the real create, convert and status routes inside their locked mutation transaction.
+ * The caller has already established case authority. Approvals are rechecked against live memberships, never just
+ * descriptive labels retained on old receipts. Draft creation and closure do not require new consent or approvals. */
+export async function assertRepresentationReadyIn(
+  tx: RLSTx, actor: RepresentationActor, grievance: { id: string; type: string; isGroupGrievance?: boolean | null },
+) {
+  if (grievance.isGroupGrievance === true || grievance.type === 'group') {
+    const state = readiness(await participants(tx, actor, grievance.id));
+    if (!state.readyToFile) throw ApiError.conflict('The group grievance is not ready to file.', { code: 'group_not_ready_to_file', reasons: state.reasons });
+  }
+  if (grievance.type !== 'policy') return;
+  const selected = await selectedWorkflowRuleIn(tx, actor, grievance.id);
+  const offices = selected?.ruleSet.workflow?.policyApprovalOffices;
+  if (!selected || !offices || offices.length < 2) throw ApiError.conflict('An adopted policy approval rule is required.', { code: 'policy_approval_rule_required' });
+  const all = await records(tx, actor, grievance.id);
+  const filing = all.filter(r => r.record_kind === 'policy_filing').at(-1);
+  if (!filing || filing.payload.ruleSetId !== selected.ruleSet.id || filing.payload.ruleSetVersion !== selected.ruleSet.version) {
+    throw ApiError.conflict('Record a policy filing under the applicable adopted rule.', { code: 'current_policy_filing_required' });
+  }
+  const approvals = all.filter(r => r.record_kind === 'filing_approval' && r.parent_record_id === filing.id && r.recorded_by !== filing.recorded_by);
+  const seenUsers = new Set<string>();
+  for (const office of offices) {
+    let matched = false;
+    for (const approval of approvals) {
+      if (approval.actor_office !== office || seenUsers.has(approval.recorded_by)) continue;
+      const live = await liveMembershipRoleIn(tx, actor.organizationId, approval.recorded_by) === office;
+      if (live) { seenUsers.add(approval.recorded_by); matched = true; break; }
+    }
+    if (!matched) throw ApiError.conflict('Every required policy office must approve through a distinct current holder.', { code: 'policy_approval_missing', office });
+  }
 }

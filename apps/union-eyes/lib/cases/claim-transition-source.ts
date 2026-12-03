@@ -1,3 +1,4 @@
+import { loadProcedureParentIn } from '@/lib/procedural-rules/case-source'
 import { and, eq } from 'drizzle-orm'
 import { claims } from '@/db/schema/claims-schema'
 import type { RLSTx } from '@/lib/db/with-rls-context'
@@ -25,5 +26,7 @@ export async function loadClaimTransitionSource(
     .from(claims)
     .where(and(eq(claims.claimId, claimId), eq(claims.organizationId, organizationId)))
     .limit(1)
-  return claim ?? null
+  if(!claim)return null
+  const parent=await loadProcedureParentIn(tx,organizationId,claim.claimId,'claim')
+  return { ...claim,formalized:parent.governedFormalMirror }
 }

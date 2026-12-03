@@ -20,10 +20,14 @@ import {
 } from '@/lib/services/document-governance-service';
 import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { verifiedAgreementDocumentIdsIn } from '@/lib/documents/agreement-target';
 import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
 import { getDocumentMutabilityBlockReason } from '@/lib/services/document-retention-guard';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
+import { caseDocumentReadAllowedIn } from '@/lib/documents/case-document-read';
+import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source';
+import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
 import { loadUploaderNames } from '@/lib/documents/uploader-names';
 
 const updateLabelSchema = z.object({
@@ -117,43 +121,16 @@ export const GET = withApi(
 
     // Representative-level role: eligibility for organization-level (unlinked) documents only, never case content.
     const isStaff = await hasMinRole('steward');
-    let caseAccess = {
-      isPrimaryOwner: false,
-      canViewCase: false,
-      canViewPrivateDocuments: false,
-    };
-
-    if (row.linkedEntityType === 'grievance' && row.linkedEntityId) {
-      const effective = await getEffectiveCaseAccess({
-        organizationId,
-        grievanceId: row.linkedEntityId,
-        userId,
+    const caseBound = row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance';
+    const agreementDocuments = row.linkedEntityType === 'collective_agreement' ? await withRLSContext({ organizationId }, tx => verifiedAgreementDocumentIdsIn(tx, organizationId, [documentId])) : new Set<string>();
+    const allowed = caseBound ? await withRLSContext({ organizationId }, tx => caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId))
+      : isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
+        isOrgMember: true, isPrimaryOwner: false,
+        hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: Boolean(explicitGrant),
+          linkedEntityId: row.linkedEntityId, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+          privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
+        canViewPrivateDocuments: false, hasExplicitDocumentGrant: Boolean(explicitGrant),
       });
-      caseAccess = {
-        isPrimaryOwner: effective.isPrimaryOwner,
-        canViewCase: effective.canViewCase,
-        canViewPrivateDocuments: effective.canViewPrivateDocuments,
-      };
-    }
-
-    const allowed = isDocumentVisibleByPolicy(
-      toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }),
-      {
-        isOrgMember: true,
-        isPrimaryOwner: caseAccess.isPrimaryOwner,
-        hasCaseAccess: hasDocumentContextAccess({
-          isStaff,
-          canViewCase: caseAccess.canViewCase,
-          hasExplicitGrant: Boolean(explicitGrant),
-          linkedEntityId: row.linkedEntityId,
-          privacyLabel: row.privacyLabel,
-          uploadedBy: row.uploadedBy,
-          userId,
-        }),
-        canViewPrivateDocuments: caseAccess.canViewPrivateDocuments,
-        hasExplicitDocumentGrant: Boolean(explicitGrant),
-      },
-    );
 
     if (!allowed) {
       return standardErrorResponse(ErrorCode.FORBIDDEN, 'You do not have access to this document');
@@ -241,7 +218,7 @@ export const PATCH = withApi(
       if (!before) return { kind: 'not_found' as const };
 
       // Changing a label alters who can read a case document, so it is a case-management power.
-      if (before.linkedEntityType === 'grievance' && before.linkedEntityId) {
+      if ((before.linkedEntityType === 'case' || before.linkedEntityType === 'grievance') && before.linkedEntityId) {
         const relationship = await getEffectiveCaseAccess({
           organizationId,
           grievanceId: before.linkedEntityId,
@@ -250,6 +227,8 @@ export const PATCH = withApi(
         if (!relationship.isPrimaryOwner) return { kind: 'not_primary_owner' as const };
       }
 
+      const original = before.linkedEntityType === 'case' ? await loadCaseSubmissionSource(drizzleExecutor(tx), organizationId, documentId) : null;
+      if (original?.proof.mode === 'member_submission') return { kind: 'retained' as const };
       const blockedReason = getDocumentMutabilityBlockReason({ metadata: before.metadata });
       if (blockedReason) return { kind: 'blocked' as const, reason: blockedReason };
 
@@ -280,6 +259,8 @@ export const PATCH = withApi(
     });
 
     switch (outcome.kind) {
+      case 'retained':
+        return standardErrorResponse(ErrorCode.CONFLICT, 'The original member submission is retained and cannot be relabelled.');
       case 'not_found':
         return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
       case 'not_primary_owner':

@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 import { ApiError } from '@/lib/api/errors';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { withRLSContext, type RLSTx } from '@/lib/db/with-rls-context';
+import { captureAgreementEditionIn, verifyAgreementEditionIn } from './agreement-edition';
 import { digestOf } from './engine';
 import { decideLifecycleTransition, type LifecycleActor } from './lifecycle';
 import type { z } from 'zod';
@@ -69,7 +70,7 @@ interface RuleSetRow {
   applicability: RuleSet['applicability'];
   effective_from: unknown;
   effective_to: unknown;
-  definition: Pick<RuleSet, 'stages' | 'transitions' | 'clocks' | 'requiredDeterminations' | 'distinctDecisionMakerPerLevel'>;
+  definition: Pick<RuleSet, 'stages' | 'transitions' | 'clocks' | 'requiredDeterminations' | 'distinctDecisionMakerPerLevel' | 'workflow' | 'agreementEdition'>;
   content_digest: string;
   drafted_by: string;
   reviewed_by: string | null;
@@ -190,17 +191,23 @@ export function ruleSetContentDigest(input: RuleSetDraftInput): string {
 /** Creates the next version of a rule set as a draft — whatever its origin, an AI-assisted extraction included. */
 export async function createRuleSetDraft(organizationId: string, actorId: string, input: RuleSetDraftInput): Promise<StoredRuleSet> {
   return withRLSContext({ organizationId }, async (tx) => {
-    const source = await queryRows<{ id: string }>(tx, sql`SELECT id FROM procedural_rule_sources WHERE id = ${input.sourceId}::uuid AND organization_id = ${organizationId}::uuid`);
+    const source = await queryRows<{ id: string; source_kind: string; language: string }>(tx, sql`SELECT id, source_kind, language FROM procedural_rule_sources WHERE id = ${input.sourceId}::uuid AND organization_id = ${organizationId}::uuid`);
     if (!source[0]) throw ApiError.notFound('Rule source');
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('procedural_rule_sets:' || ${organizationId} || ':' || ${input.ruleKey}))`);
     const [{ next }] = await queryRows<{ next: number }>(tx, sql`SELECT COALESCE(MAX(version), 0) + 1 AS next FROM procedural_rule_sets
       WHERE organization_id = ${organizationId}::uuid AND rule_key = ${input.ruleKey}`);
-    const digest = ruleSetContentDigest(input);
+    const edition = input.definition.agreementEdition ? await captureAgreementEditionIn(tx, organizationId, input.definition.agreementEdition) : undefined;
+    const sourceLanguage = source[0].language.split('-')[0];
+    if (edition && !(edition.language === 'bilingual' ? ['en', 'fr'].includes(sourceLanguage) : edition.language === sourceLanguage)) {
+      throw ApiError.conflict('The rule source language differs from the recorded agreement edition.', { code: 'agreement_source_language_mismatch' });
+    }
+    const definition = { ...input.definition, ...(edition ? { agreementEdition: edition } : {}) };
+    const digest = ruleSetContentDigest({ ...input, definition });
     const [row] = await queryRows<{ id: string }>(tx, sql`INSERT INTO procedural_rule_sets
       (organization_id, rule_key, version, status, origin, source_id, regime, procedure_route, applicability, effective_from, effective_to, definition, content_digest, drafted_by)
       VALUES (${organizationId}::uuid, ${input.ruleKey}, ${Number(next)}, 'draft', ${input.origin}, ${input.sourceId}::uuid,
         ${input.applicability.regime}, ${input.applicability.procedureRoute}, ${JSON.stringify(input.applicability)}::jsonb,
-        ${input.effectiveFrom}::date, ${input.effectiveTo}::date, ${JSON.stringify(input.definition)}::jsonb, ${digest}, ${actorId})
+        ${input.effectiveFrom}::date, ${input.effectiveTo}::date, ${JSON.stringify(definition)}::jsonb, ${digest}, ${actorId})
       RETURNING id`);
     await lifecycleEvent(tx, organizationId, 'rule_set', row.id, null, 'draft', actorId, input.origin === 'ai_assisted_extraction' ? 'AI-assisted extraction recorded as a draft only' : null);
     await audit(tx, organizationId, actorId, 'procedural_rule_set.draft', 'procedural_rule_sets', row.id, { ruleKey: input.ruleKey, version: Number(next), origin: input.origin, contentDigest: digest });
@@ -257,6 +264,13 @@ async function transition(
     if (!decision.ok) {
       await persistAtomicAudit(tx, { organizationId, userId: actor.userId, action: `procedural_${subjectType}.${target}`, resourceType: table, resourceId: id, details: { refused: decision.code } }, 'failure');
       throw decision.code === 'illegal_transition' ? ApiError.conflict(decision.message) : ApiError.forbidden(decision.message);
+    }
+    if (subjectType === 'rule_set' && (target === 'reviewed' || target === 'adopted')) {
+      const ruleSet = (await getRuleSetIn(tx, organizationId, id))!;
+      if (ruleSet.source.kind === 'collective_agreement' && (!ruleSet.agreementEdition || !ruleSet.agreementEdition.admission)) {
+        throw ApiError.conflict('Review requires an admitted authoritative agreement edition, not a free-text label or asserted hash.', { code: 'agreement_edition_required' });
+      }
+      if (ruleSet.agreementEdition) await verifyAgreementEditionIn(tx, organizationId, ruleSet.agreementEdition);
     }
     const set =
       target === 'reviewed'

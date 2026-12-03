@@ -12,6 +12,7 @@ const m = vi.hoisted(() => ({
   persistAtomicAudit: vi.fn(),
 }));
 
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({recordIntakeProcedureReviewIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/cases/case-authorization', () => ({ requireCaseFilingCapacity: m.requireCaseFilingCapacity }));
 
 vi.mock('@/lib/api/crud-factory', () => ({

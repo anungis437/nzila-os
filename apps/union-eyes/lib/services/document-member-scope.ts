@@ -16,12 +16,14 @@ export function hasDocumentContextAccess(input: {
   canViewCase: boolean
   hasExplicitGrant: boolean
   linkedEntityId: string | null | undefined
+  /** Server-verified same-tenant agreement target; never read from a request or inferred from a link label. */
+  verifiedOrganizationTarget?: boolean
   privacyLabel: string | null | undefined
   uploadedBy: string | null | undefined
   userId: string
 }): boolean {
   if (input.canViewCase) return true
-  if (input.linkedEntityId) return false
+  if (input.linkedEntityId && !input.verifiedOrganizationTarget) return false
   if (input.isStaff || input.hasExplicitGrant) return true
   if (input.privacyLabel === 'public_internal') return true
   return Boolean(input.uploadedBy) && input.uploadedBy === input.userId

@@ -50,7 +50,7 @@ function mockActiveDeadlines(rows: Array<{ id: string; dueDate: Date; reminderDa
 
 describe('assignment-sync: refreshDeadlineRemindersForGrievance', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();vi.setSystemTime(new Date('2026-08-01T12:00:00.000Z'));
     mocks.scheduleGrievanceDeadlineReminders.mockResolvedValue({
       correlationId: 'c-1', scheduled: [], cancelledForReschedule: [], skipped: [], skippedInPast: [],
     });
@@ -140,11 +140,7 @@ function mockConvergenceTaskLoad(task: Record<string, unknown> | undefined) {
 
 function mockConvergenceInsert(taskId: string) {
   return {
-    insert: vi.fn(() => ({
-      values: vi.fn(() => ({
-        returning: vi.fn(async () => [{ id: taskId }]),
-      })),
-    })),
+    insert:vi.fn(()=>({values:vi.fn(()=>({returning:vi.fn(async()=>[{id:taskId}])}))})),
   };
 }
 
@@ -153,6 +149,8 @@ function baseTask(overrides: Record<string, unknown> = {}) {
     id: 'task-1',
     organizationId: ORG,
     grievanceId: GRIEV,
+    caseKind: 'grievance',
+    claimId: null,
     previousAssigneeId: 'officer-A',
     newAssigneeId: 'officer-B',
     status: 'pending',
@@ -162,7 +160,7 @@ function baseTask(overrides: Record<string, unknown> = {}) {
 }
 
 describe('assignment-sync: requestAssignmentConvergence', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {vi.clearAllMocks();vi.setSystemTime(new Date('2026-08-01T12:00:00.000Z'))});
 
   it('inserts a durable pending task using the caller-supplied tx and returns its id', async () => {
     const tx = mockConvergenceInsert('task-abc') as unknown as Parameters<typeof requestAssignmentConvergence>[0];
@@ -178,9 +176,7 @@ describe('assignment-sync: requestAssignmentConvergence', () => {
 
   it('throws if the insert returns no row', async () => {
     const tx = {
-      insert: vi.fn(() => ({
-        values: vi.fn(() => ({ returning: vi.fn(async () => []) })),
-      })),
+      insert:vi.fn(()=>({values:vi.fn(()=>({returning:vi.fn(async()=>[])}))})),
     } as unknown as Parameters<typeof requestAssignmentConvergence>[0];
     await expect(
       requestAssignmentConvergence(tx, {
@@ -195,7 +191,7 @@ describe('assignment-sync: requestAssignmentConvergence', () => {
 
 describe('assignment-sync: processAssignmentConvergence', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();vi.setSystemTime(new Date('2026-08-01T12:00:00.000Z'));
     mocks.scheduleGrievanceDeadlineReminders.mockResolvedValue({
       correlationId: 'c-1', scheduled: [], cancelledForReschedule: [], skipped: [], skippedInPast: [],
     });
@@ -212,6 +208,16 @@ describe('assignment-sync: processAssignmentConvergence', () => {
   it('throws if the task does not exist', async () => {
     mockConvergenceTaskLoad(undefined);
     await expect(processAssignmentConvergence('missing-task')).rejects.toThrow(/not found/);
+  });
+
+  it.each([
+    { caseKind: 'unsupported' },
+    { caseKind: 'claim', claimId: null, grievanceId: GRIEV },
+    { caseKind: 'grievance', claimId: GRIEV, grievanceId: GRIEV },
+  ])('refuses an invalid or contradictory persisted source instead of selecting a default model', async (invalid) => {
+    mockConvergenceTaskLoad(baseTask(invalid));
+    await expect(processAssignmentConvergence('task-1')).rejects.toThrow(/case (source|parents)/);
+    expect(mocks.scheduleGrievanceDeadlineReminders).not.toHaveBeenCalled();
   });
 
   it('converges a pending task: reschedules every active deadline and marks it converged', async () => {
@@ -245,7 +251,7 @@ describe('assignment-sync: processAssignmentConvergence', () => {
 
 describe('assignment-sync: sweepPendingAssignmentConvergence', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.clearAllMocks();vi.setSystemTime(new Date('2026-08-01T12:00:00.000Z'));
     mocks.scheduleGrievanceDeadlineReminders.mockResolvedValue({
       correlationId: 'c-1', scheduled: [], cancelledForReschedule: [], skipped: [], skippedInPast: [],
     });

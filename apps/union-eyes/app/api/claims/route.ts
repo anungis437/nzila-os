@@ -1,3 +1,4 @@
+import { recordIntakeProcedureReviewIn } from '@/lib/procedural-rules/grievance-procedure'
 import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 /**
  * CRUD collection route for claims
@@ -147,6 +148,7 @@ export const POST = withApi(
           route: '/api/claims',
         },
       })
+      await recordIntakeProcedureReviewIn(tx, { organizationId, userId: userId!, caseKind: 'claim' }, row.claimId)
       return { data: row }
     })
   },

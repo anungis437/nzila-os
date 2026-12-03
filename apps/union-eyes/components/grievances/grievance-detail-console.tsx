@@ -10,6 +10,8 @@
  * address: it carries no file, so it sends no size and no content hash (the server records the version as unverified), and it says so.
  * Every word comes from the message catalogs (grievanceDetailConsole), in both languages.
  */
+import { CaseProcedureConsole } from '@/components/procedure/case-procedure-console';
+import { useOrganizationId } from '@/lib/hooks/use-organization';
 import { CaseDeadlines } from '@/components/claims/case-deadlines';
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -52,6 +54,7 @@ export function GrievanceDetailConsole() {
   const t = useTranslations("grievanceDetailConsole");
   const format = useFormatter();
   const params = useParams();
+  const organizationId = useOrganizationId();
   const router = useRouter();
   const id = Array.isArray(params.id) ? params.id[0] : (params.id as string);
 
@@ -396,7 +399,8 @@ export function GrievanceDetailConsole() {
         </Card>
       </div>
 
-      <CaseDeadlines caseId={grievance.id} />
+      <CaseDeadlines caseId={grievance.id} caseKind="grievance" />
+      {internal && organizationId && <CaseProcedureConsole caseId={grievance.id} caseKind="grievance" organizationId={organizationId} />}
 
       {/* Timeline */}
       <Card>
