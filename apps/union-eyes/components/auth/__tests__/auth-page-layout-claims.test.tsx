@@ -86,7 +86,8 @@ describe('AuthPageLayout identity readiness', () => {
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url === '/api/auth/login')).toBe(true));
     const login = fetch.mock.calls.find(([url]) => url === '/api/auth/login');
     expect(JSON.parse(login?.[1]?.body as string)).toEqual({ email: 'owned@example.invalid', password: 'Owned-fixture-password' });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password');
+    // The route's English refusal is shown through the page's own translation key (translations are key-identity here).
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalidCredentials');
   });
 
   it('retains identity invalidation: accepted drafts are discarded when the actual parent identity changes', async () => {

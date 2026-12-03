@@ -53,6 +53,7 @@ const m = vi.hoisted(() => {
     caseRead: vi.fn(),
     resolveCaseLink: vi.fn(),
     requireCaseWrite: vi.fn(),
+    requireExistingCaseWrite: vi.fn(),
     checkIntake: vi.fn(),
     bindIntake: vi.fn(),
     storageRead: vi.fn(),
@@ -103,6 +104,7 @@ vi.mock('@/lib/documents/case-document-read', () => ({
 vi.mock('@/lib/documents/case-document-write', () => ({
   resolveDocumentCaseLinkIn: m.resolveCaseLink,
   requireDocumentCaseWriteIn: m.requireCaseWrite,
+  requireExistingCaseDocumentWriteIn: m.requireExistingCaseWrite,
 }))
 vi.mock('@/lib/documents/intake-lifecycle', () => ({
   checkIntakeForAcceptance: m.checkIntake,
@@ -171,6 +173,7 @@ describe('documents/repository route', () => {
     m.bindIntake.mockReset().mockResolvedValue(undefined)
     m.insertValues.mockClear()
     m.requireCaseWrite.mockReset().mockResolvedValue(undefined)
+    m.requireExistingCaseWrite.mockReset().mockResolvedValue(null)
     m.resolveCaseLink
       .mockReset()
       .mockImplementation(
@@ -672,11 +675,12 @@ describe('documents/repository route', () => {
       versionId: VERSION,
       replay: true,
     })
-    expect(m.requireCaseWrite).toHaveBeenLastCalledWith(
+    // The replay is authorized on the committed document's own case link, not on the replayed payload.
+    expect(m.requireExistingCaseWrite).toHaveBeenLastCalledWith(
       expect.anything(),
       { organizationId: TEST_ORG_ID, userId: TEST_USER_ID },
-      { kind: 'grievance', id: CASE_ID },
-      [DOC],
+      DOC,
+      'upload',
     )
     expect(m.caseReads).toHaveBeenLastCalledWith(expect.anything(), { organizationId: TEST_ORG_ID, userId: TEST_USER_ID }, [DOC])
     expect(m.scan).not.toHaveBeenCalled()

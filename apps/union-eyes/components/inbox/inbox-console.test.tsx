@@ -145,7 +145,7 @@ describe('inbox console', () => {
   })
 
   it('words an unreadable inbox in French and never in the route\'s English', async () => {
-    stubFetch((url) => (url.pathname === '/api/claims' ? { status: 403, body: failure('FORBIDDEN', 'Claims are restricted to staff') } : { status: 500, body: failure('INTERNAL_ERROR', 'Notifications are unavailable') }))
+    stubFetch((url) => (url.pathname === '/api/cases' ? { status: 403, body: failure('FORBIDDEN', 'Claims are restricted to staff') } : { status: 500, body: failure('INTERNAL_ERROR', 'Notifications are unavailable') }))
     renderInbox('fr-CA')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Vous n’avez pas l’autorisation d’effectuer cette action.')

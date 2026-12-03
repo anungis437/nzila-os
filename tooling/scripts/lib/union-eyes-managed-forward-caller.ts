@@ -244,8 +244,14 @@ export async function proveManagedForwardOnRestoredSource(args:{operator:pg.Clie
   await runtime.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try{
    return await withCanonicalManagedForwardFinalMetadataRead(source,runtime,await metadataClient(),bundle,async runtimeClients=>{
+    // The managed metadata bridge gives the owner column SELECT on the ledger only
+    // (managedCatalogMetadataReadStatement). No application role reads it, and the bridge never writes.
+    const deniedWith42501=(error:unknown)=>Boolean(error&&typeof error==='object'&&Reflect.get(error,'code')==='42501')
+    await runtimeClients.catalog.query('SAVEPOINT ue_managed_final_runtime_ledger_denial')
+    try{await assert.rejects(runtimeClients.catalog.query('SELECT count(*) FROM drizzle.__drizzle_migrations'),deniedWith42501)}
+    finally{await runtimeClients.catalog.query('ROLLBACK TO SAVEPOINT ue_managed_final_runtime_ledger_denial');await runtimeClients.catalog.query('RELEASE SAVEPOINT ue_managed_final_runtime_ledger_denial')}
     await runtimeClients.receipt.query('SAVEPOINT ue_managed_final_owner_ledger_denial')
-    try{await assert.rejects(runtimeClients.receipt.query('SELECT count(*) FROM drizzle.__drizzle_migrations'),error=>Boolean(error&&typeof error==='object'&&Reflect.get(error,'code')==='42501'))}
+    try{await assert.rejects(runtimeClients.receipt.query('DELETE FROM drizzle.__drizzle_migrations WHERE false'),deniedWith42501)}
     finally{await runtimeClients.receipt.query('ROLLBACK TO SAVEPOINT ue_managed_final_owner_ledger_denial');await runtimeClients.receipt.query('RELEASE SAVEPOINT ue_managed_final_owner_ledger_denial')}
     const bound=await bindCanonicalManagedForwardSource(source,runtimeClients,bundle)
     const finalQualification=await verifyForwardTarget(runtime,bundle,'FINAL',bound)

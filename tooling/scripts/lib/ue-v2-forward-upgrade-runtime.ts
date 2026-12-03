@@ -401,17 +401,12 @@ async function fingerprintSequences(client: pg.Client) {
   return result
 }
 
-export async function verifyForwardTarget(
-  client: pg.Client,
-  bundleInput: ForwardUpgradeBundle,
-  phase: 'RESTORE_OPEN' | 'FINAL' = 'FINAL',
-  managedContext?: ManagedForwardExecutionContext,
-) {
+/** The post-upgrade source reference: the target catalog plus every retained historical
+ * object that no closed retirement removes. Retained objects are explicit entries; they are
+ * never ignored by a comparison or assumed empty, and their complete definitions stay. */
+export function forwardTargetReference(bundleInput: Pick<ForwardUpgradeBundle, 'before' | 'target' | 'statements'>) {
   const bundle = structuredClone(bundleInput)
   const pendingRetirements = prepareClosedPendingReminderRetirements(bundle.before, bundle.target, bundle.statements)
-  const managed = managedContext ? await import('./union-eyes-current-admission-source') : undefined
-  const currentSecurity = managedContext ? await managed!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, phase) : undefined
-  const actual = await readForwardCatalog(client, bundle.catalogQueries)
   const targetKeys = new Set(bundle.target.map(objectKey))
   const retired = new Set(
     bundle.statements
@@ -422,9 +417,20 @@ export async function verifyForwardTarget(
     (o) =>
       o.kind !== 'role_membership' && !targetKeys.has(objectKey(o)) && !retired.has(objectKey(o)),
   )
-  // Retained historical objects are explicit reference entries; they are never
-  // ignored by a comparison or assumed empty. Their complete definitions stay.
-  const reference = normalizeForwardCatalog([...bundle.target, ...retained])
+  return { reference: normalizeForwardCatalog([...bundle.target, ...retained]), retained }
+}
+
+export async function verifyForwardTarget(
+  client: pg.Client,
+  bundleInput: ForwardUpgradeBundle,
+  phase: 'RESTORE_OPEN' | 'FINAL' = 'FINAL',
+  managedContext?: ManagedForwardExecutionContext,
+) {
+  const bundle = structuredClone(bundleInput)
+  const managed = managedContext ? await import('./union-eyes-current-admission-source') : undefined
+  const currentSecurity = managedContext ? await managed!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, phase) : undefined
+  const actual = await readForwardCatalog(client, bundle.catalogQueries)
+  const { reference, retained } = forwardTargetReference(bundle)
   const normalized = normalizeForwardCatalog(actual)
   const operator = (
     await client.query(`SELECT rolname AS name,rolsuper AS superuser,rolcanlogin AS login,

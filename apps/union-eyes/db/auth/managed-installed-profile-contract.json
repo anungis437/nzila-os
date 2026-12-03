@@ -141,7 +141,7 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "524c2e793e1bb28ffdd6b4b3fe2182962f718ca05bd15bb51c7782ce5fe09330",
+    "programmesSha256": "f8aeabf6ce4b5d2c5676b40bc8caa0cb93b86fc93273a179724648a9a7db127e",
     "sourceSha256": "1aa4806ecf99920eac1c48bc90cec8b15c9af700bbc55e1c1d7d5a510cdfc993",
     "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
     "physicalSourceSha256": "8abe85f927f0619f2ac1277bad1c39a841810d2e93311a27dc6dcc9bb7f2a44e"
@@ -100964,7 +100964,7 @@
       {
         "phase": "function",
         "object": "ue_external_sources_match(jsonb)",
-        "sqlSha256": "97332cd1c200891d621f64a9aa19beb96105959ba4ead274ac1a5205980d32cd",
+        "sqlSha256": "01ec4ab3521e5400014f5909ade015d0af1e9b66f240e5800c8a30392640b83d",
         "role": "ue_external_read_reader"
       },
       {
@@ -145486,7 +145486,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "12386ed096a0058335f30fb2d3e68335244b83ed98292c6d6f1bbc920b21c3b9",
+  "managedGeometryArtifactSha256": "0100e0310bd3b42de1e67a08f8c98fef580ce413206cc3cffa7a1d54c4efa31c",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

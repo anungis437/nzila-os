@@ -126,7 +126,7 @@ jobs:
   synthetic-browser-runtime:
     name: Production-build HTTP, cross-tenant and restart QA
     runs-on: ubuntu-24.04 # pinned: ubuntu-latest moved to 26.04, where Playwright Chromium and setup-python 3.11.14 are unavailable
-    timeout-minutes: 90
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@v5
         with:
@@ -174,7 +174,7 @@ jobs:
           test -z "$(docker ps -aq --filter name='^/ue-runtime-redis$')"
 
       - name: Execute real production build, all QA journeys and restart persistence
-        timeout-minutes: 65
+        timeout-minutes: 80  # all QA journeys, authority cohorts and the restart check; measured >65 min on hosted runners
         env:
           NODE_OPTIONS: --max-old-space-size=6144
         run: TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json node --import tsx tooling/scripts/ue-runtime-up.mjs all --canonical-current --postgres-version 16 --prod --fresh --rebuild --redis

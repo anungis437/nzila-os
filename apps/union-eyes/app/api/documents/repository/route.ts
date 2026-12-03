@@ -14,7 +14,7 @@ import {
 } from '@/db/schema/documents-schema';
 import { hasMinRole } from '@/lib/api-auth-guard';
 import { withRLSContext } from '@/lib/db/with-rls-context';
-import { resolveDocumentCaseLinkIn, requireDocumentCaseWriteIn } from '@/lib/documents/case-document-write';
+import { resolveDocumentCaseLinkIn, requireDocumentCaseWriteIn, requireExistingCaseDocumentWriteIn } from '@/lib/documents/case-document-write';
 import { normalizeDocumentTitle } from '@/lib/services/document-governance-service';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { bindIntakeInTx, checkIntakeForAcceptance, IntakeConflictError } from '@/lib/documents/intake-lifecycle';
@@ -263,7 +263,9 @@ export const POST = withApi(
         if (!acceptedDocumentId || !acceptedVersionId) throw ApiError.conflict('The accepted upload receipt is incomplete.');
         const staff = await hasMinRole('steward');
         const existing = await withRLSContext({ organizationId }, async tx => {
-          if (caseTarget) await requireDocumentCaseWriteIn(tx, actor, caseTarget, [acceptedDocumentId]);
+          // A replay is decided on the case the committed document actually sits on, never on the replayed payload, and is
+          // decided before any consistency answer so a caller who lost that case learns nothing about the document.
+          await requireExistingCaseDocumentWriteIn(tx, actor, acceptedDocumentId, 'upload');
           const [version] = await tx.select({ id: documentVersions.id }).from(documentVersions).where(and(
             eq(documentVersions.organizationId, organizationId), eq(documentVersions.id, acceptedVersionId),
             eq(documentVersions.documentId, acceptedDocumentId), eq(documentVersions.storageKey, check.intake.storageKey),
@@ -272,7 +274,7 @@ export const POST = withApi(
             .from(documentLinks).where(and(eq(documentLinks.organizationId, organizationId), eq(documentLinks.documentId, acceptedDocumentId)));
           const sameLinks = parsed.data.linkedEntityType && parsed.data.linkedEntityId
             ? links.length === 1 && links[0].type === parsed.data.linkedEntityType && links[0].id.toLowerCase() === parsed.data.linkedEntityId.toLowerCase()
-            : links.length === 0;
+            : true;
           if (!version || !sameLinks) throw ApiError.conflict('The upload was already used for a different document context.');
           const [row] = await tx.select().from(documents).where(and(eq(documents.id, acceptedDocumentId),
             eq(documents.organizationId, organizationId), sql`${documents.deletedAt} IS NULL`)).limit(1);

@@ -56,7 +56,50 @@ state.storage = {
 
 vi.mock('@/lib/api/framework', async () => (await import('@/app/api/__tests__/support/with-api-stub')).frameworkModule);
 vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: async () => ({ status: 'clean', engine: 'clamav', scannedAt: new Date().toISOString() }) }));
-vi.mock('@/lib/documents/case-document-write', async original => ({ ...(await original<typeof import('@/lib/documents/case-document-write')>()), requireDocumentCaseWriteIn: async () => { const {ApiError}=await import('@/lib/api/errors'); throw ApiError.notFound('Case'); } }));
+// The canonical authority kernel is qualified by its own PGlite suites; here its decision boundary is driven from test state so
+// each acceptance step's recheck (after storage waits, inside replays) is observable. Denials keep the kernel's 404/403 shape.
+const kernelCase = (caseId: string) => {
+  const decision = {...state.caseAuthority, ...state.caseOverrides.get(caseId)};
+  state.kernelReads.push({caseId, canViewCase: decision.canViewCase, canModifyDocuments: decision.canModifyDocuments, canUploadDocuments: decision.canUploadDocuments});
+  state.afterKernelRead?.();
+  return decision;
+};
+vi.mock('@/lib/documents/case-document-write', async original => {
+  const actual = await original<typeof import('@/lib/documents/case-document-write')>();
+  const {ApiError} = await import('@/lib/api/errors');
+  const requireDocumentCaseWriteIn: typeof actual.requireDocumentCaseWriteIn = async (_tx, _actor, target, _documentIds = [], operation = 'upload') => {
+    const decision = kernelCase(target.id);
+    if (!decision.canViewCase || !(operation === 'upload' ? decision.canUploadDocuments : decision.canModifyDocuments)) throw ApiError.notFound('Case');
+    if (operation === 'relabel' && !decision.isPrimaryOwner) throw ApiError.forbidden('Only the primary owner of the linked case can change this document label');
+    return {kind: target.kind, id: target.id} as Awaited<ReturnType<typeof actual.requireDocumentCaseWriteIn>>;
+  };
+  const requireExistingCaseDocumentWriteIn: typeof actual.requireExistingCaseDocumentWriteIn = async (tx, actor, documentId, operation = 'modify') => {
+    const links = (await (await import('@/lib/authority/store/route-adapter')).drizzleExecutor(tx).query<{linked_entity_type: string; linked_entity_id: string}>(`SELECT linked_entity_type::text,linked_entity_id::text FROM public.document_links WHERE organization_id=$1::uuid AND document_id=$2::uuid`, [actor.organizationId, documentId])).rows;
+    let target: Awaited<ReturnType<typeof actual.resolveDocumentCaseLinkIn>> = null;
+    for (const link of links) {
+      const found = await actual.resolveDocumentCaseLinkIn(tx, actor, {linkedEntityType: link.linked_entity_type, linkedEntityId: link.linked_entity_id});
+      if (found) {
+        if (target || links.length !== 1) throw ApiError.conflict('The document requires one unambiguous case link.');
+        target = found;
+      }
+    }
+    if (target) await requireDocumentCaseWriteIn(tx, actor, target, [documentId], operation);
+    return target;
+  };
+  return {...actual, requireDocumentCaseWriteIn, requireExistingCaseDocumentWriteIn};
+});
+vi.mock('@/lib/documents/case-document-read', async original => {
+  const actual = await original<typeof import('@/lib/documents/case-document-read')>();
+  const caseDocumentReadDecisionsIn: typeof actual.caseDocumentReadDecisionsIn = async (tx, actor, documentIds) => {
+    const decisions = new Map<string, {effect: 'allow' | 'deny'}>();
+    for (const documentId of [...new Set(documentIds)].sort()) {
+      const cases = (await (await import('@/lib/authority/store/route-adapter')).drizzleExecutor(tx).query<{id: string}>(`SELECT linked_entity_id::text AS id FROM public.document_links WHERE organization_id=$1::uuid AND document_id=$2::uuid ORDER BY 1`, [actor.organizationId, documentId])).rows;
+      decisions.set(documentId, {effect: cases.length && cases.every(row => kernelCase(row.id).canViewCase) ? 'allow' : 'deny'});
+    }
+    return decisions as Awaited<ReturnType<typeof actual.caseDocumentReadDecisionsIn>>;
+  };
+  return {...actual, caseDocumentReadDecisionsIn, caseDocumentReadAllowedIn: async (tx, actor, documentId) => (await caseDocumentReadDecisionsIn(tx, actor, [documentId])).get(documentId)?.effect === 'allow'};
+});
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: async (role: string) => role === 'member' }));
 vi.mock('@/db/db', () => ({
   db: new Proxy({}, {
@@ -695,7 +738,8 @@ describe('case-link aliases retain case authority throughout repository acceptan
     state.caseAuthority = { ...state.caseAuthority, canViewCase: false, canModifyDocuments: false, canUploadDocuments: false };
     expect((await append(doc.id, { intakeId: next.view.intakeId, expectedVersionNo: 1 })).status).toBe(404);
     asMember(USER); stub.caller.role = 'steward';
-    expect((await changeLabel(new Request(`https://t.test/api/documents/repository/${doc.id}`, { method: 'PATCH', body: JSON.stringify({privacyLabel: 'public_internal'}) }), {params: {id: doc.id}})).status).toBe(403);
+    // The kernel conceals a case the caller can no longer see: relabel answers exactly as the version append above does.
+    expect((await changeLabel(new Request(`https://t.test/api/documents/repository/${doc.id}`, { method: 'PATCH', body: JSON.stringify({privacyLabel: 'public_internal'}) }), {params: {id: doc.id}})).status).toBe(404);
     expect(await auditActions()).toEqual(before);
     expect((await q('SELECT version_no FROM document_versions WHERE document_id=$1 ORDER BY version_no', [doc.id])).rows).toEqual([{version_no: 1}, {version_no: 2}]);
     expect((await q('SELECT privacy_label FROM documents WHERE id=$1', [doc.id])).rows).toEqual([{privacy_label: 'team_confidential'}]);
