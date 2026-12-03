@@ -29,6 +29,10 @@ export async function buildCurrentCatalogOverlay(plan: V2Plan) {
     currentSecurity: {
       contractVersion: '1', sourcePlanDigest: hash(JSON.stringify(plan)),
       currentFunctions: projection.functions,
+      currentFunctionExecutionAttributes: projection.executionAttributes,
+      policies: projection.policies,
+      policyTables: projection.policyTables,
+      completeCompanionSource: projection.completeSource,
       approvedColumnGrants: projection.columnGrants,
       dedicatedRolePrivileges: projection.tableGrants.filter(grant => /^(nzila_auth_|ue_framework_)/.test(grant.role)),
       requiredSessionPolicy: projection.requiredSessionPolicy,

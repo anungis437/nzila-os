@@ -10,6 +10,8 @@ import { sql } from 'drizzle-orm';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { caseReadScope, getCaseActor } from '@/lib/cases/case-authorization';
 import { decideCaseCapabilitiesBatch } from '@/lib/authority/store/route-adapter';
+import { formalContinuationReadColumns,formalContinuationReadJoins } from '@/lib/cases/formal-continuation-read';
+import { isCaseMatterActive,isCaseMatterResolved,isFormalReferral,uniqueCaseMatters,type CaseMatterState } from '@/lib/cases/case-matter-state';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,21 +30,20 @@ export const GET = withApi(
       { organizationId: actor.organizationId },
       async (tx) => {
         const candidates = Array.from(await tx.execute(sql`
-          SELECT c.claim_id AS "claimId", c.status, c.priority
-          FROM claims c WHERE ${caseReadScope(actor, 'c')}
-        `)) as unknown as Array<{claimId: string; status: string; priority: string}>;
+          SELECT c.claim_id AS "claimId", c.status, c.priority,c.resolution_outcome AS "resolutionOutcome",${formalContinuationReadColumns()}
+          FROM claims c ${formalContinuationReadJoins()} WHERE ${caseReadScope(actor, 'c')}
+        `)) as unknown as Array<CaseMatterState & {claimId: string; priority: string}>;
         const decisions = await decideCaseCapabilitiesBatch(tx, { ...actor, caseIds: candidates.map(row => row.claimId) });
-        const visible = candidates.filter(row => decisions.get(row.claimId)?.['case:read'].effect === 'allow');
-        const active = (status: string) => !['resolved','closed','rejected'].includes(status);
+        const visible = uniqueCaseMatters(candidates.filter(row => decisions.get(row.claimId)?.['case:read'].effect === 'allow').map(row=>({...row,id:row.claimId})));
         const membersResult = actor.role === 'member' ? [] : await tx.execute(sql`
           SELECT count(*)::int AS "activeMembers" FROM organization_members
           WHERE organization_id = ${actor.organizationId} AND status = 'active'
         `);
         return { claims: {
-          activeClaims: visible.filter(row => active(row.status)).length,
-          pendingReviews: visible.filter(row => ['submitted','under_review'].includes(row.status)).length,
-          resolvedCases: visible.filter(row => ['resolved','closed'].includes(row.status)).length,
-          highPriorityClaims: visible.filter(row => active(row.status) && ['high','critical'].includes(row.priority)).length,
+          activeClaims: visible.filter(isCaseMatterActive).length,
+          pendingReviews: visible.filter(row => !isFormalReferral(row) && ['submitted','under_review'].includes(row.status)).length,
+          resolvedCases: visible.filter(isCaseMatterResolved).length,
+          highPriorityClaims: visible.filter(row => isCaseMatterActive(row) && ['high','critical'].includes(row.priority)).length,
         }, membersResult };
       },
     ).catch(() => { throw ApiError.internal('Dashboard statistics are unavailable'); });

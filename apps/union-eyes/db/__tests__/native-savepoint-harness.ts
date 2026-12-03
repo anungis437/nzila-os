@@ -136,8 +136,8 @@ export const savepointHarness = {
     const [{ withCanonicalRequestScope }, { canonicalMembershipRole }] = await Promise.all([
       import('@/lib/auth/canonical-request-scope'), import('@/lib/auth/canonical-membership-role')])
     return withNativeCanonicalActor(userId, organizationId, (binding) => withCanonicalRequestScope(binding, {
-      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, binding.isSystemAdmin),
-      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: binding.isSystemAdmin,
+      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, (binding.isSystemAdmin === true)),
+      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: (binding.isSystemAdmin === true),
     }, work))
   },
 

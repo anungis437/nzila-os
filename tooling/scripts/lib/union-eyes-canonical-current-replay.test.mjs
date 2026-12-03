@@ -1,0 +1,10 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {replayCanonicalCurrentIfPresent} from './union-eyes-canonical-current-replay.mjs'
+const root=new URL('../../../',import.meta.url).pathname.replace(/\/$/,'')
+const client=(responses)=>{const calls=[];return {calls,query:async sql=>{calls.push(sql);return {rows:responses.shift()??[]}}}}
+test('only actual absence permits the historical caller path',async()=>{const c=client([[{present:false}]]);assert.equal(await replayCanonicalCurrentIfPresent(c,{repoRoot:root}),null);assert.equal(c.calls.length,1);assert.ok(c.calls.every(sql=>sql.startsWith('SELECT')))})
+test('malformed presence cannot fall back to ledger creation',async()=>{for(const rows of [[],[{}],[{present:'false'}],[{present:false},{present:true}]]){const c=client([rows]);await assert.rejects(()=>replayCanonicalCurrentIfPresent(c,{repoRoot:root}),/UE_CANONICAL_RECEIPT_PRESENCE_REQUIRED/);assert.equal(c.calls.length,1)}})
+test('present canonical storage with an empty receipt refuses before transaction or ledger writes',async()=>{const c=client([[{present:true}],[]]);await assert.rejects(()=>replayCanonicalCurrentIfPresent(c,{repoRoot:root}),/UE_CANONICAL_EXISTING_RECEIPT_REQUIRED_NO_RAW_FALLBACK/);assert.equal(c.calls.length,2);assert.ok(c.calls.every(sql=>sql.startsWith('SELECT')))})
+test('an old or unknown receipt without reviewed managed proof never enters the historical path',async()=>{const c=client([[{present:true}],[{contract_version:'2.0',source_digest:'0'.repeat(64),catalog_digest:'1'.repeat(64)}]]);await assert.rejects(()=>replayCanonicalCurrentIfPresent(c,{repoRoot:root}),/UE_CANONICAL_MANAGED_FORWARD_REVIEWED_PROOF_REQUIRED_NO_RAW_FALLBACK/);assert.equal(c.calls.length,2);assert.ok(c.calls.every(sql=>sql.startsWith('SELECT')))})
+test('separate managed clients cannot move the transaction to another client',async()=>{const c=client([[{present:true}]]);await assert.rejects(()=>replayCanonicalCurrentIfPresent(c,{repoRoot:root,managedClients:{catalog:{}}}),/UE_CANONICAL_CURRENT_TRANSACTION_CLIENT_REQUIRED/);assert.equal(c.calls.length,1)})

@@ -6,7 +6,6 @@ import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
  */
 
 import { z } from "zod";
-import { randomUUID } from "node:crypto";
 import { withApi, ApiError, zUUID } from '@/lib/api/framework';
 import { withRLSContext, withSystemContext } from '@/lib/db/with-rls-context';
 import { grievances } from "@/db/schema/domains/claims/grievances";
@@ -15,12 +14,12 @@ import { persistAtomicAudit } from "@/lib/audit/atomic-audit";
 import { buildUnionEvidencePack } from '@/lib/evidence';
 import { logger } from '@/lib/logger';
 import { assignSteward } from "@/lib/services/steward-assignment";
-import { lockAssignmentScope, refreshRepresentativeWorkloads } from '@/lib/cases/assignment-capacity';
+import {prelockProductAssignmentIn, lockAssignmentScope, refreshRepresentativeWorkloads } from '@/lib/cases/assignment-capacity';
 import { AssignmentMatchingError, automaticallyAssignRepresentative } from '@/lib/cases/automatic-assignment';
 import { requireKernelCaseAction } from '@/lib/cases/case-authorization';
 import { assignPrimaryRepresentative } from "@/lib/services/case-access-service";
 import { AuthorityStoreError } from "@/lib/authority/store/executor";
-import { requestAssignmentConvergence, processAssignmentConvergence } from "@/lib/deadline-engine";
+import { processAssignmentConvergence } from "@/lib/deadline-engine";
 import {
   ErrorCode,
   standardErrorResponse,
@@ -55,13 +54,13 @@ export const PATCH = withApi(
       return standardErrorResponse(ErrorCode.VALIDATION_ERROR, "Invalid input", parsed.error.flatten());
     }
     let selectedStewardId = 'stewardId' in parsed.data ? parsed.data.stewardId : null;
-    const continuityCorrelationId = randomUUID();
 
     // The grievance check, the assignment, the caseload change, the primary-representative mirror, the case event, the audit record and the durable
     // convergence task commit together, so the assignment can never commit without a retryable record that reminders still need to converge to it.
-    let committed: { assignment: unknown; convergenceTaskId: string } | null;
+    let committed: { assignment: unknown; convergenceTaskId: string | null } | null;
     try {
       committed = await withRLSContext({ organizationId }, async (tx) => {
+        await prelockProductAssignmentIn(tx,{organizationId,userId,caseId:grievanceId,stewardProfileId:selectedStewardId,automatic:'automatic' in parsed.data});
         // Deadline management takes this parent lock before its source rows and canonical audit lock.
         // Take it before assignment/authority mutations too, so reassignment cannot invert that order
         // or commit a revocation while a deadline writer is using the previous assignment.
@@ -76,7 +75,7 @@ export const PATCH = withApi(
         await lockAssignmentScope(tx, organizationId);
 
         const automatic = 'automatic' in parsed.data
-          ? await automaticallyAssignRepresentative(tx, { userId, organizationId }, grievanceId, grievance.type) : null;
+          ? await automaticallyAssignRepresentative(tx, { userId, organizationId,caseKind:'grievance' }, grievanceId, grievance.type) : null;
         const stewardId = automatic?.stewardProfileId ?? selectedStewardId!;
         selectedStewardId = stewardId;
         const assignment = await assignSteward(organizationId, grievanceId, stewardId, tx);
@@ -84,11 +83,11 @@ export const PATCH = withApi(
 
         // The kernel decides: the officer needs case:assign authority under an adopted rule and the assignee must be an
         // eligible, conflict-free representative. A refusal throws before anything below is written.
-        const { previousUserId: previousUnionRepId } = automatic?.kernel ?? await assignPrimaryRepresentative(tx, {
+        const { previousUserId: previousUnionRepId,convergenceTaskId } = automatic?.kernel ?? await assignPrimaryRepresentative(tx, {
           organizationId,
           grievanceId,
           issuerUserId: userId,
-          assigneeUserId,
+          assigneeUserId,caseKind:'grievance',
         });
 
         // The legacy primary-representative column is kept as a compatibility mirror for readers not yet migrated to the
@@ -115,14 +114,7 @@ export const PATCH = withApi(
           details: { stewardProfileId: stewardId, stewardId: assigneeUserId, previousUnionRepId, ...(automatic ? { matching: automatic.matching } : {}) },
         });
 
-        const { taskId } = await requestAssignmentConvergence(tx, {
-          organizationId,
-          grievanceId,
-          correlationId: continuityCorrelationId,
-          previousAssigneeId: previousUnionRepId,
-          newAssigneeId: assigneeUserId,
-        });
-        return { assignment, convergenceTaskId: taskId };
+        return { assignment, convergenceTaskId };
       });
     } catch (error) {
       if (error instanceof AssignmentMatchingError) return standardErrorResponse(ErrorCode.CONFLICT, error.message);
@@ -140,7 +132,7 @@ export const PATCH = withApi(
     // The assignment above has committed under the tenant role. The follow-up read and update run as union_eyes_system: scoped 0019 denies an empty tenant
     // context, so this retry cannot see the new row on the ordinary pool. The reminder cron uses the same system principal for its sweep.
     // If this fails the request fails (reminder continuity is not guaranteed, so success is not claimed), and the durable task stays pending for that sweep.
-    await withSystemContext(() =>
+    if(convergenceTaskId) await withSystemContext(() =>
       processAssignmentConvergence(convergenceTaskId, { type: 'user', id: userId }),
     );
 

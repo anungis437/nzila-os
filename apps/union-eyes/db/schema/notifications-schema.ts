@@ -371,7 +371,10 @@ export const notificationDeliveryLog = pgTable('notification_delivery_log', {
   
   // Audit
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => ({
+  providerEventIdentity: uniqueIndex('notification_delivery_log_provider_event_uidx')
+    .on(table.externalEventId, table.event).where(sql`${table.externalEventId} IS NOT NULL`),
+}));
 
 // ============================================
 // Notification Bounces (suppression list)

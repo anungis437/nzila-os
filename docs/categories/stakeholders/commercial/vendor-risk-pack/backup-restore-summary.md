@@ -2,16 +2,11 @@
 
 Current state:
 
-- Nightly backup posture is documented.
-- 30-day retention posture is documented.
-- Restore drill evidence is still tracked as a maturity gap for Tier 1 flagships.
+- Backups are configured (managed PostgreSQL point-in-time recovery; configuration observed 2026-05-20).
+- No restore of a current backup has been measured end to end with data reconciliation. RTO and RPO are not measured.
+- There is no contractual RTO or RPO.
 
-Operational evidence source:
+Details and drill history:
 
-- reports/ops/snapshot.json
-- apps/union-eyes/maturity.json
-
-Disclosure discipline:
-
-- Backup posture is represented as active.
-- Restore certainty is represented as partial until drill evidence is published.
+- [Restore readiness summary](../../public/restore-readiness-summary.md)
+- apps/union-eyes/maturity.json (`maturity_gaps.backup_restore`)

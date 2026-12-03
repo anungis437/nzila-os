@@ -243,10 +243,35 @@ export const AUTH_MANDATORY_AUDIT_SERVICES: Record<string, { file: string; proof
   verifyEnrollment: { file: 'mfa/service.ts', proof: /await logEvent\('mfa_enrolled', \{ userId: input\.userId \}, db, true\)/ },
 }
 /**
+ * Governance lifecycle operations of the authority store (lib/authority/store/lifecycle.ts and mutations.ts), each mapped to
+ * the store functions it must reach. Every one of them records its audit row with auditAuthorityMutation on the SAME
+ * executor as its write, and the database's deferred constraint trigger (platform 0013) refuses COMMIT for any authority
+ * event no canonical audit row names. route-coverage-manifest.test.ts verifies each body still makes those calls.
+ */
+export const KERNEL_GOVERNANCE_AUDITED_CALLS: Record<string, { file: 'lifecycle.ts' | 'mutations.ts'; reaches: readonly string[] }> = {
+  draftIssuanceRule: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec'] },
+  draftDefaultIssuanceRules: { file: 'lifecycle.ts', reaches: ['draftIssuanceRule(exec'] },
+  requestRuleAdoption: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec', 'openApprovalRequest(exec'] },
+  activateIssuanceRule: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec'] },
+  retireIssuanceRule: { file: 'lifecycle.ts', reaches: ['auditAuthorityMutation(exec'] },
+  issueMandate: { file: 'lifecycle.ts', reaches: ['insertMandate(exec'] },
+  requestIssuanceApproval: { file: 'lifecycle.ts', reaches: ['openApprovalRequest(exec'] },
+  acceptInstrument: { file: 'lifecycle.ts', reaches: ['insertAcceptance(exec'] },
+  changeMandate: { file: 'lifecycle.ts', reaches: ['changeMandateState(exec'] },
+  issueDelegation: { file: 'lifecycle.ts', reaches: ['insertDelegation(exec'] },
+  revokeDelegationGoverned: { file: 'lifecycle.ts', reaches: ['revokeDelegationRow(exec'] },
+  declareOwnRecusal: { file: 'lifecycle.ts', reaches: ['insertRecusal(exec'] },
+  liftRecusal: { file: 'lifecycle.ts', reaches: ['liftRecusalRow(exec'] },
+  succeedOffice: { file: 'lifecycle.ts', reaches: ['revokeDelegationGoverned(exec', 'changeMandate(exec', 'issueMandate(exec'] },
+  recordApprovalDecision: { file: 'mutations.ts', reaches: ['auditAuthorityMutation(exec'] },
+}
+/** The store row writers the governance operations reach; each must audit on its own executor (verified by test). */
+export const KERNEL_AUDITED_WRITERS = ['insertMandate', 'changeMandateState', 'insertDelegation', 'revokeDelegation', 'insertAcceptance', 'insertRecusal', 'liftRecusalRow', 'openApprovalRequest']
+/**
  * Case-assignment mutators that go through the authority store, whose relationship writes record their audit row on the
  * same executor (mutations.ts: insertRelationship / revokeRelationship call auditAuthorityMutation). Verified by test.
  */
-export const KERNEL_AUDITED_CALLS = ['assignCase', 'reassignCase', 'revokeCaseAssignment', 'grantCaseAccessGuarded', 'revokeCaseAccessGuarded', 'assignPrimaryRepresentative']
+export const KERNEL_AUDITED_CALLS = ['assignCase', 'reassignCase', 'revokeCaseAssignment', 'grantCaseAccessGuarded', 'revokeCaseAccessGuarded', 'assignPrimaryRepresentative', ...Object.keys(KERNEL_GOVERNANCE_AUDITED_CALLS)]
 const KERNEL_AUDITED_CALL = new RegExp(`\\b(${KERNEL_AUDITED_CALLS.join('|')})\\(`)
 const AUTH_AUDITED_CALL = new RegExp(`\\b(${Object.keys(AUTH_MANDATORY_AUDIT_SERVICES).join('|')})\\(`)
 
@@ -376,7 +401,8 @@ export function scanRoutes(root: string): RouteEntry[] {
         ...(retiredMethods.length > 0 && !wholly ? { retiredMethods } : {}),
         mutating,
         guard,
-        kernel: /lib\/authority|case-access-service|lib\/documents\/(?:download-issuance|ocr-authority|intake-lifecycle)|authority\/store\/route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(/.test(source) || /\b(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(/.test(source),
+        kernel: /lib\/authority|case-access-service|lib\/documents\/(?:download-issuance|ocr-authority|intake-lifecycle)|authority\/store\/route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(/.test(source) || /\b(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(/.test(source)
+          || /\b(?:readGrievanceProcedure|recordProcedureBinding|recordProceduralFact|voidProceduralFact|computeGrievanceDeadline|resolveProceduralException|readGroupParticipants|addGroupParticipant|withdrawGroupParticipant|recordRepresentation|readRepresentationRecords|assembleHandoffPacket|listHandoffPackets)\(/.test(source),
         subordinate: (/lib\/messaging\/thread-(access|assignment|lifecycle|read-state)/.test(source)
           ? 'THREAD_POLICY'
           : /withExternalMatterResourceAuth/.test(source)

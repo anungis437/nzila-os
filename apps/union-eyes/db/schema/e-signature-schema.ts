@@ -15,7 +15,9 @@ import {
   pgEnum,
   index,
   integer,
+  check,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { organizations } from "../schema-organizations";
 
 // E-Signature provider enum
@@ -159,6 +161,8 @@ export const signatureDocuments = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => ({
+    providerAcknowledgmentCheck: check("signature_documents_provider_ack_ck",
+      sql`${table.providerAcknowledgedAt} IS NULL OR (${table.providerEnvelopeId} IS NOT NULL AND ${table.provider}::text <> 'internal')`),
     organizationIdIdx: index("signature_documents_organization_id_idx").on(
       table.organizationId
     ),

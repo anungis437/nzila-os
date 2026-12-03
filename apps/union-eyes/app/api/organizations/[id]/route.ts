@@ -1,3 +1,4 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup'
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@nzila/platform-auth/entra/server'
 import { db } from '@/db/db'
@@ -107,8 +108,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
     ? Promise.resolve(null)
     : withRLSContext({ organizationId: id }, async (tx) => rowsOf<{ total: number; active: number }>(await tx.execute(sql`SELECT
         count(*)::int AS total,
-        count(*) FILTER (WHERE status::text IN ('draft','filed','acknowledged','investigating','response_due','response_received','escalated','mediation','arbitration'))::int AS active
-        FROM grievances WHERE organization_id = ${id}`)))
+        count(*) FILTER (WHERE phase='active')::int AS active
+        FROM ${organizationCaseMatterRows(id)}`)))
   const [claimRows, childCount] = await Promise.all([readClaims, childCountOf()])
 
   if (administrative) {

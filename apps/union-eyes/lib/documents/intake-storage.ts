@@ -9,7 +9,8 @@ const DOCUMENT_BLOB_CONTAINER = process.env.AZURE_BLOB_CONTAINER ?? 'union-eyes'
 
 export const blobIntakeStorage: IntakeStorage = {
   async put(key, bytes, contentType) {
-    const stored = await putBlob(key, bytes, { contentType });
+    // An issued intake key is immutable: even a repeated server write cannot replace bytes already scanned for it.
+    const stored = await putBlob(key, bytes, { contentType, createOnly: true });
     // The store must have used the key we issued; anything else is not the identity the intake row records.
     if (stored.pathname !== key) {
       await deleteBlob(stored.pathname).catch(() => undefined);

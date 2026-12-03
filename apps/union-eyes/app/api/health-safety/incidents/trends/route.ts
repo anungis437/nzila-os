@@ -6,6 +6,8 @@
  * DEF-0B8-HS-TRENDS-ORGANIZATION-FROM-QUERY-AND-NO-PREDICATE-WHEN-ABSENT
  */
 import { withApi, ApiError } from '@/lib/api/framework'
+import { assertIncidentOrganization, INCIDENT_SCOPE, requireIncidentProgram } from '@/lib/health-safety/incident-authority'
+import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import { sql } from 'drizzle-orm'
 import { withRLSContext } from '@/lib/db/with-rls-context'
 
@@ -26,14 +28,15 @@ function getStartDateISO(period: string): string {
 
 export const GET = withApi(
   {
-    auth: { required: true, minRole: 'member' },
+    auth: { required: true },
     openapi: {
       tags: ['Health-safety'],
       summary: 'Incident trend data over time',
     },
   },
-  async ({ request, organizationId }) => {
-    if (!organizationId) throw ApiError.forbidden('Organization context required')
+  async ({ request, organizationId, userId }) => {
+    if (!organizationId || !userId) throw ApiError.forbidden('Organization context required')
+    assertIncidentOrganization(request, organizationId)
 
     const url = new URL(request.url)
     const period = url.searchParams.get('period') || '30d'
@@ -42,7 +45,9 @@ export const GET = withApi(
 
     // Use the authenticated tenant both as the explicit query predicate and as
     // the RLS transaction binding. Never read the organizationId query parameter.
-    const rows = await withRLSContext({ organizationId }, async (tx) => {
+    const rows = await withRLSContext({ organizationId, userId }, async (tx) => {
+      await requireIncidentProgram(tx)
+      await persistAtomicAudit(tx, { organizationId, userId, action: 'health_safety.incident.trends_read', resourceType: 'workplace_incidents', details: { scope: INCIDENT_SCOPE } })
       if (period === '12m') {
         return Array.from(await tx.execute(sql`
           SELECT to_char(date_trunc('month', incident_date), 'YYYY-MM-DD') AS date,
@@ -52,6 +57,7 @@ export const GET = withApi(
             COUNT(*) AS total
           FROM workplace_incidents
           WHERE organization_id = ${organizationId}
+            AND public.ue_hs_incident_authorized(organization_id,id,'case:read_third_party_restricted')
             AND status <> 'archived'
             AND incident_date >= ${startISO}::timestamptz
           GROUP BY date_trunc('month', incident_date)
@@ -66,19 +72,20 @@ export const GET = withApi(
           COUNT(*) AS total
         FROM workplace_incidents
         WHERE organization_id = ${organizationId}
-          AND status <> 'archived'
+          AND public.ue_hs_incident_authorized(organization_id,id,'case:read_third_party_restricted')
+            AND status <> 'archived'
           AND incident_date >= ${startISO}::timestamptz
         GROUP BY date_trunc('day', incident_date)
         ORDER BY date_trunc('day', incident_date) ASC
       `))
     })
 
-    return rows.map((row) => ({
+    return { scope: INCIDENT_SCOPE, points: rows.map((row) => ({
       date: String(row.date),
       minor: Number(row.minor ?? 0),
       major: Number(row.major ?? 0),
       critical: Number(row.critical ?? 0),
       total: Number(row.total ?? 0),
-    }))
+    })) }
   },
 )

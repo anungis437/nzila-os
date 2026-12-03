@@ -41,6 +41,7 @@ export function currentFunctionViolations(
   expected: unknown,
   actual: CatalogRow[],
 ): string[]
+export function currentFunctionExecutionViolations(functions: unknown, expected: unknown, actual: CatalogRow[]): string[]
 
 export function containedParentPolicyViolations(
   expected: unknown,

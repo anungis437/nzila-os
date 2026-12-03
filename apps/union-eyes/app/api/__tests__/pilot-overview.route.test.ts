@@ -4,6 +4,8 @@ import type { SQL } from 'drizzle-orm';
 
 const m = vi.hoisted(() => ({
   requireUser: vi.fn(),
+  withRLSContext: vi.fn(),
+  tenantCaseRows: null as unknown[] | null,
   hasMinRole: vi.fn(),
   isPlatformAdminUser: vi.fn(),
   resolveOrganizationAccess: vi.fn(),
@@ -61,6 +63,7 @@ vi.mock('@/lib/api/standardized-responses', () => ({
     new Response(JSON.stringify({ code, message }), { status: code === 'FORBIDDEN' ? 403 : 500 }),
 }));
 vi.mock('@/lib/logger', () => ({ logger: m.logger }));
+vi.mock('@/lib/db/with-rls-context',()=>({withRLSContext:m.withRLSContext}));
 
 async function loadRoute() {
   return import('../pilot/overview/route');
@@ -88,6 +91,11 @@ describe('pilot/overview route', () => {
     m.selectQueue = [];
     m.executeQueue = [];
     m.chainCalls = [];
+    m.tenantCaseRows = null;
+    m.withRLSContext.mockImplementation(async(context:{organizationId:string},work:(tx:unknown)=>Promise<unknown>)=>{
+      m.tenantCaseRows ??= m.executeQueue.shift() ?? [];
+      return work({execute:async()=>m.tenantCaseRows!.filter(row=>(row as {organization_id:string}).organization_id===context.organizationId)});
+    });
     m.requireUser.mockResolvedValue({ userId: 'u1', organizationId: 'platform_org' });
     m.hasMinRole.mockResolvedValue(true);
     m.isPlatformAdminUser.mockResolvedValue(false);
@@ -157,7 +165,7 @@ describe('pilot/overview route', () => {
     expect(mockDb.execute).not.toHaveBeenCalled();
   });
 
-  it('GET returns organization metrics for the page of active enrollments, with one query per figure', async () => {
+  it('GET reads each approved organization through its real tenant context and audits the page', async () => {
     m.selectQueue.push(
       [{ total: 1 }],
       [enrollmentRow('org_1', 'Org 1')],
@@ -180,7 +188,8 @@ describe('pilot/overview route', () => {
     });
     expect(json.organizations[0].milestones).toHaveLength(1);
     expect(json.pagination).toEqual({ limit: 25, offset: 0, total: 1, returned: 1 });
-    expect(mockDb.execute).toHaveBeenCalledTimes(1);
+    expect(m.withRLSContext).toHaveBeenCalledWith({organizationId:'org_1',userId:'u1'},expect.any(Function));
+    expect(mockDb.execute).not.toHaveBeenCalled();
   });
 
   it('F06 A4: attributes figures to the right organization and never reads a neighbor figures', async () => {
@@ -201,6 +210,7 @@ describe('pilot/overview route', () => {
     expect(first.milestones).toHaveLength(1);
     expect(second).toMatchObject({ organizationId: 'org_2', organizerAdoptionRate: null, memberEngagementRate: null, casesManaged: 9 });
     expect(second.milestones).toHaveLength(0);
+    expect(m.withRLSContext.mock.calls.map(([context])=>context.organizationId).sort()).toEqual(['org_1','org_2']);
   });
 
   it('F06 A4: bounds the page and records the read', async () => {

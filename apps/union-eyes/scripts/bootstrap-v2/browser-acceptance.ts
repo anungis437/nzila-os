@@ -321,6 +321,12 @@ async function uiLogin(input: {
   return (await ownedCookies(context, origin)).map((cookie) => `${cookie.name}=${cookie.value}`).join('; ')
 }
 
+/** The owning harness pins its installed browser separately; the existing CI default remains Chromium. */
+export function engineeringBrowserChannel(value: unknown = 'chromium'): 'chrome' | 'chromium' {
+  assert.ok(value === 'chromium' || value === 'chrome', 'REVIEWED_ENGINEERING_BROWSER_CHANNEL_REQUIRED')
+  return value
+}
+
 export async function runBrowserAcceptance(input: {
   origin: string
   seed: Client
@@ -328,6 +334,7 @@ export async function runBrowserAcceptance(input: {
   runtimeUrl: string
   authUrl: string
   stateDirectory: string
+  browserChannel?: 'chrome' | 'chromium'
 }): Promise<BrowserResult> {
   const result: BrowserResult = {
     status: 'FAIL', engine: null, engineVersion: null, profiles: [], setup: 'UNEXECUTED',
@@ -347,6 +354,7 @@ export async function runBrowserAcceptance(input: {
   const contexts = new Set<BrowserContext>()
   let fixture: OwnedLoadFixture
   const origin = assertOwnedLocalOrigin(input.origin)
+  const browserChannel = engineeringBrowserChannel(input.browserChannel)
   // Any other stray rejection during the browser run is recorded as a cleanup failure (the proof fails) instead of killing the
   // process before a receipt exists.
   const strayRejection = () => { result.cleanup.errors.push('UNHANDLED_BROWSER_REJECTION') }
@@ -436,7 +444,7 @@ export async function runBrowserAcceptance(input: {
     // browser therefore gets its own short, owned temporary directory, removed when this stage ends.
     browserTemp = mkdtempSync(path.join(tmpdir(), 'uev2b-'))
     browser = await playwright.chromium.launch({
-      channel: 'chromium', headless: true,
+      channel: browserChannel, headless: true,
       downloadsPath: path.join(input.stateDirectory, 'browser-downloads'),
       env: {
         HOME: input.stateDirectory, TMPDIR: browserTemp, TMP: browserTemp, TEMP: browserTemp,

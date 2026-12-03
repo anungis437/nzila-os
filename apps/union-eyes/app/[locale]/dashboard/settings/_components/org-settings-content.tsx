@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { useLocale, useTranslations } from 'next-intl';
 import { PageHeading } from '@/components/dashboard/page-heading';
@@ -95,7 +96,8 @@ function OptionsWithStored({ known, stored }: { known: { value: string; label: s
 
 export default function OrgSettingsContent() {
   const t = useTranslations();
-  const isFrench = useLocale().startsWith('fr');
+  const locale = useLocale();
+  const isFrench = locale.startsWith('fr');
   const [activeSection, setActiveSection] = useState<OrgSettingsSection>("general");
   const [hasChanges, setHasChanges] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -315,6 +317,9 @@ export default function OrgSettingsContent() {
 
   return (
     <div className="space-y-6">
+      <Link href={`/${locale}/dashboard/settings/tenant-exit`} className="inline-flex min-h-11 items-center rounded-md border px-4 text-sm">
+        {isFrench ? 'Exporter les dossiers sélectionnés (couverture partielle)' : 'Export selected case records (partial coverage)'}
+      </Link>
       {loading ? (
         <div role="status" aria-label="Loading settings" className="flex items-center justify-center py-24">
           <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />

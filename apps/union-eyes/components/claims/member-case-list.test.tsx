@@ -87,3 +87,10 @@ describe('claimsPage locale parity', () => {
     }
   })
 })
+
+it.each(['en-CA','fr-CA'] as const)('shows a truthful referral and a verified formal link in %s, never a triage link',locale=>{
+ const referred={...rows[0],status:'resolved',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-1',formalGrievanceStatus:'filed'}
+ render(<NextIntlClientProvider locale={locale} messages={locale==='en-CA'?enCA:frCA}><MemberCaseList data={[referred,{...referred,claimId:'triage-1',triageOnly:true}]} /></NextIntlClientProvider>)
+ expect(screen.getAllByText(locale==='en-CA'?'Formal grievance · Filed':'Grief formel · Déposé')).toHaveLength(2)
+ expect(screen.getAllByRole('link').filter(link=>link.getAttribute('href')===`/${locale}/dashboard/grievances/formal-1`)).toHaveLength(2)
+})

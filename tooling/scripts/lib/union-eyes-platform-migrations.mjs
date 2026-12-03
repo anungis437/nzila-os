@@ -8,9 +8,11 @@
  * apps/union-eyes/db/migrations/.
  */
 import crypto from 'node:crypto';
+import { replayCanonicalCurrentIfPresent } from './union-eyes-canonical-current-replay.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertJournalPrefix } from './union-eyes-migration-ledger.mjs';
+import { CASE_PERSON_MIGRATION_TAG, executeCasePersonIdentityMigration } from './union-eyes-case-person-migration.mjs';
 
 export function readJournalEntries(journalPath) {
   if (!fs.existsSync(journalPath)) {
@@ -82,7 +84,9 @@ export async function getPlatformMigrationStatus(client, { journalPath, migratio
  * "just apply 0005 to an existing environment") safe: it cannot replay
  * or silently bypass 0000-0004 depending on the ledger's actual state.
  */
-export async function applyPlatformMigrations(client, { journalPath, migrationsDir, onlyTags, log = () => {} }) {
+export async function applyPlatformMigrations(client, { journalPath, migrationsDir, onlyTags, casePersonIdentity, canonicalCurrent, log = () => {} }) {
+  const canonical = await replayCanonicalCurrentIfPresent(client, { repoRoot: canonicalCurrent?.repoRoot ?? path.resolve(migrationsDir, '../../../..'), ...canonicalCurrent });
+  if (canonical) return canonical;
   const entries = readJournalEntries(journalPath);
   const appliedHashes = await getAppliedHashes(client);
   await assertJournalPrefix(client, platformLedgerJournal({ journalPath, migrationsDir }));
@@ -106,6 +110,24 @@ export async function applyPlatformMigrations(client, { journalPath, migrationsD
             `Run the full scoped-migration executor (db:bootstrap) first, or apply in order.`,
         );
       }
+      continue;
+    }
+
+    if (entry.tag === CASE_PERSON_MIGRATION_TAG) {
+      if (!casePersonIdentity?.installerClient || !casePersonIdentity.repoRoot) {
+        throw new Error('CASE_PERSON_MIGRATION_RESTRICTED_EXECUTION_REQUIRED');
+      }
+      const outcome = await executeCasePersonIdentityMigration({
+        repoRoot: casePersonIdentity.repoRoot,
+        operatorClient: client,
+        installerClient: casePersonIdentity.installerClient,
+        sql,
+      });
+      if (outcome.mainCommitted) {
+        count += 1;
+        appliedTags.push(entry.tag);
+      }
+      log(`platform migration ${outcome.mainCommitted ? 'applied' : 'already applied and lease reconciled'}: ${entry.tag}`);
       continue;
     }
 
@@ -150,6 +172,8 @@ export async function verifyTagApplied(client, { journalPath, migrationsDir, tag
  * Shares drizzle.__drizzle_migrations with scoped migrations.
  */
 export async function baselinePlatformMigrations(client, { journalPath, migrationsDir, throughTags, log = () => {} }) {
+  const canonical = await replayCanonicalCurrentIfPresent(client, { repoRoot: canonicalCurrent?.repoRoot ?? path.resolve(migrationsDir, '../../../..'), ...canonicalCurrent });
+  if (canonical) return canonical;
   const entries = readJournalEntries(journalPath);
   const appliedHashes = await getAppliedHashes(client);
   await assertJournalPrefix(client, platformLedgerJournal({ journalPath, migrationsDir }));

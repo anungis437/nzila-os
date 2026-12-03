@@ -225,6 +225,33 @@ describe('SatisfactionService', () => {
       wouldRecommend: true,
     };
 
+    it('refuses an anonymous submission before reading or writing any survey', async () => {
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      await expect(submitSatisfactionRatings('s-1', 'm-1', { ...ratings, isAnonymous: true }, 'org-1'))
+        .rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      expect(mocks.mockFindFirst).not.toHaveBeenCalled();
+      expect(mocks.mockUpdate).not.toHaveBeenCalled();
+      expect(mocks.mockAudit).not.toHaveBeenCalled();
+    });
+
+    it('never silently converts a previously anonymous survey to a named response', async () => {
+      mocks.mockFindFirst.mockResolvedValue({ id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', isAnonymous: true });
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      await expect(submitSatisfactionRatings('s-1', 'm-1', ratings, 'org-1'))
+        .rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      expect(mocks.mockUpdate).not.toHaveBeenCalled();
+      expect(mocks.mockAudit).not.toHaveBeenCalled();
+    });
+
+    it('accepts an explicitly chosen named response without promising anonymity', async () => {
+      const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', isAnonymous: true };
+      mocks.mockFindFirst.mockResolvedValue(survey);
+      mocks.mockUpdate.mockReturnValueOnce(chain([{ ...survey, isAnonymous: false, status: 'completed' }]));
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      expect((await submitSatisfactionRatings('s-1', 'm-1', { ...ratings, isAnonymous: false }, 'org-1')).isAnonymous).toBe(false);
+      expect(mocks.mockAudit).toHaveBeenCalled();
+    });
+
     it('submits ratings, calculates overall score, and audits on the same transaction without the ratings', async () => {
       const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', claimId: 'c-1' };
       mocks.mockFindFirst.mockResolvedValue(survey);

@@ -1,3 +1,4 @@
+import { claimFormalContinuationSql } from '@/lib/cases/formal-continuation'
 import { sql, type SQL } from 'drizzle-orm'
 import type { CaseActor } from './case-authorization'
 import { claimIdentitySelect } from './claim-identity'
@@ -37,6 +38,7 @@ export function claimDetailQuery(actor: CaseActor, reference: string): SQL {
              c.legal_costs       AS "legalCosts",
              c.court_costs       AS "courtCosts",
              c.resolution_outcome AS "resolutionOutcome",
+             ${claimFormalContinuationSql()},
              c.resolved_at       AS "resolvedAt",
              c.progress,
              ${claimIdentitySelect(actor, true)}

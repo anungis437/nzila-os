@@ -3,7 +3,7 @@ import { CASE_HANDLER_ROLES } from './case-role-access'
 
 /** Case policy aliases; unknown organizational roles never acquire a member fallback. */
 const aliases: Record<string, CUPERole> = {
-  member: 'member', steward: 'steward', chief_steward: 'chief_steward',
+  member: 'member', clerk: 'member', steward: 'steward', chief_steward: 'chief_steward',
   health_safety_rep: 'steward', bargaining_committee: 'steward',
   business_agent: 'business_agent', officer: 'officer', admin: 'admin',
   president: 'officer', vice_president: 'officer', secretary_treasurer: 'officer',

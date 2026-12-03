@@ -1,38 +1,54 @@
-/**
- * Privacy incident (breach) management — NOT_IMPLEMENTED
- *
- * This route was previously bound to generic CRUD over
- * `dataClassificationPolicy`, i.e. platform-wide classification doctrine, not
- * privacy-incident records. A breach-management request could therefore read
- * or mutate unrelated platform policy while appearing to be an incident
- * workflow. It now fails closed.
- *
- * Capability: UE-PRIVACY-INCIDENT-WORKFLOW (state: NOT_IMPLEMENTED)
- * Platform classification policy lives at /api/compliance/data-classification-policy.
- *
- * A real implementation requires dedicated incident storage, an accountable
- * decision-maker, jurisdiction/applicable-law determination, human legal
- * review and a distinct "dispatch" step. No notification is sent from here.
- */
-import { withApi } from '@/lib/api/framework';
-import { ApiError } from '@/lib/api/errors';
-
-export const dynamic = 'force-dynamic';
-
-const MESSAGE =
-  'Privacy incident management is not implemented. Capability UE-PRIVACY-INCIDENT-WORKFLOW is NOT_IMPLEMENTED; ' +
-  'this endpoint no longer exposes classification-policy records. Refer incidents to your Privacy Officer.';
-
+/** Bounded privacy incident intake and accountable internal review. No legal timer, external dispatch or compliance certification. */
+import { z } from 'zod'
+import { withApi } from '@/lib/api/framework'
+import { withRLSContext } from '@/lib/db/with-rls-context'
+import { incidentInput } from '@/lib/operations/control-contract'
+import {
+  createOperationalIncident,
+  listOperationalIncidents,
+} from '@/lib/operations/incident-control'
+import {
+  operationalApiError,
+  assertOperationalRequestOrganization,
+} from '@/lib/operations/control-api'
+export const dynamic = 'force-dynamic'
+const intake = incidentInput
+  .omit({ kind: true })
+  .extend({ kind: z.literal('privacy').optional() })
+  .strict()
 export const GET = withApi(
-  { auth: { required: true }, openapi: { tags: ['Compliance'], summary: 'Privacy incidents — NOT_IMPLEMENTED (HTTP 501)' } },
-  async () => {
-    throw ApiError.notImplemented(MESSAGE);
+  {
+    auth: { required: true, minRole: 'president' },
+    openapi: {
+      tags: ['Privacy'],
+      summary: 'Internal privacy incidents and unresolved manual review state',
+    },
   },
-);
-
+  async ({ request, userId, organizationId }) => {
+    assertOperationalRequestOrganization(request, organizationId)
+    return withRLSContext({ organizationId }, (tx) =>
+      listOperationalIncidents(tx, { userId: userId!, organizationId: organizationId! }, 'privacy'),
+    ).catch(operationalApiError)
+  },
+)
 export const POST = withApi(
-  { auth: { required: true }, openapi: { tags: ['Compliance'], summary: 'Privacy incidents — NOT_IMPLEMENTED (HTTP 501)' } },
-  async () => {
-    throw ApiError.notImplemented(MESSAGE);
+  {
+    auth: { required: true, minRole: 'president' },
+    body: intake,
+    successStatus: 201,
+    openapi: {
+      tags: ['Privacy'],
+      summary: 'Record a privacy incident for accountable manual review',
+    },
   },
-);
+  async ({ request, userId, organizationId, body }) => {
+    assertOperationalRequestOrganization(request, organizationId)
+    return withRLSContext({ organizationId }, (tx) =>
+      createOperationalIncident(
+        tx,
+        { userId: userId!, organizationId: organizationId! },
+        { ...body, kind: 'privacy' },
+      ),
+    ).catch(operationalApiError)
+  },
+)

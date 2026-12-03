@@ -27,6 +27,9 @@ export interface CaseListRow {
   complexityScore?: number | string | null;
   claimAmount: number | string | null;
   resolutionOutcome: string | null;
+  formalGrievanceId?: string | null;
+  formalGrievanceStatus?: string | null;
+  formalResolvedAt?: Date | null;
   resolvedAt: Date | null;
   progress: number | null;
   memberName: string | null;
@@ -51,7 +54,7 @@ const MEMBER_LIST_FIELDS = [
   'claimId', 'claimNumber', 'organizationId', 'memberId', 'isAnonymous', 'claimType',
   'status', 'priority', 'incidentDate', 'location', 'description', 'desiredOutcome',
   'filedDate', 'createdAt', 'updatedAt', 'assignedTo', 'assignedAt', 'claimAmount',
-  'resolutionOutcome', 'resolvedAt', 'progress', 'memberName', 'memberEmail', 'assignedToName',
+  'resolutionOutcome', 'formalGrievanceId', 'formalGrievanceStatus', 'formalResolvedAt', 'resolvedAt', 'progress', 'memberName', 'memberEmail', 'assignedToName',
 ] as const satisfies readonly (keyof CaseListRow)[];
 export function memberCaseListView(row: CaseListRow): CaseListRow {
   return Object.fromEntries(MEMBER_LIST_FIELDS.map(key => [key, row[key]])) as unknown as CaseListRow;

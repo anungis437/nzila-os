@@ -2,7 +2,7 @@
  * Representation Protocol Admin API
  *
  * GET  /api/admin/representation-protocol  — Read the current protocol
- * PUT  /api/admin/representation-protocol  — Save (upsert) the protocol as pending approval
+ * PUT  /api/admin/representation-protocol  — Save the protocol as a NEW version pending approval (the approved version stays in force)
  * POST /api/admin/representation-protocol  — Approve the pending protocol (must not be its author)
  */
 
@@ -15,6 +15,7 @@ import {
   saveRepresentationProtocol,
   approveRepresentationProtocol,
   submitLegacyRepresentationProtocolForApproval,
+  representationProtocolVersions,
 } from "@/lib/representation/protocol-service";
 import {
   ErrorCode,
@@ -69,6 +70,7 @@ export const GET = withApi(
 
   const resolution = await resolveRepresentationProtocol(organizationId);
   const protocol = resolution.protocol;
+  const versions = await representationProtocolVersions(organizationId);
 
   logApiAuditEvent({
     timestamp: new Date().toISOString(),
@@ -89,6 +91,7 @@ export const GET = withApi(
       reason: resolution.executable ? null : resolution.reason,
       approval: protocol.approval ?? null,
     },
+    versions,
   });
   },
 );
@@ -123,7 +126,7 @@ export const PUT = withApi(
     );
   }
 
-  await saveRepresentationProtocol(organizationId, parsed.data.protocol, userId);
+  const saved = await saveRepresentationProtocol(organizationId, parsed.data.protocol, userId);
 
   logApiAuditEvent({
     timestamp: new Date().toISOString(),
@@ -140,7 +143,9 @@ export const PUT = withApi(
   return NextResponse.json({
     ok: true,
     protocol: parsed.data.protocol,
+    // This version awaits approval; any previously approved version stays in force until it is approved.
     execution: { status: "pending_approval", executable: false },
+    version: saved,
   });
   },
 );

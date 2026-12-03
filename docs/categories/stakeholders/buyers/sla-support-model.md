@@ -2,7 +2,9 @@
 
 > Defines service-level commitments, support tiers, and incident response expectations for Nzila pilot and commercial engagements.
 >
-> Updated: 2026-04-17 · Status: Pilot-phase commitments (pre-GA)
+> Updated: 2026-11-29 · Status: **non-contractual targets** (pre-GA)
+>
+> There is no contractual SLA for Union Eyes. The figures below are internal targets, not commitments, and have not been measured. Binding service levels exist only in a signed agreement. Several figures here disagree with the trust center (first response for the most severe incidents: 2 h here vs 1 h; maintenance window: Saturday 02:00–06:00 here vs Sunday 02:00–04:00) and the security-incident notification period differs between the trust center (24 h) and the DPA template (72 h). Each of these is pending confirmation; see [trust-center/09-contact-and-sla.md](../commercial/trust-center/09-contact-and-sla.md).
 
 ---
 
@@ -17,7 +19,7 @@
 
 ## 2. Pilot-Phase SLA Commitments
 
-During the pilot phase, Nzila commits to the following response and resolution targets for **staging environment** issues:
+During the pilot phase, Nzila aims for the following response and resolution targets (non-contractual) for **staging environment** issues:
 
 | Priority | Description | First Response | Target Resolution |
 |----------|-------------|----------------|-------------------|

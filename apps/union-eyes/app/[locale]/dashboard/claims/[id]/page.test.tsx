@@ -7,13 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 
-const h = vi.hoisted(() => ({ trackCaseViewed: vi.fn() }))
+const h = vi.hoisted(() => ({ trackCaseViewed: vi.fn(), procedure: vi.fn() }))
 
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'en-CA' }))
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'claim-1' }), useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/lib/hooks/use-pilot-tracking', () => ({ usePilotTracking: () => ({ trackCaseViewed: h.trackCaseViewed }) }))
 vi.mock('@/components/file-upload', () => ({ FileUpload: () => null }))
 vi.mock('@/components/claims/case-deadlines', () => ({ CaseDeadlines: () => null }))
+
+vi.mock('@/lib/hooks/use-organization', () => ({ useOrganizationId: () => 'bound-org' }))
+vi.mock('@/components/procedure/case-procedure-console', () => ({ CaseProcedureConsole: (props: unknown) => { h.procedure(props); return null } }))
 
 import ClaimDetailPage from './page'
 
@@ -43,6 +46,7 @@ const zone = process.env.TZ
 beforeEach(() => {
   fetchMock.mockReset()
   h.trackCaseViewed.mockReset()
+  h.procedure.mockReset()
   vi.stubGlobal('fetch', fetchMock)
 })
 
@@ -54,6 +58,12 @@ afterEach(() => {
 })
 
 describe('ClaimDetailPage', () => {
+  it('mounts the private procedure probe with the server public ID and explicit primary namespace', async () => {
+    routes({ claim: wrapped({ data: { ...claim, claimId: 'aaaaaaaa-0000-4000-8000-000000000001' } }), timeline: wrapped({ data: [] }) })
+    render(<ClaimDetailPage />); await screen.findByText('CASE-2026-0042')
+    expect(h.procedure).toHaveBeenCalledWith(expect.objectContaining({ caseId: 'aaaaaaaa-0000-4000-8000-000000000001', caseKind: 'claim', organizationId: 'bound-org', initialAccessProbe: true }))
+  })
+
   it('shows the case and its activity, each found under data.data', async () => {
     routes({ claim: wrapped({ data: claim }), timeline: wrapped({ data: [{ id: 'a1', timestamp: '2026-03-01T00:00:00Z', description: 'Assigned to a steward' }] }) })
     render(<ClaimDetailPage />)

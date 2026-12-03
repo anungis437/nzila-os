@@ -34,7 +34,7 @@ export function escapeCSVValue(value: string | number | null | undefined): strin
   // CSV injection prevention: neutralize formulas
   const firstChar = str.charAt(0);
   const dangerousChars = ['=', '+', '-', '@', '\t', '\r'];
-  let safe = dangerousChars.includes(firstChar) ? `'${str}` : str;
+  let safe = dangerousChars.includes(firstChar) || /^[\u0000-\u0020]*[=+@-]/.test(str) ? `'${str}` : str;
 
   // Escape quotes and wrap if needed
   if (safe.includes('"') || safe.includes(',') || safe.includes('\n') || safe.includes('\r')) {

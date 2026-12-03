@@ -84,21 +84,13 @@ describe('claims-queries', () => {
     expect(await q.getClaimById('c1', 'org')).toEqual({ claimId: 'c1' });
   });
 
-  it('updateClaimStatus returns updated + records update (with and without notes)', async () => {
-    push([{ claimId: 'c1', status: 'resolved' }], []);
-    expect(await q.updateClaimStatus('c1', 'resolved', 'u1', 'org', 'note')).toEqual({ claimId: 'c1', status: 'resolved' });
-    push([{ claimId: 'c1', status: 'closed' }], []);
-    expect(await q.updateClaimStatus('c1', 'closed', 'u1', 'org')).toEqual({ claimId: 'c1', status: 'closed' });
-  });
-
-  it('updateClaimStatus rethrows on error', async () => {
-    push(new Error('fail'));
-    await expect(q.updateClaimStatus('c1', 'resolved', 'u1', 'org')).rejects.toThrow('Failed to update claim status');
-  });
-
-  it('assignClaim returns updated + records assignment', async () => {
-    push([{ claimId: 'c1', assignedTo: 'u2' }], []);
-    expect(await q.assignClaim('c1', 'u2', 'u1', 'org')).toEqual({ claimId: 'c1', assignedTo: 'u2' });
+  it('refuses obsolete direct status and assignment commands before any database operation', async () => {
+    const tx = makeTx();
+    for (const call of [
+      () => q.updateClaimStatus('c1', 'resolved', 'u1', 'org', 'note', tx as never),
+      () => q.assignClaim('c1', 'u2', 'u1', 'org', tx as never),
+    ]) await expect(call()).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    expect(tx.execute).not.toHaveBeenCalled(); expect(mocks.queue).toHaveLength(0);
   });
 
   it('getClaimsAssignedToUser returns claims / throws when org missing', async () => {
@@ -136,9 +128,9 @@ describe('claims-queries', () => {
     expect(await q.addClaimUpdate('c1', 'msg', 'u1', 'status_change')).toEqual({ id: 'u2', claimId: 'c1' });
   });
 
-  it('deleteClaim soft-closes and returns claim', async () => {
-    push([{ claimId: 'c1', status: 'closed' }]);
-    expect(await q.deleteClaim('c1')).toEqual({ claimId: 'c1', status: 'closed' });
+  it('retains cases instead of disguising deletion as an unauthorized close', async () => {
+    await expect(q.deleteClaim('c1')).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    expect(mocks.queue).toHaveLength(0);
   });
 
   it('honors injected tx (if-branch)', async () => {

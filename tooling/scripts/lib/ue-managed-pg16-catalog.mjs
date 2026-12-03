@@ -8,6 +8,7 @@ export const MANAGED_PG16_LOGIN_TARGETS = Object.freeze({
   ue_staging_auth_system: 'nzila_auth_system_gateway',
 })
 const operatorName = 'uev2admin'
+const bootstrapName = 'azuresu'
 const verifiedProofs = new WeakSet()
 const stable = (value) => JSON.stringify(sortKeys(value))
 function sortKeys(value) {
@@ -45,6 +46,50 @@ function uniqueObjects(objects) {
   return result
 }
 
+/** Pure source projection only. This does not observe or qualify a database. */
+function managedMembershipSource(reference, phase) {
+  assert(['RESTORE_OPEN', 'FINAL'].includes(phase), 'MANAGED_PROFILE_PHASE_REQUIRED')
+  const roles = reference.filter((o) => o.kind === 'role').map((o) => o.id)
+  assert(
+    roles.includes('ue_v2_owner') &&
+      Object.values(MANAGED_PG16_LOGIN_TARGETS).every((r) => roles.includes(r)),
+    'CANONICAL_ROLE_REFERENCE_INCOMPLETE',
+  )
+  assert.equal(new Set(roles).size, roles.length, 'DUPLICATE_CANONICAL_ROLE')
+  const referenceMemberships = reference.filter((o) => o.kind === 'role_membership')
+  assert(
+    referenceMemberships.every((o) => o.definition.grantor === 'postgres'),
+    'UNRECOGNIZED_REFERENCE_GRANTOR',
+  )
+  const expectedMemberships = referenceMemberships.map((o) =>
+    catalogEdge({ ...o.definition, grantor: operatorName }),
+  )
+  expectedMemberships.push(
+    ...roles.map((role) =>
+      catalogEdge(edge(role, operatorName, bootstrapName, true, false, false)),
+    ),
+  )
+  expectedMemberships.push(
+    ...Object.entries(MANAGED_PG16_LOGIN_TARGETS).map(([login, role]) =>
+      catalogEdge(edge(role, login, operatorName, false, false, true)),
+    ),
+  )
+  if (phase === 'RESTORE_OPEN')
+    expectedMemberships.push(
+      catalogEdge(edge('ue_v2_owner', operatorName, operatorName, false, false, true)),
+    )
+  return {roles, expectedMemberships}
+}
+
+/** The same closed topology used by native managed qualification. Source
+ * predecessor assembly cannot substitute graph observations from a target. */
+export function projectManagedPg16SourceCatalog(reference, phase = 'FINAL') {
+  const {expectedMemberships} = managedMembershipSource(reference, phase)
+  let next = 0
+  const original = reference.map(o => o.kind === 'role_membership' ? expectedMemberships[next++] : o)
+  return structuredClone([...original, ...expectedMemberships.slice(next)])
+}
+
 /**
  * Read-only comparison of canonically normalized catalogs. The reference must
  * come from the hash-checked local export; actual rows must come from native
@@ -68,38 +113,10 @@ export function qualifyManagedPg16Catalog({
   assert.equal(operator.superuser, false, 'MANAGED_OPERATOR_MUST_NOT_BE_SUPERUSER')
   for (const flag of ['login', 'createdb', 'createrole'])
     assert.equal(operator[flag], true, `MANAGED_OPERATOR_ATTRIBUTE:${flag}`)
-  assert.equal(bootstrap.name, 'azuresu', 'UNRECOGNIZED_BOOTSTRAP_GRANTOR')
+  assert.equal(bootstrap.name, bootstrapName, 'UNRECOGNIZED_BOOTSTRAP_GRANTOR')
   assert.equal(bootstrap.superuser, true, 'BOOTSTRAP_GRANTOR_NOT_SUPERUSER')
 
-  const roles = reference.filter((o) => o.kind === 'role').map((o) => o.id)
-  assert(
-    roles.includes('ue_v2_owner') &&
-      Object.values(MANAGED_PG16_LOGIN_TARGETS).every((r) => roles.includes(r)),
-    'CANONICAL_ROLE_REFERENCE_INCOMPLETE',
-  )
-  assert.equal(new Set(roles).size, roles.length, 'DUPLICATE_CANONICAL_ROLE')
-  const referenceMemberships = reference.filter((o) => o.kind === 'role_membership')
-  assert(
-    referenceMemberships.every((o) => o.definition.grantor === 'postgres'),
-    'UNRECOGNIZED_REFERENCE_GRANTOR',
-  )
-  const expectedMemberships = referenceMemberships.map((o) =>
-    catalogEdge({ ...o.definition, grantor: operatorName }),
-  )
-  expectedMemberships.push(
-    ...roles.map((role) =>
-      catalogEdge(edge(role, operatorName, bootstrap.name, true, false, false)),
-    ),
-  )
-  expectedMemberships.push(
-    ...Object.entries(MANAGED_PG16_LOGIN_TARGETS).map(([login, role]) =>
-      catalogEdge(edge(role, login, operatorName, false, false, true)),
-    ),
-  )
-  if (phase === 'RESTORE_OPEN')
-    expectedMemberships.push(
-      catalogEdge(edge('ue_v2_owner', operatorName, operatorName, false, false, true)),
-    )
+  const {roles, expectedMemberships} = managedMembershipSource(reference, phase)
   // Compare arrays, not a map keyed by role/member: PG16 permits different
   // grantors on the same pair, and dropping one would hide an escalation.
   assert.deepEqual(

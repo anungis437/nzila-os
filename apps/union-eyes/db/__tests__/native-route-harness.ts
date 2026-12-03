@@ -136,8 +136,8 @@ export const harness = {
     const [{ withCanonicalRequestScope }, { canonicalMembershipRole }] = await Promise.all([
       import('@/lib/auth/canonical-request-scope'), import('@/lib/auth/canonical-membership-role')])
     return withNativeCanonicalActor(userId, organizationId, (binding) => withCanonicalRequestScope(binding, {
-      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, binding.isSystemAdmin),
-      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: binding.isSystemAdmin,
+      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, (binding.isSystemAdmin === true)),
+      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: (binding.isSystemAdmin === true),
     }, () => callers.run({ userId }, work)))
   },
 
@@ -296,7 +296,7 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         import('@/lib/auth/canonical-request-scope'), import('@/lib/auth/canonical-membership-role')])
       return withNativeCanonicalActor(userId, organizationId, async (binding) => {
         let role: ReturnType<typeof canonicalMembershipRole>
-        try { role = canonicalMembershipRole(binding.role, binding.isSystemAdmin) }
+        try { role = canonicalMembershipRole(binding.role, (binding.isSystemAdmin === true)) }
         catch {
           // Production's binder refuses an ordinary membership that carries an elevated platform role (ROLE_REQUIRED): no request scope.
           const { ApiError } = await import('@/lib/api/errors')
@@ -305,7 +305,7 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         return withCanonicalRequestScope(binding, {
         userId: binding.userId, organizationId: binding.organizationId,
         role,
-        email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: binding.isSystemAdmin,
+        email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: (binding.isSystemAdmin === true),
       }, () => callers.run({ userId }, handle))
       })
     }

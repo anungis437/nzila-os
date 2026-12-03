@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import type { ClaimRow } from '@/components/claims/claim-row';
 import { claimLabelKey, useClaimLabels } from '@/components/claims/claim-labels';
+import { caseContinuationLabel, verifiedContinuationId } from '@/lib/cases/case-matter-state';
 
 export { claimLabelKey };
 
@@ -20,6 +21,8 @@ export function MemberCaseList({ data }: { data: ClaimRow[] }) {
 
   const href = (claim: ClaimRow) => `/${locale}/dashboard/claims/${encodeURIComponent(claim.claimId)}`;
   const submitted = (claim: ClaimRow) => (Number.isNaN(claim.createdAt.getTime()) ? '' : dateFormat.format(claim.createdAt));
+  const formalHref = (claim: ClaimRow) => { const id = verifiedContinuationId(claim); return !claim.triageOnly && id ? `/${locale}/dashboard/grievances/${encodeURIComponent(id)}` : null; };
+  const formalLabel = locale.startsWith('fr') ? 'Ouvrir le grief formel' : 'Open formal grievance';
   const number = (claim: ClaimRow) => claim.claimNumber ?? '—';
   const type = (claim: ClaimRow) => (claim.claimType === null ? '—' : typeLabel(claim.claimType));
 
@@ -41,7 +44,7 @@ export function MemberCaseList({ data }: { data: ClaimRow[] }) {
             <tr key={claim.claimId} className="border-b last:border-0">
               <td className="py-3 pr-4 font-medium">{number(claim)}</td>
               <td className="py-3 pr-4">{type(claim)}</td>
-              <td className="py-3 pr-4"><Badge variant="secondary">{statusLabel(claim.status)}</Badge></td>
+              <td className="py-3 pr-4"><Badge variant="secondary">{(claim.triageOnly ? null : caseContinuationLabel(claim, locale)) ?? statusLabel(claim.status)}</Badge></td>
               <td className="py-3 pr-4">{priorityLabel(claim.priority)}</td>
               <td className="py-3 pr-4 whitespace-nowrap">{submitted(claim)}</td>
               <td className="py-3 text-right">
@@ -52,6 +55,7 @@ export function MemberCaseList({ data }: { data: ClaimRow[] }) {
                 >
                   {page('viewCase')}
                 </Link>
+                {formalHref(claim) && <Link className="ml-3 font-medium text-primary underline" href={formalHref(claim)!}>{formalLabel}</Link>}
               </td>
             </tr>
           ))}
@@ -64,13 +68,14 @@ export function MemberCaseList({ data }: { data: ClaimRow[] }) {
             <Link className="block" href={href(claim)}>
               <div className="flex items-start justify-between gap-3">
                 <span className="font-medium">{number(claim)}</span>
-                <Badge variant="secondary">{statusLabel(claim.status)}</Badge>
+                <Badge variant="secondary">{(claim.triageOnly ? null : caseContinuationLabel(claim, locale)) ?? statusLabel(claim.status)}</Badge>
               </div>
               <p className="mt-1 text-sm">{type(claim)}</p>
               <p className="mt-2 text-xs text-muted-foreground">
                 {page('columnPriority')}: {priorityLabel(claim.priority)} · {page('columnSubmitted')}: {submitted(claim)}
               </p>
             </Link>
+            {formalHref(claim) && <Link className="mt-2 inline-block text-sm font-medium text-primary underline" href={formalHref(claim)!}>{formalLabel}</Link>}
           </li>
         ))}
       </ul>

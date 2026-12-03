@@ -1,0 +1,2585 @@
+{
+  "lineage": "PRESERVING_0117_SOURCE_PREDECESSORS_NOT_CURRENT_AUTHORITY",
+  "parentPlanSha256": "d7690339ee83fa89065957b3128d35a48817fef8d6a0e175d688c57d6b027212",
+  "post113LoaderSha256": "7d4ebee808f73940befa7c6b36d35038071ef0ac0c50ab361ba8484125aa0701",
+  "optional112Signature": "public.ue_packet_receipt_authorized(uuid,uuid,uuid,uuid,text,uuid)",
+  "functions": [
+    {
+      "schema": "public",
+      "name": "notification_delivery_log_provider_owner_v2",
+      "signature": "public.notification_delivery_log_provider_owner_v2()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "ceadb3cfb041d17b1b243169187c4f142c57dbff964079e11fb3bceef783719e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_assignee_authorized",
+      "signature": "public.ue_case_assignee_authorized(text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "a556ae1309344096aff09cc3cd6192390794ea1b19772cdb9b40a9057f66777f",
+      "language": "sql",
+      "volatility": "s",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "target_user_id",
+        "row_org"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_domain_authorized",
+      "signature": "public.ue_case_domain_authorized(uuid,uuid,text)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "3fc130d47c93249672ea9c73ba41546088d4bceee5776ebb15d12a8fded938d0",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "target_case_id",
+        "requested_action"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_domain_row_current",
+      "signature": "public.ue_case_domain_row_current(xid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "4c8b95f65928162a5ddc571447f4ebd2807d613e1cb4b22ad49f8602ab8a1334",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_xmin"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "xid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_scope_amendment_authorized",
+      "signature": "public.ue_case_scope_amendment_authorized(uuid,uuid,uuid)",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "16c4fe04f70c28a5f526bf13b9d0852bc89dd906cfab776b871de0d4b779d3b7",
+      "language": "sql",
+      "volatility": "s",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "row_case",
+        "rule_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_system",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_scope_audit_guard",
+      "signature": "public.ue_case_scope_audit_guard()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "b4c9156f6837e5705aab7adc401f9e75da8883f41f2d66e95e42d3f10d0627cf",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_scope_draft_authorized",
+      "signature": "public.ue_case_scope_draft_authorized(uuid,uuid)",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "036ada75140ce1f24eed05d5bf9cdf029887840655007b8b553b0ac0d9848210",
+      "language": "sql",
+      "volatility": "s",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "row_case"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_system",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_scope_guard",
+      "signature": "public.ue_case_scope_guard()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "4ea30543fb660f11e72d15c410ebd85e8f412617bda4620055ef4529969193cf",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_case_scope_parent_subject_guard",
+      "signature": "public.ue_case_scope_parent_subject_guard()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "a1be87c5acb94f239ac45b5c7b4b1dd18ccbac186fac010a1539b05fde09c91b",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_check_case_history_audit",
+      "signature": "public.ue_check_case_history_audit()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "1a3f11dcbe9553e9dc7aea2e4f71fbb81e431777fe4236e182bbfef0f1ebffa8",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_check_claim_journal_audit",
+      "signature": "public.ue_check_claim_journal_audit()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "c01993bf93573b832e5a5ea4bd2d02ab1d4dab9147635e0eb0289eaf862fae82",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_check_grievance_transition_audit",
+      "signature": "public.ue_check_grievance_transition_audit()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "47baa36836e7ddc1b16a08f96033e48d78f5d73b3def8f6850664d6d4dd80d3b",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_claims_record_status_transition",
+      "signature": "public.ue_claims_record_status_transition()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "319d9688e392018a93ed6fe5fc6455a9823257715addb650c0a295e716e50197",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_claims_stamp_status_changed",
+      "signature": "public.ue_claims_stamp_status_changed()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "7a8b2beb5a7518b08e3b3fab5dd21a74d847a699bd0a874957e6be1ce238abae",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_conversation_assignee_authorized",
+      "signature": "public.ue_conversation_assignee_authorized(text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "eb9387f5c1884fec11e9117dac8fcb9341299077bedc2d0ae8190b35cf1820a3",
+      "language": "sql",
+      "volatility": "s",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "target_user_id",
+        "row_org"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "public",
+      "name": "ue_deadline_recipient_candidates",
+      "signature": "public.ue_deadline_recipient_candidates(uuid,text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "cc8a850ed7ed27bcdc6f4f18b37836da4a7b69a95c6235d4f0579d023cb5d44e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "target_org",
+        "source_kind",
+        "source_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_system",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_deadline_reminder_context",
+      "signature": "public.ue_deadline_reminder_context(uuid,text)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "2bab34148411103c0b15d926ca6f2e12b1e240c3e109977cbfd7e5b9d4a070b2",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "reminder_id",
+        "capability"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_system",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_append_audit",
+      "signature": "public.ue_external_append_audit(uuid,text,uuid,jsonb)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "908df4cec5e10f7552e616025f954fbbee5ffcae140ce92aebbce0c9e77890d0",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "void",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "event_action",
+        "resource_id",
+        "event_details"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "text",
+        "uuid",
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_approval_valid",
+      "signature": "public.ue_external_approval_valid(uuid,uuid,text,uuid,text,text,integer)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "8acf598517d31e12e10c9e91005796b8ce73b6eefefed298f7de6a4441597d60",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "request_id",
+        "expected_subject_type",
+        "expected_subject_id",
+        "proposer",
+        "author",
+        "minimum_votes"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "text",
+        "uuid",
+        "text",
+        "text",
+        "integer"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_authority_event_valid",
+      "signature": "public.ue_external_authority_event_valid(uuid,text,uuid,text,jsonb,jsonb)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "de6355bdddc572f7a22b86f997aabe464c341497842bfb8e204ff9fee44ad243",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "target_source_table",
+        "target_source_id",
+        "target_operation",
+        "expected_after",
+        "expected_before"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "text",
+        "uuid",
+        "text",
+        "jsonb",
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_authorizer_live_v1",
+      "signature": "public.ue_external_authorizer_live_v1(uuid,uuid,text)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "3d2637492208380dcb34123bde83592861a0d89b37513ec8da5c328779507d5d",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "target_org",
+        "approved_request_id",
+        "authorizer_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_authorizer_scope_v1",
+      "signature": "public.ue_external_authorizer_scope_v1(uuid,uuid,text)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "bf487cebf775d4e1a11dacb611ebc1f940e999c917f7110e2bc5642500b17aad",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "target_org",
+        "approved_request_id",
+        "authorizer_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_guard_approval",
+      "signature": "public.ue_external_guard_approval()",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "570cc40a20fbf9e0615d90e83bf9b804fe2133fd1d10d8d499d5c9f8b91ee20e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_guard_legacy",
+      "signature": "public.ue_external_guard_legacy()",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "a554f7fe050bc57fa870a9bede3c377d79b7f8e25fad275020e5ccb1a42e479f",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_guard_record",
+      "signature": "public.ue_external_guard_record()",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "d0469267618f7ed67338fbe45060a33235a1b0c39fdfe0bf2e03a88b3beab45e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_institution_valid",
+      "signature": "public.ue_external_institution_valid(jsonb,boolean)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "441c20401bba1004802da0db1ad9cec705bbd5bcaf3217e6edddac7726500c5e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "p",
+        "live_membership"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb",
+        "boolean"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_lock_institution",
+      "signature": "public.ue_external_lock_institution()",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "e99248c72e2e00fd81c7f1ee9efb6e239403150d53813128914559f5274675d4",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_lock_source",
+      "signature": "public.ue_external_lock_source()",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "33ae4cb64ddd866713e84c6db77a102892175aa61762c7b036234f8047bf23cb",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_member_consent_v1",
+      "signature": "public.ue_external_member_consent_v1(jsonb,text)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "b3bb172e5f5aa38a01823d53c15da0f18f1f61136686f2e294ec168fca04f8f9",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "uuid",
+      "returnsSet": false,
+      "argumentNames": [
+        "binding",
+        "wording"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_office_valid",
+      "signature": "public.ue_external_office_valid(uuid,uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "07b1bccd2c33055bf55d856e479f34abe022631d2dd1b2b2c1de9a02daa266fa",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "case_id",
+        "person",
+        "power",
+        "authorized_at",
+        "until_at",
+        "live_membership"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "text",
+        "text",
+        "timestamp with time zone",
+        "timestamp with time zone",
+        "boolean"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_payload_valid",
+      "signature": "public.ue_external_payload_valid(jsonb)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "ff8bdd1905312f5fefa1ebe3e47dd548e5bdfe393a42dcbe220de93dce829588",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "p"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_qualify_read_v1",
+      "signature": "public.ue_external_qualify_read_v1(jsonb,uuid)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "1b107a66690c96e1bc0bd3721ac0a8badba8f987aa88c78140173edd0b2e7e1e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "uuid",
+      "returnsSet": false,
+      "argumentNames": [
+        "binding",
+        "member_consent"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_read_json",
+      "signature": "public.ue_external_read_json(jsonb)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "258335f8379655160e77fe6aeec81059619583dd2e710c69ded2c8cd52a602b6",
+      "language": "plpgsql",
+      "volatility": "i",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "text",
+      "returnsSet": false,
+      "argumentNames": [
+        "value"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_resource_read_v1",
+      "signature": "public.ue_external_resource_read_v1(uuid,uuid,uuid,text,text,jsonb)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "0a1c0df4e31579d2391289848ea8c386bd8e8a2b5e50e177ac85d1bc742e895a",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": true,
+      "argumentNames": [
+        "row_org",
+        "case_id",
+        "document_id",
+        "requested_operation",
+        "expected_hash",
+        "receipt",
+        "payload"
+      ],
+      "argumentModes": [
+        "i",
+        "i",
+        "i",
+        "i",
+        "i",
+        "i",
+        "t"
+      ],
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "uuid",
+        "text",
+        "text",
+        "jsonb",
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 1000,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_revoke_read_v1",
+      "signature": "public.ue_external_revoke_read_v1(text,uuid)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "1da1428a96f8633b3f09183fd0bcfe3cc9f21b74326e24260da4c46db58407cc",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "uuid",
+      "returnsSet": false,
+      "argumentNames": [
+        "record_kind",
+        "record_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_external_sources_match",
+      "signature": "public.ue_external_sources_match(jsonb)",
+      "owner": "ue_external_read_reader",
+      "bodyDigest": "239f29c517cee6146a30894b0ed3f27181b5648c9329039683d5427a952ece9f",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "p"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_guard_case_closure_write",
+      "signature": "public.ue_guard_case_closure_write()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "05e20e03c716511c987cbbd21dfa1f342f5eec63ed24706b55745bb559302089",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_guard_case_disclosure_write",
+      "signature": "public.ue_guard_case_disclosure_write()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "d4c369bcf35d9aae0dde144c828ba67357954dcd176b6a0ba482f3e858009036",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_guard_claim_journal_immutable",
+      "signature": "public.ue_guard_claim_journal_immutable()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "84d48542bceeea0c1187a8f7ae68643e6e08bcb8609dc83eba521ae992c17446",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_guard_deadline_reminder_capability",
+      "signature": "public.ue_guard_deadline_reminder_capability()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "aa166eeebe6846f8f8e32184c89fa60debc4bac1b8e0ba3e7b83d246d71bfe74",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_issue_deadline_reminder",
+      "signature": "public.ue_issue_deadline_reminder(uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "8c463816a934e99a114a110e325522cf10c604e8dfaf867333dd6d7532185006",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "reminder_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_system",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_issue_queued_case_mail",
+      "signature": "public.ue_issue_queued_case_mail(uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "68dd09050cb12a06ed13be27d86b3287ecbc8feb0c88b2346ec1d205f14d4f8f",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "queue_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "public",
+      "name": "ue_load_deadline_reminder",
+      "signature": "public.ue_load_deadline_reminder(uuid,jsonb,boolean)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "7d4ebee808f73940befa7c6b36d35038071ef0ac0c50ab361ba8484125aa0701",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "reminder_id",
+        "candidate",
+        "dispatch_lock"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "jsonb",
+        "boolean"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_load_queued_case_mail",
+      "signature": "public.ue_load_queued_case_mail(jsonb)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "7a9952ce71f0d7e1d682896cb689d99db2de3cb9c7560c9da09979d8acb9a8f5",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "task"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "jsonb"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "public",
+      "name": "ue_lock_deadline_source",
+      "signature": "public.ue_lock_deadline_source()",
+      "owner": "ue_v2_owner",
+      "bodyDigest": "ade8b10995ac31c4c9517b885209e0378cf261a12352bbcb801d3a055a53e996",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": false,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "ue_v2_owner",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_packet_receipt_authorized",
+      "signature": "public.ue_packet_receipt_authorized(uuid,uuid,uuid,uuid,text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "74662a45421ffa90ea6d2edc3a761d8146c17eebe6b0b5f49b40855516a0473e",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "scoped_org",
+        "formal_case_id",
+        "packet_id",
+        "attestation_id",
+        "packet_hash",
+        "requested_download_id"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "uuid",
+        "uuid",
+        "uuid",
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 1,
+      "defaults": "NULL::uuid",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "public",
+      "name": "ue_queued_case_mail_context",
+      "signature": "public.ue_queued_case_mail_context(uuid,text)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "f6408b22fe33861ae1e1e4012e59a843b1332ad5b320d6f49f28002433367407",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "jsonb",
+      "returnsSet": false,
+      "argumentNames": [
+        "queue_id",
+        "capability"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_system",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_business_member_parent_authorized",
+      "signature": "user_management.auth_business_member_parent_authorized(text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "58a6bcebcfa514c6ef35f378e00ef9015ef8a1ddf0d9aaf6673213093aafa6fc",
+      "language": "sql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "parent_user_id",
+        "row_org"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_business_org_authorized",
+      "signature": "user_management.auth_business_org_authorized(uuid,text[])",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "67a8eb4ad6807424d80a3d48db30243c7e4e89a08a94a6b3bd92e194694c2f14",
+      "language": "sql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "row_org",
+        "required_roles"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "uuid",
+        "text[]"
+      ],
+      "defaultCount": 1,
+      "defaults": "NULL::text[]",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_business_user_parent_authorized",
+      "signature": "user_management.auth_business_user_parent_authorized(text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "f3af14463e3b3f6554aca56845bb2aadb437bb086bc3b4ca19685b09e8eff362",
+      "language": "sql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": [
+        "parent_user_id",
+        "row_org"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_invite_inviter_live",
+      "signature": "user_management.auth_invite_inviter_live()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "a8d957f052b343bdfc21a46734f707aa13ac62c19244a467ed2e5e09460c9c37",
+      "language": "sql",
+      "volatility": "s",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "boolean",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "nzila_auth_redemption",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_revoke_invites_on_membership_change",
+      "signature": "user_management.auth_revoke_invites_on_membership_change()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "10b3f8aba961fbdd3b47189f9dbaf6ccb52b2c5219b945c07746e85c91d65474",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "nzila_auth_redemption",
+          "grantable": false
+        },
+        {
+          "role": "nzila_auth_system_mutation",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_revoke_invites_on_user_change",
+      "signature": "user_management.auth_revoke_invites_on_user_change()",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "f5e3c7cf8f71509c186827e0f1e22037708114cafe8b9f8c88c2f2082351a6de",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "trigger",
+      "returnsSet": false,
+      "argumentNames": null,
+      "argumentModes": null,
+      "allArgumentTypes": [],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_lifecycle",
+          "grantable": false
+        },
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "user_management",
+      "name": "auth_revoke_pending_invites",
+      "signature": "user_management.auth_revoke_pending_invites(text,uuid)",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "f54c61a63ab93a7cd27f9723e1b3d1f1b926049d54ceebd808c72e30be85bd11",
+      "language": "plpgsql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "void",
+      "returnsSet": false,
+      "argumentNames": [
+        "target_user",
+        "target_org"
+      ],
+      "argumentModes": null,
+      "allArgumentTypes": [
+        "text",
+        "uuid"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "kind": "f",
+      "cost": 100,
+      "rows": 0,
+      "variadic": "-",
+      "support": "-"
+    },
+    {
+      "schema": "user_management",
+      "name": "ue_authority_membership_rows",
+      "signature": "user_management.ue_authority_membership_rows(uuid,text[])",
+      "owner": "nzila_auth_org_authority_reader",
+      "bodyDigest": "f7343c94d02090e677c46e5911adf1a157aa6e8e1b44f6387d543efd0bd51ce4",
+      "language": "sql",
+      "volatility": "v",
+      "definer": true,
+      "strict": false,
+      "leakproof": false,
+      "returns": "record",
+      "returnsSet": true,
+      "argumentNames": [
+        "p_org",
+        "p_users",
+        "user_id",
+        "organization_id",
+        "role",
+        "member_active",
+        "user_active",
+        "lifecycle_state"
+      ],
+      "argumentModes": [
+        "i",
+        "i",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t",
+        "t"
+      ],
+      "allArgumentTypes": [
+        "uuid",
+        "text[]",
+        "text",
+        "uuid",
+        "text",
+        "boolean",
+        "boolean",
+        "text"
+      ],
+      "defaultCount": 0,
+      "defaults": null,
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "executeAcl": [
+        {
+          "role": "nzila_auth_org_authority_reader",
+          "grantable": false
+        },
+        {
+          "role": "ue_external_read_reader",
+          "grantable": false
+        },
+        {
+          "role": "union_eyes_runtime",
+          "grantable": false
+        }
+      ],
+      "parallel": "u",
+      "cost": 100,
+      "rows": 1000,
+      "variadic": "-",
+      "support": "-",
+      "kind": "f"
+    }
+  ],
+  "ledgerPolicySource": {
+    "version": "UE_COMPLETE_SOURCE_POLICIES_PG16/1",
+    "postgresMajor": 16,
+    "sourceSha256": "5b8d2849d6cb40a86a936a46a0b0f46d2fd7b2a554b5c1b66728ae3242b80fed",
+    "schemaTypesSha256": "c3e8f2a4482a142b24d053a357befa02c6ec90a074c2fd670b7a91dc6844b3c4",
+    "policies": [
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_deadline_mint_requests",
+        "command": "a",
+        "permissive": true,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": null,
+        "check": "((operation = 'ue.deadline-reminder.intent/1'::text) AND (idempotency_key = ('deadline-reminder:'::text || NULLIF(current_setting('ue.deadline_reminder'::text, true), ''::text))) AND ((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)) AND ((actor)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND (user_management.auth_business_org_authorized(organization_id, NULL::text[]) OR (((actor)::text = 'machine:deadline-reminder-v1'::text) AND (current_setting('role'::text, true) = 'union_eyes_system'::text))))"
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_deadline_reader_requests",
+        "command": "r",
+        "permissive": true,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": "((operation = 'ue.deadline-reminder.intent/1'::text) AND (idempotency_key = ('deadline-reminder:'::text || NULLIF(current_setting('ue.deadline_reminder'::text, true), ''::text))) AND ((organization_id)::text = NULLIF(current_setting('ue.deadline_org'::text, true), ''::text)))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_mail_mint_requests",
+        "command": "a",
+        "permissive": true,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": null,
+        "check": "((operation = 'ue.case-mail.intent/1'::text) AND ((actor)::text = NULLIF(current_setting('app.current_user_id'::text, true), ''::text)) AND user_management.auth_business_org_authorized(organization_id, NULL::text[]))"
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_mail_reader_requests",
+        "command": "r",
+        "permissive": true,
+        "roles": [
+          "nzila_auth_org_authority_reader"
+        ],
+        "using": "((operation = 'ue.case-mail.intent/1'::text) AND (idempotency_key = NULLIF(current_setting('ue.mail_queue'::text, true), ''::text)))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_v2_insert",
+        "command": "a",
+        "permissive": true,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": null,
+        "check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND ((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)))"
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_v2_select",
+        "command": "r",
+        "permissive": true,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND ((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)))",
+        "check": null
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_v2_update",
+        "command": "w",
+        "permissive": true,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND ((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)))",
+        "check": "(( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid) AS auth_business_org_authorized) AND ((organization_id)::text = NULLIF(current_setting('app.current_org_id'::text, true), ''::text)))"
+      },
+      {
+        "schema": "public",
+        "table": "ue_authority_requests",
+        "name": "ue_v2_verified_business_session",
+        "command": "*",
+        "permissive": false,
+        "roles": [
+          "union_eyes_runtime"
+        ],
+        "using": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)",
+        "check": "( SELECT user_management.auth_business_org_authorized((NULLIF(current_setting('app.current_org_id'::text, true), ''::text))::uuid, NULL::text[]) AS auth_business_org_authorized)"
+      }
+    ]
+  },
+  "physicalTriggers": [
+    {
+      "table_name": "claims",
+      "name": "ue_case_primary_closure",
+      "function_name": "ue_guard_case_closure_write",
+      "tgtype": 23,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "args_hex": "",
+      "definition": "CREATE TRIGGER ue_case_primary_closure BEFORE INSERT OR UPDATE ON public.claims FOR EACH ROW EXECUTE FUNCTION public.ue_guard_case_closure_write()"
+    },
+    {
+      "table_name": "grievances",
+      "name": "ue_case_primary_closure",
+      "function_name": "ue_guard_case_closure_write",
+      "tgtype": 23,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "args_hex": "",
+      "definition": "CREATE TRIGGER ue_case_primary_closure BEFORE INSERT OR UPDATE ON public.grievances FOR EACH ROW EXECUTE FUNCTION public.ue_guard_case_closure_write()"
+    },
+    {
+      "table_name": "claims",
+      "name": "ue_claims_stamp_status_changed",
+      "function_name": "ue_claims_stamp_status_changed",
+      "tgtype": 23,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "args_hex": "",
+      "definition": "CREATE TRIGGER ue_claims_stamp_status_changed BEFORE INSERT OR UPDATE ON public.claims FOR EACH ROW EXECUTE FUNCTION public.ue_claims_stamp_status_changed()"
+    },
+    {
+      "table_name": "claims",
+      "name": "ue_claims_record_status_transition",
+      "function_name": "ue_claims_record_status_transition",
+      "tgtype": 21,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "args_hex": "",
+      "definition": "CREATE TRIGGER ue_claims_record_status_transition AFTER INSERT OR UPDATE ON public.claims FOR EACH ROW EXECUTE FUNCTION public.ue_claims_record_status_transition()"
+    },
+    {
+      "table_name": "claim_updates",
+      "name": "ue_case_primary_disclosure",
+      "function_name": "ue_guard_case_disclosure_write",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "args_hex": "",
+      "definition": "CREATE TRIGGER ue_case_primary_disclosure BEFORE INSERT OR DELETE OR UPDATE ON public.claim_updates FOR EACH ROW EXECUTE FUNCTION public.ue_guard_case_disclosure_write()"
+    },
+    {
+      "table_name": "claim_status_transitions",
+      "name": "ue_claim_journal_immutable",
+      "function_name": "ue_guard_claim_journal_immutable",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "args_hex": "",
+      "definition": "CREATE TRIGGER ue_claim_journal_immutable BEFORE INSERT OR DELETE OR UPDATE ON public.claim_status_transitions FOR EACH ROW EXECUTE FUNCTION public.ue_guard_claim_journal_immutable()"
+    },
+    {
+      "table_name": "claim_status_transitions",
+      "name": "ue_claim_journal_audit",
+      "function_name": "ue_check_claim_journal_audit",
+      "tgtype": 5,
+      "tgdeferrable": true,
+      "tginitdeferred": true,
+      "args_hex": "",
+      "definition": "CREATE CONSTRAINT TRIGGER ue_claim_journal_audit AFTER INSERT ON public.claim_status_transitions DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_check_claim_journal_audit()"
+    },
+    {
+      "table_name": "claim_updates",
+      "name": "ue_claim_history_audit",
+      "function_name": "ue_check_case_history_audit",
+      "tgtype": 5,
+      "tgdeferrable": true,
+      "tginitdeferred": true,
+      "args_hex": "",
+      "definition": "CREATE CONSTRAINT TRIGGER ue_claim_history_audit AFTER INSERT ON public.claim_updates DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_check_case_history_audit()"
+    },
+    {
+      "table_name": "grievances",
+      "name": "ue_grievance_status_audit",
+      "function_name": "ue_check_grievance_transition_audit",
+      "tgtype": 17,
+      "tgdeferrable": true,
+      "tginitdeferred": true,
+      "args_hex": "",
+      "definition": "CREATE CONSTRAINT TRIGGER ue_grievance_status_audit AFTER UPDATE ON public.grievances DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_check_grievance_transition_audit()"
+    },
+    {
+      "table_name": "case_authority_scopes",
+      "name": "case_authority_scopes_guard",
+      "function_name": "ue_case_scope_guard",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "definition": "CREATE TRIGGER case_authority_scopes_guard BEFORE INSERT OR DELETE OR UPDATE ON public.case_authority_scopes FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "case_authority_scopes",
+      "name": "case_authority_scopes_audit",
+      "function_name": "ue_case_scope_audit_guard",
+      "tgtype": 21,
+      "tgdeferrable": true,
+      "tginitdeferred": true,
+      "definition": "CREATE CONSTRAINT TRIGGER case_authority_scopes_audit AFTER INSERT OR UPDATE ON public.case_authority_scopes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_audit_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "case_scope_proposals",
+      "name": "case_scope_proposals_guard",
+      "function_name": "ue_case_scope_guard",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "definition": "CREATE TRIGGER case_scope_proposals_guard BEFORE INSERT OR DELETE OR UPDATE ON public.case_scope_proposals FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "case_scope_proposals",
+      "name": "case_scope_proposals_audit",
+      "function_name": "ue_case_scope_audit_guard",
+      "tgtype": 21,
+      "tgdeferrable": true,
+      "tginitdeferred": true,
+      "definition": "CREATE CONSTRAINT TRIGGER case_scope_proposals_audit AFTER INSERT OR UPDATE ON public.case_scope_proposals DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_audit_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "case_respondents",
+      "name": "case_respondents_guard",
+      "function_name": "ue_case_scope_guard",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "definition": "CREATE TRIGGER case_respondents_guard BEFORE INSERT OR DELETE OR UPDATE ON public.case_respondents FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "case_respondents",
+      "name": "case_respondents_audit",
+      "function_name": "ue_case_scope_audit_guard",
+      "tgtype": 21,
+      "tgdeferrable": true,
+      "tginitdeferred": true,
+      "definition": "CREATE CONSTRAINT TRIGGER case_respondents_audit AFTER INSERT OR UPDATE ON public.case_respondents DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_audit_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "claims",
+      "name": "claims_canonical_subject_guard",
+      "function_name": "ue_case_scope_parent_subject_guard",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "definition": "CREATE TRIGGER claims_canonical_subject_guard BEFORE INSERT OR DELETE OR UPDATE ON public.claims FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_parent_subject_guard()",
+      "args_hex": ""
+    },
+    {
+      "table_name": "grievances",
+      "name": "grievances_canonical_subject_guard",
+      "function_name": "ue_case_scope_parent_subject_guard",
+      "tgtype": 31,
+      "tgdeferrable": false,
+      "tginitdeferred": false,
+      "definition": "CREATE TRIGGER grievances_canonical_subject_guard BEFORE INSERT OR DELETE OR UPDATE ON public.grievances FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_parent_subject_guard()",
+      "args_hex": ""
+    }
+  ]
+}

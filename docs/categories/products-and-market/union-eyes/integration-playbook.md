@@ -1,6 +1,6 @@
 # Union Eyes — Integration Playbook
 
-> **Status**: Active  
+> **Status**: Inbound case execution held pending durable domain persistence qualification  
 > **App**: Union Eyes (`apps/union-eyes`)  
 > **Integration hooks**: `lib/integrations/integration-fabric-hooks.ts`
 
@@ -28,10 +28,8 @@ External HR System
   ▼ (webhook POST)
 UE API Route → WebhookConnector.executeInbound()
   → MappingEngine (transform payload)
-  → IdentityLinker (resolve/create external ID link)
-  → UeIntegrationFabric.processInboundCase()
-  → Insert into UE database tables
-  → Audit record
+  → UeIntegrationFabric.processInboundCase() (mapping-only; activation held)
+  → Required future qualified domain writer + identity link + durable run + audit
 
 UE Internal Event (e.g., case.resolved)
   → UeIntegrationFabric.emitOutboundEvent()
@@ -159,31 +157,7 @@ const preview = fabric.previewMapping(connectionId, inboundPayload)
 
 ## 6. Handling Inbound Cases
 
-When an external system sends casework via webhook:
-
-```ts
-// In your webhook API route handler
-const fabric = new UeIntegrationFabric(/* dependencies */)
-
-const result = await fabric.processInboundCase(
-  connectionId,
-  rawPayload,      // the POST body from external system
-  actorId,         // the integration service principal
-)
-// result.mappedPayload — the transformed casework data
-// result.identityLink — the external ↔ internal ID link
-```
-
-### What Happens Internally
-
-1. Mapping engine transforms the raw payload using configured rules
-2. Identity linker checks if a link already exists for this external casework record
-3. If new → creates identity link and the internal record
-4. If existing → updates the existing record according to sync policy
-5. Audit record created
-6. Integration run recorded
-
----
+The facade is mapping-only until an authorized canonical domain writer, persistent run receipt, identity target, mandatory audit and replay/recovery path are connected and qualified. It returns `success: false`, an empty run ID and a reason; it does not create an identity link. Use `previewMapping(payload, rule)` for discovery. Do not activate an inbound connection or report a case imported based on a mapped payload.
 
 ## 7. Emitting Outbound Events
 
@@ -263,6 +237,32 @@ await identityLinker.markStale(linkId, orgId, actorId)
 ---
 
 ## 10. Troubleshooting
+
+### Durable inbound outbox publication
+
+The durable inbound executor commits its event with the receipt and case. An organization administrator can
+publish or retry that source's committed events with
+`POST /api/admin/integrations/inbound/sources/[sourceKey]/events/publish` and an optional `limit` (1–20).
+The request accepts no destination, organization override, credential, or event payload.
+
+Publication requires one deployment-approved `UE_INBOUND_OUTBOX_TARGETS` entry for the exact
+`organizationId` and `sourceKey`, containing `url`, `keyId`, and a managed `secretRef`
+(`env://UE_INTEGRATION_<NAME>`). The dedicated signing secret must contain at least 32 bytes.
+No destination is provisioned by default. An unavailable binding refuses publication; a revoked source
+cannot publish. Source authorization is locked through acknowledgement and the mandatory audit write.
+
+The receiver must use HTTPS on port 443 and a public address. DNS answers are checked and the connection
+is pinned to a checked address while TLS validates the original hostname. Redirects are refused.
+Each request carries `Idempotency-Key` and `X-Nzila-Event-Id` equal to the stable outbox event ID,
+`X-Nzila-Key-Id`, `X-Nzila-Timestamp` (Unix seconds), and `X-Nzila-Signature`:
+`sha256=<HMAC-SHA256(secret, timestamp + '.' + exact_body)>`. The receiver should verify the signature
+and freshness before accepting, durably deduplicate by event ID, and then return a 2xx acknowledgement.
+
+This is an operator-triggered, single-receiver path, using the existing outbox's one acknowledgement.
+It does not provide a scheduled dispatcher or a per-subscriber delivery ledger. Delivery is at least once:
+if external acceptance succeeds but the sender's acknowledgement or audit cannot commit, the row stays
+pending and a retry sends the same event ID. The response reports `published`, `failed`, and `uncertain`
+(a subset of failed attempts where transmission was invoked). No external exactly-once guarantee is made.
 
 ### Inbound Webhook Returns 401
 

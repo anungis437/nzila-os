@@ -1,15 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { hazardReports, workplaceIncidents } from '@/db/schema';
+import { hazardReports } from '@/db/schema';
 
-/**
- * End-to-end proof that hazard/incident report submission works through the
- * REAL crud-factory + withApi stack (role gating, org resolution, the
- * enforceCreateSecurityInvariants guard, and the hazards/incidents
- * beforeCreate hooks are all genuinely exercised, not mocked away). Only the
- * external boundaries — auth user resolution, DB-role fallback lookup, rate
- * limiting, and the Postgres client itself — are mocked.
+/** Real withApi boundary with a mocked database port. Hazard CRUD retains its existing role tests.
+ * Incident storage now requires the actual canonical SQL programme: this port supplies none,
+ * so it must refuse with501 rather than manufacture a successful write or stored-record readback.
+ * Configured incident storage, numbering, current case authority, typed provenance and actual
+ * audit settlement are exercised by the canonical health-safety PGlite/native cohorts separately.
  */
 
 const m = vi.hoisted(() => ({
@@ -121,8 +119,8 @@ function postRequest(url: string, body: Record<string, unknown>) {
 beforeEach(() => {
   vi.clearAllMocks();
   m.checkRateLimit.mockResolvedValue({ allowed: true, resetIn: 0, limit: 1000 });
-  // Simulate a real DB-role lookup failure/absence so the metadata role from
-  // getCurrentUser() is what actually governs the test outcome.
+  // Legacy hazard-role transport only; the mocked database has no canonical incident programme.
+  // These incident cases cannot establish a successful protected write or a resource entitlement.
   m.getUserRole.mockResolvedValue(null);
   m.getOrganizationIdForUser.mockResolvedValue(ORG_A);
   m.dbExecute.mockResolvedValue([]);
@@ -157,10 +155,10 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     expect(json.data.data.hazardCategory).toBe('fire');
   });
 
-  it('2. an authorized health_safety_rep can create an incident report', async () => {
+  it('2. an incident title cannot substitute for an unavailable canonical storage programme', async () => {
     const { POST } = await import('../incidents/route');
     m.getCurrentUser.mockResolvedValue(authUser('health_safety_rep'));
-    mockInsertCapture();
+    const capture=mockInsertCapture();
 
     const res = await POST(postRequest('http://localhost/api/health-safety/incidents', {
       incidentType: 'injury',
@@ -171,9 +169,9 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     }));
     const json = await res.json();
 
-    expect(res.status).toBe(200);
-    expect(json.success).toBe(true);
-    expect(json.data.data.incidentType).toBe('injury');
+    expect(res.status).toBe(501);
+    expect(json.code).toBe('NOT_IMPLEMENTED');
+    expect(capture()).toBeUndefined();
   });
 
   it('3. a lower unauthorized role (member) is rejected on hazard creation', async () => {
@@ -192,7 +190,7 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     expect(capture()).toBeUndefined();
   });
 
-  it('3b. a lower unauthorized role (member) is rejected on incident creation', async () => {
+  it('3b. member intake also refuses an unavailable programme without a fabricated receipt', async () => {
     const { POST } = await import('../incidents/route');
     m.getCurrentUser.mockResolvedValue(authUser('member'));
     const capture = mockInsertCapture();
@@ -205,7 +203,7 @@ describe('health-safety hazards/incidents submission — role gating', () => {
       description: 'Worker slipped on wet floor',
     }));
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(501);
     expect(capture()).toBeUndefined();
   });
 
@@ -278,7 +276,7 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     ['hazards', 'reportNumber', 'HAZ', { hazardType: 'fire', priority: 'high', location: 'Warehouse B', description: 'Sparks near flammable storage' }],
     ['incidents', 'incidentNumber', 'INC', { incidentType: 'injury', incidentDate: '2026-10-29T13:00:00.000Z', severity: 'minor', location: 'Loading dock', description: 'Worker slipped on wet floor' }],
   ] as const)('5 & 6. %s: the number is the next in the caller organization\'s own sequence, read under a per-organization lock', async (path, field, prefix, body) => {
-    const { POST } = await import(`../${path}/route`);
+    const { POST } = await (path==='incidents'?import('../incidents/route'):import('../hazards/route'));
     m.getCurrentUser.mockResolvedValue(authUser('health_safety_rep'));
     m.dbExecute.mockImplementation(async (query: unknown) => {
       const compiled = new PgDialect().sqlToQuery(query as never);
@@ -287,6 +285,11 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     const capture = mockInsertCapture();
 
     const response = await POST(postRequest(`http://localhost/api/health-safety/${path}`, body));
+    if(path==='incidents'){
+      expect(response.status).toBe(501);expect(capture()).toBeUndefined();
+      expect(executedSql().some(statement=>statement.sql.includes('last_sequence'))).toBe(false);
+      return;
+    }
     expect(response.status).toBe(200);
     const year = new Date().getUTCFullYear();
     expect(capture()?.[field]).toBe(`${prefix}-${year}-0042`);
@@ -303,7 +306,7 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     ['inspections', 'inspectionNumber', 'INS', { inspectionType: 'routine', scheduledDate: '2026-11-10T09:00:00.000Z' }],
     ['ppe', 'itemNumber', 'PPE', { ppeType: 'hard_hat', itemName: 'Hard hat' }],
   ] as const)('5c. %s: a body that names the number is refused, and a create gets a server-issued number', async (path, field, prefix, body) => {
-    const { POST } = await import(`../${path}/route`);
+    const { POST } = await (path==='inspections'?import('../inspections/route'):import('../ppe/route'));
     m.getCurrentUser.mockResolvedValue(authUser('admin'));
     const capture = mockInsertCapture();
 
@@ -321,12 +324,12 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     ['hazards', 'reportNumber'],
     ['inspections', 'inspectionNumber'],
   ] as const)('5d. %s: a PATCH cannot change the server-issued number', async (path, field) => {
-    const { PATCH } = await import(`../${path}/[id]/route`);
+    const { PATCH } = await (path==='incidents'?import('../incidents/[id]/route'):path==='hazards'?import('../hazards/[id]/route'):import('../inspections/[id]/route'));
     m.getCurrentUser.mockResolvedValue(authUser('admin'));
     const response = await PATCH(new NextRequest(`http://localhost/api/health-safety/${path}/abc`, {
       method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ [field]: 'X-CHOSEN' }),
     }), { params: Promise.resolve({ id: 'abc' }) });
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(path==='incidents'?404:400);
     expect(m.dbInsert).not.toHaveBeenCalled();
   });
 
@@ -393,7 +396,7 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     }
   });
 
-  it('6d. preserves fatal severity, structured injury and witness fields without hiding them in metadata', async () => {
+  it('6d. an unavailable incident writer never fabricates a stored structured injury/witness record', async () => {
     const { POST } = await import('../incidents/route');
     m.getCurrentUser.mockResolvedValue(authUser('health_safety_rep'));
     const capture = mockInsertCapture();
@@ -404,15 +407,8 @@ describe('health-safety hazards/incidents submission — role gating', () => {
       injuryNature: 'other', treatmentProvided: 'Emergency response',
       witnessesPresent: true, witnessNames: ['Witness One'],
     }));
-    expect(response.status).toBe(200);
-    expect(capture()).toMatchObject({
-      organizationId: ORG_A, incidentType: 'fall', severity: 'fatal',
-      injuredPersonName: 'Protected Person', bodyPartAffected: 'head',
-      treatmentProvided: 'Emergency response', witnessesPresent: true,
-      witnessNames: ['Witness One'],
-    });
-    expect(JSON.stringify(capture()?.metadata ?? {})).not.toContain('Protected Person');
-    expect(JSON.stringify(capture()?.metadata ?? {})).not.toContain('Witness One');
+    expect(response.status).toBe(501);
+    expect(capture()).toBeUndefined();
   });
 
   it('6e. rejects missing or unrecognized hazard classification instead of assuming moderate/other', async () => {
@@ -480,18 +476,15 @@ describe('health-safety hazards/incidents submission — role gating', () => {
     expect(eq).not.toHaveBeenCalledWith(hazardReports.organizationId, ORG_B);
   });
 
-  it('8b. incident list reads are always scoped to the authenticated org — never to a client-supplied value', async () => {
+  it('8b. a changed client tenant is refused before any incident record query', async () => {
     const { GET } = await import('../incidents/route');
     m.getCurrentUser.mockResolvedValue(authUser('health_safety_rep', ORG_A));
     m.getOrganizationIdForUser.mockResolvedValue(ORG_A);
-    mockSelectForList([{ id: 'i1', organizationId: ORG_A }], 1);
-
-    const { eq } = await import('drizzle-orm');
-
     const res = await GET(new NextRequest(`http://localhost/api/health-safety/incidents?organizationId=${ORG_B}`));
-    expect(res.status).toBe(200);
-
-    expect(eq).toHaveBeenCalledWith(workplaceIncidents.organizationId, ORG_A);
-    expect(eq).not.toHaveBeenCalledWith(workplaceIncidents.organizationId, ORG_B);
+    expect(res.status).toBe(409);
+    expect(m.dbSelect).not.toHaveBeenCalled();
+    // The outer canonical session transport may set tenant GUCs. No domain
+    // programme, record, sequence or diagnostic read may run on this refusal.
+    expect(executedSql().every(statement=>/^(SET LOCAL search_path|SELECT set_config\()/i.test(statement.sql))).toBe(true);
   });
 });

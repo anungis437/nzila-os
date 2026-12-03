@@ -95,6 +95,24 @@ export interface Capability {
  */
 export const CAPABILITY_REGISTRY: readonly Capability[] = [
   {
+    id: 'UE-INSTITUTION-EXIT-METADATA-PROTOCOL',
+    title: 'Requester-private institution-exit metadata and recovery receipts; exit blocked',
+    state: 'LIMITED',
+    ownedBy: ['lib/institution-exit/service.ts','lib/institution-exit/owned-deletion-protocol.ts','app/api/institution-exit/requests/route.ts','components/institution-exit/institution-exit-panel.tsx'],
+    evidence: ['lib/institution-exit/__tests__/service.pglite.test.ts; proof-contract.test.ts; owned-deletion-protocol.test.ts — component requester RLS and mandatory audit, sealed immutable receipt chain, actual owned temporary files/loopback conditional ETag deletion, lost-response uncertainty and retry; canonical authority is an explicit component port, not native proof','lib/institution-exit/__tests__/client.test.ts; http.test.tsx; components/institution-exit/institution-exit-panel.test.tsx — canonical transport/account binding, retained operation retry, truthful bilingual blocked states; controlled ports, not served browser evidence','db/__tests__/institution-exit.postgres.test.ts — owned qualified-parent forward proof: twelve restricted-session metadata, sealed receipt, audit rollback, owned synthetic conditional-deletion, per-case read/internal/export and source-version checks; observed actual case-writer and assignment-revocation waits. Explicit native request/source-pause/audit-failure ports; no served HTTP or final fresh-canonical claim'],
+    targetWave: 0,
+    notes: 'Metadata protocol only. Customer requests are own-session scoped; platform target references require actual platform.organization.manage while acting in the platform organization, never a title-only content grant. Declared references alone are unverified and coverage remains unknown. A separately requested case assessment records only that named actor\'s actual read/internal/export authority and source version at the checked instant; it exports no content and grants no future access. Controller/retention/holds/inventory/external-transfer/live-deletion requirements remain explicitly blocked. Prior own selected-case receipts confer no current content or institutional authority. The conditional deletion protocol can create and touch only its own unexposed synthetic local target; no normal application deletion endpoint exists. Draft0119/0085 remain unregistered. Bounded local forward-native evidence exists; fresh canonical, CI, served application and staging evidence remain pending. OPS07 remains partial.',
+  },
+  {
+    id: 'UE-TENANT-EXIT-SELECTED-CASE-EXPORT',
+    title: 'Requester-private selected-case export foundation; institution exit remains blocked',
+    state: 'LIMITED',
+    ownedBy: ['lib/tenant-exit/service.ts','lib/tenant-exit/case-projection.ts','lib/tenant-exit/artifact-envelope.ts','lib/tenant-exit/receipt-proof.ts','app/api/tenant-exit/requests/route.ts','components/tenant-exit/tenant-exit-panel.tsx'],
+    evidence: ['lib/tenant-exit/__tests__/service.pglite.test.ts — component database RLS/context ports, fixed case/note/audit projection, mandatory-audit rollback, encrypted bytes, current release decision and raw-state/immutable receipt refusals; genuine canonical native qualification remains pending','lib/tenant-exit/__tests__/artifact-envelope.test.ts; receipt-proof.test.ts; client.test.ts; components/tenant-exit/tenant-exit-panel.test.tsx — real cryptographic binding, altered/foreign tuple refusals, bounded bytes and lost-ack retry; controlled UI/API ports, not served browser proof'],
+    targetWave: 0,
+    notes: 'Source foundation only, not institution-wide or attachment-complete export. One SQL snapshot captures bounded selected primary fields, member/staff notes and typed audit headers; capture/release require current per-case export/internal authority. Ciphertext and inner manifest must verify before use. A real download response carries a purpose token; acknowledgement is a signed immutable audit receipt, never a writable success phase. Adopted controller/retention/hold facts and wider inventory/deletion mechanism remain absent, so institution exit/deletion stays blocked. Draft0116/0083 are unregistered and canonical fresh/native/CI/served runtime/staging evidence is pending. No readiness promotion.',
+  },
+  {
     id:'UE-CANONICAL-MEMBER-DIRECTORY-BOOTSTRAP',
     title:'Canonical member contact projection after invitation acceptance',
     state:'LIMITED',
@@ -762,9 +780,9 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     title: 'Staff-entered case and grievance deadline management',
     state: 'LIMITED',
     ownedBy: ['lib/cases/case-deadlines.ts', 'app/api/cases/[caseId]/deadlines/route.ts', 'components/claims/case-deadlines.tsx'],
-    evidence: ['lib/cases/case-deadlines.pglite.test.ts — actual PostgreSQL persistence, optimistic conflict, authority refusals, mandatory-audit rollback and terminal-record retention'],
+    evidence: ['lib/cases/case-deadlines.pglite.test.ts — actual PostgreSQL persistence, optimistic conflict, authority refusals, mandatory-audit rollback and terminal-record retention', 'db/__tests__/case-procedure-sources.postgres.test.ts — bounded owned native primary/formal creation, overdue handlers, current-recipient scheduling, cancellation/concurrency and controlled-provider recovery; no current staging qualification'],
     targetWave: 0,
-    notes: 'Owner-required base capability. Manual due dates, rescheduling, completion and cancellation require handler eligibility plus explicit kernel draft-action/internal-case/member-disclosure authority. Dates use the organization zone; no legal filing-date calculation. Existing formal grievance reminders are scheduled transactionally; intake-case email reminders remain unavailable and the UI says so. Current source/runtime qualification is pending; this entry does not claim deployed acceptance.',
+    notes: 'Owner-required base capability. Manual due dates, rescheduling, completion and cancellation require handler eligibility plus explicit kernel draft-action/internal-case/member-disclosure authority. Dates use the organization zone; no legal filing-date calculation. Current source schedules both primary-case and formal-grievance reminders transactionally, subject to current recipient authority and archived/review/confirmation/delivery holds. Bounded owned native checks exercise the actual services, SQL and workers with controlled storage/provider/framework ports. Fresh current-candidate, scheduled-provider and serving/staging qualification remain pending; this entry does not claim deployed acceptance.',
   },
   {
     id: 'UE-DEADLINE-CORE',
@@ -1179,16 +1197,18 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   {
     id: 'UE-PRIVACY-INCIDENT-WORKFLOW',
     title: 'Privacy incident (breach) management',
-    state: 'NOT_IMPLEMENTED',
-    ownedBy: ['app/api/privacy/breach/route.ts'],
+    state: 'LIMITED',
+    ownedBy: ['app/api/privacy/breach/route.ts', 'lib/operations/incident-control.ts', 'components/operations/operational-controls.tsx'],
     evidence: [
-      'app/api/privacy/breach/route.ts — throws ApiError.notImplemented → HTTP 501 (previously generic CRUD over dataClassificationPolicy)',
-      'app/api/privacy/__tests__/data-classification-policy-writerole.test.ts — asserts the route no longer imports the CRUD factory or the policy table',
+      'lib/operations/__tests__/incident-control.pglite.test.ts — local accountable ownership, containment/remediation, version conflicts, review-required notice decisions, audit rollback and constrained closure',
+      'app/api/privacy/__tests__/data-classification-policy-writerole.test.ts — dedicated incident service, tenant context and administrator boundary; no classification-policy CRUD',
     ],
     targetWave: 9,
     notes:
-      'Platform classification doctrine now lives at app/api/compliance/data-classification-policy/route.ts. A real incident ' +
-      'workflow needs dedicated storage, jurisdiction determination, human legal review and a separate dispatch step.',
+      'Bounded internal privacy-incident intake and accountable owner workflow with a human-recorded applicable-law and notice decision. ' +
+      'Required or undetermined external notices remain unresolved and block closure here. No automated jurisdiction/legal determination, ' +
+      'reporting-period calculation, notice/provider dispatch or compliance certification. Prospective source and local focused tests ' +
+      'do not establish canonical migration activation, CI, deployed authentication, staging acceptance or enterprise readiness.',
   },
   {
     id: 'UE-PRIVACY-DSAR-WORKFLOW',
@@ -1362,13 +1382,15 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   {
     id: 'UE-ACTION-ORG-BULK-IMPORT',
     title: 'Bulk import of organizations',
-    state: 'NOT_IMPLEMENTED',
-    ownedBy: ['app/api/admin/organizations/bulk-import/route.ts'],
+    state: 'LIMITED',
+    ownedBy: ['app/api/admin/organizations/bulk-import/route.ts', 'components/organization/provisioning-import.tsx'],
     evidence: [
-      'app/api/admin/organizations/bulk-import/route.ts answers HTTP 501.',
-      'components/admin/bulk-import-organizations.tsx and its entry in the organizations admin page were removed rather than left offering an import that cannot run.',
+      'The platform.organization.manage authority gates preview and apply of a new hierarchy (maximum 100 organizations). The server binds apply to the reviewed content digest, preserves external codes and refuses existing records outside the unchanged plan.',
+      'lib/organizations/__tests__/provisioning-plan.test.ts, app/api/__tests__/organization-provisioning.route.test.ts and components/organization/__tests__/provisioning-import.test.tsx cover deterministic identity, denied authority, review, error and retry paths with mocked request boundaries.',
+      'db/__tests__/synthetic-institution-provisioning.postgres.test.ts includes native persistence, concurrency and audit rollback assertions; execution evidence is required independently of these assertions.',
     ],
     targetWave: 8,
+    notes: 'Creates inactive tenancy metadata only. Membership, case populations, institutional activation, attachment of existing independent institutions and operational authority are separate workflows; no deployed qualification is asserted.',
   },
   {
     id: 'UE-ORGANIZER-IMPACT',

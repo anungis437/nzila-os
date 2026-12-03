@@ -1,4 +1,5 @@
 import type { RLSTx } from '@/lib/db/with-rls-context'
+import {lockCaseAssignmentReadSet} from '@/lib/authority/store/read-lock'
 import { drizzleExecutor } from '@/lib/authority/store/route-adapter'
 import { AuthorityStoreError } from '@/lib/authority/store/executor'
 
@@ -46,4 +47,11 @@ export async function refreshRepresentativeWorkloads(tx: RLSTx, organizationId: 
   for (const userId of ids)
     await drizzleExecutor(tx).query('UPDATE public.stewards SET current_caseload=$3,updated_at=now() WHERE org_id=$1::uuid AND user_id::text=$2',
       [organizationId, userId, workloads.get(userId) ?? 0])
+}
+
+/** Product entrypoints call before any case authorization/row lock, including automatic profile matching. */
+export async function prelockProductAssignmentIn(tx:RLSTx,input:{organizationId:string;userId:string;caseId:string;assigneeId?:string|null;stewardProfileId?:string|null;automatic?:boolean}){
+  await lockAssignmentScope(tx,input.organizationId)
+  const candidates=input.automatic||input.stewardProfileId?(await drizzleExecutor(tx).query<{user_id:string}>(`SELECT user_id::text FROM public.stewards WHERE org_id=$1::uuid AND (($2::uuid IS NULL AND active) OR id=$2::uuid) ORDER BY user_id::text`,[input.organizationId,input.stewardProfileId??null])).rows.map(row=>row.user_id):[]
+  await lockCaseAssignmentReadSet(drizzleExecutor(tx),{principalUserId:input.userId,organizationId:input.organizationId,caseId:input.caseId,relatedPrincipalIds:[...candidates,...(input.assigneeId?[input.assigneeId]:[])]})
 }

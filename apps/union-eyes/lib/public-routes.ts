@@ -23,6 +23,7 @@ export const SIGNED_CALLBACK_ROUTES: ReadonlySet<string> = new Set([
   '/api/payments/webhooks/paypal',      // PayPal capture events (verified through PayPal's signature-verification call)
   '/api/communications/webhooks/resend', // Resend delivery events (verified via the Svix signature)
   '/api/integrations/shopify/webhooks', // Shopify order events (verified via HMAC)
+  '/api/integrations/inbound/webhooks', // Inbound case deliveries from an authorized source (verified via HMAC with a registered credential)
 ]);
 
 /**

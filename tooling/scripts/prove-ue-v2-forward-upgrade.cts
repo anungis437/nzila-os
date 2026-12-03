@@ -14,8 +14,13 @@ import { parseSql } from '../../apps/union-eyes/scripts/lib/sql-census/parse'
 import { currentDeadlineGuardBody } from '../../apps/union-eyes/db/auth/business-session-event-guard'
 import { BUSINESS_SESSION_POLICY } from '../../apps/union-eyes/db/auth/business-session-policy'
 import { sqlFromGuardedDump } from './lib/ue-guarded-postgres-dump.mjs'
-import { MANAGED_PG16_LOGIN_TARGETS } from './lib/ue-managed-pg16-catalog.mjs'
-import { planCanonicalForwardUpgrade, retainedForwardProfile } from './lib/ue-v2-forward-upgrade'
+import { MANAGED_PG16_LOGIN_TARGETS, qualifyManagedPg16Catalog } from './lib/ue-managed-pg16-catalog.mjs'
+import { canonicalCatalogObject } from '../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
+import {
+  loadObservedForwardBaseline, restoreObservedBootstrap, restoreObservedLedger,
+  assertObservedMetadataPreserved,
+} from './lib/ue-observed-forward-baseline'
+import { planCanonicalForwardUpgrade, retainedForwardProfile, type UpgradeObject } from './lib/ue-v2-forward-upgrade'
 import {
   executeForwardUpgrade,
   verifyForwardTarget,
@@ -57,6 +62,7 @@ async function main() {
     'tooling/scripts/lib/ue-v2-forward-upgrade.ts',
     'tooling/scripts/lib/ue-v2-forward-upgrade-runtime.ts',
     'tooling/scripts/lib/ue-v2-retained-audit-acl.ts',
+    'tooling/scripts/lib/ue-observed-forward-baseline.ts',
   ]
   const sourceHashes = () =>
     Object.fromEntries(sourceFiles.map((file) => [file, hash(fs.readFileSync(file))]))
@@ -64,10 +70,20 @@ async function main() {
   const qualificationSourceSha = execFileSync('git', ['rev-parse', 'HEAD'], {
     encoding: 'utf8',
   }).trim()
-  const before = load(arg('--before'), false),
-    after = load(arg('--after'), true),
+  const observedIndex = process.argv.indexOf('--observed-baseline')
+  const observedDigestIndex = process.argv.indexOf('--observed-baseline-sha256')
+  const baselineOnly = process.argv.includes('--restore-observed-baseline-only')
+  assert(!baselineOnly || observedIndex > 0, 'OBSERVED_BASELINE_ONLY_REQUIRES_REVIEWED_INPUT')
+  if (observedIndex > 0) assert(observedDigestIndex > 0 && !process.argv.includes('--before'), 'OBSERVED_BASELINE_DIGEST_AND_UNAMBIGUOUS_INPUT_REQUIRED')
+  const observed = observedIndex > 0
+    ? loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1] ?? '')
+    : undefined
+  const before = observed
+    ? { report: observed.report, catalog: observed.catalog, dir: path.dirname(observed.manifest.files['schema.sql'].path) }
+    : load(arg('--before'), false),
+    after = baselineOnly ? undefined : load(arg('--after'), true),
     out = arg('--out')
-  assert.equal(
+  if (!observed) assert.equal(
     before.report.applicationSourceSha,
     'cccfc8c311a1017f80241bf089c00ef0c6828751',
     'PROOF_OLD_SOURCE_MISMATCH',
@@ -156,11 +172,16 @@ async function main() {
     const c = await open('uev2admin', adminPassword)
     await c.query('BEGIN')
     await c.query('ALTER SCHEMA public OWNER TO pg_database_owner')
-    await c.query(fs.readFileSync(path.join(before.dir, 'roles.sql'), 'utf8'))
+    await c.query(observed?.roles ?? fs.readFileSync(path.join(before.dir, 'roles.sql'), 'utf8'))
     await c.query('GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE')
     await c.query('ALTER DATABASE ue_v2_staging OWNER TO ue_v2_owner')
-    for (const file of ['schema-restore.sql', 'receipt-restore.sql'])
-      await c.query(sqlFromGuardedDump(fs.readFileSync(path.join(before.dir, file), 'utf8')))
+    if (observed) {
+      await c.query(sqlFromGuardedDump(observed.schemaRestore))
+      await restoreObservedBootstrap(c, observed)
+    } else {
+      for (const file of ['schema-restore.sql', 'receipt-restore.sql'])
+        await c.query(sqlFromGuardedDump(fs.readFileSync(path.join(before.dir, file), 'utf8')))
+    }
     await c.query('RESET ROLE; RESET ALL')
     for (const [login, role] of Object.entries(MANAGED_PG16_LOGIN_TARGETS)) {
       await c.query(
@@ -172,6 +193,47 @@ async function main() {
     await c.query('REVOKE ue_v2_owner FROM uev2admin GRANTED BY uev2admin')
     await c.query('COMMIT')
     console.log('PROOF old canonical managed restore installed')
+
+    let observedSourceCatalogProof: unknown
+    if (observed) {
+      // This archived read program and reference catalogue are independently
+      // pinned to the restored release. Current inspectors belong to the NEW
+      // target and must not reinterpret the old normalization contract.
+      const observer = await open('ue_staging_runtime', loginPasswords.ue_staging_runtime, 'ue_v2_staging', 'union_eyes_runtime')
+      const archivedActual: unknown[] = []
+      await observer.query('BEGIN READ ONLY')
+      try { for (const sql of observed.queries) archivedActual.push(...(await observer.query(sql)).rows) }
+      finally { await observer.query('ROLLBACK') }
+      const logins = Object.keys(MANAGED_PG16_LOGIN_TARGETS)
+      const roles = (await provider.query(`SELECT rolname name,rolsuper superuser,rolbypassrls bypassrls,rolcreatedb createdb,rolcreaterole createrole,rolreplication replication,rolinherit inherit,rolcanlogin login FROM pg_roles WHERE rolname=ANY($1::text[])`, [[...logins, 'uev2admin', 'azuresu']])).rows
+      const loginMemberships = (await provider.query(`SELECT parent.rolname role,member.rolname member,grantor.rolname grantor,m.admin_option admin,m.inherit_option inherit,m.set_option set FROM pg_auth_members m JOIN pg_roles parent ON parent.oid=m.roleid JOIN pg_roles member ON member.oid=m.member JOIN pg_roles grantor ON grantor.oid=m.grantor WHERE parent.rolname=ANY($1::text[]) OR member.rolname=ANY($1::text[])`, [logins])).rows
+      observedSourceCatalogProof = qualifyManagedPg16Catalog({
+        reference: observed.catalog.map(value => canonicalCatalogObject(value as UpgradeObject)),
+        actual: archivedActual.map(value => canonicalCatalogObject(value as UpgradeObject)),
+        operator: roles.find(row => row.name === 'uev2admin'), bootstrap: roles.find(row => row.name === 'azuresu'),
+        loginRoles: roles.filter(row => logins.includes(row.name)), loginMemberships, phase: 'FINAL',
+      })
+      // The original anchor is deliberately not the newer source-plan digest.
+      // Restoring these observed rows certifies no raw migration execution.
+      await restoreObservedLedger(provider, c, observed)
+      await assertObservedMetadataPreserved(provider, observed)
+      if (baselineOnly) {
+        loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1])
+        assert.deepEqual(sourceHashes(), toolSources, 'PROOF_TOOL_SOURCE_CHANGED_DURING_EXECUTION')
+        const result = { status: 'PASS_OWNED_OBSERVED_CANONICAL_BASELINE_RESTORE', qualificationSourceSha, toolSources, image,
+          applicationSource: observed.manifest.applicationSourceSha, exporterSource: observed.report.applicationSourceSha,
+          sourcePlanDigest: observed.sourcePlanDigest, originalBootstrapReceipt: observed.bootstrap,
+          restoredLedgerRows: observed.ledger.length, metadataObservedAt: observed.metadataObservedAt,
+          baselineManifestSha256: observed.manifestSha256, observedSourceCatalogProof,
+          historicalPrefixExecuted: false, currentCandidateQualified: false, forwardUpgradeExecuted: false,
+          businessRecordsRestored: false, syntheticLedgerSequencePosition: true, stagingAcceptance: false }
+        fs.writeFileSync(path.join(out, 'receipt.json'), JSON.stringify(result, null, 2), { mode: 0o600 })
+        console.log(JSON.stringify({ status: result.status, restoredLedgerRows: result.restoredLedgerRows, forwardUpgradeExecuted: false }))
+        passed = true
+        return
+      }
+    }
+    assert(after, 'PROOF_QUALIFIED_TARGET_EXPORT_REQUIRED')
 
     // Actual Azure exposed this legacy store, absent from a fresh canonical
     // export. Its rows remain history; the new contract withdraws runtime reads
@@ -188,7 +250,7 @@ async function main() {
 
     // A nonempty historical schema, sequence, exact JSON spelling, Unicode and
     // array bounds make a reset, data rewrite or sequence reset observable.
-    await provider.query('CREATE SCHEMA drizzle AUTHORIZATION uev2admin')
+    if (!observed) await provider.query('CREATE SCHEMA drizzle AUTHORIZATION uev2admin')
     await c.query(
       'CREATE TABLE drizzle.original_history (id integer PRIMARY KEY, payload json, note text, array_value text[])',
     )
@@ -242,6 +304,14 @@ async function main() {
       'GRANT SELECT(payload) ON TABLE public.ue_governance_job_execution_state TO ue_framework_worker',
     )
 
+    const historicalFunctionOwners = observed ? [] : [
+      'message_assignment_guard()', 'message_threads_assignment_requires_history()',
+      'message_threads_guard_update()', 'triage_guard()',
+    ]
+    const historicalDefaultSequenceAcls = observed ? [] : [
+      'public.rbac_audit_log_sequence_number_seq', 'public.ue_authority_events_event_seq_seq',
+    ]
+    if (!observed) {
     // Source-only reproduction of the retained immutable migration helpers and
     // the previous release's exact session-policy guard. No live data or private
     // catalog is needed to reproduce this managed PostgreSQL proof in CI.
@@ -290,12 +360,6 @@ async function main() {
     // already match the old qualified export; original migrations retained the
     // administrator ownership and default PUBLIC execution. The upgrade must
     // hand off ownership, preserve dependent triggers, and close legacy ACLs.
-    const historicalFunctionOwners = [
-      'message_assignment_guard()',
-      'message_threads_assignment_requires_history()',
-      'message_threads_guard_update()',
-      'triage_guard()',
-    ]
     for (const identity of historicalFunctionOwners) {
       await provider.query(`ALTER FUNCTION public.${identity} OWNER TO uev2admin`)
       // Provider-only fixture construction reproduces the observed NULL ACL,
@@ -307,16 +371,13 @@ async function main() {
       assert.equal(seeded.rowCount, 1)
       assert.equal(seeded.rows[0].proacl, null)
     }
-    const historicalDefaultSequenceAcls = [
-      'public.rbac_audit_log_sequence_number_seq',
-      'public.ue_authority_events_event_seq_seq',
-    ]
     const seededSequenceAcls = await provider.query(
       "UPDATE pg_catalog.pg_class SET relacl=pg_catalog.acldefault('s',relowner) WHERE oid=ANY($1::regclass[]) AND relowner='ue_v2_owner'::regrole RETURNING relacl::text AS acl",
       [historicalDefaultSequenceAcls],
     )
     assert.equal(seededSequenceAcls.rowCount, 2)
     assert(seededSequenceAcls.rows.every((row) => row.acl === '{ue_v2_owner=rwU/ue_v2_owner}'))
+    }
 
     const oldRuntime = await open(
       'ue_staging_runtime',
@@ -366,20 +427,26 @@ async function main() {
     fs.writeFileSync(path.join(out, 'bundle.json'), JSON.stringify(bundle))
     console.log('PROOF plan compiled', statements.length)
     const ownerHandoffs = statements.filter((s) => s.phase === 'canonical-function-owner')
-    assert.deepEqual(
+    if (!observed) assert.deepEqual(
       ownerHandoffs.map((s) => s.object).sort(),
       [...historicalFunctionOwners].sort(),
     )
+    const failureIndex = observed
+      ? statements.findIndex(statement => ['table', 'function', 'index', 'constraint', 'canonical-function-owner'].includes(statement.phase))
+      : statements.findIndex(statement => statement.phase === 'canonical-function-owner')
+    assert(failureIndex >= 0, 'PROOF_REAL_DDL_FAILURE_BOUNDARY_REQUIRED')
 
+    const injectedMarker = observed ? 'PROOF_INJECTED_AFTER_SOURCE_DDL' : 'PROOF_INJECTED_AFTER_OWNER_HANDOFF'
+    const bypassInjectedMarker = observed ? 'PROOF_INJECTED_PREEXISTING_BYPASS_AFTER_SOURCE_DDL' : 'PROOF_INJECTED_PREEXISTING_BYPASS_AFTER_OWNER_HANDOFF'
     await c.query('BEGIN')
     await assert.rejects(
       executeForwardUpgrade(c, bundle, {
         afterStatement: (i) => {
-          if (bundle.statements[i].phase === 'canonical-function-owner')
-            throw new Error('PROOF_INJECTED_AFTER_OWNER_HANDOFF')
+          if (i === failureIndex)
+            throw new Error(injectedMarker)
         },
       }),
-      /PROOF_INJECTED_AFTER_OWNER_HANDOFF/,
+      new RegExp(injectedMarker),
     )
     await c.query('ROLLBACK')
     assert.equal(
@@ -422,11 +489,11 @@ async function main() {
     await assert.rejects(
       executeForwardUpgrade(c, bundle, {
         afterStatement: (i) => {
-          if (bundle.statements[i].phase === 'canonical-function-owner')
-            throw new Error('PROOF_INJECTED_PREEXISTING_BYPASS_AFTER_OWNER_HANDOFF')
+          if (i === failureIndex)
+            throw new Error(bypassInjectedMarker)
         },
       }),
-      /PROOF_INJECTED_PREEXISTING_BYPASS_AFTER_OWNER_HANDOFF/,
+      new RegExp(bypassInjectedMarker),
     )
     await c.query('ROLLBACK')
     assert.equal(
@@ -474,7 +541,7 @@ async function main() {
     ).rows
     assert.equal(
       originalReceipt[0].source_digest,
-      before.report.sourcePlanDigest,
+      observed?.bootstrap.source_digest ?? before.report.sourcePlanDigest,
       'PROOF_ORIGINAL_BOOTSTRAP_RECEIPT_CHANGED',
     )
     const result = {
@@ -483,9 +550,11 @@ async function main() {
       toolSources,
       image,
       source: after.report.applicationSourceSha,
-      originalSource: before.report.applicationSourceSha,
+      originalSource: observed?.manifest.applicationSourceSha ?? before.report.applicationSourceSha,
+      observedBaseline: observed ? { manifestSha256: observed.manifestSha256, metadataObservedAt: observed.metadataObservedAt, ledgerRows: observed.ledger.length, originalAnchor: observed.bootstrap, sourceCatalogProof: observedSourceCatalogProof, historicalPrefixExecuted: false } : undefined,
       injectedFailureRollback: true,
-      injectedFailureAfterHistoricalOwnerHandoffRollback: true,
+      injectedFailureAfterHistoricalOwnerHandoffRollback: !observed,
+      injectedFailureDdlPhase: bundle.statements[failureIndex].phase,
       operatorProfiles: {
         noBypass: {
           fullRehearsalRollback: true,
@@ -501,14 +570,18 @@ async function main() {
       },
       originalBootstrapReceiptPreserved: true,
       historicalFunctionOwnerHandoffs: historicalFunctionOwners,
-      historicalFunctionOwnershipAndAclFamilyQualified: true,
-      historicalFunctionAclStorage: 'NULL_DEFAULT_PUBLIC',
+      historicalFunctionOwnershipAndAclFamilyQualified: !observed,
+      historicalFunctionAclStorage: observed ? undefined : 'NULL_DEFAULT_PUBLIC',
       historicalDefaultSequenceAcls,
-      historicalDefaultSequenceAclFamilyQualified: true,
+      historicalDefaultSequenceAclFamilyQualified: !observed,
       packagedAdmission: { ok: admission.ok, violations: admission.violations },
       ...receipt,
       finalQualification,
       stagingAcceptance: false,
+    }
+    if (observed) {
+      await assertObservedMetadataPreserved(provider, observed)
+      loadObservedForwardBaseline(arg('--observed-baseline'), process.argv[observedDigestIndex + 1])
     }
     assert.deepEqual(sourceHashes(), toolSources, 'PROOF_TOOL_SOURCE_CHANGED_DURING_EXECUTION')
     fs.writeFileSync(path.join(out, 'receipt.json'), JSON.stringify(result, null, 2))

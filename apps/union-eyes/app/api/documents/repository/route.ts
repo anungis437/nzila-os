@@ -13,34 +13,44 @@ import {
   documentVersions,
 } from '@/db/schema/documents-schema';
 import { hasMinRole } from '@/lib/api-auth-guard';
-import { grievances } from '@/db/schema/domains/claims/grievances';
 import { withRLSContext } from '@/lib/db/with-rls-context';
-import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
+import { resolveDocumentCaseLinkIn, requireDocumentCaseWriteIn } from '@/lib/documents/case-document-write';
 import {
   isDocumentVisibleByPolicy,
   normalizeDocumentTitle,
   toGovernanceLabel,
 } from '@/lib/services/document-governance-service';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { verifiedAgreementDocumentIdsIn } from '@/lib/documents/agreement-target';
 import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
-import { resolveStoredBlob, storedBlobFailure } from '@/lib/services/document-blob-integrity-service';
 import { bindIntakeInTx, checkIntakeForAcceptance, IntakeConflictError } from '@/lib/documents/intake-lifecycle';
 import { blobIntakeStorage } from '@/lib/documents/intake-storage';
+import { caseDocumentReadDecisionsIn, caseDocumentReadAllowedIn } from '@/lib/documents/case-document-read';
 import { intakeRefusal } from '@/lib/documents/intake-acceptance';
-import { generateSasUrl } from '@/lib/blob-client';
+import { invalidNonCaseDocumentLinkIds } from '@/lib/documents/case-document-target';
+import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
 import { listPage } from '@/lib/api/list-page';
+import { requireAgreementSourceAdministratorIn } from '@/lib/services/cba-source-document';
 import { loadUploaderNames } from '@/lib/documents/uploader-names';
+import { scanBufferWithClamAV, type MalwareScanResult } from '@/lib/security/clamav';
+import type { DocumentIntake } from '@/db/schema/documents-schema';
+import { MAX_CASE_SUBMISSION_BYTES } from '@/lib/documents/case-submission-contract';
+import { createHash, randomUUID } from 'node:crypto';
+
+function documentReceipt(row: typeof documents.$inferSelect, versionId: string, replay: boolean) {
+  return { id: row.id, title: row.title, name: row.name, filename: row.filename,
+    documentType: row.documentType, privacyLabel: row.privacyLabel, mimeType: row.mimeType,
+    fileSize: row.fileSize, createdAt: row.createdAt, updatedAt: row.updatedAt, versionId, replay };
+}
 
 const uploadDocumentSchema = z.object({
   title: z.string().min(1).max(300),
   filename: z.string().min(1).max(500),
-  fileUrl: z.string().url().optional(),
-  blobPath: z.string().min(1).optional(),
-  // The server-issued handle for an uploaded file (POST /api/documents/intakes). Preferred; consumed exactly once.
-  intakeId: z.guid().optional(),
+  // The server-issued handle for an actual uploaded file; consumed exactly once.
+  intakeId: z.guid(),
   // A claim, not a fact: when supplied it must equal the SHA-256 the server computes from storage.
   contentHash: z.string().regex(/^[0-9a-fA-F]{64}$/, 'contentHash must be a SHA-256 hex digest').optional(),
-  documentType: z.string().min(1).max(120),
+  documentType: z.string().min(1).max(120).refine(value => value !== 'member_submission', 'Original member submissions use the case submission intake.'),
   // Required unless an intakeId is given: the server then uses the type it recorded when it received the file.
   mimeType: z.string().min(1).max(120).optional(),
   privacyLabel: z.enum([
@@ -60,13 +70,7 @@ const uploadDocumentSchema = z.object({
   memberPii: z.boolean().optional(),
   medicalSensitive: z.boolean().optional(),
   disciplinarySensitive: z.boolean().optional(),
-}).refine((value) => [value.intakeId, value.blobPath, value.fileUrl].filter(Boolean).length === (value.fileUrl && value.blobPath ? 2 : 1), {
-  message: 'intakeId, blobPath or fileUrl is required (intakeId cannot be combined with a storage reference)',
-  path: ['intakeId'],
-}).refine((value) => Boolean(value.intakeId || value.mimeType), {
-  message: 'mimeType is required without an intakeId',
-  path: ['mimeType'],
-});
+}).strict();
 
 export const GET = withApi(
   {
@@ -176,52 +180,25 @@ export const GET = withApi(
   // A representative sees who filed each document by name (never by id alone); a member sees neither.
   const uploaderNames = isStaff ? await loadUploaderNames(organizationId, rows.map((row) => row.uploadedBy)) : {};
 
-  // Many documents hang off the same case: its kernel decision is made once per page, not once per document.
-  const caseAccessByCase = new Map<string, ReturnType<typeof getEffectiveCaseAccess>>();
-  const caseAccessFor = (grievanceId: string) => {
-    let access = caseAccessByCase.get(grievanceId);
-    if (!access) {
-      access = getEffectiveCaseAccess({ organizationId, grievanceId, userId });
-      caseAccessByCase.set(grievanceId, access);
-    }
-    return access;
-  };
+  const caseDocumentIds = rows.filter(row => row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance').map(row => row.id);
+  const caseReads = await withRLSContext({ organizationId }, tx => caseDocumentReadDecisionsIn(tx, { organizationId, userId }, caseDocumentIds));
 
+  const nonCaseLinkedIds = rows.filter(row => row.linkedEntityId && row.linkedEntityType !== 'case' && row.linkedEntityType !== 'grievance').map(row => row.id);
+  const invalidLinks = nonCaseLinkedIds.length ? await withRLSContext({ organizationId }, tx => invalidNonCaseDocumentLinkIds(drizzleExecutor(tx), organizationId, nonCaseLinkedIds)) : new Set<string>();
+  const agreementIds = rows.filter(row => row.linkedEntityType === 'collective_agreement').map(row => row.id);
+  const agreementDocuments = agreementIds.length ? await withRLSContext({ organizationId }, tx => verifiedAgreementDocumentIdsIn(tx, organizationId, agreementIds)) : new Set<string>();
   const visible = await Promise.all(
     rows.map(async (row) => {
-      let caseAccess = {
-        isPrimaryOwner: false,
-        canViewCase: false,
-        canViewPrivateDocuments: false,
-      };
-
-      if (row.linkedEntityType === 'grievance' && row.linkedEntityId) {
-        const effective = await caseAccessFor(row.linkedEntityId);
-        caseAccess = {
-          isPrimaryOwner: effective.isPrimaryOwner,
-          canViewCase: effective.canViewCase,
-          canViewPrivateDocuments: effective.canViewPrivateDocuments,
-        };
-      }
-
-      const allowed = isDocumentVisibleByPolicy(
-        toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }),
-        {
-          isOrgMember: true,
-          isPrimaryOwner: caseAccess.isPrimaryOwner,
-          hasCaseAccess: hasDocumentContextAccess({
-            isStaff,
-            canViewCase: caseAccess.canViewCase,
-            hasExplicitGrant: false,
-            linkedEntityId: row.linkedEntityId,
-            privacyLabel: row.privacyLabel,
-            uploadedBy: row.uploadedBy,
-            userId,
-          }),
-          canViewPrivateDocuments: caseAccess.canViewPrivateDocuments,
-          hasExplicitDocumentGrant: false,
-        },
-      );
+      if (invalidLinks.has(row.id)) return null;
+      const caseBound = row.linkedEntityType === 'case' || row.linkedEntityType === 'grievance';
+      const allowed = caseBound ? caseReads.get(row.id)?.effect === 'allow' : isDocumentVisibleByPolicy(
+        toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
+          isOrgMember: true, isPrimaryOwner: false,
+          hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: false,
+            linkedEntityId: row.linkedEntityId, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+            privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
+          canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
+        });
 
       if (!allowed) {
         return null;
@@ -271,30 +248,18 @@ export const POST = withApi(
     return standardErrorResponse(ErrorCode.VALIDATION_ERROR, 'Invalid document payload', parsed.error.flatten());
   }
 
-  // Filing a document against a case is a case action: the kernel must allow this principal to add evidence to it.
-  if ((parsed.data.linkedEntityType === 'grievance' || parsed.data.linkedEntityType === 'case') && parsed.data.linkedEntityId) {
-    const access = await getEffectiveCaseAccess({ organizationId, grievanceId: parsed.data.linkedEntityId, userId });
-    if (!access.canViewCase || !access.canUploadDocuments) return standardErrorResponse(ErrorCode.NOT_FOUND, 'Case not found');
-  } else if (parsed.data.linkedEntityId) {
-    // A different link type must not be a way around the case check: an id that names a case of this organization is
-    // filed against that case, so the same kernel decision applies. Any other id is a non-case target.
-    const linkedEntityId = parsed.data.linkedEntityId;
-    const [namedCase] = await withRLSContext({ organizationId }, (tx) =>
-      tx
-        .select({ id: grievances.id })
-        .from(grievances)
-        .where(and(eq(grievances.id, linkedEntityId), eq(grievances.organizationId, organizationId)))
-        .limit(1),
-    );
-    if (namedCase) {
-      const access = await getEffectiveCaseAccess({ organizationId, grievanceId: namedCase.id, userId });
-      if (!access.canViewCase || !access.canUploadDocuments) return standardErrorResponse(ErrorCode.NOT_FOUND, 'Case not found');
-    }
-  }
+  const actor = { organizationId, userId };
+  const caseTarget = await withRLSContext({ organizationId }, async tx => {
+    const target = await resolveDocumentCaseLinkIn(tx, actor, parsed.data);
+    if (target) await requireDocumentCaseWriteIn(tx, actor, target);
+    return target;
+  });
 
   let intakeId: string | null = null;
   let intakeMeta: { mimeType: string; size: number } | null = null;
-  let resolvedBlob;
+  let acceptedIntake: DocumentIntake | null = null;
+  let scan: MalwareScanResult | null = null;
+  let resolvedBlob: { blobPath: string; contentHash: string } | null = null;
   try {
     if (parsed.data.intakeId) {
       const check = await checkIntakeForAcceptance(
@@ -302,50 +267,84 @@ export const POST = withApi(
         blobIntakeStorage,
       );
       if (!check.ok) return intakeRefusal(check);
+      if (parsed.data.contentHash && parsed.data.contentHash.toLowerCase() !== check.intake.contentHash)
+        throw ApiError.conflict('The supplied checksum does not match the uploaded file.');
       if (check.replay) {
-        // The same principal asking again gets the original result; nothing is written twice.
-        const acceptedDocumentId = check.intake.acceptedDocumentId ?? '';
-        const [existing] = await withRLSContext({ organizationId }, (tx) =>
-          tx
-            .select()
-            .from(documents)
-            .where(and(eq(documents.id, acceptedDocumentId), eq(documents.organizationId, organizationId)))
-            .limit(1),
-        );
-        return existing ? standardSuccessResponse({ ...existing, replay: true }) : standardErrorResponse(ErrorCode.CONFLICT, 'The intake was already used');
+        const { acceptedDocumentId, acceptedVersionId } = check.intake;
+        if (!acceptedDocumentId || !acceptedVersionId) throw ApiError.conflict('The accepted upload receipt is incomplete.');
+        const staff = await hasMinRole('steward');
+        const existing = await withRLSContext({ organizationId }, async tx => {
+          if (caseTarget) await requireDocumentCaseWriteIn(tx, actor, caseTarget, [acceptedDocumentId]);
+          const [version] = await tx.select({ id: documentVersions.id }).from(documentVersions).where(and(
+            eq(documentVersions.organizationId, organizationId), eq(documentVersions.id, acceptedVersionId),
+            eq(documentVersions.documentId, acceptedDocumentId), eq(documentVersions.storageKey, check.intake.storageKey),
+            eq(documentVersions.contentHash, check.intake.contentHash), eq(documentVersions.uploadedBy, userId))).limit(1);
+          const links = await tx.select({ type: documentLinks.linkedEntityType, id: documentLinks.linkedEntityId })
+            .from(documentLinks).where(and(eq(documentLinks.organizationId, organizationId), eq(documentLinks.documentId, acceptedDocumentId)));
+          const sameLinks = parsed.data.linkedEntityType && parsed.data.linkedEntityId
+            ? links.length === 1 && links[0].type === parsed.data.linkedEntityType && links[0].id.toLowerCase() === parsed.data.linkedEntityId.toLowerCase()
+            : links.length === 0;
+          if (!version || !sameLinks) throw ApiError.conflict('The upload was already used for a different document context.');
+          const [row] = await tx.select().from(documents).where(and(eq(documents.id, acceptedDocumentId),
+            eq(documents.organizationId, organizationId), sql`${documents.deletedAt} IS NULL`)).limit(1);
+          if (!row) throw ApiError.notFound('Document');
+          if (caseTarget) {
+            if (!(await caseDocumentReadAllowedIn(tx, actor, row.id))) throw ApiError.notFound('Document');
+          } else {
+            const agreementDocuments = parsed.data.linkedEntityType === 'collective_agreement'
+              ? await verifiedAgreementDocumentIdsIn(tx, organizationId, [row.id]) : new Set<string>();
+            if (!isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
+              isOrgMember: true, isPrimaryOwner: false, canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
+              hasCaseAccess: hasDocumentContextAccess({ isStaff: staff, canViewCase: false, hasExplicitGrant: false,
+                linkedEntityId: parsed.data.linkedEntityId ?? null, verifiedOrganizationTarget: agreementDocuments.has(row.id),
+                privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
+            })) throw ApiError.notFound('Document');
+          }
+          return documentReceipt(row, acceptedVersionId, true);
+        });
+        return standardSuccessResponse(existing);
       }
       intakeId = check.intake.id;
+      acceptedIntake = check.intake;
       intakeMeta = { mimeType: check.intake.mimeType, size: Number(check.intake.sizeBytes) };
       resolvedBlob = {
         blobPath: check.intake.storageKey,
         contentHash: check.intake.contentHash,
-        fileUrl: await generateSasUrl(process.env.AZURE_BLOB_CONTAINER ?? 'union-eyes', check.intake.storageKey),
       };
-    } else {
-      resolvedBlob = await resolveStoredBlob({
-        organizationId,
-        blobPath: parsed.data.blobPath,
-        fileUrl: parsed.data.fileUrl,
-        expectedContentHash: parsed.data.contentHash,
-      });
     }
   } catch (error) {
-    const failure = storedBlobFailure(error);
-    return standardErrorResponse(
-      failure.status === 'conflict' ? ErrorCode.CONFLICT : ErrorCode.VALIDATION_ERROR,
-      failure.message,
-    );
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(ErrorCode.SERVICE_UNAVAILABLE, 'The uploaded file could not be verified.');
   }
 
+  if (!resolvedBlob || !acceptedIntake) throw ApiError.conflict('The received upload could not be reconciled.');
+  const admittedBlob = resolvedBlob;
+  if (acceptedIntake) {
+    const size = Number(acceptedIntake.sizeBytes);
+    if (size <= 0 || size > (caseTarget ? MAX_CASE_SUBMISSION_BYTES : 50 * 1024 * 1024)) throw ApiError.badRequest('The uploaded file exceeds the document size limit.');
+    const bytes = await blobIntakeStorage.read(acceptedIntake.storageKey, size);
+    if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== acceptedIntake.contentHash)
+      throw ApiError.conflict('The uploaded file changed before acceptance.');
+    scan = await scanBufferWithClamAV(bytes);
+    if (scan.status !== 'clean') throw new ApiError(scan.status === 'infected' ? ErrorCode.VALIDATION_ERROR : ErrorCode.SERVICE_UNAVAILABLE,
+      scan.status === 'infected' ? 'The file was blocked by malware scanning.' : 'Malware scanning is unavailable; no document was accepted.');
+  }
+
+  const newDocumentId = randomUUID();
   let created;
   try {
   created = await withRLSContext({ organizationId }, async (tx) => {
+    const currentTarget = await resolveDocumentCaseLinkIn(tx, actor, parsed.data);
+    if (currentTarget) await requireDocumentCaseWriteIn(tx, actor, currentTarget);
+    if (parsed.data.linkedEntityType === 'collective_agreement' && parsed.data.linkedEntityId) {
+      await requireAgreementSourceAdministratorIn(tx, { organizationId, userId }, parsed.data.linkedEntityId);
+    }
     // A stored file belongs to one document version; one another document already holds cannot be claimed again.
     const inUse = (
       await tx
         .select({ id: documentVersions.id })
         .from(documentVersions)
-        .where(and(eq(documentVersions.organizationId, organizationId), eq(documentVersions.storageKey, resolvedBlob.blobPath)))
+        .where(and(eq(documentVersions.organizationId, organizationId), eq(documentVersions.storageKey, admittedBlob.blobPath)))
         .limit(1)
     )[0];
     if (inUse) return null;
@@ -353,11 +352,12 @@ export const POST = withApi(
     const [insertedDocument] = await tx
       .insert(documents)
       .values({
+        id: newDocumentId,
         organizationId,
         title: parsed.data.title,
-        filename: parsed.data.filename,
+        filename: acceptedIntake?.originalFilename ?? parsed.data.filename,
         name: parsed.data.title,
-        fileUrl: resolvedBlob.fileUrl,
+        fileUrl: `/api/documents/${newDocumentId}/download`,
         fileType: parsed.data.documentType,
         documentType: parsed.data.documentType,
         // From an intake, the server's own record of the file wins over anything the client says about it.
@@ -371,6 +371,10 @@ export const POST = withApi(
         memberPii: parsed.data.memberPii ?? false,
         medicalSensitive: parsed.data.medicalSensitive ?? false,
         disciplinarySensitive: parsed.data.disciplinarySensitive ?? false,
+        ...(acceptedIntake && scan ? { metadata: { byteAdmission: {
+          intakeId: acceptedIntake.id, contentHash: acceptedIntake.contentHash,
+          sizeBytes: Number(acceptedIntake.sizeBytes), mimeType: acceptedIntake.mimeType, scan,
+        } } } : {}),
       })
       .returning();
 
@@ -380,9 +384,13 @@ export const POST = withApi(
         organizationId,
         documentId: insertedDocument.id,
         versionNo: 1,
-        storageKey: resolvedBlob.blobPath,
-        contentHash: resolvedBlob.contentHash,
+        storageKey: admittedBlob.blobPath,
+        contentHash: admittedBlob.contentHash,
         uploadedBy: userId,
+        ...(acceptedIntake && scan ? { metadata: { byteAdmission: {
+          intakeId: acceptedIntake.id, contentHash: acceptedIntake.contentHash,
+          sizeBytes: Number(acceptedIntake.sizeBytes), mimeType: acceptedIntake.mimeType, scan,
+        } } } : {}),
       })
       .returning({ id: documentVersions.id });
 
@@ -415,7 +423,7 @@ export const POST = withApi(
       },
     });
 
-    return insertedDocument;
+    return documentReceipt(insertedDocument, firstVersion.id, false);
   });
   } catch (error) {
     if (error instanceof IntakeConflictError) return standardErrorResponse(ErrorCode.CONFLICT, 'The intake is no longer open');

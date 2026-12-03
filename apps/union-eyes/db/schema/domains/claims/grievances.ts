@@ -5,7 +5,7 @@
  * Handles grievances, arbitrations, settlements, and related workflows.
  */
 
-import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, index, uniqueIndex, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, integer, boolean, jsonb, index, uniqueIndex, pgEnum, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const grievanceTypeEnum = pgEnum("grievance_type", [
@@ -179,9 +179,11 @@ export const grievances = pgTable("grievances", {
   index("idx_grievances_employer").on(table.employerId),
   index("idx_grievances_cba").on(table.cbaId),
   index("idx_grievances_org").on(table.organizationId),
+  uniqueIndex("grievances_org_id_key").on(table.organizationId, table.id),
   index("idx_grievances_demo_seed").on(table.organizationId, table.demoSeedId).where(sql`demo_seed_id IS NOT NULL`),
   index("idx_grievances_deadline").on(table.responseDeadline),
   uniqueIndex("ux_grievances_org_source_external_case").on(table.organizationId, table.sourceSystem, table.externalCaseId).where(sql`external_case_id IS NOT NULL`),
+  check("grievances_external_case_names_source", sql`${table.externalCaseId} IS NULL OR ${table.sourceSystem} IS NOT NULL`),
   index("idx_grievances_import_batch_id").on(table.importBatchId).where(sql`import_batch_id IS NOT NULL`),
 ]);
 

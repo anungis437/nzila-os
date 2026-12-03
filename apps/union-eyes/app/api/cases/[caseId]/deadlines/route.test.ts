@@ -11,6 +11,7 @@ vi.mock('@/lib/api/authorization-denial',()=>({authorizationDenialResponse:()=>n
 vi.mock('@/lib/logger',()=>({logger:{error:vi.fn()}}))
 vi.mock('@/lib/cases/case-deadlines',()=>({createCaseDeadline:h.create,changeCaseDeadline:h.change,listCaseDeadlines:h.list}))
 import { GET,POST,PATCH } from './route'
+import { GET as formalGet, POST as formalPost } from '@/app/api/grievances/[id]/deadlines/route'
 const context={params:Promise.resolve({caseId:'33333333-3333-4333-8333-333333333333'})}
 const id='55555555-5555-4555-8555-555555555555'
 const request=(body:unknown,method='POST')=>new Request('https://example.invalid/api/cases/owned/deadlines',{method,headers:{'content-type':'application/json'},body:JSON.stringify(body)})
@@ -18,7 +19,14 @@ beforeEach(()=>{vi.clearAllMocks();h.actor.mockResolvedValue({userId:'actor',org
 describe('governed case deadline HTTP boundary',()=>{
   it('returns only the scoped service answer inside the request transaction',async()=>{
     const r=await GET(new Request('https://example.invalid/api/cases/owned/deadlines'),context)
-    expect(r.status).toBe(200);expect(await r.json()).toEqual({deadlines:[],canManage:false});expect(h.list).toHaveBeenCalledWith(h.tx,expect.objectContaining({userId:'actor'}),await context.params.then(x=>x.caseId))
+    expect(r.status).toBe(200);expect(await r.json()).toEqual({deadlines:[],canManage:false});expect(h.list).toHaveBeenCalledWith(h.tx,expect.objectContaining({userId:'actor',caseKind:'claim'}),await context.params.then(x=>x.caseId))
+  })
+  it('fixes the formal source on the server even for an id shared with a primary claim',async()=>{
+    const formalContext={params:Promise.resolve({id:'33333333-3333-4333-8333-333333333333'})}
+    expect((await formalGet(new Request('https://example.invalid'),formalContext)).status).toBe(200)
+    expect(h.list).toHaveBeenLastCalledWith(h.tx,expect.objectContaining({caseKind:'grievance'}),'33333333-3333-4333-8333-333333333333')
+    expect((await formalPost(request({id,title:'Formal date',dueDay:'2027-01-01'}),formalContext)).status).toBe(201)
+    expect(h.create).toHaveBeenLastCalledWith(h.tx,expect.objectContaining({caseKind:'grievance'}),'33333333-3333-4333-8333-333333333333',expect.anything())
   })
   it('requires authentication before calling a deadline service',async()=>{
     h.actor.mockRejectedValue(ApiError.unauthorized());expect((await POST(request({id,title:'Reply',dueDay:'2027-01-01'}),context)).status).toBe(401);expect(h.create).not.toHaveBeenCalled()

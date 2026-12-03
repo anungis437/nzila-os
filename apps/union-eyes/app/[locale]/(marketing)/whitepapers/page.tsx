@@ -97,7 +97,7 @@ export default async function WhitepapersHubPage({
         </div>
       </section>
 
-      <main className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <ul className="grid gap-6 lg:grid-cols-2">
           {WHITEPAPER_LIBRARY.map((entry) => {
             const entryCopy = getWhitepaperLocaleContent(entry, locale);
@@ -151,7 +151,7 @@ export default async function WhitepapersHubPage({
             );
           })}
         </ul>
-      </main>
+      </div>
     </div>
   );
 }

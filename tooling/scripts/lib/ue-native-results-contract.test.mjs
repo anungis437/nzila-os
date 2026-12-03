@@ -125,6 +125,15 @@ describe('native results contract against the repository', () => {
     assert.ok(files.includes('precedent-library.postgres.test.ts'))
   })
 
+  it('keeps the prepared native cohorts outside the default heavy project without removing their native gate', () => {
+    const config = readFileSync(join(root, 'apps/union-eyes/vitest.heavy.config.ts'), 'utf8')
+    const exclude = config.match(/exclude:\s*\[([\s\S]*?)\]/)?.[1]
+    assert.ok(exclude, 'Explicit heavy-project exclusions are required')
+    const suffixes = [...exclude.matchAll(/'db\/__tests__\/\*([^']+)'/g)].map((match) => match[1]).sort()
+    assert.deepEqual(suffixes, [...NATIVE_TEST_SUFFIXES].sort())
+    assert.ok(files.includes('external-resource-read.postgres.test.ts'))
+  })
+
   it('names only real files with a reason in the committed expected skips', () => {
     const { skippedTests } = JSON.parse(readFileSync(join(here, 'ue-native-expected-skips.json'), 'utf8'))
     // An empty list is the strictest contract: no native test may skip. Every entry that exists must name a real file and a reason.

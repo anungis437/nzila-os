@@ -180,6 +180,9 @@ export const admissionQueries = [
           n.nspname||'.'||p.proname||'('||array_to_string(ARRAY(SELECT pg_catalog.format_type(t,NULL) FROM unnest(p.proargtypes::oid[]) t),',')||')' AS signature,
           pg_catalog.pg_get_userbyid(p.proowner) AS owner,p.prosrc AS body,l.lanname AS language,p.provolatile AS volatility,
           p.prosecdef AS definer,p.proisstrict AS strict,p.proleakproof AS leakproof,
+          p.prokind AS "functionKind",p.proparallel AS parallel,p.procost::float8 AS cost,p.prorows::float8 AS rows,
+          CASE WHEN p.provariadic=0 THEN NULL ELSE pg_catalog.format_type(p.provariadic,NULL) END AS variadic,
+          CASE WHEN p.prosupport=0 THEN NULL ELSE p.prosupport::pg_catalog.regproc::text END AS support,
           pg_catalog.format_type(p.prorettype,NULL) AS returns,p.proretset AS "returnsSet",
           p.proargnames AS "argumentNames",p.proargmodes::text[] AS "argumentModes",
           ARRAY(SELECT pg_catalog.format_type(t,NULL) FROM unnest(COALESCE(p.proallargtypes,p.proargtypes::oid[])) t) AS "allArgumentTypes",
@@ -298,6 +301,20 @@ export function currentFunctionViolations(expected, actual) {
     }
   }
   return violations
+}
+
+/** Execution attributes are projected from the same complete current function producers. */
+export function currentFunctionExecutionViolations(functions, expected, actual) {
+  if (!Array.isArray(functions) || !Array.isArray(expected)
+    || functions.length !== expected.length || new Set(expected.map(row => row.signature)).size !== expected.length
+    || functions.some(fn => !expected.some(row => row.signature === fn.signature)))
+    return ['complete current function execution source contract is missing']
+  const fields = ['functionKind','parallel','cost','rows','variadic','support']
+  return expected.flatMap(spec => {
+    const matches = actual.filter(row => row.signature === spec.signature)
+    return matches.length === 1 && fields.every(field => Object.hasOwn(spec,field) && matches[0][field] === spec[field])
+      ? [] : [`current function execution differs: ${spec.signature}`]
+  })
 }
 
 /** The source-owned private function owner is isolated in every transport,
@@ -702,6 +719,8 @@ export function assessCatalogAdmission(contract, snapshots, environment = 'unkno
   }
   for (const row of rows(snapshots, 'sequences')) violations.push(`public sequence ${row.relname} is granted`)
   violations.push(...currentFunctionViolations(payload.currentFunctions, rows(snapshots,'currentFunctions')))
+  if (payload.currentFunctions !== undefined)
+    violations.push(...currentFunctionExecutionViolations(payload.currentFunctions, payload.currentFunctionExecutionAttributes, rows(snapshots,'currentFunctions')))
   violations.push(...externalReadRoleViolations(payload.currentFunctions, snapshots))
   for (const row of rows(snapshots, 'definers')) {
     const expected = (payload.currentFunctions ?? []).find(entry => entry.schema === row.nspname && entry.name === row.proname)

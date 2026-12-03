@@ -4,18 +4,18 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 921,
+    "mutationExports": 979,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 603,
+      "GUARDED_SESSION": 662,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
-      "REFUSAL_STUB": 286,
+      "REFUSAL_STUB": 285,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 500,
-    "guardedWithoutRouteTest": 103,
+    "guardedWithRouteTest": 558,
+    "guardedWithoutRouteTest": 104,
     "unclassified": [],
     "reviewedUnclassified": [
       "POST /api/icra/telemetry",
@@ -260,6 +260,24 @@
       "testFiles": 2
     },
     {
+      "route": "/api/admin/ingest/documents/[documentId]/verify",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/ingest/manifests",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/ingest/person-crosswalk",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/admin/ingest/retry",
       "method": "POST",
       "class": "GUARDED_SESSION",
@@ -267,6 +285,84 @@
     },
     {
       "route": "/api/admin/ingest",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/credentials/[keyId]/revoke",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/deliveries/execute",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/quarantine/[receiptId]/candidate",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 0
+    },
+    {
+      "route": "/api/admin/integrations/inbound/quarantine/[receiptId]/resolve",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/receipts/[receiptId]/retry",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/credentials",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/deliveries",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/events/publish",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/adopt",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/preview",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/mappings",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/revoke",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1
@@ -358,8 +454,8 @@
     {
       "route": "/api/admin/organizations/bulk-import",
       "method": "POST",
-      "class": "REFUSAL_STUB",
-      "testFiles": 1
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
     },
     {
       "route": "/api/admin/payments/retry-failed",
@@ -425,13 +521,13 @@
       "route": "/api/admin/representation-protocol",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/admin/representation-protocol",
       "method": "PUT",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/admin/roles/batch",
@@ -479,6 +575,18 @@
       "route": "/api/admin/segments",
       "method": "POST",
       "class": "REFUSAL_STUB",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/support-access/[id]",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/admin/support-access",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
       "testFiles": 1
     },
     {
@@ -1428,6 +1536,12 @@
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 0
+    },
+    {
+      "route": "/api/cbas/[id]/source-document",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
     },
     {
       "route": "/api/cbas/[id]",
@@ -2453,7 +2567,7 @@
       "route": "/api/documents/repository/[id]/versions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 4
+      "testFiles": 5
     },
     {
       "route": "/api/documents/repository/[id]",
@@ -3308,6 +3422,96 @@
       "testFiles": 1
     },
     {
+      "route": "/api/governance/authority/approvals/[id]/decisions",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 3
+    },
+    {
+      "route": "/api/governance/authority/delegations/[id]/accept",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/delegations/[id]/revoke",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/delegations",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/mandates/[id]/accept",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/mandates/[id]/approval-request",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/mandates/[id]/state",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/mandates",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/recusals/[id]/lift",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/recusals",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/rules/[id]/activate",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/rules/[id]/adoption",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/rules/[id]/retire",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/rules",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/governance/authority/succession",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
       "route": "/api/governance/board-packets/[id]/distribute",
       "method": "POST",
       "class": "GUARDED_SESSION",
@@ -3363,6 +3567,18 @@
     },
     {
       "route": "/api/governance/golden-share",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/instruments/[kind]/[key]/versions",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1
@@ -3446,6 +3662,30 @@
       "testFiles": 1
     },
     {
+      "route": "/api/governance/trusteeships/[id]/activate",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/trusteeships/[id]/end-request",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/trusteeships/[id]/end",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governance/trusteeships",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/graphql",
       "method": "POST",
       "class": "GUARDED_SESSION",
@@ -3488,16 +3728,70 @@
       "testFiles": 2
     },
     {
+      "route": "/api/grievances/[id]/group-participants/[participantId]/withdraw",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/group-participants",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/handoff-packets",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/grievances/[id]/priority-override",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 2
     },
     {
+      "route": "/api/grievances/[id]/procedure/calculate",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/procedure/exceptions/[exceptionId]",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/procedure/facts/[factId]/void",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/procedure/facts",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/grievances/[id]/procedure",
+      "method": "PUT",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/grievances/[id]/recommend-steward",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 2
+    },
+    {
+      "route": "/api/grievances/[id]/representation-records",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
     },
     {
       "route": "/api/grievances/[id]/status",
@@ -3684,6 +3978,12 @@
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 0
+    },
+    {
+      "route": "/api/integrations/inbound/webhooks",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
     },
     {
       "route": "/api/integrations/shopify/credentials",
@@ -4808,6 +5108,36 @@
       "testFiles": 1
     },
     {
+      "route": "/api/procedural-rules/holiday-calendars/[id]/lifecycle",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/procedural-rules/holiday-calendars",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/procedural-rules/rule-sets/[id]/lifecycle",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/procedural-rules/rule-sets",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/procedural-rules/sources",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/profile/roles",
       "method": "POST",
       "class": "GUARDED_SESSION",
@@ -5118,6 +5448,24 @@
       "method": "POST",
       "class": "REFUSAL_STUB",
       "testFiles": 1
+    },
+    {
+      "route": "/api/stewards/[id]/activate",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/stewards/[id]/end",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 2
+    },
+    {
+      "route": "/api/stewards",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 5
     },
     {
       "route": "/api/storage/cleanup",

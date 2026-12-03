@@ -1,6 +1,6 @@
 /** Component of the existing canonical security catalog, not a release gate.
  * Every expectation comes from the current producer and declared columns. */
-import { EXTERNAL_READ_COLUMN_GRANTS, EXTERNAL_READ_FUNCTIONS, EXTERNAL_READ_OWNER, EXTERNAL_READ_STORAGE_TABLES, EXTERNAL_READ_TRIGGER_TABLES, EXTERNAL_READ_PREREQUISITE_CONTRACTS } from './source'
+import { EXTERNAL_PERSON_FINAL_POLICY_SQL, EXTERNAL_READ_COLUMN_GRANTS, EXTERNAL_READ_FUNCTIONS, EXTERNAL_READ_OWNER, EXTERNAL_READ_STORAGE_TABLES, EXTERNAL_READ_TRIGGER_TABLES, EXTERNAL_READ_PREREQUISITE_CONTRACTS } from './source'
 import { EXTERNAL_AUTHORIZER_LIVE_FUNCTION } from './auth-bridge'
 import { PRIVATE_ROLE_ISOLATED_SQL } from '../operations/catalog-admission-core.mjs'
 type Row = Record<string, unknown>
@@ -101,14 +101,20 @@ export function externalReadCatalogViolations(snapshot: Awaited<ReturnType<typeo
     const columns = snapshot.columns.filter(row => row.table_name === grant.table)
     if (columns.some(row => row.is_grantable !== false) || !equalSet(columns.map(row => `${String(row.column_name)}:${String(row.privilege_type)}`), expected))
       failures.push(`${grant.table}: private external column contract differs`)
-    const expectedPolicies = [{ name: 'ue_external_reader', command: 'r', using: true, check: false },
-      ...('insert' in grant ? [{ name: 'ue_external_writer', command: 'a', using: false, check: true }] : []),
-      ...('update' in grant ? [{ name: 'ue_external_revoker', command: 'w', using: true, check: true }] : [])]
+    const expectedPolicies = [{ name: 'ue_external_reader', command: 'r', using: true, check: false, personCollision:false },
+      ...(grant.table==='organization_members'?[{name:'ue_external_person_collision',command:'r',using:true,check:false,personCollision:true}]:[]),
+      ...('insert' in grant ? [{ name: 'ue_external_writer', command: 'a', using: false, check: true, personCollision:false }] : []),
+      ...('update' in grant ? [{ name: 'ue_external_revoker', command: 'w', using: true, check: true, personCollision:false }] : [])]
     const policies = snapshot.policies.filter(row => row.table_name === grant.table)
     if (policies.length !== expectedPolicies.length || expectedPolicies.some(expectedPolicy => {
       const matches = policies.filter(row => row.polname === expectedPolicy.name), row = matches[0]
+      // PostgreSQL qualifies the SAME public function according to the inspector's search_path.
+      // Only these two exact spellings are accepted; the complete function descriptor is verified above.
+      const expectedUsing=expectedPolicy.personCollision
+        ? ['ue_external_source_person_id_v1id','public.ue_external_source_person_id_v1id'].includes(scopeExpression(row?.qual))
+        : scopeExpression(row?.qual)===(grant.table==='ue_authority_requests'?scopeExpression(EXTERNAL_PERSON_FINAL_POLICY_SQL):scope)
       return matches.length !== 1 || !row || row.polcmd !== expectedPolicy.command || row.polpermissive !== true || !equalSet(row.roles, [EXTERNAL_READ_OWNER])
-        || (expectedPolicy.using ? scopeExpression(row.qual) !== scope : row.qual !== null)
+        || (expectedPolicy.using ? !expectedUsing : row.qual !== null)
         || (expectedPolicy.check ? scopeExpression(row.check) !== scope : row.check !== null)
     })) failures.push(`${grant.table}: private external row policy differs`)
   }

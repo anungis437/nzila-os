@@ -1,3 +1,5 @@
+import { organizationCaseMatterRows } from '@/lib/cases/case-matter-rollup';
+import { withRLSContext } from '@/lib/db/with-rls-context';
 /**
  * GET /api/pilot/overview
  *
@@ -93,25 +95,19 @@ export async function GET(request?: Request) {
         .offset(offset);
 
       const orgIds = enrollments.map(({ enrollment }) => enrollment.organizationId);
-      const idList = sql.join(orgIds.map((id) => sql`${id}::uuid`), sql`, `);
 
-      // One query per figure for the whole page, not three per organization.
+      // Enrollment and milestones remain bounded to the authorized page. Case content uses verified tenant reads below.
       const milestoneRows = orgIds.length
         ? await tx.select().from(pilotMilestones).where(inArray(pilotMilestones.organizationId, orgIds))
         : [];
-      const caseStatRows = orgIds.length
-        ? Array.from(
-            await tx.execute(sql`
-              SELECT
-                organization_id::text AS organization_id,
-                ${pilotCaseStatsColumns()}
-              FROM grievances
-              WHERE organization_id IN (${idList})
-                AND ${pilotCaseStatsWindow()}
-              GROUP BY organization_id
-            `),
-          ) as unknown as CaseStats[]
-        : [];
+      // Tenant content is read as the caller's real direct membership in each approved organization.
+      // The system audit transaction never receives raw case-authority scope grants.
+      const caseStatRows = (await Promise.all(orgIds.map(organizationId=>
+        withRLSContext({organizationId,userId:user.userId}, async tenant=>Array.from(await tenant.execute(sql`
+          SELECT ${organizationId}::text AS organization_id,${pilotCaseStatsColumns()}
+          FROM ${organizationCaseMatterRows(organizationId)} WHERE ${pilotCaseStatsWindow()}
+        `)) as unknown as CaseStats[]),
+      ))).flat();
       const caseStatsByOrg = new Map(caseStatRows.map((row) => [String(row.organization_id), row]));
 
       const orgMetrics = enrollments.map(({ enrollment, orgName, orgSlug }) => {

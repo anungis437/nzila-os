@@ -1,10 +1,11 @@
+import { registeredSecurityCompanions } from '@/db/auth/security-companions'
+import { currentEnterpriseWorkflowGuards } from '@/db/auth/enterprise-workflow-guards'
 import { AUTHORITY_PHYSICAL_GUARDS } from '@/db/auth/authority-physical-guards'
 import { CASE_SCOPE_PHYSICAL_GUARDS } from '@/db/auth/case-scope-physical-guards'
 import { AUTHORITY_ISSUER_GUARDS } from '@/db/auth/authority-issuer-guards'
 import { REWARD_NOMINATION_GUARDS } from '@/db/auth/reward-nomination-guards'
 import { AUDIT_AUTHOR_GUARDS } from '@/db/auth/audit-author-guards'
-import { CASE_PRIMARY_DOMAIN_GUARDS, CASE_DOMAIN_SUPPORT_CATALOG_QUERY, caseDomainSupportViolations } from '@/db/auth/case-primary-domain-guards'
-import { QUEUED_CASE_MAIL_FUNCTION_CATALOG_QUERY, queuedCaseMailFunctionViolations } from '@/db/auth/queued-case-mail'
+import { CASE_PRIMARY_DOMAIN_GUARDS } from '@/db/auth/case-primary-domain-guards'
 import { physicalGuardQueries, physicalGuardViolations, type PhysicalTriggerDescriptor } from '@/db/auth/physical-guard-catalog'
 import {
   inspectMessagingPhysicalCatalog,
@@ -23,14 +24,6 @@ import baseContract from './catalog-authority-contract.json'
 import v2Decisions from './catalog-v2-decisions.json'
 import { catalogContractDigest, type CatalogRow, type ContainedParentPolicy } from './catalog-admission-core.mjs'
 import {
-  CASE_ASSIGNEE_CATALOG_QUERY,
-  caseAssigneePredicateViolations,
-} from '@/db/auth/case-assignee-predicate'
-import {
-  CONVERSATION_ASSIGNEE_CATALOG_QUERY,
-  conversationAssigneePredicateViolations,
-} from '@/db/auth/conversation-assignee-predicate'
-import {
   BUSINESS_SESSION_POLICY,
   BUSINESS_SESSION_CATALOG_PREDICATE,
   BUSINESS_SESSION_POLICY_QUERY,
@@ -41,6 +34,9 @@ import {
   deadlineSessionGuardViolations,
 } from '@/db/auth/business-session-event-guard'
 import { membershipCatalogProjectionSql, type CanonicalPostgresMajor } from '../../../../packages/db/src/auth-storage-authority/membership-semantics'
+import type { FunctionExecutionAttributes } from '../../../../tooling/scripts/lib/union-eyes-function-execution-attributes'
+import { completeCompanionGeometryViolations, type CompleteCompanionSourceContext } from '../../../../tooling/scripts/lib/union-eyes-companion-source-context'
+import type { CurrentFunctionDescriptor, CurrentPolicyDescriptor } from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
 
 type Execute = (statement: string) => Promise<CatalogRow[]>
 const roles = [...Object.values(AUTH_EXECUTION_ROLES), 'union_eyes_runtime', 'union_eyes_system']
@@ -48,7 +44,11 @@ const literals = roles.map((role) => `'${role}'`).join(',')
 export type CurrentOverlay = {
   entries: { table: string; classification: string; runtime: string[]; system: string[]; decision: string }[]
   currentSecurity?: {
-    currentFunctions: { schema: string; name: string; executeAcl: { role: string; grantable: boolean }[] }[]
+    currentFunctions: CurrentFunctionDescriptor[]
+    currentFunctionExecutionAttributes?: FunctionExecutionAttributes[]
+    policies?: CurrentPolicyDescriptor[]
+    policyTables?: string[]
+    completeCompanionSource?: CompleteCompanionSourceContext
     approvedColumnGrants: { schema: string; table: string; role: string; privilege: string; columns: string[]; grantable: boolean }[]
     dedicatedRolePrivileges: { schema: string; table: string; role: string; privileges: string[] }[]
     nonPublic: { schema: string; table: string; runtime: string[]; system: string[] }[]
@@ -59,7 +59,7 @@ export type CurrentOverlay = {
   }
 }
 const currentOverlay = v2Decisions as unknown as CurrentOverlay
-const physicalContracts = [AUTHORITY_PHYSICAL_GUARDS, CASE_SCOPE_PHYSICAL_GUARDS, AUTHORITY_ISSUER_GUARDS, CASE_PRIMARY_DOMAIN_GUARDS, REWARD_NOMINATION_GUARDS, AUDIT_AUTHOR_GUARDS]
+const physicalContracts = [AUTHORITY_PHYSICAL_GUARDS, CASE_SCOPE_PHYSICAL_GUARDS, AUTHORITY_ISSUER_GUARDS, CASE_PRIMARY_DOMAIN_GUARDS, REWARD_NOMINATION_GUARDS, AUDIT_AUTHOR_GUARDS, ...currentEnterpriseWorkflowGuards(currentOverlay.entries.map(entry => ({ name: entry.table })))]
 
 /** The canonical source projection replaces current permissions, never history.
  * A corrupt base or an ungenerated current overlay remains a denial. */
@@ -86,6 +86,10 @@ export function canonicalCatalogContractFromOverlay(base: typeof baseContract, o
     approvedColumnGrants: current.approvedColumnGrants,
     dedicatedRolePrivileges: current.dedicatedRolePrivileges,
     currentFunctions: current.currentFunctions,
+    currentFunctionExecutionAttributes: current.currentFunctionExecutionAttributes,
+    currentPolicies: current.policies,
+    currentPolicyTables: current.policyTables,
+    completeCompanionSource: current.completeCompanionSource,
     requiredSessionPolicy: current.requiredSessionPolicy,
     requiredContainedParentPolicies: current.requiredContainedParentPolicies,
     requiredPhysicalTriggers: current.requiredPhysicalTriggers,
@@ -142,12 +146,9 @@ export const CANONICAL_AUTH_QUERIES = {
 
 export const canonicalAdmissionQueriesForMajor = (postgresMajor: CanonicalPostgresMajor = 16): readonly string[] => [
   ...Object.values({ ...CANONICAL_AUTH_QUERIES, memberships: canonicalAuthMembershipQuery(postgresMajor) }),
-  CASE_ASSIGNEE_CATALOG_QUERY,
-  CONVERSATION_ASSIGNEE_CATALOG_QUERY,
   BUSINESS_SESSION_POLICY_QUERY,
   DEADLINE_SESSION_GUARD_QUERY,
-  CASE_DOMAIN_SUPPORT_CATALOG_QUERY,
-  QUEUED_CASE_MAIL_FUNCTION_CATALOG_QUERY,
+  ...registeredSecurityCompanions().map(companion => companion.catalogQuery),
   ...Object.values(MESSAGING_PHYSICAL_QUERIES),
   ...physicalContracts.flatMap(contract => Object.values(physicalGuardQueries(contract))),
   ...Object.values(EXTERNAL_READ_CATALOG_QUERIES),
@@ -200,6 +201,7 @@ export async function inspectCanonicalAuthCatalog(execute: Execute, options: { p
   }
   const current = options.currentSecurity ?? currentOverlay.currentSecurity
   if (!current) return [...violations, 'Current canonical security source projection is missing']
+  if(current.completeCompanionSource)violations.push(...await completeCompanionGeometryViolations(current.completeCompanionSource,current.policyTables??[],execute))
   const sourceColumns = (schema: string, table: string, role: string, privilege: string, all: string[]) => {
     const whole = current.dedicatedRolePrivileges.some(grant => grant.schema === schema && grant.table === table
       && grant.role === role && grant.privileges.includes(privilege))
@@ -257,10 +259,6 @@ export async function inspectCanonicalAuthCatalog(execute: Execute, options: { p
       }
     }
   }
-  violations.push(...caseAssigneePredicateViolations(await execute(CASE_ASSIGNEE_CATALOG_QUERY)))
-  violations.push(
-    ...conversationAssigneePredicateViolations(await execute(CONVERSATION_ASSIGNEE_CATALOG_QUERY)),
-  )
   violations.push(...businessSessionPolicyViolations(await execute(BUSINESS_SESSION_POLICY_QUERY)))
   violations.push(
     ...deadlineSessionGuardViolations(
@@ -274,8 +272,15 @@ export async function inspectCanonicalAuthCatalog(execute: Execute, options: { p
   )
   for (const contract of physicalContracts)
     violations.push(...await physicalGuardViolations(contract, execute))
-  violations.push(...caseDomainSupportViolations(await execute(CASE_DOMAIN_SUPPORT_CATALOG_QUERY)))
-  violations.push(...queuedCaseMailFunctionViolations(await execute(QUEUED_CASE_MAIL_FUNCTION_CATALOG_QUERY)))
+  for (const companion of registeredSecurityCompanions())
+    violations.push(...await companion.inspect(await execute(companion.catalogQuery), {
+      functions: current.currentFunctions,
+      executionAttributes: current.currentFunctionExecutionAttributes,
+      requiredPhysicalTriggers: current.requiredPhysicalTriggers,
+      policies: current.policies,
+      policyTables: current.policyTables,
+      completeSource: current.completeCompanionSource,
+    }))
   violations.push(...externalReadCatalogViolations(await inspectExternalRead(execute)))
   violations.push(...containedParentPolicyInstallViolations(current.requiredContainedParentPolicies,
     await execute(CONTAINED_PARENT_POLICY_QUERY), { expectedOwner: 'ue_v2_owner', requireForcedRls: true }))

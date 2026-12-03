@@ -47,6 +47,7 @@ export type ClaimDetailWire = {
   settlementAmount: string
   legalCosts: string
   courtCosts: string
+  formalGrievanceId: string | null
   resolutionOutcome: string | null
   resolvedAt: string | null
   progress: number | null
@@ -64,7 +65,7 @@ export type ClaimDetailWire = {
 export const CLAIM_DETAIL_KEYS = [
   'claimId', 'claimNumber', 'organizationId', 'memberId', 'isAnonymous', 'claimType', 'status', 'priority', 'incidentDate', 'location', 'description', 'desiredOutcome',
   'attachments', 'witnessesPresent', 'witnessDetails', 'filedDate', 'createdAt', 'updatedAt', 'assignedTo', 'assignedAt', 'aiScore', 'aiAnalysis', 'meritConfidence',
-  'precedentMatch', 'complexityScore', 'claimAmount', 'settlementAmount', 'legalCosts', 'courtCosts', 'resolutionOutcome', 'resolvedAt', 'progress', 'memberName',
+  'precedentMatch', 'complexityScore', 'claimAmount', 'settlementAmount', 'legalCosts', 'courtCosts', 'formalGrievanceId', 'resolutionOutcome', 'resolvedAt', 'progress', 'memberName',
   'memberEmail', 'memberPhone',
 ] as const satisfies readonly (keyof ClaimDetailWire)[]
 

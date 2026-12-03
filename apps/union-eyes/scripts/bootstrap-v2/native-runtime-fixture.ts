@@ -9,6 +9,7 @@ import { connectLocalV2, createCurrentState } from './installer'
 import { compileMinimumRoleProvisioningSql } from './minimum-installer'
 import { qualifyNativePrivileges } from './manifest-security'
 import type { V2Plan } from './source'
+import { installCanonicalCurrentSource } from '../../../../tooling/scripts/lib/union-eyes-current-admission-source'
 
 /** The same restricted fixture login grants are exercised by the SQL-engine regression. */
 export function nativeFixtureLoginSql(password: string, auth = false) {
@@ -30,7 +31,9 @@ export function nativeFixtureLoginSql(password: string, auth = false) {
     .join('\n')
 }
 
-export async function openNativeRuntimeFixture(plan: V2Plan, options: { auth?: boolean } = {}) {
+export async function openNativeRuntimeFixture(plan: V2Plan, options: { auth?: boolean; installation?: 'SOURCE_CONSTRUCTOR' | 'APPLY_V2' } = {}) {
+  if (options.installation !== undefined && !['SOURCE_CONSTRUCTOR','APPLY_V2'].includes(options.installation))
+    throw Error('UE_NATIVE_SOURCE_INSTALLATION_MODE_REQUIRED')
   const password = randomBytes(24).toString('hex')
   const ownership = randomUUID()
   const name = `ue-v2-system-${ownership}`
@@ -118,9 +121,14 @@ export async function openNativeRuntimeFixture(plan: V2Plan, options: { auth?: b
     await admin.query(compileMinimumRoleProvisioningSql())
     await admin.query('CREATE DATABASE ue_v2_clean_system_mutations OWNER ue_v2_owner')
     const seed = await connect('postgres', 'ue_v2_clean_system_mutations')
-    await seed.query('BEGIN')
-    await createCurrentState(seed, plan)
-    await seed.query('COMMIT')
+    let currentInstallation: Awaited<ReturnType<typeof installCanonicalCurrentSource>> | undefined
+    if (options.installation === 'APPLY_V2') {
+      currentInstallation = await installCanonicalCurrentSource(plan, seed)
+    } else {
+      await seed.query('BEGIN')
+      await createCurrentState(seed, plan)
+      await seed.query('COMMIT')
+    }
     assert.deepEqual((await qualifyNativePrivileges(seed, plan)).mismatches, [])
     await admin.query(nativeFixtureLoginSql(password, options.auth))
     const runtime = await connect('ue_v2_mutation_runtime', 'ue_v2_clean_system_mutations')
@@ -142,6 +150,7 @@ export async function openNativeRuntimeFixture(plan: V2Plan, options: { auth?: b
       runtime,
       system,
       systemWriter,
+      currentInstallation,
       dispose,
       runtimeUrl: url('ue_v2_mutation_runtime'),
       systemUrl: url('ue_v2_mutation_system'),

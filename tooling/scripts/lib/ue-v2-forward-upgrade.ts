@@ -17,6 +17,7 @@ import {
 } from '../../../apps/union-eyes/db/auth/business-session-policy'
 import { canonicalCatalogContract } from '../../../apps/union-eyes/lib/operations/canonical-catalog-admission'
 import { retainedAuditTarget, retainedAuditRetirement } from './ue-v2-retained-audit-acl'
+import {preservingShapeSource,sourcePreservesChangedFacet,sourceAddedColumnStatement,sourceExistingColumnStatements,type PreservingShapeSource} from './ue-preserving-forward-shapes'
 
 export interface UpgradeObject {
   kind: string
@@ -381,6 +382,9 @@ export function splitUpgradeDump(dump: string): DumpSection[] {
 
 /** Reject changes to stored shape rather than guessing a conversion/backfill. */
 export function assertStoredShapePreserved(before: UpgradeObject[], after: UpgradeObject[]) {
+  assertStoredShape(before, after)
+}
+function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:PreservingShapeSource,initialized:ReadonlySet<string>=new Set()) {
   const target = new Map(after.map((o) => [key(o), o]))
   for (const o of before) {
     if (!['relation', 'column', 'sequence', 'enum'].includes(o.kind)) continue
@@ -403,16 +407,19 @@ export function assertStoredShapePreserved(before: UpgradeObject[], after: Upgra
           : o.kind === 'enum'
             ? ['labels']
             : ['type', 'start', 'increment', 'minimum', 'maximum', 'cache', 'cycle', 'owned_by']
-    for (const field of fields)
+    for (const field of fields) {
+      if(source&&sourcePreservesChangedFacet(source,o,next,field))continue
       assert.equal(
         upgradeDigest(o.definition[field]),
         upgradeDigest(next.definition[field]),
         `UE_UPGRADE_STORED_SHAPE_CHANGED:${o.id}:${field}`,
       )
+    }
   }
   const old = new Set(before.map(key))
   for (const o of after.filter((o) => o.kind === 'column' && !old.has(key(o)))) {
     if (!old.has(`relation|${o.id.split('.').slice(0, 2).join('.')}`)) continue
+    if(initialized.has(o.id))continue
     assert(
       o.definition.notnull === false &&
         o.definition.default === null &&
@@ -431,11 +438,16 @@ export async function planCanonicalForwardUpgrade(input: {
   dump: string
 }): Promise<UpgradeStatement[]> {
   const { before, after, dump } = input
-  assertStoredShapePreserved(before, after)
   const old = new Map(before.map((o) => [key(o), o])),
     target = new Map(after.map((o) => [key(o), o]))
   assert.equal(old.size, before.length, 'UE_UPGRADE_DUPLICATE_PREIMAGE')
   assert.equal(target.size, after.length, 'UE_UPGRADE_DUPLICATE_TARGET')
+  const shapeSource=await preservingShapeSource(), initialized=new Map<string,UpgradeStatement[]>()
+  for(const column of after.filter(o=>o.kind==='column'&&!old.has(key(o))&&old.has(`relation|${o.id.split('.').slice(0,2).join('.')}`))){
+    const statements=await sourceAddedColumnStatement(shapeSource,column)
+    if(statements)initialized.set(column.id,statements)
+  }
+  assertStoredShape(before,after,shapeSource,new Set(initialized.keys()))
   const result: UpgradeStatement[] = []
   for (const retained of before.filter((object) => object.kind === 'retained_audit_acl')) {
     const next = target.get(key(retained))
@@ -444,12 +456,15 @@ export async function planCanonicalForwardUpgrade(input: {
     if (retirement) result.push(retirement)
   }
   const add = (phase: string, object: string, sql: string) => result.push({ phase, object, sql })
+  result.push(...sourceExistingColumnStatements(shapeSource,before,after))
   for (const o of after.filter(
     (o) =>
       o.kind === 'column' &&
       !old.has(key(o)) &&
       old.has(`relation|${o.id.split('.').slice(0, 2).join('.')}`),
   )) {
+    const initialization=initialized.get(o.id)
+    if(initialization){result.push(...initialization);continue}
     const [schema, table, column] = o.id.split('.')
     const sql = `ALTER TABLE ${q(schema)}.${q(table)} ADD COLUMN ${q(column)} ${String(o.definition.type)}`
     const parsed = await parseSql(sql)
@@ -610,7 +625,13 @@ export async function planCanonicalForwardUpgrade(input: {
             ].includes(cmd.AlterTableCmd?.subtype),
             'UE_UPGRADE_ALTER_TABLE_REFUSED',
           )
-      add(type.toLowerCase(), id ?? `${schema}.${name}`, sql)
+      if(type==='FUNCTION'&&previous&&wanted&&previous.definition.owner===wanted.definition.owner&&wanted.definition.owner!=='ue_v2_owner'){
+        // Replacing an already isolated function requires that same owner.
+        // The existing executor supplies its bounded SET-only bridge and
+        // temporary namespace preparation; neither ownership nor grants widen.
+        assert(typeof wanted.definition.owner==='string'&&after.some(o=>o.kind==='role'&&o.id===wanted.definition.owner),'UE_UPGRADE_EXISTING_FUNCTION_OWNER_ROLE_REQUIRED')
+        result.push({phase:'function',object:id!,sql,role:wanted.definition.owner})
+      }else add(type.toLowerCase(), id ?? `${schema}.${name}`, sql)
     }
   }
   // pg_dump puts ordinary CHECKs inside CREATE TABLE. Existing tables keep

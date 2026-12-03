@@ -39,7 +39,7 @@ const createCBASchema = z.object({
   bargainingUnitDescription: z.string().optional(),
   documentUrl: z.string().url().optional(),
   status: z.enum(['active', 'expired', 'under_negotiation', 'ratified_pending', 'archived']).optional(),
-});
+}).refine(data => data.expiryDate > data.effectiveDate, 'Expiry must follow the effective date');
 
 export const GET = withRoleAuth('member', async (req: NextRequest, context: BaseAuthContext) => {
   const organizationId = context.organizationId;
