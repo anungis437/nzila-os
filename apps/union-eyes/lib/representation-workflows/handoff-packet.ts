@@ -22,11 +22,13 @@ import { z } from 'zod'
 import { ApiError } from '@/lib/api/errors'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
 import {
-  actionForClass,
-  classifyDocument,
   DEFAULT_DOCUMENT_CLASS_POLICY,
   type DocumentInfoClass,
 } from '@/lib/authority/document-class'
+import {
+  decideRestrictedClassRelease,
+  type WithheldReason,
+} from '@/lib/documents/restricted-class-withholding'
 import { decideCase } from '@/lib/authority/store/route-adapter'
 import { withRLSContext, type RLSTx } from '@/lib/db/with-rls-context'
 import type { RepresentationActor } from './service'
@@ -49,11 +51,7 @@ async function queryRows<T>(tx: RLSTx, query: ReturnType<typeof sql>): Promise<T
   return ((result as { rows?: T[] })?.rows ?? []) as T[]
 }
 
-export type WithheldReason =
-  | 'recipient_lacks_class_authority'
-  | 'privileged_requires_kernel_authority'
-  | 'class_never_released'
-  | 'source_not_admitted'
+export type { WithheldReason } from '@/lib/documents/restricted-class-withholding'
 
 export interface PacketManifest {
   version: string
@@ -203,22 +201,22 @@ export async function buildHandoffPacketIn(
     const withheld: PacketManifest['documents']['withheld'] = []
     const includedDocuments: Array<Record<string, unknown>> = []
     for (const doc of documents) {
-      const cls = classifyDocument(
+      const decision = await decideRestrictedClassRelease(
         {
-          uploadedBy: doc.ownSubmissionPrincipal,
-          label: doc.privacy_label,
+          id: doc.id,
+          submittedBy: doc.ownSubmissionPrincipal,
+          privacyLabel: doc.privacy_label,
           containsLegalPrivilege: doc.contains_legal_privilege,
           thirdPartySensitive: doc.third_party_sensitive,
+          admitted: doc.source !== null,
         },
         input.recipientUserId,
+        (cls, documentId) => recipient.mayReceiveDocument(cls, documentId),
         policy,
       )
-      const action = actionForClass(cls)
-      let basis: 'kernel' | null = null
-      if (doc.source && action && (await recipient.mayReceiveDocument(cls, doc.id)))
-        basis = 'kernel'
-      if (basis && doc.source) {
-        included.push({ documentId: doc.id, class: cls, basis, ...doc.source })
+      if (decision.released && doc.source) {
+        const cls = decision.class
+        included.push({ documentId: doc.id, class: cls, basis: 'kernel', ...doc.source })
         includedDocuments.push({
           id: doc.id,
           title: doc.title,
@@ -227,20 +225,7 @@ export async function buildHandoffPacketIn(
           ...doc.source,
           class: cls,
         })
-      } else {
-        withheld.push({
-          documentId: doc.id,
-          class: cls,
-          reason: !doc.source
-            ? 'source_not_admitted'
-            : action === null
-              ? 'class_never_released'
-              : cls === 'privileged'
-                ? 'privileged_requires_kernel_authority'
-                : 'recipient_lacks_class_authority',
-          requiredAuthority: action,
-        })
-      }
+      } else if (!decision.released) withheld.push(decision.withheld)
     }
 
     const contentPolicy = {

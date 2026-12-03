@@ -107,10 +107,10 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     id: 'UE-TENANT-EXIT-SELECTED-CASE-EXPORT',
     title: 'Requester-private selected-case export foundation; institution exit remains blocked',
     state: 'LIMITED',
-    ownedBy: ['lib/tenant-exit/service.ts','lib/tenant-exit/case-projection.ts','lib/tenant-exit/artifact-envelope.ts','lib/tenant-exit/receipt-proof.ts','app/api/tenant-exit/requests/route.ts','components/tenant-exit/tenant-exit-panel.tsx'],
-    evidence: ['lib/tenant-exit/__tests__/service.pglite.test.ts — component database RLS/context ports, fixed case/note/audit projection, mandatory-audit rollback, encrypted bytes, current release decision and raw-state/immutable receipt refusals; genuine canonical native qualification remains pending','lib/tenant-exit/__tests__/artifact-envelope.test.ts; receipt-proof.test.ts; client.test.ts; components/tenant-exit/tenant-exit-panel.test.tsx — real cryptographic binding, altered/foreign tuple refusals, bounded bytes and lost-ack retry; controlled UI/API ports, not served browser proof'],
+    ownedBy: ['lib/tenant-exit/service.ts','lib/tenant-exit/case-projection.ts','lib/tenant-exit/artifact-envelope.ts','lib/tenant-exit/receipt-proof.ts','lib/documents/restricted-class-withholding.ts','app/api/tenant-exit/requests/route.ts','components/tenant-exit/tenant-exit-panel.tsx'],
+    evidence: ['lib/tenant-exit/__tests__/service.pglite.test.ts — component database RLS/context ports, fixed case/note/audit projection, mandatory-audit rollback, encrypted bytes, current release decision and raw-state/immutable receipt refusals; genuine canonical native qualification remains pending','lib/tenant-exit/__tests__/service.pglite.test.ts — a medical-flagged linked document is withheld from a requester without class authority and recorded by id, class, reason and required authority, as handoff packets record it; with that authority it is listed as included','lib/tenant-exit/__tests__/artifact-envelope.test.ts; receipt-proof.test.ts; client.test.ts; components/tenant-exit/tenant-exit-panel.test.tsx — real cryptographic binding, altered/foreign tuple refusals, bounded bytes and lost-ack retry; controlled UI/API ports, not served browser proof'],
     targetWave: 0,
-    notes: 'Source foundation only, not institution-wide or attachment-complete export. One SQL snapshot captures bounded selected primary fields, member/staff notes and typed audit headers; capture/release require current per-case export/internal authority. Ciphertext and inner manifest must verify before use. A real download response carries a purpose token; acknowledgement is a signed immutable audit receipt, never a writable success phase. Adopted controller/retention/hold facts and wider inventory/deletion mechanism remain absent, so institution exit/deletion stays blocked. Draft0116/0083 are unregistered and canonical fresh/native/CI/served runtime/staging evidence is pending. No readiness promotion.',
+    notes: 'Source foundation only, not institution-wide or attachment-complete export. One SQL snapshot captures bounded selected primary fields, member/staff notes and typed audit headers; capture/release require current per-case export/internal authority. Linked case documents are decided per reader by canonical document class authority (lib/documents/restricted-class-withholding.ts) and a withheld document is recorded only as id, class and reason (with its required authority), never title, file name, digest or content; case notes remain governed by visibility scope only, not by document class. Ciphertext and inner manifest must verify before use. A real download response carries a purpose token; acknowledgement is a signed immutable audit receipt, never a writable success phase. Adopted controller/retention/hold facts and wider inventory/deletion mechanism remain absent, so institution exit/deletion stays blocked. Draft0116/0083 are unregistered and canonical fresh/native/CI/served runtime/staging evidence is pending. No readiness promotion.',
   },
   {
     id:'UE-CANONICAL-MEMBER-DIRECTORY-BOOTSTRAP',
@@ -134,14 +134,14 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     id: 'UE-CASE-SEALED-EVIDENCE-EXPORT',
     title: 'Authorized case evidence PDF and sealed JSON download',
     state: 'LIMITED',
-    ownedBy: ['app/api/cases/[caseId]/export/route.ts', 'lib/evidence-export.ts', 'lib/utils/pdf-generator.ts', 'lib/cases/case-evidence-export-client.ts', 'components/claims/case-evidence-export.tsx', 'components/workbench/workbench-console.tsx'],
+    ownedBy: ['app/api/cases/[caseId]/export/route.ts', 'lib/evidence-export.ts', 'lib/documents/restricted-class-withholding.ts', 'lib/utils/pdf-generator.ts', 'lib/cases/case-evidence-export-client.ts', 'components/claims/case-evidence-export.tsx', 'components/workbench/workbench-console.tsx'],
     evidence: [
       'lib/__tests__/evidence-export.test.ts — real PDF text, printed HMAC seal and independently parsed embedded exact sealed JSON envelope in EN/FR; tampering refused',
-      'app/api/__tests__/cases-caseId-export.route.test.ts — fresh kernel authorization, mandatory preparation audit, private response and actual PDF byte digest',
+      'app/api/__tests__/cases-caseId-export.route.test.ts — fresh kernel authorization, mandatory preparation audit, private response and actual PDF byte digest; a medical-flagged document is withheld from an exporter without class authority and recorded by id, class and reason only, and included for an exporter with it',
       'lib/cases/case-evidence-export-client.test.ts; components/claims/case-evidence-export.test.tsx; components/workbench/workbench-console.test.tsx — explicit export authority, bounded verified download, denial, context cancellation and bilingual controls',
     ],
     targetWave: 0,
-    notes: 'Local implementation only. The workbench uses the live case:export_sealed_evidence decision, with no rank or close-permission inference. PDF contains readable records, the server-verified HMAC seal and an embedded exact UTF-8 JSON envelope; this is not a PDF certificate signature. The browser independently checks file SHA-256 and context before download, but cannot verify the secret HMAC. JSON verifies artifact hashes and server seal result. Exact-source CI, Linux PDFKit/font packaging, authorized staging browser download, durable audit and refusal/recovery evidence remain pending. No staging acceptance claim.',
+    notes: 'Local implementation only. The workbench uses the live case:export_sealed_evidence decision, with no rank or close-permission inference. Case documents are withheld by canonical document class authority (lib/documents/restricted-class-withholding.ts, shared with handoff packets and the tenant-exit capture) and recorded as withheld by id, class and reason only; internal notes remain governed by the case history visibility scope only, not by document class. PDF contains readable records, the server-verified HMAC seal and an embedded exact UTF-8 JSON envelope; this is not a PDF certificate signature. The browser independently checks file SHA-256 and context before download, but cannot verify the secret HMAC. JSON verifies artifact hashes and server seal result. Exact-source CI, Linux PDFKit/font packaging, authorized staging browser download, durable audit and refusal/recovery evidence remain pending. No staging acceptance claim.',
   },
   {
     id: 'UE-AUTOMATIC-CASE-ASSIGNMENT',
@@ -1255,8 +1255,9 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     targetWave: 9,
     notes:
       'The routes previously returned 200 with an invented declaration, an "activated" break-glass state, audit and notification ' +
-      'claims and fabricated preparedness and compliance figures, with nothing persisted. Emergency access in the authority kernel ' +
-      'requires explicit, time-bound, justified and audited grants; no emergency route may exist before that lifecycle does.',
+      'claims and fabricated preparedness and compliance figures, with nothing persisted. ' +
+      'The support-grant lifecycle exists but has no emergency purpose: the 0109 purpose check and the 0115 write-lock trigger accept only ' +
+      'legacy_unspecified and operational_diagnostics, so an emergency grant with post-hoc review needs a platform migration and regenerated V2 contracts.',
   },
   {
     id: 'UE-GOV-INDEPENDENT-REVIEW',
@@ -1880,17 +1881,29 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   {
     id: 'UE-REP-MANDATE-RECUSAL-DELEGATION',
     title: 'Representative mandate model: recusal, territory, privileged-matter restriction, temporary delegation',
-    state: 'NOT_IMPLEMENTED',
-    ownedBy: ['apps/union-eyes/lib/cases/case-authorization.ts'],
+    state: 'LIMITED',
+    ownedBy: [
+      'lib/authority/policies/case.ts',
+      'lib/cases/case-authorization.ts',
+      'lib/authority/store/lifecycle.ts',
+      'app/api/governance/authority/delegations/route.ts',
+      'app/api/governance/authority/delegations/[id]/accept/route.ts',
+      'app/api/governance/authority/delegations/[id]/revoke/route.ts',
+      'app/api/governance/authority/recusals/route.ts',
+      'app/api/governance/authority/recusals/[id]/lift/route.ts',
+    ],
     evidence: [
-      'lib/cases/case-authorization.ts caseReadScope — chief_steward, business_agent, officer and admin read every case in the organization; no recusal, conflict-of-interest, territory or privileged-matter predicate exists',
-      'db/schema — no recusal, territory-mandate or temporary-delegation table for claims or grievances (document privacy labels and the retired pre-kernel collaborator table do not model these)',
+      'lib/authority/policies/case.ts; lib/cases/case-authorization.ts — every case read and action is a kernel decision over live relationships, supervisory mandates scoped by unit/territory/resource, validated delegations and recusals; caseReadScope lists only own or live non-recused kernel relationships; privileged matters need an explicit independent privileged-access grant',
+      'lib/authority/__tests__/kernel-case.test.ts — territory scope, privileged-matter refusal for supervisors and delegates, recused assignee denied, lifted recusal, delegation revoked/expired/lapsed/self refused (pure kernel)',
+      'db/__tests__/authority-kernel-lifecycle.pglite.test.ts — only a live office holder delegates delegable actions with acceptance; recusal lifted only by an authorised other, never the recused (PGlite)',
+      'db/__tests__/governance-authority-routes.postgres.test.ts — served delegation, revocation and recusal/lift route handlers on a disposable native PostgreSQL (skipped without a database URL)',
     ],
     targetWave: 2,
     notes:
-      'A business agent territory or a chief steward oversight mandate currently implies read access to every ' +
-      'confidential matter in the organization. A recusal and territory model needs a schema decision and ' +
-      'stakeholder-validated policy per operating model (CAPE, CUPE, LIUNA); it is deliberately not simulated.',
+      'Previously NOT_IMPLEMENTED; recusal, territory-scoped supervisory mandates, privileged-matter restriction and temporary delegation are now ' +
+      'enforced by the authority kernel and delegation/recusal are served by the governance authority routes (UE-GOV-AUTHORITY-STEWARD-APPOINTMENT). ' +
+      'LIMITED, not REAL: HTTP routes only with no product screen; no operating-model policy has been stakeholder-validated or adopted for a customer; ' +
+      'whether recorded case unit/territory facts are populated for real data is unverified. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {
     id: 'UE-WORKAID-SPECIALIST-REFERRAL',
@@ -1949,7 +1962,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   },
   {
     id: 'UE-AI-SEMANTIC-SEARCH',
-    title: 'Semantic search over the knowledge base: search, chatbot retrieval and exit-interview indexing (needs pgvector)',
+    title: 'Semantic search over the knowledge base: search, chatbot retrieval, targeted document ingest and exit-interview indexing (needs pgvector)',
     state: 'LIMITED',
     ownedBy: [
       'lib/ai/vector-readiness.ts',
@@ -1961,19 +1974,73 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/ai/search/route.ts',
       'app/api/ai/semantic-search/route.ts',
       'app/api/exit-interviews/[id]/index/route.ts',
+      'app/api/ai/ingest/route.ts',
+      'lib/ai/ingest-target.ts',
+      'lib/ai/durable-ingest-index.ts',
+      'lib/ai/retrieval-authorization.ts',
     ],
     evidence: [
       'db/__tests__/semantic-search.postgres.test.ts — native, as union_eyes_runtime under FORCE row-level security: with no vector column the table still reads and writes through its declaration and search, write, chatbot retrieval and indexing all answer unavailable before anything is sent to the embedding service; with the column (PostgreSQL 15 and 16, pgvector installed on the disposable server by .github/workflows/ue-native-postgres.yml) the database scores and orders the matches, an expired, inactive or unembedded row is never returned, knowledge made from an exit interview is returned only for a level the reader may read and only with consent, one organization never sees another\'s rows, a vector of the wrong size is refused, and the indexer writes the row, its vector, the interview status and the audit record in one transaction',
       'lib/ai/vector-readiness.ts asks whether the vector extension and the column exist (cached for a minute); /api/ai/search and /api/ai/semantic-search answer 501 and the exit-interview index route answers 501 where they do not, and the chatbot answers without retrieved context',
       'knowledge_base.embedding is not declared in either Drizzle declaration of the table (a declared column is part of every select(), so it made every read of the table fail where pgvector is absent); it is read and written only through lib/ai/knowledge-base-embeddings.ts',
+      'app/api/__tests__/ai-ingest.route.test.ts — an ingest naming no target is refused before the file is parsed; a case target needs the kernel case read and evidence-upload decisions and an agreement target needs agreement administration authority; rows are indexed under the caller organization, reported as stored without an embedding where none could be stored, and nothing is indexed when the audit record fails (mocked ports)',
+      'lib/ai/__tests__/durable-ingest-index.test.ts — rows and per-chunk embeddings written under the admitted target; nothing written when the target write decision inside the transaction refuses; a failed audit fails the whole write',
+      'lib/ai/__tests__/retrieval-authorization.test.ts — reference material and consented interview knowledge released, rows ingested without an admitted target (legacy ai_ingest) not released, case knowledge only on the kernel case decision for this caller, unrecognized sources fail closed',
     ],
     targetWave: 5,
     notes:
       'Works only where the deployment offers the pgvector extension, which is an operator decision: platform 0063 creates knowledge_base.embedding (vector(1536)) only on a server that offers it. ' +
-      'The exit-interview indexer is the only writer of embeddings, so semantic search finds exit-interview knowledge only; the other knowledge rows (bylaws, policies, summaries) are never embedded. ' +
+      'Two paths write embeddings: the exit-interview indexer and the document ingest (POST /api/ai/ingest), which now requires a case/grievance or collective-agreement target, ' +
+      'decided with the document write gates (kernel case read and evidence upload, or agreement administration authority) before the upload is parsed and again inside the write transaction, ' +
+      'and stores its rows under that source, so retrieval releases case rows only on the case read decision. Legacy untargeted ai_ingest rows are no longer returned by retrieval. ' +
+      'Other knowledge rows (bylaws, policies, summaries) are not embedded. ' +
       'cba_clauses.embedding and arbitration_decisions.embedding are text columns that nothing writes or converts, so clause and precedent semantic search answer unavailable on every database. ' +
       'The embedding model must produce 1536 numbers; any other size is refused. The match is an exact per-organization scan (no approximate index), which is correct at the current size of an organization\'s knowledge base. ' +
-      'The native test runs in CI on PostgreSQL 15 and 16; where the extension is missing it fails (UE_NATIVE_REQUIRE_PGVECTOR) instead of skipping.',
+      'The native test runs in CI on PostgreSQL 15 and 16; where the extension is missing it fails (UE_NATIVE_REQUIRE_PGVECTOR) instead of skipping. ' +
+      'The ingest target gate and retrieval release are proved by mocked-port route and unit tests only; not staging-proven.',
+  },
+  {
+    id: 'UE-AI-PRECEDENT-MATCHING',
+    title: 'AI matching of a claim to arbitration precedents',
+    state: 'NOT_IMPLEMENTED',
+    ownedBy: ['app/api/ai/match-precedents/route.ts', 'lib/services/ai/precedent-matching-service.ts'],
+    evidence: [
+      'app/api/__tests__/ai-match-precedents.route.test.ts — answers 501 in a canonical deployment, where arbitration decisions have no read authority, before any limit, entitlement or provider call; 501 where the precedent embedding is not a vector column; 501, not 500, when the search finds the precedent index unavailable',
+      'app/api/ai/match-precedents/route.ts — requireContainedStorageAuthority(\'arbitration_decisions\') runs first (lib/reality/contained-storage.ts), then the vector readiness check for arbitration_decisions.embedding',
+    ],
+    targetWave: 5,
+    notes:
+      'Arbitration decisions have no application read authority in the canonical source and arbitration_decisions.embedding is a text column that nothing writes, ' +
+      'so there is nothing to search: the route answers 501. The matching service code exists but no deployment reaches it. Needs a governed read authority for ' +
+      'precedents and a real vector column before it can be anything other than NOT_IMPLEMENTED.',
+  },
+  {
+    id: 'UE-AI-CASE-AGREEMENT-ASSISTANCE',
+    title: 'AI case and agreement assistance (summarize, clause extraction, grievance triage, clause reasoning)',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/ai/summarize/route.ts',
+      'app/api/ai/extract-clauses/route.ts',
+      'app/api/ai/grievances/triage/route.ts',
+      'app/api/ai/grievances/[id]/triage/route.ts',
+      'app/api/ai/grievances/[id]/clause-reasoning/route.ts',
+      'lib/ai/target-authorization.ts',
+      'lib/ai/grievance-triage.ts',
+      'lib/ai/clause-reasoning.ts',
+      'lib/ai/retrieved-content.ts',
+    ],
+    evidence: [
+      'app/api/__tests__/ai-summarize.route.test.ts — the knowledge row is looked up in the caller organization and its source decided by retrieval authorization before its text is read; crafted text is rendered inert inside the data block',
+      'app/api/__tests__/ai-extract-clauses.route.test.ts — every target agreement (and every agreement of a batch) is decided on agreement administration authority before anything is extracted; a steward without live capacity and a foreign agreement extract nothing',
+      'app/api/__tests__/ai-grievances-triage.route.test.ts; app/api/__tests__/ai-grievances-clause-reasoning.route.test.ts — a revoked case relationship and a foreign grievance answer 404 with nothing read, sent to a model or stored; crafted grievance text rendered inert',
+      'lib/ai/__tests__/grievance-triage.test.ts; lib/ai/__tests__/clause-reasoning.test.ts — the kernel case read decision (lib/ai/target-authorization.ts) runs before any read or provider call; grievance text reaches the model only as escaped data; results persisted with their audit record in one transaction',
+    ],
+    targetWave: 0,
+    notes:
+      'Advisory output only. Triage and clause reasoning decide the grievance with the kernel case read decision before reading it and render its text through ' +
+      'the retrieved-content isolation renderer; summarize decides the knowledge row source before reading its text and renders it the same way; clause extraction ' +
+      'is decided on agreement administration authority before reading or calling a provider. A denied or absent target answers not found. Evidence is mocked-port ' +
+      'route and unit tests; no real provider, native database or browser run. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {
     id: 'UE-GOVERNANCE-POLICY-LIFECYCLE',
@@ -2127,6 +2194,377 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'components/health-safety/__tests__ — the hazard and incident forms submit what the routes accept and offer no attachment.',
     ],
     targetWave: 8,
+  },
+  // ------------------------------------------------------------------------
+  // Served capability families that previously had no registry entry (registry truth).
+  //
+  // Each family below is served by route handlers in the current candidate. They are recorded as LIMITED because the
+  // evidence is source, mocked-port route, PGlite and disposable native PostgreSQL tests only (native suites skip without
+  // a database URL). None of them is staging-proven, browser-qualified or customer-adopted. Every route.ts under these
+  // families must stay owned by an entry (lib/reality/__tests__/served-route-registry-coverage.test.ts).
+  // ------------------------------------------------------------------------
+  {
+    id: 'UE-PROCEDURAL-RULES-CASE-PROCEDURE',
+    title: 'Procedural rule administration and case procedure calculation',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/procedural-rules/sources/route.ts',
+      'app/api/procedural-rules/rule-sets/route.ts',
+      'app/api/procedural-rules/rule-sets/[id]/route.ts',
+      'app/api/procedural-rules/rule-sets/[id]/lifecycle/route.ts',
+      'app/api/procedural-rules/holiday-calendars/route.ts',
+      'app/api/procedural-rules/holiday-calendars/[id]/lifecycle/route.ts',
+      'app/api/cases/[caseId]/procedure/route.ts',
+      'app/api/cases/[caseId]/procedure/calculate/route.ts',
+      'app/api/cases/[caseId]/procedure/facts/route.ts',
+      'app/api/cases/[caseId]/procedure/facts/[factId]/void/route.ts',
+      'app/api/cases/[caseId]/procedure/exceptions/[exceptionId]/route.ts',
+      'app/api/grievances/[id]/procedure/route.ts',
+      'app/api/grievances/[id]/procedure/calculate/route.ts',
+      'app/api/grievances/[id]/procedure/facts/route.ts',
+      'app/api/grievances/[id]/procedure/facts/[factId]/void/route.ts',
+      'app/api/grievances/[id]/procedure/exceptions/[exceptionId]/route.ts',
+      'lib/procedural-rules/store.ts',
+      'lib/procedural-rules/grievance-procedure.ts',
+      'lib/procedural-rules/engine.ts',
+      'lib/procedural-rules/route-support.ts',
+      'components/procedure/rule-administration-console.tsx',
+      'components/procedure/case-procedure-console.tsx',
+    ],
+    evidence: [
+      'app/api/__tests__/procedural-rules.route.test.ts — wrapper authentication, role floors, entitlement, body validation before service calls and caller-organization binding with mocked service ports',
+      'lib/procedural-rules/__tests__/engine.golden.test.ts; lib/procedural-rules/__tests__/procedural-store.pglite.test.ts; lib/procedural-rules/__tests__/case-source.pglite.test.ts — day counting, versioned rule/calendar lifecycle and case-source binding against PGlite',
+      'db/__tests__/procedural-rules.postgres.test.ts; db/__tests__/case-procedure-sources.postgres.test.ts — FORCE RLS tenant isolation and case procedure sources on a disposable native PostgreSQL (skipped without a database URL)',
+      'components/procedure/__tests__/rule-administration-console.test.tsx; components/procedure/__tests__/case-procedure-console.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'Rule sources, versioned rule sets and holiday calendars with independent review/adoption, and per-case procedural facts, exceptions and ' +
+      'calculation. A calculated deadline is SYSTEM_CALCULATED and still goes through human confirmation; a recalculation never moves a confirmed date. ' +
+      'No statutory rule content is adopted by the product for any customer. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-REP-WORKFLOWS-CASE-DECISIONS',
+    title: 'Group grievance participants, representation records and source-bound case decisions',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/grievances/[id]/representation-records/route.ts',
+      'app/api/grievances/[id]/group-participants/route.ts',
+      'app/api/grievances/[id]/group-participants/[participantId]/withdraw/route.ts',
+      'lib/representation-workflows/service.ts',
+      'lib/representation-workflows/case-decisions.ts',
+      'components/procedure/representation-console.tsx',
+    ],
+    evidence: [
+      'app/api/__tests__/representation-workflows.route.test.ts — wrapper membership/entitlement, body validation, caller-organization binding and service refusals mapped to 404/403/409 with mocked service ports',
+      'lib/representation-workflows/__tests__/service.pglite.test.ts; lib/representation-workflows/__tests__/case-decisions.test.ts; lib/representation-workflows/__tests__/case-decisions-deadline-source.pglite.test.ts — consent per participant, approvals by distinct people, abandonment/beyond-control findings bound to the adopted source',
+      'db/__tests__/representation-workflows.postgres.test.ts — FORCE RLS and cross-organization refusal on a disposable native PostgreSQL (skipped without a database URL)',
+      'components/procedure/__tests__/representation-console.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'Records never close or change a grievance by themselves; grievance status and arbitration transitions consult the recorded decisions and recheck ' +
+      'the adopted source and every required mandate. No decision calculates a legal conclusion. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-REP-HANDOFF-EXTERNAL-PACKETS',
+    title: 'Final-level handoff packets, external packets and named external recipients',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/grievances/[id]/handoff-packets/route.ts',
+      'app/api/grievances/[id]/handoff-packets/received/route.ts',
+      'app/api/grievances/[id]/handoff-packets/[packetId]/attestation/route.ts',
+      'app/api/grievances/[id]/handoff-packets/[packetId]/download/route.ts',
+      'app/api/grievances/[id]/handoff-packets/[packetId]/lifecycle/route.ts',
+      'app/api/grievances/[id]/handoff-packets/[packetId]/receipt/route.ts',
+      'app/api/grievances/[id]/external-packets/route.ts',
+      'app/api/grievances/[id]/external-recipients/route.ts',
+      'app/api/representation/external-packets/route.ts',
+      'app/api/representation/external-packets/[id]/route.ts',
+      'app/api/representation/external-packets/[id]/actions/route.ts',
+      'app/api/representation/external-packets/[id]/download/route.ts',
+      'app/api/representation/recipient-code/route.ts',
+      'lib/representation-workflows/handoff-packet.ts',
+      'lib/representation-workflows/handoff-archive.ts',
+      'lib/representation-workflows/packet-lifecycle.ts',
+      'lib/representation-workflows/external-packet-prepare-service.ts',
+      'lib/representation-workflows/external-packet-lifecycle-service.ts',
+      'lib/representation-workflows/external-packet-release-service.ts',
+      'lib/representation-workflows/external-recipient-link-service.ts',
+      'lib/representation-workflows/external-recipient-service.ts',
+      'components/procedure/packet-lifecycle-console.tsx',
+      'components/procedure/handoff-archive-download.tsx',
+      'components/procedure/received-handoff-archives.tsx',
+      'components/procedure/external-packet-console.tsx',
+      'components/procedure/external-packet-preparation-console.tsx',
+      'components/procedure/external-recipient-console.tsx',
+    ],
+    evidence: [
+      'app/api/__tests__/grievance-handoff-packets.route.test.ts; app/api/__tests__/packet-lifecycle.route.test.ts; app/api/__tests__/new-route-auth-denials.route.test.ts — wrapper/body/actor transport contract, injection refusal and unauthenticated denial with controlled ports',
+      'lib/__tests__/external-packet-route-boundaries.test.ts — reviewed service delegation and audit binding of the external-packet routes (source evidence only)',
+      'lib/representation-workflows/__tests__/handoff-packet.pglite.test.ts; lib/representation-workflows/__tests__/external-packet-lifecycle-program.pglite.test.ts; lib/representation-workflows/__tests__/external-recipient-service.pglite.test.ts — digest manifest, recipient-specific redaction, release and recipient-code lifecycle against PGlite',
+      'db/__tests__/grievance-handoff-packets.postgres.test.ts; db/__tests__/packet-lifecycle-service.postgres.test.ts; db/__tests__/representation-packet-service.postgres.test.ts — disposable native PostgreSQL (skipped without a database URL)',
+      'components/procedure/__tests__/packet-lifecycle-console.test.tsx; components/procedure/__tests__/external-packet-console.test.tsx; components/procedure/__tests__/external-recipient-console.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'Packets are assembled once for a named recipient with SHA-256 manifests, executive attestation, release and a receipt bound to an actual download. ' +
+      'Linked documents are decided for the recipient by canonical document class authority (lib/documents/restricted-class-withholding.ts) and a withheld document is recorded by id, class and reason only; ' +
+      'packet case records, timeline and representation records are not filtered by document class. No real external ' +
+      'recipient, inbox or provider receipt has been exercised. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-GOV-AUTHORITY-STEWARD-APPOINTMENT',
+    title: 'Governance authority routes (issuance rules, mandates, approvals, delegations, recusals, succession) and steward appointment',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/governance/authority/rules/route.ts',
+      'app/api/governance/authority/rules/[id]/adoption/route.ts',
+      'app/api/governance/authority/rules/[id]/activate/route.ts',
+      'app/api/governance/authority/rules/[id]/retire/route.ts',
+      'app/api/governance/authority/mandates/route.ts',
+      'app/api/governance/authority/mandates/[id]/accept/route.ts',
+      'app/api/governance/authority/mandates/[id]/approval-request/route.ts',
+      'app/api/governance/authority/mandates/[id]/state/route.ts',
+      'app/api/governance/authority/approvals/[id]/decisions/route.ts',
+      'app/api/governance/authority/delegations/route.ts',
+      'app/api/governance/authority/delegations/[id]/accept/route.ts',
+      'app/api/governance/authority/delegations/[id]/revoke/route.ts',
+      'app/api/governance/authority/recusals/route.ts',
+      'app/api/governance/authority/recusals/[id]/lift/route.ts',
+      'app/api/governance/authority/succession/route.ts',
+      'app/api/stewards/route.ts',
+      'app/api/stewards/[id]/activate/route.ts',
+      'app/api/stewards/[id]/end/route.ts',
+      'lib/governance/authority-route-support.ts',
+      'lib/governance/authority-route-schemas.ts',
+      'lib/authority/store/lifecycle.ts',
+      'lib/authority/store/steward-appointment.ts',
+    ],
+    evidence: [
+      'db/__tests__/governance-authority-routes.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): no active rule issues nothing, two independent adopters, independent mandate approval, title-only executive and non-delegable action refused, delegation revoke, recused approver refused until lifted by another office, atomic succession, wrong tenant and affiliated-parent administrator refused',
+      'db/__tests__/authority-kernel-lifecycle.pglite.test.ts; db/__tests__/authority-kernel-revocation.pglite.test.ts — issuance, delegation, recusal and revocation lifecycle against PGlite',
+      'e2e/runtime/14-governed-authority-contexts.spec.ts — runtime journey specification; not executed against staging',
+    ],
+    targetWave: 0,
+    notes:
+      'HTTP routes only: no product screen issues rules, mandates, delegations or recusals yet. The steward route POST proposes an appointment that ' +
+      'is effective only after the kernel governance:approve decision; GET remains the steward directory. Issuing authority is never the issued authority ' +
+      'and with no active rule nothing is issued. No customer has adopted an instrument. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-GOV-TRUSTEESHIP',
+    title: 'Trusteeship: proposal, independent activation, mandate suspension and reviewed ending',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/governance/trusteeships/route.ts',
+      'app/api/governance/trusteeships/[id]/activate/route.ts',
+      'app/api/governance/trusteeships/[id]/end-request/route.ts',
+      'app/api/governance/trusteeships/[id]/end/route.ts',
+      'lib/authority/store/trusteeship.ts',
+    ],
+    evidence: [
+      'db/__tests__/governance-trusteeship-routes.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): self-serving proposal and suspended approver refused, activation only on independent kernel approval pausing officer mandates in the same transaction, ending only on a second approval with each suspended mandate restored or revoked, database refusal of incomplete ending/rewrite/delete, wrong tenant refused',
+    ],
+    targetWave: 0,
+    notes:
+      'Trusteeship scope itself grants no kernel power. HTTP routes only; no product screen. No customer has adopted a trusteeship instrument. ' +
+      'Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-GOV-INSTRUMENT-VERSIONS',
+    title: 'Append-only versioned governance instruments (protocols, policies, authorized interpretations)',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/governance/instruments/[kind]/[key]/versions/route.ts',
+      'app/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve/route.ts',
+      'lib/authority/store/governance-instruments.ts',
+    ],
+    evidence: [
+      'db/__tests__/governance-instrument-versions.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): append-only versions, kernel-only approval, revision never overwrites the approved version, revoked approver no longer counts, current version never moves backwards, wrong tenant refused',
+    ],
+    targetWave: 0,
+    notes:
+      'Saving appends an unapproved version; the current version is the highest approved one. HTTP routes only; no product screen. The general ' +
+      'governance policy lifecycle routes remain NOT_IMPLEMENTED (UE-GOVERNANCE-POLICY-LIFECYCLE). Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-SUPPORT-ACCESS-GRANTS',
+    title: 'Customer-approved, time-boxed support access grants, aggregate support diagnostics and a scoped read-only support view',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/admin/support-access/route.ts',
+      'app/api/admin/support-access/[id]/route.ts',
+      'app/api/platform/support-access/route.ts',
+      'app/api/platform/support-access/diagnostics/route.ts',
+      'lib/support-access/support-access-service.ts',
+      'lib/support-access/support-diagnostics.ts',
+      'lib/support-access/support-view.ts',
+      'components/operations/operational-controls.tsx',
+    ],
+    evidence: [
+      'app/api/__tests__/support-access.route.test.ts — platform floor, platform title without a live mandate refused, expired/revoked/unapproved/foreign grant answered 404, with mocked ports',
+      'lib/support-access/support-grant-authority.pglite.test.ts — actual lifecycle services against PGlite: raw title authority, forged actor/provenance and direct approval refused; distinct verified approver with a database-clock window; legacy approvals not promoted to the diagnostic reader',
+      'lib/support-access/support-grant-authority.pglite.test.ts — scoped support view: configuration and queue metadata only; grant re-checked on the database clock under the grant lock before and after the read; refused after revocation, after expiry, without a platform mandate, from a customer-bound session, for another grantee or organization, and for legacy or unapproved grants; platform and consenting-organization audit rows written in the read transaction; an audit failure returns nothing',
+      'db/__tests__/support-access.postgres.test.ts; db/__tests__/operational-controls.postgres.test.ts — request, distinct-administrator approval with database-clock expiry, requester/grantee approval refused, expiry, cross-organization refusal on a disposable native PostgreSQL (skipped without a database URL)',
+      'components/operations/operational-controls.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'A grant serves no case content. A live operational_diagnostics grant serves two read projections: aggregate ingestion states through the ' +
+      'platform-session-bound database reader, and a scoped support view (organization configuration and queue metadata) read under the system role ' +
+      'after a separate platform-mandate check. Emergency break-glass access remains NOT_IMPLEMENTED (UE-EMERGENCY-DECLARATION). ' +
+      'Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-INBOUND-INTEGRATION',
+    title: 'Signed inbound integration deliveries, source administration, mappings, quarantine and receipts',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/integrations/inbound/webhooks/route.ts',
+      'app/api/admin/integrations/inbound/sources/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/overview/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/revoke/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/credentials/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/deliveries/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/events/publish/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/mappings/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/adopt/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/mappings/[version]/preview/route.ts',
+      'app/api/admin/integrations/inbound/credentials/[keyId]/revoke/route.ts',
+      'app/api/admin/integrations/inbound/deliveries/execute/route.ts',
+      'app/api/admin/integrations/inbound/receipts/[receiptId]/retry/route.ts',
+      'app/api/admin/integrations/inbound/quarantine/[receiptId]/candidate/route.ts',
+      'app/api/admin/integrations/inbound/quarantine/[receiptId]/resolve/route.ts',
+      'lib/integrations/inbound/index.ts',
+      'lib/integrations/inbound/signed-delivery.ts',
+      'lib/integrations/inbound/durable-inbound-executor.ts',
+      'lib/integrations/inbound/inbound-source-admin.ts',
+      'lib/integrations/inbound/quarantine-resolution.ts',
+      'components/admin/inbound-integration-console.tsx',
+    ],
+    evidence: [
+      'app/api/__tests__/integrations-inbound-signed.route.test.ts — signature verified before the body is read, schema validation, records only for the verified connection',
+      'app/api/__tests__/admin-integrations-inbound.route.test.ts; app/api/__tests__/inbound-admin-journey.route.test.ts — administrator and organization context on every route, pinned receipt retry, foreign/altered receipt refusal, preview returns codes only',
+      'lib/integrations/inbound/__tests__/signed-delivery.test.ts; lib/integrations/inbound/__tests__/delivery-recovery.test.ts; lib/integrations/inbound/__tests__/outbox-recovery.test.ts — delivery verification and recovery units',
+      'db/__tests__/inbound-integration-execution.postgres.test.ts — valid inbound case with link, audit, receipt and pending event committed together; replay, reused-key refusal, malformed/unmappable receipts, audit-fault retry on a disposable native PostgreSQL (skipped without a database URL)',
+      'components/admin/__tests__/inbound-integration-console.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'No real external source system or credential exchange has been exercised; outbound publication transport is not qualified against a provider. ' +
+      'Distinct from the stored api_integrations configuration, which still drives nothing (UE-EXT-INTEGRATION-SYNC). Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-INGEST-MANIFEST-CROSSWALK-PROVENANCE',
+    title: 'Import source manifests, person-identity crosswalk and imported document digest verification',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/admin/ingest/manifests/route.ts',
+      'app/api/admin/ingest/person-crosswalk/route.ts',
+      'app/api/admin/ingest/documents/[documentId]/verify/route.ts',
+      'lib/ingestion/source-manifest.ts',
+      'lib/ingestion/person-identity.ts',
+      'lib/ingestion/document-evidence.ts',
+    ],
+    evidence: [
+      'app/api/__tests__/admin-ingest-manifests-evidence.route.test.ts — manifest declaration, person crosswalk declaration and digest verification as the caller in the tenant transaction, with mocked ports',
+      'lib/ingestion/__tests__/document-admission.pglite.test.ts — a source reference is never admitted content; matching clean bytes admitted atomically',
+      'db/__tests__/import-person-identity.postgres.test.ts — immutable evidence relations with FORCE RLS and foreign-tenant refusal on a disposable native PostgreSQL (skipped without a database URL)',
+    ],
+    targetWave: 0,
+    notes:
+      'Administrator HTTP surfaces only. A verified digest alone is not available content. Imports link people only through governed identity, never by name. ' +
+      'Historical migration of real customer data is not performed. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-MEMBER-LIFECYCLE-TRANSFERS-IDENTITY-REVIEW',
+    title: 'Member lifecycle facts, effective-dated transfers and member/case-person identity review',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/members/[id]/lifecycle/route.ts',
+      'app/api/membership-transfers/route.ts',
+      'app/api/membership-transfers/[id]/route.ts',
+      'app/api/member-identity-reviews/route.ts',
+      'app/api/member-identity-reviews/[id]/route.ts',
+      'app/api/admin/member-identity-reviews/route.ts',
+      'app/api/grievances/[id]/person-identity-reviews/route.ts',
+      'app/api/grievances/[id]/person-identity-reviews/receipts/[proposalId]/route.ts',
+      'lib/membership/lifecycle/service.ts',
+      'lib/membership/lifecycle/transfers.ts',
+      'lib/membership/lifecycle/identity-reviews.ts',
+      'lib/authority/store/case-person-review.ts',
+      'components/members/member-lifecycle-console.tsx',
+      'components/members/member-identity-review-console.tsx',
+    ],
+    evidence: [
+      'app/api/__tests__/member-lifecycle-routes.test.ts; app/api/__tests__/case-person-review-routes.test.ts — route adapter and validation with controlled service ports; denial and failed readback never become empty success',
+      'db/__tests__/member-lifecycle-facts.postgres.test.ts; db/__tests__/case-person-reconciliation.postgres.test.ts; db/__tests__/membership-identity-evidence.postgres.test.ts — retained effective instants, replay, foreign/fabricated actor refusal, coupled audit and non-destructive identity resolution on a disposable native PostgreSQL (skipped without a database URL)',
+      'components/members/__tests__/member-lifecycle-console.test.tsx; components/members/__tests__/member-identity-review-console.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'Lifecycle facts and transfers record allocation, standing and review; they never move cases or mint account or destination authority, and membership ' +
+      'facts have no authority or rights effect yet. Identity review binds a source key to one existing membership and never merges people. ' +
+      'Bulk organization member transfer remains NOT_IMPLEMENTED (UE-ORG-MEMBERS-BULK-TRANSFER). Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-HS-GOVERNED-INCIDENT-WORKFLOW',
+    title: 'Governed health-and-safety incident intake, committee case contexts and intake follow-ups',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/health-safety/incidents/route.ts',
+      'app/api/health-safety/incidents/[id]/route.ts',
+      'app/api/health-safety/incidents/[id]/close/route.ts',
+      'app/api/health-safety/incidents/case-options/route.ts',
+      'app/api/health-safety/incidents/stats/route.ts',
+      'app/api/health-safety/incidents/trends/route.ts',
+      'app/api/health-safety/committee-contexts/route.ts',
+      'app/api/health-safety/committee-contexts/[id]/route.ts',
+      'app/api/health-safety/committee-contexts/[id]/incidents/route.ts',
+      'app/api/health-safety/intake-followups/route.ts',
+      'app/api/health-safety/intake-followups/[id]/route.ts',
+      'lib/health-safety/incident-authority.ts',
+      'lib/health-safety/incident-intake.ts',
+      'lib/health-safety/incident-records.ts',
+      'lib/health-safety/workflows.ts',
+      'components/health-safety/HealthSafetyWorkflowEntry.tsx',
+      'components/health-safety/IntakeFollowupQueue.tsx',
+      'components/health-safety/CaseCommitteeContextPanel.tsx',
+    ],
+    evidence: [
+      'lib/health-safety/workflows.pglite.test.ts; lib/health-safety/incident-product.pglite.test.ts — actual services, canonical auth, forced RLS and audit with PGlite transport, not served HTTP',
+      'db/__tests__/health-safety-workflows.postgres.test.ts — receipt-only member report, anonymous linking refused, designated representative with current case authority for clinical handling, on a disposable native PostgreSQL (skipped without a database URL)',
+      'app/api/__tests__/health-safety-incident-anonymity.pglite.test.ts; app/api/__tests__/health-safety-close-transition.route.test.ts; app/api/__tests__/health-safety-incidents-trends-tenant.route.test.ts; app/api/health-safety/__tests__/hazards-incidents-submission.integration.test.ts — anonymity, close transition, tenant-bound trends, and 501 refusal when the canonical incident programme is absent',
+      'components/health-safety/__tests__/workflow-entry-queue.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'Incident storage requires the canonical SQL programme and answers 501 without it. Clinical facts are handled only under current case authority; ' +
+      'committee context is limited to the reviewed case scope. Hazards, inspections, ' +
+      'corrective actions and attachments are separate entries. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
+    id: 'UE-OPERATIONAL-INCIDENT-REGISTER',
+    title: 'Operational and privacy incident register with accountable ownership',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/admin/operations/incidents/route.ts',
+      'app/api/admin/operations/incidents/[id]/route.ts',
+      'lib/operations/incident-control.ts',
+      'lib/operations/control-api.ts',
+      'components/operations/operational-controls.tsx',
+    ],
+    evidence: [
+      'lib/operations/__tests__/incident-control.pglite.test.ts — accountable ownership, containment/remediation, version conflicts, audit rollback and constrained closure against PGlite',
+      'db/__tests__/operational-controls.postgres.test.ts — FORCE RLS against foreign tenants, restricted intake, concurrent duplicate convergence on a disposable native PostgreSQL (skipped without a database URL)',
+      'app/api/__tests__/new-route-auth-denials.route.test.ts — unauthenticated callers reach no effect port',
+      'components/operations/operational-controls.test.tsx — controlled-port UI behaviour, not served browser evidence',
+    ],
+    targetWave: 0,
+    notes:
+      'Shares the incident service with UE-PRIVACY-INCIDENT-WORKFLOW, which keeps the privacy-specific review. Alert delivery to an on-call channel and ' +
+      'dependency probes are not wired. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
 ] as const;
 

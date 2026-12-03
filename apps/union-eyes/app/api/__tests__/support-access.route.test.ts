@@ -8,6 +8,8 @@ const m = vi.hoisted(() => ({
   revokeSupportAccess: vi.fn(),
   listSupportAccess: vi.fn(),
   liveSupportGrant: vi.fn(),
+  readSupportView: vi.fn(),
+  readSupportDiagnostics: vi.fn(),
 }));
 
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
@@ -25,6 +27,8 @@ vi.mock('@/lib/support-access/support-access-service', async () => {
   };
 });
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: vi.fn(), withSystemContext: vi.fn() }));
+vi.mock('@/lib/support-access/support-view', () => ({ SUPPORT_VIEW_PROJECTION: 'organization_configuration_and_queue_metadata', readSupportView: m.readSupportView }));
+vi.mock('@/lib/support-access/support-diagnostics', () => ({ readSupportDiagnostics: m.readSupportDiagnostics }));
 
 const { caller, declared, resetCaller } = await import('./support/with-api-stub');
 const { ApiError } = await import('@/lib/api/errors');
@@ -181,5 +185,43 @@ describe('GET /api/admin/support-access', () => {
     const response = await GET(new NextRequest('http://localhost/api/admin/support-access'), { params: Promise.resolve({}) } as never);
     expect(m.listSupportAccess).toHaveBeenCalledWith(CUSTOMER_ORG, 'u1');
     expect(response).toHaveLength(1);
+  });
+});
+
+describe('GET /api/platform/support-access/diagnostics', () => {
+  const get = async (query: string) => {
+    const { GET } = await import('../platform/support-access/diagnostics/route');
+    return GET(new NextRequest(`http://localhost/api/platform/support-access/diagnostics?${query}`), { params: Promise.resolve({}) } as never);
+  };
+  const base = `organizationId=${CUSTOMER_ORG}&grantId=${GRANT}`;
+
+  beforeEach(() => {
+    caller.role = 'platform_lead';
+    caller.organizationId = PLATFORM_ORG;
+  });
+
+  it('answers the scoped support view (not 501) for the support-view projection, as the caller, for the named grant', async () => {
+    m.readSupportView.mockResolvedValueOnce({ organizationId: CUSTOMER_ORG, grantId: GRANT, projection: 'organization_configuration_and_queue_metadata', serviceHealth: 'not_assessed' });
+    const response = await get(`${base}&projection=organization_configuration_and_queue_metadata`);
+    expect(response).toMatchObject({ grantId: GRANT, serviceHealth: 'not_assessed' });
+    expect(m.readSupportView).toHaveBeenCalledWith({ userId: 'u1', organizationId: PLATFORM_ORG }, CUSTOMER_ORG, GRANT);
+    expect(m.readSupportDiagnostics).not.toHaveBeenCalled();
+  });
+
+  it('keeps the aggregate ingestion projection as the default', async () => {
+    m.readSupportDiagnostics.mockResolvedValueOnce({ ingestionBatchStates: {} });
+    await get(base);
+    expect(m.readSupportDiagnostics).toHaveBeenCalledWith({ userId: 'u1', organizationId: PLATFORM_ORG }, CUSTOMER_ORG, GRANT);
+    expect(m.readSupportView).not.toHaveBeenCalled();
+  });
+
+  it('answers 403 when the service refuses (no live mandate or grant), and refuses callers below the platform floor and unknown projections without reading', async () => {
+    m.readSupportView.mockRejectedValueOnce(ApiError.forbidden('Live purpose-specific support grant required'));
+    expect(((await get(`${base}&projection=organization_configuration_and_queue_metadata`)) as Response).status).toBe(403);
+    m.readSupportView.mockClear();
+    expect(((await get(`${base}&projection=case_content`)) as Response).status).toBe(400);
+    caller.role = 'admin';
+    expect(((await get(`${base}&projection=organization_configuration_and_queue_metadata`)) as Response).status).toBe(403);
+    expect(m.readSupportView).not.toHaveBeenCalled();
   });
 });

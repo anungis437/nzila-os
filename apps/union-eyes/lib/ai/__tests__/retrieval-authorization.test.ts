@@ -32,10 +32,10 @@ beforeEach(() => {
 });
 
 describe('decideRetrievedKnowledge', () => {
-  it('releases organization reference material and consented interview knowledge without a resource lookup', async () => {
+  it('releases organization reference material and consented interview knowledge without a resource lookup, but not rows ingested without an admitted target', async () => {
     const decisions = await decideRetrievedKnowledge({ organizationId: ORG, userId: 'u1', candidates: [row('a', 'cba'), row('b', 'policy'), row('c', 'exit_interview', 'iv-1'), row('d', 'ai_ingest', 'x')] });
     expect(decisions.map((d) => [d.item.id, d.allowed, d.reason])).toEqual([
-      ['a', true, 'organization_reference'], ['b', true, 'organization_reference'], ['c', true, 'interview_consent_level'], ['d', true, 'organization_reference'],
+      ['a', true, 'organization_reference'], ['b', true, 'organization_reference'], ['c', true, 'interview_consent_level'], ['d', false, 'source_type_unrecognized'],
     ]);
     expect(m.caseAccess).not.toHaveBeenCalled();
   });

@@ -8,9 +8,11 @@
  *   - a row made from a stored document is released only on the document policy for this caller
  *     (authorizeDocumentsForActor: privacy label, case access, explicit live grant);
  *   - a row made from an exit interview has already been limited in SQL to the caller's consented levels;
- *   - a row from organization reference material (agreements, policy, law, manuals, ingested reference files) is
- *     released to members of the organization the search is bound to;
- *   - any other source type, a missing source id, a lookup failure or a row of another organization is excluded.
+ *   - a row from organization reference material (agreements, policy, law, manuals) is released to members of the
+ *     organization the search is bound to;
+ *   - any other source type (including 'ai_ingest', rows once ingested without an admitted target; an ingest is now
+ *     written under its case or agreement, lib/ai/ingest-target.ts), a missing source id, a lookup failure or a row of
+ *     another organization is excluded.
  *
  * Decisions are made on every call. Nothing is cached, so a revoked relationship or grant takes effect on the
  * next request.
@@ -48,7 +50,7 @@ export interface RetrievalDecision<T extends RetrievalCandidate> {
 }
 
 /** Organization reference material: not about any one member or case. */
-export const REFERENCE_SOURCE_TYPES: ReadonlySet<string> = new Set(['manual', 'cba', 'policy', 'law', 'ai_ingest']);
+export const REFERENCE_SOURCE_TYPES: ReadonlySet<string> = new Set(['manual', 'cba', 'policy', 'law']);
 const CASE_SOURCE_TYPES: ReadonlySet<string> = new Set(['grievance', 'case']);
 const DOCUMENT_SOURCE_TYPES: ReadonlySet<string> = new Set(['document']);
 /** Filtered in SQL by knowledgeBaseSourceCondition before it reaches this module. */

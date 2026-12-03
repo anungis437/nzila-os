@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   matchClaimToPrecedents: vi.fn(),
   analyzeClaimWithPrecedents: vi.fn(),
   generateLegalMemorandum: vi.fn(),
+  vectorColumnReady: vi.fn(),
 }));
 
 vi.mock('@/lib/api/framework', async () => (await import('./support/with-api-stub')).frameworkModule);
@@ -30,6 +31,10 @@ vi.mock('@/lib/services/ai/precedent-matching-service', () => ({
 vi.mock('@/lib/audit/operation-audit', () => ({
   performAuditedOperation: (_op: unknown, run: () => Promise<unknown>) => run(),
   operationAuditResponse: () => null,
+}));
+vi.mock('@/lib/ai/vector-readiness', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/vector-readiness')>()),
+  vectorColumnReady: m.vectorColumnReady,
 }));
 
 const { caller, declared, resetCaller } = await import('./support/with-api-stub');
@@ -55,6 +60,39 @@ describe('ai/match-precedents route', () => {
     m.matchClaimToPrecedents.mockResolvedValue([{ id: 'p1', similarity: 0.87, title: 'Precedent A' }]);
     m.analyzeClaimWithPrecedents.mockResolvedValue({ analysis: 'strong case' });
     m.generateLegalMemorandum.mockResolvedValue({ memo: 'Legal memo text' });
+    m.vectorColumnReady.mockResolvedValue(true);
+    delete process.env.UE_CANONICAL_BOOTSTRAP_V2;
+  });
+
+  it('answers 501 in a canonical deployment, where arbitration decisions have no read authority, before any limit, entitlement or provider call', async () => {
+    process.env.UE_CANONICAL_BOOTSTRAP_V2 = '1';
+    const { POST } = await loadRoute();
+    const response = await POST(post({ claim: { facts: 'The member was dismissed without cause', issueType: 'discipline' } }));
+    delete process.env.UE_CANONICAL_BOOTSTRAP_V2;
+
+    expect(response.status).toBe(501);
+    await expect(response.json()).resolves.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+    expect(m.checkRateLimit).not.toHaveBeenCalled();
+    expect(m.checkEntitlement).not.toHaveBeenCalled();
+    expect(m.matchClaimToPrecedents).not.toHaveBeenCalled();
+  });
+
+  it('answers 501 where the precedent embedding is not a vector column, before anything is searched or sent to a provider', async () => {
+    m.vectorColumnReady.mockResolvedValueOnce(false);
+    const { POST } = await loadRoute();
+    const response = await POST(post({ claim: { facts: 'The member was dismissed without cause', issueType: 'discipline' } }));
+
+    expect(response.status).toBe(501);
+    expect(m.matchClaimToPrecedents).not.toHaveBeenCalled();
+  });
+
+  it('answers 501, not 500, when the search finds the precedent index unavailable', async () => {
+    const { VectorSearchUnavailableError, PRECEDENT_EMBEDDING } = await import('@/lib/ai/vector-readiness');
+    m.matchClaimToPrecedents.mockRejectedValueOnce(new VectorSearchUnavailableError(PRECEDENT_EMBEDDING));
+    const { POST } = await loadRoute();
+    const response = await POST(post({ claim: { facts: 'The member was dismissed without cause', issueType: 'discipline' } }));
+
+    expect(response.status).toBe(501);
   });
 
   it('declares what it asks of the wrapper: a member and a validated body, with the entitlement left to the handler (it answers with the upgrade address)', async () => {

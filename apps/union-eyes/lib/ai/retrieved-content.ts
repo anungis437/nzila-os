@@ -12,7 +12,8 @@
  * session (links and images to outside hosts) are removed from the advisory text.
  */
 
-export type RetrievedSourceKind = 'grievance' | 'document' | 'knowledge';
+/** `submitted_text` is text the caller pasted into the request: it is not a stored record, but it is data all the same. */
+export type RetrievedSourceKind = 'grievance' | 'document' | 'knowledge' | 'submitted_text';
 
 export interface RetrievedSource {
   kind: RetrievedSourceKind;

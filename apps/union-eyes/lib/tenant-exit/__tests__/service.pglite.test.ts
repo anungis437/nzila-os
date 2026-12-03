@@ -6,7 +6,11 @@ import { sql } from 'drizzle-orm'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import type { RLSTx } from '@/lib/db/with-rls-context'
-const control = vi.hoisted(() => ({ allowed: new Set<string>(), failAudit: false }))
+const control = vi.hoisted(() => ({
+  allowed: new Set<string>(),
+  deniedActions: new Set<string>(),
+  failAudit: false,
+}))
 vi.mock('@/lib/authority/store/read-lock', () => ({
   lockAuthorityReadSet: vi.fn(async () => ({})),
 }))
@@ -16,8 +20,11 @@ vi.mock('@/lib/authority/store/route-adapter', async () => {
   )
   return {
     ...actual,
-    decideCase: vi.fn(async (_tx, input: { caseId: string }) => ({
-      effect: control.allowed.has(input.caseId) ? 'allow' : 'deny',
+    decideCase: vi.fn(async (_tx, input: { caseId: string; action: string }) => ({
+      effect:
+        control.allowed.has(input.caseId) && !control.deniedActions.has(input.action)
+          ? 'allow'
+          : 'deny',
     })),
   }
 })
@@ -57,7 +64,9 @@ const org = '11111111-1111-4111-8111-111111111111',
   other = { userId: 'other-member', organizationId: org },
   caseId = '33333333-3333-4333-8333-333333333333',
   internalId = '44444444-4444-4444-8444-444444444444',
-  otherCase = '55555555-5555-4555-8555-555555555555'
+  otherCase = '55555555-5555-4555-8555-555555555555',
+  restrictedDocument = '66666666-6666-4666-8666-666666666666',
+  workingDocument = '77777777-7777-4777-8777-777777777777'
 const pg = new PGlite(),
   db = drizzle(pg)
 async function run<T>(who: typeof actor, callback: (tx: RLSTx) => Promise<T>) {
@@ -100,7 +109,12 @@ beforeAll(async () => {
  CREATE TABLE ue_authority_delegations(organization_id uuid,delegate_user_id text,delegator_user_id text,status text,revoked_at timestamptz);
  CREATE TABLE claims(id uuid PRIMARY KEY,claim_id uuid UNIQUE,organization_id uuid,claim_number text,claim_type text,status text,priority text,incident_date timestamptz,location text,description text,desired_outcome text,filed_date timestamptz,resolved_at timestamptz,closed_at timestamptz,created_at timestamptz,updated_at timestamptz,member_id text,metadata jsonb,attachments jsonb);
  CREATE TABLE claim_updates(id uuid PRIMARY KEY,update_id uuid,claim_id uuid,update_type text,message text,created_by text,is_internal boolean,visibility_scope text,created_at timestamptz,metadata jsonb);
- GRANT SELECT,INSERT ON audit_logs TO union_eyes_runtime;GRANT SELECT ON organizations,claims,claim_updates,ue_authority_delegations TO union_eyes_runtime;
+ CREATE TABLE documents(id uuid PRIMARY KEY,organization_id uuid,title text,name text,uploaded_by text,privacy_label text,status text,deleted_at timestamptz,contains_legal_privilege boolean,contains_medical_sensitive boolean,medical_sensitive boolean,disciplinary_sensitive boolean,member_pii boolean);
+ CREATE TABLE document_links(organization_id uuid,document_id uuid,linked_entity_type text,linked_entity_id uuid);
+ GRANT SELECT,INSERT ON audit_logs TO union_eyes_runtime;GRANT SELECT ON organizations,claims,claim_updates,ue_authority_delegations,documents,document_links TO union_eyes_runtime;
+ INSERT INTO documents VALUES('${restrictedDocument}','${org}','Never include restricted medical title','never-include-restricted.pdf','other-member','team_confidential','active',NULL,false,true,false,false,false),
+  ('${workingDocument}','${org}','Never include working title','never-include-working.pdf','other-member','team_confidential','active',NULL,false,false,false,false,false);
+ INSERT INTO document_links VALUES('${org}','${restrictedDocument}','case','${caseId}'),('${org}','${workingDocument}','case','${caseId}');
  INSERT INTO claims(id,claim_id,organization_id,description,status,metadata,attachments,member_id) VALUES('${internalId}','${caseId}','${org}','Authorized narrative','submitted','{"private":"never include metadata"}','[{"secret":"never include attachments"}]','never-include-identity');
  INSERT INTO claim_updates(id,claim_id,message,visibility_scope,is_internal,metadata) VALUES('${randomUUID()}','${internalId}','Member note','member',false,'{"secret":"never include note metadata"}'),('${randomUUID()}','${internalId}','Staff note','staff',true,'{}'),('${randomUUID()}','${internalId}','Never include admin note','admin',true,'{}');`)
   await pg.exec(
@@ -124,6 +138,7 @@ beforeAll(async () => {
 }, 30000)
 beforeEach(() => {
   control.allowed = new Set([caseId])
+  control.deniedActions = new Set()
   control.failAudit = false
 })
 afterAll(async () => {
@@ -180,6 +195,38 @@ describe('selected-case tenant exit database components', () => {
       (await pg.query('SELECT id FROM ue_tenant_exit_artifacts WHERE request_id=$1', [request.id]))
         .rows,
     ).toHaveLength(1)
+  })
+  it('withholds a medical-flagged linked document from a requester without class authority and records it as packets do', async () => {
+    control.deniedActions = new Set(['case:read_third_party_restricted'])
+    const request = await create()
+    await run(actor, (tx) => prepareTenantExitArtifactIn(tx, actor, request.id))
+    const download = await run(actor, (tx) => downloadTenantExitArtifactIn(tx, actor, request.id)),
+      pack = JSON.parse(download.bytes.toString()).caseEvidence[0].pack
+    expect(pack.classWithholding).toEqual({
+      documentClassPolicy: { version: 'ue-document-class/provisional-1', approvedBy: null },
+      included: [{ documentId: workingDocument, class: 'union_working' }],
+      withheld: [
+        {
+          documentId: restrictedDocument,
+          class: 'third_party_restricted',
+          reason: 'recipient_lacks_class_authority',
+          requiredAuthority: 'case:read_third_party_restricted',
+        },
+      ],
+    })
+    expect(download.bytes.toString()).not.toMatch(/never.include|Never include/)
+  })
+  it('references the restricted linked document when the requester holds its class authority', async () => {
+    const request = await create()
+    await run(actor, (tx) => prepareTenantExitArtifactIn(tx, actor, request.id))
+    const download = await run(actor, (tx) => downloadTenantExitArtifactIn(tx, actor, request.id)),
+      pack = JSON.parse(download.bytes.toString()).caseEvidence[0].pack
+    expect(pack.classWithholding.withheld).toEqual([])
+    expect(pack.classWithholding.included).toEqual([
+      { documentId: restrictedDocument, class: 'third_party_restricted' },
+      { documentId: workingDocument, class: 'union_working' },
+    ])
+    expect(download.bytes.toString()).not.toMatch(/never.include|Never include/)
   })
   it('requires actual download and exact digest before a same-recipient transfer acknowledgement', async () => {
     const request = await create()

@@ -410,11 +410,11 @@ export default generatePDF;
 export async function renderSealedEvidencePdf(pkg: EvidencePackage, locale: 'en-CA' | 'fr-CA' = 'en-CA'): Promise<Buffer> {
   const text = locale === 'fr-CA' ? {
     title: 'Dossier de preuves', case: 'Dossier', organization: 'Organisation', actor: 'Exporté par', generated: 'Date de création',
-    seal: 'Sceau HMAC-SHA256 vérifié par le serveur', records: 'Données du dossier', notes: 'Notes', audit: 'Piste d’audit',
+    seal: 'Sceau HMAC-SHA256 vérifié par le serveur', records: 'Données du dossier', notes: 'Notes', audit: 'Piste d’audit', documents: 'Documents classifiés (inclus et retenus)',
     attachment: 'Le fichier joint case-evidence.json contient les données complètes et le manifeste de vérification. Le texte JSON ci-dessous conserve les caractères Unicode sous forme échappée.',
   } : {
     title: 'Case evidence package', case: 'Case', organization: 'Organization', actor: 'Exported by', generated: 'Generated at',
-    seal: 'HMAC-SHA256 seal verified by the server', records: 'Case record', notes: 'Notes', audit: 'Audit trail',
+    seal: 'HMAC-SHA256 seal verified by the server', records: 'Case record', notes: 'Notes', audit: 'Audit trail', documents: 'Classified documents (included and withheld)',
     attachment: 'The embedded case-evidence.json contains the full records and verification manifest. The printed JSON preserves Unicode characters using escapes.',
   };
   return new Promise((resolve, reject) => {
@@ -433,7 +433,9 @@ export async function renderSealedEvidencePdf(pkg: EvidencePackage, locale: 'en-
       doc.moveDown().font('Helvetica-Bold').text(text.seal);
       doc.font('Courier').fontSize(8).text(pkg.pack.seal);
       doc.moveDown().font('Helvetica').fontSize(9).text(text.attachment);
-      for (const [label, value] of [[text.records, pkg.pack.caseRecord], [text.notes, pkg.pack.notes], [text.audit, pkg.pack.auditTrail]]) {
+      const sections: Array<[string, unknown]> = [[text.records, pkg.pack.caseRecord], [text.notes, pkg.pack.notes], [text.audit, pkg.pack.auditTrail]];
+      if (pkg.pack.classWithholding) sections.push([text.documents, pkg.pack.classWithholding]);
+      for (const [label, value] of sections) {
         doc.moveDown().font('Helvetica-Bold').fontSize(12).text(String(label));
         const rendered = JSON.stringify(value, null, 2).replace(/[^\x20-\x7e\n\r\t]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
         doc.font('Courier').fontSize(8).text(rendered);

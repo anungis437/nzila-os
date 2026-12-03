@@ -1,6 +1,6 @@
 /** Actual lifecycle services and full0115 constructor; only transaction transport is adapted to the owned component DB. */
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {drizzle} from 'drizzle-orm/pglite'
 import type {PGlite} from '@electric-sql/pglite'
 import type {RLSTx} from '@/lib/db/with-rls-context'
@@ -15,7 +15,10 @@ vi.mock('@/lib/audit/atomic-audit',async()=>{
  const actual=await vi.importActual<typeof import('@/lib/audit/atomic-audit')>('@/lib/audit/atomic-audit')
  return {persistAtomicAudit:async(...args:Parameters<typeof actual.persistAtomicAudit>)=>{if(port.failAudit){port.failAudit=false;throw new Error('Controlled mandatory audit failure')}return actual.persistAtomicAudit(...args)}}
 })
+const staff=vi.hoisted(()=>({refuse:false}))
+vi.mock('@/lib/platform/platform-staff',()=>({requirePlatformStaffAuthority:async(actor:{userId:string;organizationId:string})=>{if(staff.refuse){const {ApiError}=await import('@/lib/api/errors');throw ApiError.forbidden('Platform authority requires a live mandate')}return actor}}))
 import {requestSupportAccess,decideSupportAccess,revokeSupportAccess,listSupportAccess,liveSupportGrant} from './support-access-service'
+import {readSupportView,SUPPORT_VIEW_PROJECTION} from './support-view'
 import {persistAtomicAudit} from '@/lib/audit/atomic-audit'
 let f:Awaited<ReturnType<typeof supportGrantAuthorityFixture>>
 beforeAll(async()=>{
@@ -125,4 +128,79 @@ describe('verified support grant authority and coupled immutable audit',()=>{
   await expect(listSupportAccess(f.org,'support-third-admin')).rejects.toBeTruthy()
   await expect(rawRequest('support-third-admin')).rejects.toBeTruthy()
  })
+})
+
+describe('scoped read-only support view bound to a live grant (OPS-02)',()=>{
+ const SENTINELS=['org-contact-sentinel@example.invalid','555-0100-sentinel','settings-value-sentinel','batch-payload-sentinel','queued-member-name-sentinel','inbound-payload-sentinel']
+ const actor=()=>({organizationId:f.platform,userId:f.grantee})
+ const auditRows=(grant:string)=>f.db.query<{organization_id:string;action:string;user_id:string|null;outcome:string|null}>("SELECT organization_id::text,action,user_id,details->>'outcome' AS outcome FROM audit_logs WHERE resource_id=$1 AND action LIKE 'support_access.view.%' ORDER BY created_at,organization_id",[grant]).then(r=>r.rows)
+ const liveGrant=async()=>{const row=await request();await decision(row.id,'support-view-approver');return row.id}
+ let expiring:string
+ beforeAll(async()=>{
+  // The first suite deactivates its own reviewers; this suite uses a fresh, distinct administrator.
+  await f.db.query("INSERT INTO user_management.users(user_id,email,email_verified,is_active,lifecycle_state) VALUES('support-view-approver','support-view-approver@example.invalid',true,true,'active')")
+  await f.db.query("INSERT INTO user_management.organization_users VALUES('support-view-approver',$1,'admin',true)",[f.org])
+  await f.db.query("INSERT INTO user_management.user_sessions(user_id,organization_id,session_token_hash,is_active,expires_at) VALUES('support-view-approver',$1,$2,true,now()+interval '1 hour')",[f.org,createHash('sha256').update(f.bearer).digest('hex')])
+  await f.db.exec(`ALTER TABLE organizations ADD COLUMN IF NOT EXISTS name text,ADD COLUMN IF NOT EXISTS display_name text,ADD COLUMN IF NOT EXISTS organization_type varchar(20),ADD COLUMN IF NOT EXISTS status varchar(20),ADD COLUMN IF NOT EXISTS parent_id uuid,ADD COLUMN IF NOT EXISTS hierarchy_level integer,ADD COLUMN IF NOT EXISTS province_territory text,ADD COLUMN IF NOT EXISTS sectors varchar(30)[],ADD COLUMN IF NOT EXISTS features_enabled text[],ADD COLUMN IF NOT EXISTS subscription_tier text,ADD COLUMN IF NOT EXISTS settings jsonb,ADD COLUMN IF NOT EXISTS email text,ADD COLUMN IF NOT EXISTS phone text,ADD COLUMN IF NOT EXISTS member_count integer,ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now(),ADD COLUMN IF NOT EXISTS updated_at timestamptz DEFAULT now();
+   ALTER TABLE ingestion_batches ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+   ALTER TABLE notification_queue ADD COLUMN IF NOT EXISTS error_message text;
+   CREATE TABLE ue_integration_inbound_deliveries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid NOT NULL,status varchar(20) NOT NULL,payload jsonb NOT NULL,received_at timestamptz NOT NULL DEFAULT now());`)
+  // Mirrors the canonical system read grant (scripts/bootstrap-v2/security.ts: ue_v2_system_select USING (true)); no protection is disabled.
+  for(const table of ['organizations','ingestion_batches','notification_queue','ue_integration_inbound_deliveries']){
+   await f.db.exec(`ALTER TABLE ${table} OWNER TO ue_v2_owner;ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;ALTER TABLE ${table} FORCE ROW LEVEL SECURITY;GRANT SELECT ON ${table} TO union_eyes_system`)
+   if(!(await f.db.query('SELECT 1 FROM pg_policies WHERE tablename=$1 AND policyname=$2',[table,'ue_v2_system_select'])).rows.length)await f.db.exec(`CREATE POLICY ue_v2_system_select ON ${table} FOR SELECT TO union_eyes_system USING (true)`)
+  }
+  // Canonical system audit authority (audit_logs requiredSystemPrivileges SELECT, INSERT, UPDATE; ue_v2_system_insert WITH CHECK (true)).
+  await f.db.exec('GRANT INSERT ON audit_logs TO union_eyes_system')
+  if((await f.db.query("SELECT relrowsecurity FROM pg_class WHERE oid='public.audit_logs'::regclass")).rows[0]?.relrowsecurity&&!(await f.db.query("SELECT 1 FROM pg_policies WHERE tablename='audit_logs' AND policyname='ue_v2_system_insert'")).rows.length)
+   await f.db.exec('CREATE POLICY ue_v2_system_insert ON audit_logs FOR INSERT TO union_eyes_system WITH CHECK (true)')
+  await f.db.query(`UPDATE organizations SET name='Synthetic Local',display_name='Synthetic Local',organization_type='local',status='active',hierarchy_level=2,province_territory='ON',sectors='{manufacturing}',features_enabled='{grievances,deadlines}',subscription_tier='standard',settings=$2::jsonb,email=$3,phone=$4,member_count=4242 WHERE id=$1`,[f.org,JSON.stringify({timezone:'settings-value-sentinel',locale:'fr'}),SENTINELS[0],SENTINELS[1]])
+  await f.db.query("INSERT INTO ingestion_batches(organization_id,status,private_payload,created_at) VALUES($1,'pending',$2,now()-interval '2 hours'),($1,'completed',$2,now()),($1,'odd-free-text-state',$2,now())",[f.org,SENTINELS[3]])
+  await f.db.query("INSERT INTO notification_queue(id,organization_id,status,payload,error_message,created_at) VALUES(gen_random_uuid(),$1,'failed',$2::jsonb,'error-text',now()),(gen_random_uuid(),$1,'retrying',$2::jsonb,null,now())",[f.org,JSON.stringify({member:SENTINELS[4]})])
+  await f.db.query("INSERT INTO ue_integration_inbound_deliveries(organization_id,status,payload) VALUES($1,'pending',$2::jsonb)",[f.org,JSON.stringify({x:SENTINELS[5]})])
+  expiring=await liveGrant()
+ },60000)
+ it('answers configuration and queue metadata only, with both audit records written in the read\'s transaction',async()=>{
+  const grant=await liveGrant()
+  const view=await readSupportView(actor(),f.org,grant)
+  expect(view).toMatchObject({organizationId:f.org,grantId:grant,purpose:'operational_diagnostics',projection:SUPPORT_VIEW_PROJECTION,serviceHealth:'not_assessed',
+   organization:{id:f.org,name:'Synthetic Local',organizationType:'local',status:'active',sectors:['manufacturing'],featuresEnabled:['grievances','deadlines'],subscriptionTier:'standard',configuredSettingKeys:['locale','timezone']},
+   queues:{ingestionBatches:{states:{pending:1,completed:1,unrecognized:1}},notificationQueue:{states:{failed:1,retrying:1}},inboundIntegrationDeliveries:{states:{pending:1}}}})
+  expect(view.queues.ingestionBatches.oldestOpenAt).not.toBeNull()
+  const text=JSON.stringify(view)
+  for(const value of [...SENTINELS,f.caseId,f.member,'4242','error-text','odd-free-text-state'])expect(text).not.toContain(value)
+  expect(Object.keys(view.organization).sort()).toEqual(['configuredSettingKeys','createdAt','displayName','featuresEnabled','hierarchyLevel','id','name','organizationType','parentId','provinceTerritory','sectors','status','subscriptionTier','updatedAt'])
+  expect(await auditRows(grant)).toEqual(expect.arrayContaining([{organization_id:f.platform,action:'support_access.view.read',user_id:f.grantee,outcome:null},{organization_id:f.org,action:'support_access.view.read',user_id:f.grantee,outcome:null}]))
+  expect(await auditRows(grant)).toHaveLength(2)
+ })
+ it('returns nothing and records no read when the mandatory audit cannot be written',async()=>{
+  const grant=await liveGrant()
+  port.failAudit=true
+  await expect(readSupportView(actor(),f.org,grant)).rejects.toThrow('Controlled mandatory audit failure')
+  expect(await auditRows(grant)).toEqual([])
+ })
+ it('is denied after revocation, and the refusal is recorded without a read',async()=>{
+  const grant=await liveGrant()
+  await revokeSupportAccess({organizationId:f.org,grantId:grant,revokedBy:'ops-admin'})
+  await expect(readSupportView(actor(),f.org,grant)).rejects.toMatchObject({code:'FORBIDDEN'})
+  expect(await auditRows(grant)).toEqual([{organization_id:f.platform,action:'support_access.view.denied',user_id:f.grantee,outcome:'failure'}])
+ })
+ it('refuses unauthorized callers: no platform mandate, a customer-bound session, another grantee, another organization, a legacy or unapproved grant',async()=>{
+  const grant=await liveGrant()
+  staff.refuse=true
+  try{await expect(readSupportView(actor(),f.org,grant)).rejects.toMatchObject({code:'FORBIDDEN'})}finally{staff.refuse=false}
+  await expect(readSupportView({organizationId:f.org,userId:f.grantee},f.org,grant)).rejects.toMatchObject({code:'FORBIDDEN'})
+  await expect(readSupportView({organizationId:f.platform,userId:'support-reviewer'},f.org,grant)).rejects.toMatchObject({code:'FORBIDDEN'})
+  await expect(readSupportView(actor(),randomUUID(),grant)).rejects.toMatchObject({code:'FORBIDDEN'})
+  await expect(readSupportView(actor(),f.org,f.legacy)).rejects.toMatchObject({code:'FORBIDDEN'})
+  const pending=await request()
+  await expect(readSupportView(actor(),f.org,pending.id)).rejects.toMatchObject({code:'FORBIDDEN'})
+  expect((await auditRows(grant)).filter(row=>row.action==='support_access.view.read')).toEqual([])
+ })
+ it('is denied once the grant expires on the database clock',async()=>{
+  const [{expires_at}]=(await f.db.query<{expires_at:Date}>('SELECT expires_at FROM ue_support_access_grants WHERE id=$1',[expiring])).rows
+  await new Promise(resolve=>setTimeout(resolve,Math.max(0,new Date(expires_at).getTime()-Date.now()+1500)))
+  expect((await f.db.query('SELECT expires_at<=clock_timestamp() AS over FROM ue_support_access_grants WHERE id=$1',[expiring])).rows[0]).toEqual({over:true})
+  await expect(readSupportView(actor(),f.org,expiring)).rejects.toMatchObject({code:'FORBIDDEN'})
+ },90000)
 })

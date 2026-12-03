@@ -13,6 +13,12 @@ import {
   verifyExitReceipt,
 } from './receipt-proof'
 import { buildEvidencePackage } from '@/lib/evidence-export'
+import { DEFAULT_DOCUMENT_CLASS_POLICY } from '@/lib/authority/document-class'
+import {
+  decideRestrictedClassRelease,
+  sessionClassAuthority,
+  type ClassWithholdingRecord,
+} from '@/lib/documents/restricted-class-withholding'
 import {
   canonicalExitCases,
   TENANT_EXIT_BOUNDARIES,
@@ -347,12 +353,42 @@ export async function prepareTenantExitArtifactIn(tx: RLSTx, actor: TenantExitAc
   for (const selected of inventory.filter((x) => x.disposition === 'included')) {
     const projection = captured.cases.get(selected.id)
     if (!projection) fail('authority_changed')
+    const { documentClassFacts, ...records } = projection
+    // Linked documents travel only as references the requester holds class authority for; the rest are recorded
+    // as withheld by id, class, reason and required authority. No document title, name, location or byte leaves.
+    const classWithholding: ClassWithholdingRecord = {
+      documentClassPolicy: {
+        version: DEFAULT_DOCUMENT_CLASS_POLICY.version,
+        approvedBy: DEFAULT_DOCUMENT_CLASS_POLICY.approvedBy,
+      },
+      included: [],
+      withheld: [],
+    }
+    const mayRead = sessionClassAuthority(tx, actor, selected.id)
+    for (const fact of documentClassFacts) {
+      const decision = await decideRestrictedClassRelease(
+        {
+          id: fact.id,
+          submittedBy: fact.uploadedBy,
+          privacyLabel: fact.privacyLabel,
+          containsLegalPrivilege: fact.containsLegalPrivilege === true,
+          thirdPartySensitive: fact.thirdPartySensitive === true,
+          admitted: true,
+        },
+        actor.userId,
+        mayRead,
+      )
+      if (decision.released)
+        classWithholding.included.push({ documentId: decision.documentId, class: decision.class })
+      else classWithholding.withheld.push(decision.withheld)
+    }
     packages.push(
       buildEvidencePackage({
         exportedBy: actor.userId,
         caseId: selected.id,
         organizationId: actor.organizationId,
-        ...projection,
+        ...records,
+        classWithholding,
       }),
     )
   }

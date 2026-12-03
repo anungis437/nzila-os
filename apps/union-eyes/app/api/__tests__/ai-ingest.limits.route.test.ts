@@ -25,6 +25,10 @@ vi.mock('@/lib/ai/data-ingestion', () => ({ dataIngestion: m.dataIngestion }));
 vi.mock('@/lib/ai/entity-extraction', () => ({ entityExtraction: m.entityExtraction }));
 vi.mock('@/lib/ai/durable-ingest-index', () => ({ indexIngestedDocument: m.index, IngestTooLargeToIndexError: class extends Error {} }));
 vi.mock('@/lib/logger', () => ({ logger: m.logger }));
+vi.mock('@/lib/ai/ingest-target', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/ingest-target')>()),
+  requireIngestTargetWrite: vi.fn(async () => ({ sourceType: 'grievance', sourceId: '22222222-2222-2222-2222-222222222222' })),
+}));
 
 import { POST } from '../ai/ingest/route';
 import {
@@ -39,7 +43,7 @@ import {
 function upload(file: File, headers: Record<string, string> = {}) {
   const form = new FormData();
   form.set('file', file);
-  form.set('data', JSON.stringify({ source: 'test', extractEntities: false, addToRAG: false }));
+  form.set('data', JSON.stringify({ source: 'test', extractEntities: false, addToRAG: false, target: { type: 'grievance', id: '22222222-2222-2222-2222-222222222222' } }));
   return new Request('http://localhost/api/ai/ingest', { method: 'POST', body: form, headers });
 }
 

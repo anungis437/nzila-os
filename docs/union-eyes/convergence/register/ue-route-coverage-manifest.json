@@ -13,10 +13,10 @@
    "ORG_AUTH": 13,
    "PLATFORM_AUTH_HANDLER": 9,
    "RETIRED": 236,
-   "ROLE_AUTH": 105,
+   "ROLE_AUTH": 104,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 525,
+   "WITH_API": 526,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -28,10 +28,10 @@
    "ORG_AUTH": 8,
    "PLATFORM_AUTH_HANDLER": 7,
    "RETIRED": 221,
-   "ROLE_AUTH": 57,
+   "ROLE_AUTH": 56,
    "SESSION_AUTH": 40,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 354
+   "WITH_API": 355
   },
   "mutatingByAudit": {
    "ATOMIC": 179,
@@ -1634,7 +1634,7 @@
     "POST"
    ],
    "mutating": true,
-   "guard": "ROLE_AUTH",
+   "guard": "WITH_API",
    "kernel": false,
    "subordinate": null,
    "data": "TENANT_TX",
