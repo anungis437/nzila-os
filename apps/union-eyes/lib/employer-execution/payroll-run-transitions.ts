@@ -254,7 +254,7 @@ export async function approveRun(
       storageRef: `inline://employer-execution/${run.id}/evidence-seal`,
       artifactHash: evidencePack.seal,
       manifestJson: {
-        algorithm: "sha256",
+        algorithm: evidencePack.sealAlgorithm,
         manifestHash: evidencePack.manifestHash,
         chainLink: evidencePack.chainLink,
       },

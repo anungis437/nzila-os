@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildReplayDiff,
   calculatePayroll,
   createEvidenceChainLink,
+  createEvidencePack,
+  evidenceManifestHash,
+  evidenceSealKey,
+  sha256,
+  verifyEvidenceSeals,
   enforcePayrollLifecycleTransition,
   resolvePayrollRules,
   verifyEvidenceChainFromLinks,
@@ -432,5 +437,66 @@ describe("Employer Execution hardening helpers", () => {
         acknowledgedErrorCount: 2,
       }),
     ).not.toThrow();
+  });
+});
+
+// DEF-0B6-EMP-EVIDENCE-SEAL-UNKEYED-HASH: the seal is an HMAC under the managed key, and verification recomputes the manifest hash, the
+// link id and the seal from the stored manifest, so rewriting a manifest and its stored hashes without the key does not verify.
+describe("keyed evidence seal", () => {
+  const KEY = "test-evidence-seal-key-0123456789abcdef";
+  afterEach(() => vi.unstubAllEnvs());
+
+  const pack = () =>
+    createEvidencePack({
+      entityType: "payroll_run",
+      runRefId: "run-1",
+      organizationId: "org-1",
+      metadata: { runCode: "pr-1", approvers: [{ userId: "a", at: "2026-01-01T00:00:00.000Z" }], parentLink: null },
+      artifacts: [{ artifactType: "summary", artifactName: "s.json", payload: { gross: "100.00" } }],
+    });
+
+  it("refuses to seal without a usable key, whatever the placeholder", () => {
+    for (const value of ["", "short", "changeme", "   "]) {
+      vi.stubEnv("EVIDENCE_SEAL_KEY", value);
+      expect(evidenceSealKey()).toBeNull();
+      expect(() => pack()).toThrow(expect.objectContaining({ code: "NOT_IMPLEMENTED" }));
+    }
+  });
+
+  it("is not the unkeyed hash of public values, and depends on the key", () => {
+    vi.stubEnv("EVIDENCE_SEAL_KEY", KEY);
+    const sealed = pack();
+    expect(sealed.sealAlgorithm).toBe("hmac-sha256-v1");
+    expect(sealed.seal).not.toBe(sha256(`payroll_run:run-1:${sealed.manifestHash}`));
+    vi.stubEnv("EVIDENCE_SEAL_KEY", `${KEY}-other`);
+    expect(verifyEvidenceSeals([{ link: sealed.chainLink, manifest: sealed.manifest }]).verified).toBe(false);
+  });
+
+  it("verifies a stored manifest even after its keys are reordered (as jsonb does)", () => {
+    vi.stubEnv("EVIDENCE_SEAL_KEY", KEY);
+    const sealed = pack();
+    const reordered = JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(sealed.manifest).reverse())));
+    const result = verifyEvidenceSeals([{ link: sealed.chainLink, manifest: reordered }]);
+    expect(result).toEqual({ verified: true, checkedSeals: 1, issues: [] });
+  });
+
+  it("rejects a rewritten manifest whose stored hashes were recomputed without the key", () => {
+    vi.stubEnv("EVIDENCE_SEAL_KEY", KEY);
+    const sealed = pack();
+    const forged = { ...sealed.manifest, metadata: { ...(sealed.manifest.metadata as object), runCode: "pr-forged" } };
+    // a writer of the rows can recompute the unkeyed manifest hash and link id, but not the keyed seal
+    expect(verifyEvidenceSeals([{ link: sealed.chainLink, manifest: forged }]).issues).toContain(`Manifest hash mismatch for ${sealed.chainLink.linkId}`);
+    const forgedHash = evidenceManifestHash(forged);
+    const rewritten = { ...sealed.chainLink, manifestHash: forgedHash, linkId: sha256(`payroll_run:run-1:${forgedHash}`), sealHash: sha256(`payroll_run:run-1:${forgedHash}`) };
+    const result = verifyEvidenceSeals([{ link: rewritten, manifest: forged }]);
+    expect(result.verified).toBe(false);
+    expect(result.issues).toEqual([`Seal does not verify for ${rewritten.linkId}`]);
+  });
+
+  it("reports nothing verified when the key is absent", () => {
+    vi.stubEnv("EVIDENCE_SEAL_KEY", KEY);
+    const sealed = pack();
+    vi.stubEnv("EVIDENCE_SEAL_KEY", "");
+    expect(verifyEvidenceSeals([{ link: sealed.chainLink, manifest: sealed.manifest }])).toMatchObject({ verified: false, checkedSeals: 0 });
   });
 });

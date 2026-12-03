@@ -36,6 +36,7 @@ const m = vi.hoisted(() => {
     requireLiveFinancialMandate: vi.fn(),
     persistAtomicAudit: vi.fn(),
     verifyEvidenceChainFromLinks: vi.fn(),
+    verifyEvidenceSeals: vi.fn(),
     enforcePayrollLifecycleTransition: vi.fn(),
     createEvidencePack: vi.fn(),
     sha256: vi.fn(),
@@ -77,6 +78,7 @@ vi.mock('../employer-execution/_lib', () => ({
   enforcePayrollLifecycleTransition: m.enforcePayrollLifecycleTransition,
   sha256: m.sha256,
   verifyEvidenceChainFromLinks: m.verifyEvidenceChainFromLinks,
+  verifyEvidenceSeals: m.verifyEvidenceSeals,
 }));
 // The real run-duties rules and the real _guard run; only the error type is swapped for one that carries a status.
 vi.mock('@/lib/api/errors', () => ({ ApiError: m.ApiError }));
@@ -139,7 +141,8 @@ describe('employer-execution/payroll-runs/[id] route', () => {
     m.requireEntitlement.mockResolvedValue(undefined);
     m.requireLiveFinancialMandate.mockResolvedValue({ mandateId: 'synthetic', ledgerWide: true, resourceIds: [], accountIds: [] });
     m.persistAtomicAudit.mockResolvedValue(undefined);
-    m.verifyEvidenceChainFromLinks.mockReturnValue({ valid: true });
+    m.verifyEvidenceChainFromLinks.mockReturnValue({ valid: true, checkedLinks: 1, issues: [] });
+    m.verifyEvidenceSeals.mockReturnValue({ verified: true, checkedSeals: 1, issues: [] });
     m.enforcePayrollLifecycleTransition.mockImplementation(() => undefined);
     m.createEvidencePack.mockReturnValue({
       manifestHash: 'manifest_hash',
@@ -204,6 +207,22 @@ describe('employer-execution/payroll-runs/[id] route', () => {
     expect(result.data.items.length).toBe(1);
     expect(result.data.chainVerification).toMatchObject({ valid: true });
     expect(m.requireLiveFinancialMandate).toHaveBeenCalled();
+  });
+
+  // DEF-0B6-EMP-EVIDENCE-SEAL-UNKEYED-HASH: a structurally consistent chain whose seals do not recompute is not valid.
+  it('GET reports the chain invalid when the structure holds but the keyed seals do not verify', async () => {
+    const { GET } = await loadRoute();
+    m.verifyEvidenceChainFromLinks.mockReturnValue({ valid: true, checkedLinks: 1, issues: [] });
+    m.verifyEvidenceSeals.mockReturnValue({ verified: false, checkedSeals: 1, issues: ['Seal does not verify for l1'] });
+    m.queueSelect(
+      [{ id: 'run_1', runType: 'official', organizationId: 'org_1', status: 'approved' }],
+      [],
+      [{ id: 'artifact_1', manifestJson: { entityType: 'payroll_run', chainLink: { linkId: 'l1', entityType: 'payroll_run', targetEntityId: 'run_1', manifestHash: 'mh', sealHash: 'sh', chainDepth: 1 } } }],
+    );
+    const result = await GET({ organizationId: 'org_1', userId: 'reader_1', params: { id: idOf('run_1') } } as any);
+    expect(result.data.chainVerification).toMatchObject({ valid: false, structureValid: true, sealsVerified: false, issues: ['Seal does not verify for l1'] });
+    // the seal check receives the stored manifest without its chain link
+    expect(m.verifyEvidenceSeals.mock.calls[0][0][0].manifest).toEqual({ entityType: 'payroll_run' });
   });
 
   it('GET and PATCH refuse before reading a run when no live financial mandate exists', async () => {

@@ -1,4 +1,5 @@
-import { createHash } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { ApiError } from "@/lib/api/errors";
 import {
   buildExecutableRules,
   calculatePayrollRun,
@@ -13,6 +14,84 @@ import {
 
 export function sha256(input: string): string {
   return createHash("sha256").update(input).digest("hex");
+}
+
+// ── Evidence seal (DEF-0B6-EMP-EVIDENCE-SEAL-UNKEYED-HASH) ──────────────────────────────────────────────────────────────────────────
+// The seal was sha256 of public values, so anyone able to write the artifact rows could recompute a seal for a rewritten manifest. It is
+// now an HMAC under EVIDENCE_SEAL_KEY (env registry: secret, production-required, provisioned from Key Vault as evidence-seal-key). With
+// no usable key nothing is sealed: the approval, remittance and replay that would write evidence answer 501 and change nothing.
+
+export const EVIDENCE_SEAL_ALGORITHM = "hmac-sha256-v1" as const;
+
+const PLACEHOLDER_KEYS = new Set(["changeme", "change-me", "change_me", "placeholder", "replace-me", "replace_me", "todo", "example", "secret"]);
+
+/** The managed evidence seal key, or null when it is absent, shorter than 32 characters or a placeholder. */
+export function evidenceSealKey(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.EVIDENCE_SEAL_KEY?.trim() ?? "";
+  if (raw.length < 32 || PLACEHOLDER_KEYS.has(raw.toLowerCase())) return null;
+  return raw;
+}
+
+function requireEvidenceSealKey(): string {
+  const key = evidenceSealKey();
+  if (!key) {
+    throw ApiError.capabilityUnavailable(
+      "Evidence cannot be sealed in this deployment: the managed evidence seal key (EVIDENCE_SEAL_KEY) is not configured",
+    );
+  }
+  return key;
+}
+
+/** JSON with object keys sorted at every level, so a manifest read back from jsonb (which reorders keys) hashes as it was sealed. */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (value instanceof Date) return JSON.stringify(value.toISOString());
+  if (Array.isArray(value)) return `[${value.map((v) => (v === undefined ? "null" : canonicalJson(v))).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined && typeof v !== "function")
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+}
+
+export function evidenceManifestHash(manifest: Record<string, unknown>): string {
+  return sha256(canonicalJson(manifest));
+}
+
+export function evidenceSeal(key: string, entityType: string, runRefId: string, manifestHash: string): string {
+  return createHmac("sha256", key).update(`${EVIDENCE_SEAL_ALGORITHM}:${entityType}:${runRefId}:${manifestHash}`).digest("hex");
+}
+
+function sameHex(a: string, b: string): boolean {
+  const left = Buffer.from(a, "utf8");
+  const right = Buffer.from(b, "utf8");
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/**
+ * Recomputes every link from the manifest stored beside it: the manifest hash, the link id and the keyed seal. The structural walk
+ * (verifyEvidenceChainFromLinks) only compares stored parent seals and depths, which a writer of the rows can keep consistent; this check
+ * needs the key. Without the key nothing is verified and the result says so.
+ */
+export function verifyEvidenceSeals(
+  entries: Array<{ link: EvidenceChainLink; manifest: Record<string, unknown> | null }>,
+  key: string | null = evidenceSealKey(),
+): { verified: boolean; checkedSeals: number; issues: string[] } {
+  if (!key) return { verified: false, checkedSeals: 0, issues: ["Evidence seal key is not configured; no seal was verified"] };
+  if (entries.length === 0) return { verified: false, checkedSeals: 0, issues: ["No sealed evidence manifests found"] };
+  const issues: string[] = [];
+  let checkedSeals = 0;
+  for (const { link, manifest } of entries) {
+    checkedSeals += 1;
+    if (!manifest) {
+      issues.push(`No stored manifest for ${link.linkId}`);
+      continue;
+    }
+    const manifestHash = evidenceManifestHash(manifest);
+    if (!sameHex(manifestHash, link.manifestHash)) issues.push(`Manifest hash mismatch for ${link.linkId}`);
+    if (!sameHex(sha256(`${link.entityType}:${link.targetEntityId}:${manifestHash}`), link.linkId)) issues.push(`Link id mismatch for ${link.linkId}`);
+    if (!sameHex(evidenceSeal(key, link.entityType, link.targetEntityId, manifestHash), link.sealHash)) issues.push(`Seal does not verify for ${link.linkId}`);
+  }
+  return { verified: issues.length === 0, checkedSeals, issues };
 }
 
 export type RuleItemInput = {
@@ -245,6 +324,7 @@ export function createEvidenceChainLink(input: {
   };
 }
 
+/** Structural walk only (parents present, parent seals and depths consistent). It proves nothing about the seals themselves: pair it with verifyEvidenceSeals. */
 export function verifyEvidenceChainFromLinks(chain: EvidenceChainLink[]): {
   valid: boolean;
   checkedLinks: number;
@@ -330,8 +410,9 @@ export function createEvidencePack(input: {
     metadata: input.metadata,
   };
 
-  const manifestHash = sha256(JSON.stringify(manifest));
-  const seal = sha256(`${input.entityType}:${input.runRefId}:${manifestHash}`);
+  const sealKey = requireEvidenceSealKey();
+  const manifestHash = evidenceManifestHash(manifest);
+  const seal = evidenceSeal(sealKey, input.entityType, input.runRefId, manifestHash);
   const chainLink = createEvidenceChainLink({
     organizationId: input.organizationId,
     entityType: input.entityType,
@@ -348,6 +429,7 @@ export function createEvidencePack(input: {
     manifest,
     manifestHash,
     seal,
+    sealAlgorithm: EVIDENCE_SEAL_ALGORITHM,
     chainLink,
   };
 }

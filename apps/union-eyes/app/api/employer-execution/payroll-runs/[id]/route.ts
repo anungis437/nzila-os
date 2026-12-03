@@ -5,7 +5,7 @@ import { requireLiveFinancialMandate } from "@/lib/finance/require-live-financia
 import { PLATFORM_MODULES, requireEntitlement } from "@/services/platform-economics/entitlement-guard";
 import { employerPayrollRuns, employerPayrollRunItems, employerExecutionArtifacts } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
-import { verifyEvidenceChainFromLinks } from "../../_lib";
+import { verifyEvidenceChainFromLinks, verifyEvidenceSeals } from "../../_lib";
 import { approveRun, executeRun } from "@/lib/employer-execution/payroll-run-transitions";
 
 const LEGACY_TARGET_ID_COLUMN = "entityId" as const;
@@ -59,10 +59,18 @@ export const GET = withApi(
     });
     const { run, items, artifacts } = loaded;
 
-    const chainLinks = artifacts
-      .map((artifact) => ((artifact.manifestJson as Record<string, unknown>)?.chainLink ?? null) as Record<string, unknown> | null)
-      .filter((value): value is Record<string, unknown> => value !== null)
-      .map((value) => ({
+    // Each sealed manifest is stored with its chain link; the manifest itself (everything but the link) is what the seal covers.
+    const sealed = artifacts
+      .map((artifact) => {
+        const stored = (artifact.manifestJson ?? null) as Record<string, unknown> | null;
+        const value = (stored?.chainLink ?? null) as Record<string, unknown> | null;
+        if (!stored || !value) return null;
+        const { chainLink: _link, ...manifest } = stored;
+        return { value, manifest };
+      })
+      .filter((entry): entry is { value: Record<string, unknown>; manifest: Record<string, unknown> } => entry !== null);
+    const chainLinks = sealed
+      .map(({ value }) => ({
         linkId: String(value.linkId ?? ""),
         organizationId: String(value.organizationId ?? organizationId),
         entityType: (value.entityType ?? "payroll_run") as
@@ -80,7 +88,18 @@ export const GET = withApi(
         createdAt: String(value.createdAt ?? new Date().toISOString()),
       }));
 
-    const chainVerification = verifyEvidenceChainFromLinks(chainLinks);
+    // The structural walk alone compares stored values a writer of the rows can keep consistent; the chain is reported valid only when
+    // every manifest hash, link id and keyed seal also recomputes (DEF-0B6-EMP-EVIDENCE-SEAL-UNKEYED-HASH).
+    const structure = verifyEvidenceChainFromLinks(chainLinks);
+    const seals = verifyEvidenceSeals(chainLinks.map((link, index) => ({ link, manifest: sealed[index].manifest })));
+    const chainVerification = {
+      ...structure,
+      valid: structure.valid && seals.verified,
+      structureValid: structure.valid,
+      sealsVerified: seals.verified,
+      checkedSeals: seals.checkedSeals,
+      issues: [...structure.issues, ...seals.issues],
+    };
 
     return { data: { run, items, chainLinks, chainVerification } };
   },

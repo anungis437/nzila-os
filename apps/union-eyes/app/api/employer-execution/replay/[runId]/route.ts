@@ -427,7 +427,7 @@ export const POST = withApi(
           artifactHash: replayEvidencePack.seal,
           manifestJson: {
             manifestHash: replayEvidencePack.manifestHash,
-            algorithm: "sha256",
+            algorithm: replayEvidencePack.sealAlgorithm,
             chainLink: replayEvidencePack.chainLink,
           },
           createdBy: userId ?? undefined,

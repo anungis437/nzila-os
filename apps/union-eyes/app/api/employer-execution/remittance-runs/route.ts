@@ -374,7 +374,7 @@ export const POST = withApi(
           storageRef: `inline://employer-execution/${remittanceRun.id}/seal`,
           artifactHash: evidencePack.seal,
           manifestJson: {
-            sealAlgorithm: "sha256",
+            sealAlgorithm: evidencePack.sealAlgorithm,
             manifestHash: evidencePack.manifestHash,
             chainLink: evidencePack.chainLink,
           },

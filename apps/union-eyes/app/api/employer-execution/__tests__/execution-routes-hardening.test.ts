@@ -182,6 +182,8 @@ const writes = () => h.state.calls.filter((c) => c.op === "update" || c.op === "
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Evidence is sealed with the managed key (DEF-0B6-EMP-EVIDENCE-SEAL-UNKEYED-HASH); a test value stands in for it.
+  vi.stubEnv("EVIDENCE_SEAL_KEY", "test-evidence-seal-key-0123456789abcdef");
   h.state.selects = [];
   h.state.dbSelects = [];
   h.state.updates = [];
@@ -241,6 +243,17 @@ describe("payroll-runs/[id] PATCH (approve / execute)", () => {
     // the audit record is the last write of the transaction
     expect(h.state.calls[h.state.calls.length - 1].op).toBe("audit");
     expect(h.state.committed).toBe(true);
+  });
+
+  // DEF-0B6-EMP-EVIDENCE-SEAL-UNKEYED-HASH
+  it("refuses the approval with 501 and keeps nothing when the managed evidence seal key is absent", async () => {
+    vi.stubEnv("EVIDENCE_SEAL_KEY", "");
+    const PATCH = await load();
+    h.state.selects = [[makeRun()], [], []];
+    h.state.updates = [[makeRun({ status: "approved", approvedBy: APPROVER, immutableSnapshotLocked: true })]];
+    await expect(PATCH(ctx(APPROVER, "approve"))).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
+    expect(h.audit).not.toHaveBeenCalled();
+    expect(h.state.committed).toBe(false);
   });
 
   it("fails and rolls back the approval when the audit record cannot be written", async () => {
