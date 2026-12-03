@@ -283,8 +283,12 @@ async function assertOriginalOperator(client:pg.Client){
 }
 async function assertManagedPhaseCatalogue(source:ManagedForwardSourceContext,runtime:pg.Client,bundle:ManagedBundle,phase:'BEFORE'|'FINAL'){
  await assertManagedForwardSource(source,bundle)
- const {readForwardCatalog,forwardDigest,normalizeForwardCatalog}=await import('./ue-v2-forward-upgrade-runtime')
- const expected=phase==='BEFORE'?bundle.before:bundle.target
+ const {readForwardCatalog,forwardDigest,normalizeForwardCatalog,forwardTargetReference}=await import('./ue-v2-forward-upgrade-runtime')
+ // BEFORE is the observed managed preimage itself. FINAL is the source reference (target plus
+ // retained objects) projected onto the same declared managed PG16 role graph that the
+ // post-upgrade verifier enforces: operator-granted source edges, creator and login edges.
+ const {projectManagedPg16SourceCatalog}=await import('./ue-managed-pg16-catalog.mjs')
+ const expected=phase==='BEFORE'?bundle.before:projectManagedPg16SourceCatalog(forwardTargetReference(bundle).reference,'FINAL')
  if(forwardDigest(normalizeForwardCatalog(await readForwardCatalog(runtime,bundle.catalogQueries)))!==forwardDigest(normalizeForwardCatalog(expected)))throw Error('UE_MANAGED_INITIAL_METADATA_FULL_SOURCE_PREIMAGE_DRIFT')
 }
 /** The caller supplies a dedicated original-admin connection, never a provider
