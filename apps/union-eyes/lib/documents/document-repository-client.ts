@@ -50,38 +50,30 @@ export async function requestAuthorizedDownload(
   return { downloadUrl, denial: null };
 }
 
-export async function submitRepositoryDocument(
-  payload: Record<string, unknown>,
-  fetchImpl: FetchLike = fetch,
-): Promise<MutationResult> {
-  const response = await fetchImpl(CANONICAL_DOCUMENT_COLLECTION_PATH, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!mutationAccepted(response.status)) {
-    return { accepted: false, denial: mutationDenialFromStatus(response.status) };
+/** Only a canonical identity receipt confirms a save. Lost/invalid answers never trigger another write. */
+async function submitMutation(path: string, payload: Record<string, unknown>, documentId: string | null, fetchImpl: FetchLike): Promise<MutationResult> {
+  try {
+    const response = await fetchImpl(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    if (!mutationAccepted(response.status)) return { accepted: false, denial: response.status >= 500 || response.status === 408 ? 'write_unconfirmed' : mutationDenialFromStatus(response.status) };
+    const body = await readBody(response);
+    const data = body && typeof body === 'object' && 'data' in body ? body.data : null;
+    const row = data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
+    if (!body || typeof body !== 'object' || !('success' in body) || body.success !== true || !row || typeof row.id !== 'string' || !isDocumentId(row.id) ||
+      (documentId !== null && (row.documentId !== documentId || !Number.isSafeInteger(row.versionNo) || Number(row.versionNo) < 1)))
+      return { accepted: false, denial: 'write_unconfirmed' };
+    return { accepted: true, denial: null };
+  } catch {
+    return { accepted: false, denial: 'write_unconfirmed' };
   }
-  return { accepted: true, denial: null };
 }
 
-export async function submitDocumentVersion(
-  documentId: string,
-  payload: { fileUrl: string; contentHash?: string; expectedVersionNo?: number },
-  fetchImpl: FetchLike = fetch,
-): Promise<MutationResult> {
-  if (!isDocumentId(documentId)) {
-    return { accepted: false, denial: 'malformed_id' };
-  }
-  const response = await fetchImpl(`/api/documents/repository/${documentId}/versions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!mutationAccepted(response.status)) {
-    return { accepted: false, denial: mutationDenialFromStatus(response.status) };
-  }
-  return { accepted: true, denial: null };
+export async function submitRepositoryDocument(payload: Record<string, unknown>, fetchImpl: FetchLike = fetch): Promise<MutationResult> {
+  return submitMutation(CANONICAL_DOCUMENT_COLLECTION_PATH, payload, null, fetchImpl);
+}
+
+export async function submitDocumentVersion(documentId: string, payload: { fileUrl: string; contentHash?: string; expectedVersionNo?: number }, fetchImpl: FetchLike = fetch): Promise<MutationResult> {
+  if (!isDocumentId(documentId)) return { accepted: false, denial: 'malformed_id' };
+  return submitMutation(`/api/documents/repository/${documentId}/versions`, payload, documentId, fetchImpl);
 }
 
 export type BulkDownloadResult = {

@@ -12,7 +12,8 @@ import { FileUpload } from '@/components/file-upload';
 import { Button } from '@/components/ui/button';
 import { CaseDeadlines } from '@/components/claims/case-deadlines';
 import { usePilotTracking } from '@/lib/hooks/use-pilot-tracking';
-import { envelopeRow, envelopeRows, readApiError } from '@/lib/client/api-envelope';
+import { envelopeRow, envelopeRows } from '@/lib/client/api-envelope';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { formatDay } from '@/lib/client/day';
 import type { ClaimAttachmentWire as ClaimAttachment, ClaimDetailWire } from '@/lib/cases/claim-detail-wire';
 import Link from 'next/link';
@@ -44,6 +45,7 @@ type Claim = Pick<
 
 export default function ClaimDetailPage() {
   const t = useTranslations();
+  const failure = useTranslations('requestFailures');
   const locale = useLocale();
 
   // A column the schema leaves nullable is blank when nothing was recorded: say so, rather than print an empty value or "Invalid Date".
@@ -112,7 +114,7 @@ export default function ClaimDetailPage() {
         }
         
         if (!response.ok) {
-          throw new Error(await readApiError(response, `HTTP ${response.status} ${response.statusText}`));
+          throw await responseFailure(response);
         }
         
         // The route answers { success, data: { data: <the case> } }: the framework's envelope around the route's own { data }.
@@ -130,7 +132,7 @@ export default function ClaimDetailPage() {
           setActivityFailed(true);
         }
       } catch (err) {
-setError(err instanceof Error ? err.message : 'Failed to load claim');
+        setError(requestFailureText(err, failure, failure('unexpected')));
       } finally {
         setLoading(false);
       }
@@ -139,7 +141,7 @@ setError(err instanceof Error ? err.message : 'Failed to load claim');
     if (claimId) {
       fetchClaim();
     }
-  }, [claimId, trackCaseViewed]);
+  }, [claimId, trackCaseViewed, failure]);
 
   const handleUploadComplete = (attachment: ClaimAttachment) => {
     // Refresh claim data to show new attachment

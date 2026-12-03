@@ -9,6 +9,8 @@
  */
 "use client";
 
+import { useTranslations } from 'next-intl';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Users, FileText, TrendingUp, AlertCircle, Loader2, Building2, Activity } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
-import { isRecord, readApiError } from "@/lib/client/api-envelope";
+import { isRecord } from "@/lib/client/api-envelope";
 import { ApiShapeError, asRecord, countOrNull, optionalString, requiredCount, requiredString } from "@/lib/client/row-fields";
 
 interface OrganizationAnalytics {
@@ -80,7 +82,7 @@ function toAnalytics(body: unknown): OrganizationAnalytics {
 
 async function loadAnalytics(organizationId: string): Promise<OrganizationAnalytics> {
   const response = await fetch(`/api/organizations/${encodeURIComponent(organizationId)}/analytics`);
-  if (!response.ok) throw new Error(await readApiError(response, `The analytics could not be loaded (HTTP ${response.status}).`));
+  if (!response.ok) throw await responseFailure(response);
   return toAnalytics(await response.json());
 }
 
@@ -106,6 +108,7 @@ export function OrganizationAnalytics({
   organizationId,
   className
 }: OrganizationAnalyticsProps) {
+  const failureCopy = useTranslations('requestFailures');
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; state: LoadState } | null>(null);
   const key = `${organizationId}#${attempt}`;
@@ -118,13 +121,13 @@ export function OrganizationAnalytics({
       },
       (failure: unknown) => {
         logger.error("Failed to load the organization analytics", failure);
-        if (!cancelled) setLoaded({ key, state: { status: "failed", message: failure instanceof Error ? failure.message : "The analytics could not be loaded." } });
+        if (!cancelled) setLoaded({ key, state: { status: "failed", message: requestFailureText(failure, failureCopy, failureCopy('readFailed')) } });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [organizationId, key]);
+  }, [organizationId, key, failureCopy]);
 
   useEffect(() => load(), [load]);
 
@@ -148,7 +151,7 @@ export function OrganizationAnalytics({
             <AlertCircle className="w-8 h-8 mx-auto text-destructive" />
             <p className="text-sm text-destructive">{state.message}</p>
             <Button variant="outline" size="sm" onClick={() => setAttempt((count) => count + 1)}>
-              Retry
+              {failureCopy('retry')}
             </Button>
           </div>
         </CardContent>

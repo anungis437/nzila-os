@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ApiShapeError, readApiError } from '@/lib/client/api-envelope';
+import { ApiShapeError } from '@/lib/client/api-envelope';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { readAuditTrail, summarizeAuditTrail, type AuditTrailEntry } from './audit-trail-readers';
 
 type LoadState =
@@ -25,6 +26,7 @@ const outcomeVariant = (outcome: string) => (outcome === 'success' ? 'outline' :
 export function ComplianceAuditTrail() {
   const t = useTranslations('complianceAdminPage');
   const locale = useLocale();
+  const failure = useTranslations('requestFailures');
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   const load = useCallback(async () => {
@@ -32,15 +34,14 @@ export function ComplianceAuditTrail() {
     try {
       const response = await fetch('/api/compliance/audit-logs', { cache: 'no-store' });
       if (!response.ok) {
-        const message = await readApiError(response, '');
-        setState(message ? { status: 'failed', reason: 'server', message } : { status: 'failed', reason: 'generic' });
+        setState({ status: 'failed', reason: 'server', message: requestFailureText(await responseFailure(response), failure, t('errors.loadFailed')) });
         return;
       }
       setState({ status: 'ready', entries: readAuditTrail(await response.json()) });
     } catch (error) {
       setState({ status: 'failed', reason: error instanceof ApiShapeError ? 'unexpected' : 'generic' });
     }
-  }, []);
+  }, [failure, t]);
 
   useEffect(() => {
     void load();

@@ -11,6 +11,7 @@ import React from 'react';
 import { useState } from "react";
 import useSWR from "swr";
 import { useRouter } from "next/navigation";
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useTranslations } from 'next-intl';
 import { useOrganization } from "@/lib/hooks/use-organization";
 import {
@@ -114,6 +115,7 @@ function totalOf(organizations: OrganizationWithStats[], pick: (organization: Or
 export default function OrganizationsPage() {
   const router = useRouter();
   const t = useTranslations('adminOrganizationsPage');
+  const failure = useTranslations('requestFailures');
   const { organizationId: _organizationId } = useOrganization();
   
   const [searchQuery, setSearchQuery] = useState("");
@@ -161,11 +163,11 @@ export default function OrganizationsPage() {
         method: "DELETE",
       });
       
-      if (!response.ok) throw new Error(t('failedToArchiveOrganization'));
+      if (!response.ok) throw await responseFailure(response);
       
       mutate();
-    } catch (_error) {
-      alert(t('failedToArchiveOrganization'));
+    } catch (error) {
+      alert(requestFailureText(error, failure, t('failedToArchiveOrganization'), 'write'));
     }
   };
 

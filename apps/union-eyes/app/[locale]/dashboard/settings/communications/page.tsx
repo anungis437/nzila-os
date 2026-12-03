@@ -37,7 +37,9 @@ import {
   AlertCircle,
   Shield,
 } from 'lucide-react';
-import { ApiShapeError, envelopeData, readApiError } from '@/lib/client/api-envelope';
+import { ApiShapeError, envelopeData } from '@/lib/client/api-envelope';
+
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 
 /**
  * The channel switches /api/notifications/preferences keeps for the signed-in user, which the notification service consults before it
@@ -82,6 +84,7 @@ function preferencesFrom(body: unknown): NotificationPreferences {
 
 export default function CommunicationPreferencesPage() {
   const t = useTranslations('settingsCommunicationsPage');
+  const failure = useTranslations('requestFailures');
   const locale = useLocale();
   const copy = locale.toLowerCase().startsWith('fr') ? COPY.fr : COPY.en;
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -98,16 +101,16 @@ export default function CommunicationPreferencesPage() {
       const response = await fetch('/api/notifications/preferences');
       
       if (!response.ok) {
-        throw new Error(await readApiError(response, t('errors.fetchFailed')));
+        throw await responseFailure(response);
       }
 
       setPreferences(preferencesFrom(await response.json()));
     } catch (err) {
-      setError(err instanceof Error && !(err instanceof ApiShapeError) ? err.message : t('errors.fetchFailed'));
+      setError(requestFailureText(err, failure, t('errors.fetchFailed')));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, failure]);
 
   useEffect(() => {
     void fetchPreferences();
@@ -132,7 +135,7 @@ export default function CommunicationPreferencesPage() {
       });
 
       if (!response.ok) {
-        throw new Error(await readApiError(response, t('errors.saveFailed')));
+        throw await responseFailure(response);
       }
 
       setPreferences(preferencesFrom(await response.json()));
@@ -141,7 +144,7 @@ export default function CommunicationPreferencesPage() {
       // Clear success message after 3 seconds
       setTimeout(() => setSuccessMessage(null), 3000);
     } catch (err) {
-      setError(err instanceof Error && !(err instanceof ApiShapeError) ? err.message : t('errors.saveFailed'));
+      setError(requestFailureText(err, failure, t('errors.saveFailed'), 'write'));
     } finally {
       setSaving(false);
     }

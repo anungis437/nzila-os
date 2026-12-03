@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import { useLocale } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { RequestFailure, requestFailureText } from '@/lib/client/request-failure';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -58,6 +59,7 @@ export function OCRUpload({
   autoProcessOCR = true,
 }: OCRUploadProps) {
   const locale = useLocale();
+  const failure = useTranslations('requestFailures');
   const copy = useMemo(() => ocrCopy(locale), [locale]);
   const [label, setLabel] = useState<OcrPrivacyLabel | ''>('');
   const [files, setFiles] = useState<OCRFile[]>([]);
@@ -133,6 +135,7 @@ export function OCRUpload({
     inFlight.current.add(key);
     const controller = new AbortController();
     controllers.current.set(entry.id, controller);
+    let savedDocumentId: string | undefined;
     try {
       update(entry.id, { status: 'uploading', progress: 20, notice: copy.uploading, privacyLabel });
       const form = new FormData();
@@ -143,7 +146,7 @@ export function OCRUpload({
       const uploadBody = await uploadResponse.json().catch(() => null);
       const intake = readCanonicalIntake(uploadBody);
       if (!uploadResponse.ok || !intake) {
-        update(entry.id, { status: 'error', notice: copy.failed });
+        update(entry.id, { status: 'error', notice: uploadResponse.ok ? copy.notSaved : requestFailureText(new RequestFailure(uploadResponse.status), failure, copy.notSaved, 'write') });
         return;
       }
 
@@ -156,10 +159,11 @@ export function OCRUpload({
       const createBody = await createResponse.json().catch(() => null);
       const created = readCreatedDocument(createBody);
       if (!createResponse.ok || !created) {
-        update(entry.id, { status: 'error', notice: copy.notSaved });
+        update(entry.id, { status: 'error', notice: createResponse.ok ? copy.notSaved : requestFailureText(new RequestFailure(createResponse.status), failure, copy.notSaved, 'write') });
         return;
       }
 
+      savedDocumentId = created.id;
       const saved: OCRFile = {
         ...entry,
         status: 'saved',
@@ -178,7 +182,7 @@ export function OCRUpload({
         update(entry.id, { status: 'cancelled', notice: copy.cancelled });
         return;
       }
-      update(entry.id, { status: 'error', notice: copy.failed });
+      update(entry.id, { status: 'error', documentId: savedDocumentId, notice: savedDocumentId ? copy.failed : copy.notSaved });
     } finally {
       inFlight.current.delete(key);
       controllers.current.delete(entry.id);

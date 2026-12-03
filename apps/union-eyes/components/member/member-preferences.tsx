@@ -4,12 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ApiShapeError, envelopeData, readApiError } from '@/lib/client/api-envelope';
+import { ApiShapeError, envelopeData } from '@/lib/client/api-envelope';
+
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 
 type Prefs = { inAppEnabled: boolean; claimUpdates: boolean; saved: boolean };
 type SaveResult = { kind: 'saved' } | { kind: 'failed'; reason: string };
 
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** GET and PUT answer with the stored (or default) preferences in withApi's envelope; a body that does not hold all three flags is not read as "all off". */
 async function readPrefs(response: Response): Promise<Prefs> {
@@ -24,7 +25,7 @@ async function readPrefs(response: Response): Promise<Prefs> {
 }
 
 async function refusal(response: Response): Promise<Error> {
-  return new Error(await readApiError(response, `Request failed with status ${response.status}`));
+  return responseFailure(response);
 }
 
 async function fetchPrefs(): Promise<Prefs> {
@@ -40,6 +41,7 @@ async function fetchPrefs(): Promise<Prefs> {
  */
 export function MemberPreferences() {
   const t = useTranslations('memberPreferences');
+  const failure = useTranslations('requestFailures');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
@@ -54,11 +56,11 @@ export function MemberPreferences() {
         setLoading(false);
       },
       (error: unknown) => {
-        setLoadError(reasonOf(error));
+        setLoadError(requestFailureText(error, failure, t('loadError')));
         setLoading(false);
       },
     );
-  }, []);
+  }, [failure, t]);
 
   useEffect(() => {
     load();
@@ -85,7 +87,7 @@ export function MemberPreferences() {
       setPrefs(await readPrefs(response));
       setResult({ kind: 'saved' });
     } catch (error) {
-      setResult({ kind: 'failed', reason: reasonOf(error) });
+      setResult({ kind: 'failed', reason: requestFailureText(error, failure, t('saveError'), 'write') });
     } finally {
       setSaving(false);
     }

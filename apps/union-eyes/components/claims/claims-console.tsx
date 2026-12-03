@@ -16,7 +16,8 @@ import { readClaimRow, type ClaimRow } from '@/components/claims/claim-row';
 import { MemberCaseList } from '@/components/claims/member-case-list';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { apiErrorMessage, envelopeRows, failureText } from '@/lib/client/api-envelope';
+import { envelopeRows } from '@/lib/client/api-envelope';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { AlertCircle, Plus, RefreshCw } from 'lucide-react';
 
 type ClaimsConsoleProps = {
@@ -28,6 +29,7 @@ export function ClaimsConsole({ view = 'staff' }: ClaimsConsoleProps) {
   const locale = useLocale();
   const router = useRouter();
   const t = useTranslations('claimsPage');
+  const failureCopy = useTranslations('requestFailures');
   const workAid = useTranslations('workAidPage');
 
   const [claims, setClaims] = useState<ClaimRow[]>([]);
@@ -39,16 +41,16 @@ export function ClaimsConsole({ view = 'staff' }: ClaimsConsoleProps) {
     setError(null);
     try {
       const response = await fetch('/api/cases');
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(apiErrorMessage(body, t('loadError')));
+      if (!response.ok) throw await responseFailure(response);
+      const body: unknown = await response.json();
       // The route's { data: rows } is what the framework wraps as { success, data, timestamp }.
       setClaims(envelopeRows(body).map(readClaimRow));
     } catch (failure) {
-      setError(failureText(failure, t('loadError')));
+      setError(requestFailureText(failure, failureCopy, t('loadError')));
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, failureCopy]);
 
   useEffect(() => { fetchClaims(); }, [fetchClaims]);
 
@@ -70,7 +72,7 @@ export function ClaimsConsole({ view = 'staff' }: ClaimsConsoleProps) {
     return (
       <div className="flex flex-col items-center justify-center gap-4 p-12 text-center">
         <AlertCircle className="h-10 w-10 text-destructive" />
-        <p className="text-sm text-muted-foreground">{error}</p>
+        <p role="alert" className="text-sm text-muted-foreground">{error}</p>
         <Button variant="outline" size="sm" onClick={fetchClaims}>
           <RefreshCw className="mr-2 h-4 w-4" />
           {t('retry')}

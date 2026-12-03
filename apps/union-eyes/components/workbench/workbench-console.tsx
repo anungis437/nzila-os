@@ -14,6 +14,7 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useUser } from '@nzila/platform-auth/entra/client';
 import { useLocale, useTranslations } from 'next-intl';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useOrganization } from "@/lib/hooks/use-organization";
 import {
   Clipboard,
@@ -219,6 +220,7 @@ const statusConfig: Record<CaseStatus, { icon: React.ReactElement; color: string
 /** The notes of one open case: read from the case when its details open, so while they load or when they cannot be read the panel says so, and a case with no notes shows nothing. */
 function CaseNotesPanel({ state }: { state: CaseNotes | undefined }) {
   const t = useTranslations();
+  const failure = useTranslations('requestFailures');
   if (!state || state.status === 'loading') {
     return <p role="status" className="mb-6 text-sm text-gray-600">{t('workbench.caseNotesLoading')}</p>;
   }
@@ -248,6 +250,7 @@ function CaseNotesPanel({ state }: { state: CaseNotes | undefined }) {
 
 export default function WorkbenchConsole({ showGrievanceCases = false }: { showGrievanceCases?: boolean }) {
   const t = useTranslations();
+  const failure = useTranslations('requestFailures');
   const locale = useLocale();
   const loadingErrorMessage = t('workbench.errorLoadingCases');
   const { user } = useUser();
@@ -292,7 +295,7 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
         const response = await fetch(url);
         
         if (!response.ok) {
-          throw new Error(`Failed to fetch assigned claims: ${response.statusText}`);
+          throw await responseFailure(response);
         }
 
         const answer = (await response.json()) as WorkbenchAnswer;
@@ -302,14 +305,14 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
         const mappedCases = claims.map(claim => mapDbClaimToCase(claim, t));
         setCases(mappedCases);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load assigned claims');
+        setError(requestFailureText(err, failure, loadingErrorMessage));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchAssignedClaims();
-  }, [organizationId, isPlatformOrg, loadingErrorMessage, t]);
+  }, [organizationId, isPlatformOrg, loadingErrorMessage, t, failure]);
 
   // Filter and sort cases
   const filteredAndSortedCases = cases
@@ -408,11 +411,11 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
       } else {
         setActionError(res.status === 409
           ? (locale.startsWith('fr') ? 'Aucune attribution effectuée. Vérifiez l’attribution actuelle, l’expertise et la capacité des représentants.' : 'No assignment made. Check the current assignment and representatives’ expertise and capacity.')
-          : t('workbench.assignDenied'));
+          : requestFailureText(await responseFailure(res), failure, t('workbench.assignDenied'), 'write'));
         await refetchCases();
       }
-    } catch {
-      setActionError(t('workbench.actionFailed'));
+    } catch (error) {
+      setActionError(requestFailureText(error, failure, t('workbench.actionFailed'), 'write'));
       await refetchCases();
     } finally {
       setActionLoading(null);
@@ -434,10 +437,10 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
         setNewNote({ ...newNote, [caseItem.id]: '' });
         await loadNotes(caseItem.claimId);
       } else {
-        setActionError(t('workbench.actionFailed'));
+        setActionError(requestFailureText(await responseFailure(res), failure, t('workbench.actionFailed'), 'write'));
       }
-    } catch {
-      setActionError(t('workbench.actionFailed'));
+    } catch (error) {
+      setActionError(requestFailureText(error, failure, t('workbench.actionFailed'), 'write'));
     } finally {
       setActionLoading(null);
     }
@@ -454,10 +457,10 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
       if (res.ok) {
         setActionError(null);
       } else {
-        setActionError(t('workbench.actionFailed'));
+        setActionError(requestFailureText(await responseFailure(res), failure, t('workbench.actionFailed'), 'write'));
       }
-    } catch {
-      setActionError(t('workbench.actionFailed'));
+    } catch (error) {
+      setActionError(requestFailureText(error, failure, t('workbench.actionFailed'), 'write'));
     } finally {
       // A lost response may have committed. Refresh reads; never replay the write.
       await refetchCases();
@@ -478,10 +481,10 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
         setActionError(null);
         await refetchCases();
       } else {
-        setActionError(t('workbench.actionFailed'));
+        setActionError(requestFailureText(await responseFailure(res), failure, t('workbench.actionFailed'), 'write'));
       }
-    } catch {
-      setActionError(t('workbench.actionFailed'));
+    } catch (error) {
+      setActionError(requestFailureText(error, failure, t('workbench.actionFailed'), 'write'));
     } finally {
       setEscalatingId(null);
     }

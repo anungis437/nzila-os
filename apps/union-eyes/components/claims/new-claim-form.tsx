@@ -23,7 +23,8 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/use-toast";
 import { usePilotTracking } from "@/lib/hooks/use-pilot-tracking";
-import { isRecord, readApiError } from "@/lib/client/api-envelope";
+import { ApiShapeError, isRecord } from "@/lib/client/api-envelope";
+import { RequestFailure, isUnconfirmedWrite, requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { caseIntakeResponse } from "@/lib/client/case-intake-response";
 import { dayOf } from "@/lib/client/day";
 import { incrementPilotCaseCount } from "@/components/pilot/pilot-feedback-widget";
@@ -70,6 +71,7 @@ export interface NewClaimFormProps {
 
 export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: NewClaimFormProps) {
   const t = useTranslations();
+  const failure = useTranslations('requestFailures');
   const locale = useLocale();
   const returnHref = `/${locale}${returnPath}`;
   const router = useRouter();
@@ -91,6 +93,8 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const submissionPending = useRef(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   // Members are not offered voice transcription, so they never request its notice.
@@ -229,10 +233,12 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    if (submissionPending.current || unconfirmed) return;
     if (!validateForm()) {
       return;
     }
 
+    submissionPending.current = true;
     setIsSubmitting(true);
 
     try {
@@ -246,7 +252,7 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
       }
 
       if (!submittingUserId) {
-        throw new Error("Authentication required before submitting a case");
+        throw new RequestFailure(401);
       }
 
       const claimData = {
@@ -271,7 +277,7 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
       });
 
       if (!response.ok) {
-        throw new Error(await readApiError(response, "Failed to create claim"));
+        throw await responseFailure(response);
       }
 
       const result: unknown = await response.json();
@@ -279,12 +285,11 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
       const claimId = receipt.success ? receipt.data.claimId : null;
 
       if (!claimId) {
-        throw new Error("Case was created but no case ID was returned");
+        throw new ApiShapeError('missing case receipt');
       }
 
       // Track for pilot observability + feedback widget
-      trackCaseCreated(claimId);
-      incrementPilotCaseCount();
+      try { trackCaseCreated(claimId); incrementPilotCaseCount(); } catch { /* Optional telemetry cannot undo a confirmed filing. */ }
 
       let failedUploads = 0;
       if (formData.documents.length > 0) {
@@ -317,12 +322,15 @@ export function NewClaimForm({ canUseVoice, landOnSubmittedCase, returnPath }: N
         router.push(landOnSubmittedCase ? `/${locale}/dashboard/claims/${claimId}` : returnHref);
       }, failedUploads > 0 ? 4000 : 2000);
     } catch (error) {
-setIsSubmitting(false);
+      setIsSubmitting(false);
+      setUnconfirmed(isUnconfirmedWrite(error));
       toast({
-        variant: "destructive",
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to submit intake",
+        variant: 'destructive',
+        title: failure('title'),
+        description: requestFailureText(error, failure, failure('unconfirmed'), 'write'),
       });
+    } finally {
+      submissionPending.current = false;
     }
   };
 
@@ -433,6 +441,10 @@ setIsSubmitting(false);
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6">
+              {unconfirmed && <div role="alert" className="mb-4 space-y-2 rounded border border-red-300 p-4 text-sm">
+                <p>{failure('unconfirmed')}</p>
+                <Link className="inline-block min-h-11 underline" href={returnHref}>{failure('reviewCases')}</Link>
+              </div>}
               <form onSubmit={handleSubmit} className="space-y-6" data-testid="new-claim-form" data-hydrated={hydrated ? 'true' : 'false'}>
                 {/* Title */}
                 <div>
@@ -659,7 +671,7 @@ setIsSubmitting(false);
                 <div className="flex flex-col gap-3 pt-4 sm:flex-row sm:gap-4">
                   <motion.button
                     type="submit"
-                    disabled={isSubmitting || !hydrated}
+                    disabled={isSubmitting || unconfirmed || !hydrated}
                     whileHover={{ scale: isSubmitting ? 1 : 1.02 }}
                     whileTap={{ scale: isSubmitting ? 1 : 0.98 }}
                     className="min-w-0 flex-1 whitespace-normal px-6 py-4 bg-linear-to-r from-blue-600 to-blue-700 text-white rounded-lg font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"

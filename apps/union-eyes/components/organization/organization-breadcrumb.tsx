@@ -12,11 +12,13 @@
  */
 
 import { ChevronRight } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { requestFailureText } from '@/lib/client/request-failure';
 import { useEffect, useState } from 'react';
 import { useOrganization } from '@/lib/hooks/use-organization';
 import { logger } from '@/lib/logger';
 import { cn } from '@/lib/utils';
-import { readOrganizationPath, readProfileOrganization, reasonOf, type OrganizationPath } from './profile-organization';
+import { readOrganizationPath, readProfileOrganization, type OrganizationPath } from './profile-organization';
 
 interface OrganizationBreadcrumbProps {
   className?: string;
@@ -29,6 +31,7 @@ export function OrganizationBreadcrumb({
   className,
   showIcons: _showIcons = false
 }: OrganizationBreadcrumbProps) {
+  const failureCopy = useTranslations('requestFailures');
   const { organizationPath, isLoading } = useOrganization();
   const [attempt, setAttempt] = useState(0);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
@@ -50,14 +53,14 @@ export function OrganizationBreadcrumb({
       },
       (failure: unknown) => {
         logger.error('Failed to recover the organization path', failure);
-        if (!cancelled) setRecovery({ attempt, error: reasonOf(failure) });
+        if (!cancelled) setRecovery({ attempt, error: requestFailureText(failure, failureCopy, failureCopy('readFailed')) });
       },
     );
 
     return () => {
       cancelled = true;
     };
-  }, [needsRecovery, attempt]);
+  }, [needsRecovery, attempt, failureCopy]);
 
   if (isLoading) {
     return null;
@@ -76,9 +79,9 @@ export function OrganizationBreadcrumb({
     if ('error' in settled) {
       return (
         <div role="status" className={cn('flex items-center gap-2 text-sm text-destructive', className)}>
-          <span title={settled.error}>Organization path unavailable</span>
+          <span title={settled.error}>{settled.error}</span>
           <button type="button" className="underline" onClick={() => setAttempt((count) => count + 1)}>
-            Retry
+            {failureCopy('retry')}
           </button>
         </div>
       );

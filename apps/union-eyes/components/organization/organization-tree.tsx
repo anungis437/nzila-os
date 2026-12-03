@@ -10,6 +10,8 @@
  */
 
 import React from "react";
+import { useTranslations } from 'next-intl';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useState, useEffect } from "react";
 import { ChevronRight, ChevronDown, Building2, Globe, Users, MapPin, Network, GitBranch, Loader2, AlertCircle, Layers } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
-import { isRecord, readApiError } from "@/lib/client/api-envelope";
+import { isRecord } from "@/lib/client/api-envelope";
 import { ApiShapeError, asRecord, countOrNull, humanize, optionalString, requiredString } from "@/lib/client/row-fields";
 
 interface OrganizationTreeNode {
@@ -86,7 +88,7 @@ function buildTree(rows: unknown[]): OrganizationTreeNode[] {
 
 async function loadTree(): Promise<OrganizationTreeNode[]> {
   const response = await fetch("/api/organizations/tree");
-  if (!response.ok) throw new Error(await readApiError(response, `The organization tree could not be loaded (HTTP ${response.status}).`));
+  if (!response.ok) throw await responseFailure(response);
   const body: unknown = await response.json();
   if (!isRecord(body) || !Array.isArray(body.data)) throw new ApiShapeError("no organizations");
   return buildTree(body.data);
@@ -105,6 +107,7 @@ export function OrganizationTree({
   showMemberCount = true,
   className
 }: OrganizationTreeProps) {
+  const failureCopy = useTranslations('requestFailures');
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ attempt: number; state: TreeState } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -120,13 +123,13 @@ export function OrganizationTree({
       },
       (failure: unknown) => {
         logger.error("Failed to load the organization tree", failure);
-        if (!cancelled) setLoaded({ attempt, state: { status: "failed", message: failure instanceof Error ? failure.message : "The organization tree could not be loaded." } });
+        if (!cancelled) setLoaded({ attempt, state: { status: "failed", message: requestFailureText(failure, failureCopy, failureCopy('readFailed')) } });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, failureCopy]);
 
   const state: TreeState = loaded !== null && loaded.attempt === attempt ? loaded.state : { status: "loading" };
 
@@ -158,7 +161,7 @@ export function OrganizationTree({
             <AlertCircle className="w-8 h-8 mx-auto text-destructive" />
             <p className="text-sm text-destructive">{state.message}</p>
             <Button variant="outline" size="sm" onClick={() => setAttempt((count) => count + 1)}>
-              Retry
+              {failureCopy('retry')}
             </Button>
           </div>
         </CardContent>

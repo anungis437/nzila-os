@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useTranslations } from 'next-intl';
 import {
   ArrowLeft,
@@ -32,10 +33,10 @@ import {
 } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { OrganizationBreadcrumb } from "@/components/organization/organization-breadcrumb";
-import { readApiError } from "@/lib/client/api-envelope";
+
 import type { Organization, OrganizationType, LabourSector, CAJurisdiction, OrganizationStatus } from "@/types/organization";
 
-const fetcher = (url: string) => fetch(url).then(res => res.json());
+const fetcher = (url: string) => fetch(url).then(async res => { if (!res.ok) throw await responseFailure(res); return res.json(); });
 
 /** The organization record /api/organizations/{id} answers with, as far as this form reads it (the columns in snake_case); settings is free-form JSON of which the form reads four keys. */
 interface OrganizationRecord {
@@ -115,6 +116,7 @@ export default function EditOrganizationPage() {
   const params = useParams();
   const router = useRouter();
   const t = useTranslations('adminOrganizationEditPage');
+  const failure = useTranslations('requestFailures');
   const organizationId = params.id as string;
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -203,12 +205,12 @@ export default function EditOrganizationPage() {
       });
 
       if (!response.ok) {
-        throw new Error(await readApiError(response, t('failedToUpdateOrganization')));
+        throw await responseFailure(response);
       }
 
       router.push(`/dashboard/admin/organizations/${organizationId}`);
     } catch (error) {
-      setError(error instanceof Error ? error.message : t('failedToUpdateOrganization'));
+      setError(requestFailureText(error, failure, t('failedToUpdateOrganization'), 'write'));
       setIsSubmitting(false);
     }
   };
@@ -221,11 +223,11 @@ export default function EditOrganizationPage() {
         method: "DELETE",
       });
       
-      if (!response.ok) throw new Error(t('failedToArchiveOrganization'));
+      if (!response.ok) throw await responseFailure(response);
       
       router.push("/dashboard/admin/organizations");
-    } catch (_error) {
-      alert(t('failedToArchiveOrganization'));
+    } catch (error) {
+      alert(requestFailureText(error, failure, t('failedToArchiveOrganization'), 'write'));
     }
   };
 

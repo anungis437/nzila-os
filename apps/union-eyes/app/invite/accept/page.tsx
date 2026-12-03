@@ -56,7 +56,8 @@ export default function InviteAcceptPage() {
       const data: unknown = await res.json();
       if (!res.ok) {
         const message = apiErrorMessage(data, t.failed);
-        setError(locale === 'fr-CA' ? frenchInvitationErrors[message] ?? t.failed : message);
+        setError(res.status >= 500 ? t.unconfirmed : Object.hasOwn(frenchInvitationErrors, message)
+          ? locale === 'fr-CA' ? frenchInvitationErrors[message] : message : t.failed);
         return;
       }
       if (!isRecord(data)) { setError(t.unconfirmed); return; }

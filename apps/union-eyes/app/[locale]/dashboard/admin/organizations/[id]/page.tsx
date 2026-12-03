@@ -9,6 +9,7 @@ import React from 'react';
  */
 
 import { useParams, useRouter } from "next/navigation";
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useTranslations } from 'next-intl';
 import useSWR from "swr";
 import {
@@ -47,7 +48,7 @@ const fetcher = (url: string) => {
   if (parsed.origin !== window.location.origin) {
     throw new Error('Cross-origin fetch is not allowed');
   }
-  return fetch(parsed.toString(), { mode: 'same-origin', credentials: 'same-origin' }).then(res => res.json());
+  return fetch(parsed.toString(), { mode: 'same-origin', credentials: 'same-origin' }).then(async res => { if (!res.ok) throw await responseFailure(res); return res.json(); });
 };
 
 // Organization type configurations
@@ -121,6 +122,7 @@ export default function OrganizationDetailPage() {
   const params = useParams();
   const router = useRouter();
   const t = useTranslations('adminOrganizationsDetailPage');
+  const failure = useTranslations('requestFailures');
   const organizationId = params.id as string;
 
   // Fetch organization details
@@ -213,11 +215,11 @@ export default function OrganizationDetailPage() {
         method: "DELETE",
       });
       
-      if (!response.ok) throw new Error("Failed to archive organization");
+      if (!response.ok) throw await responseFailure(response);
       
       router.push("/dashboard/admin/organizations");
-    } catch (_error) {
-alert("Failed to archive organization");
+    } catch (error) {
+      alert(requestFailureText(error, failure, failure('unconfirmed'), 'write'));
     }
   };
 

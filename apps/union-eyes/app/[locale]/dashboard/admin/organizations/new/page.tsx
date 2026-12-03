@@ -8,9 +8,10 @@
 export const dynamic = 'force-dynamic';
 import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useTranslations } from "next-intl";
 import { useOrganization } from "@/lib/hooks/use-organization";
-import { readApiError } from "@/lib/client/api-envelope";
+
 import {
   ArrowLeft,
   Save,
@@ -91,6 +92,7 @@ export default function NewOrganizationPage() {
   const searchParams = useSearchParams();
   const { organizationId } = useOrganization();
   const t = useTranslations("adminOrganizationsNewPage");
+  const failure = useTranslations('requestFailures');
   
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +165,7 @@ export default function NewOrganizationPage() {
       });
 
       if (!response.ok) {
-        throw new Error(await readApiError(response, t("failedToCreateOrganization")));
+        throw await responseFailure(response);
       }
 
       const result = (await response.json()) as { data?: { id?: string } };
@@ -171,7 +173,7 @@ export default function NewOrganizationPage() {
       if (!createdId) throw new Error(t("failedToCreateOrganization"));
       router.push(`/dashboard/admin/organizations/${createdId}`);
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error"));
+      setError(requestFailureText(error, failure, t('error'), 'write'));
       setIsSubmitting(false);
     }
   };

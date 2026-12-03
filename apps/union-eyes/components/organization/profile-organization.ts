@@ -6,7 +6,8 @@
  * A failed call or a body that is neither is an error for the caller to show: a path that could not be read is not an empty path, and a profile
  * that could not be read is not a profile with no organization.
  */
-import { ApiShapeError, isRecord, readApiError } from "@/lib/client/api-envelope";
+import { ApiShapeError, isRecord } from "@/lib/client/api-envelope";
+import { responseFailure } from '@/lib/client/request-failure';
 import { asRecord, optionalString, requiredString } from "@/lib/client/row-fields";
 
 export interface ProfileOrganization {
@@ -26,7 +27,7 @@ export const reasonOf = (error: unknown): string => (error instanceof Error && e
 
 async function readJson(path: string): Promise<unknown> {
   const response = await fetch(path, { credentials: "include" });
-  if (!response.ok) throw new Error(await readApiError(response, `Request failed with status ${response.status}`));
+  if (!response.ok) throw await responseFailure(response);
   return response.json();
 }
 

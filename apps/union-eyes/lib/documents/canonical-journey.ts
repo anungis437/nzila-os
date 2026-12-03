@@ -15,6 +15,7 @@ export type JourneyDenial =
   | 'storage_failure'
   | 'audit_failure'
   | 'conflict'
+  | 'write_unconfirmed'
   | 'upload_rejected'
   | 'share_blocked'
   | 'classification_change_blocked'
@@ -59,7 +60,8 @@ const ENGLISH: JourneyCopy = {
   storage_failure: 'The document could not be loaded. Refresh and check your access before trying again.',
   audit_failure: 'The download stopped because the audit record could not be written.',
   conflict: 'The document changed before this request finished. Refresh and try again.',
-  upload_rejected: 'The document was not saved.',
+  upload_rejected: 'The document request was refused.',
+  write_unconfirmed: 'The save could not be confirmed. Refresh and check the document and version history before submitting again; the write may already have completed.',
   share_blocked: 'Sharing is not available. Changing a privacy label does not grant access.',
   classification_change_blocked:
     'Classification and retention rules cannot be changed from this screen.',
@@ -68,7 +70,7 @@ const ENGLISH: JourneyCopy = {
   none_selected: 'Select a document before downloading.',
   reference_rejected:
     "The file reference or content hash was rejected. Use a file already stored in your organization's document storage; a hash, if given, must be the file's SHA-256.",
-  bulk_unavailable: 'The bulk download could not be started. No links were issued.',
+  bulk_unavailable: 'The bulk download result could not be confirmed. Check the current documents before trying again; any links already issued keep their original expiry.',
   bulk_limit: 'Select at most 25 documents for one bulk download.',
   bulk_complete: '{issued} of {requested} links were issued.',
   bulk_partial:
@@ -86,7 +88,8 @@ const FRENCH: JourneyCopy = {
   storage_failure: "Le document n'a pas pu etre charge. Actualisez et verifiez votre acces avant de reessayer.",
   audit_failure: "Le telechargement a ete interrompu parce que l'audit n'a pas pu etre enregistre.",
   conflict: 'Le document a change avant la fin de la demande. Actualisez et reessayez.',
-  upload_rejected: "Le document n'a pas ete enregistre.",
+  upload_rejected: "La demande de document a ete refusee.",
+  write_unconfirmed: "L enregistrement n a pas pu etre confirme. Actualisez et verifiez le document et ses versions avant de soumettre a nouveau; l operation a peut-etre deja abouti.",
   share_blocked:
     "Le partage n'est pas disponible. Modifier une etiquette de confidentialite n'accorde pas d'acces.",
   classification_change_blocked:
@@ -96,7 +99,7 @@ const FRENCH: JourneyCopy = {
   none_selected: 'Selectionnez un document avant le telechargement.',
   reference_rejected:
     "La reference du fichier ou l'empreinte a ete refusee. Utilisez un fichier deja stocke dans le stockage de documents de votre organisation; l'empreinte, si fournie, doit etre le SHA-256 du fichier.",
-  bulk_unavailable: "Le telechargement groupe n'a pas pu demarrer. Aucun lien n'a ete emis.",
+  bulk_unavailable: "Le resultat du telechargement groupe n a pas pu etre confirme. Verifiez les documents avant de reessayer; les liens deja emis conservent leur expiration initiale.",
   bulk_limit: 'Selectionnez au plus 25 documents pour un telechargement groupe.',
   bulk_complete: '{issued} liens sur {requested} ont ete emis.',
   bulk_partial:

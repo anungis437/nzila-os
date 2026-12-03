@@ -9,6 +9,8 @@
  */
 "use client";
 
+import { useTranslations } from 'next-intl';
+import { isUnconfirmedWrite, requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,7 +42,7 @@ import {
 } from "lucide-react";
 import type { OrganizationStatus } from "@/types/organization";
 import { generateCSV, type CSVColumn } from "@/lib/csv-export";
-import { isRecord, readApiError } from "@/lib/client/api-envelope";
+import { isRecord } from "@/lib/client/api-envelope";
 import { ApiShapeError, asRecord, optionalString, requiredString } from "@/lib/client/row-fields";
 
 interface BulkOperationsProps {
@@ -50,13 +52,12 @@ interface BulkOperationsProps {
 }
 
 interface Outcome {
-  error: string | null;
+  error: unknown | null;
 }
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const plural = (count: number) => `${count} organization${count === 1 ? "" : "s"}`;
-const reasonOf = (error: unknown) => (error instanceof Error && error.message ? error.message : "The request failed");
 
 /** One change to one organization: null when the route accepted it, else why it did not. */
 async function patchOrganization(id: string, body: Record<string, unknown>): Promise<Outcome> {
@@ -66,10 +67,12 @@ async function patchOrganization(id: string, body: Record<string, unknown>): Pro
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (response.ok) return { error: null };
-    return { error: await readApiError(response, `Request failed with status ${response.status}`) };
+    if (!response.ok) return { error: await responseFailure(response) };
+    const body: unknown = await response.json();
+    if (!isRecord(body) || !isRecord(body.data) || body.data.id !== id) throw new ApiShapeError('organization mutation receipt');
+    return { error: null };
   } catch (error) {
-    return { error: reasonOf(error) };
+    return { error };
   }
 }
 
@@ -86,7 +89,7 @@ interface OrganizationRow {
 /** The route answers plain JSON { data: organization } with the column names of the organizations table. */
 async function readOrganization(id: string): Promise<OrganizationRow> {
   const response = await fetch(`/api/organizations/${encodeURIComponent(id)}`);
-  if (!response.ok) throw new Error(await readApiError(response, `Request failed with status ${response.status}`));
+  if (!response.ok) throw await responseFailure(response);
   const body: unknown = await response.json();
   if (!isRecord(body)) throw new ApiShapeError("no organization");
   const row = asRecord(body.data, "organization");
@@ -128,6 +131,7 @@ export function BulkOperations({
   onClearSelection
 }: BulkOperationsProps) {
   const { toast } = useToast();
+  const failure = useTranslations('requestFailures');
   const [showStatusDialog, setShowStatusDialog] = useState(false);
   const [showParentDialog, setShowParentDialog] = useState(false);
   const [newStatus, setNewStatus] = useState<OrganizationStatus | "">("");
@@ -143,18 +147,20 @@ export function BulkOperations({
    * Applies one change to every selected organization and says how many it was applied to. Returns whether any was changed, so the caller
    * can close its dialog: a change that nobody accepted leaves the dialog open, with the reason in the toast.
    */
-  const applyToSelected = async (body: Record<string, unknown>, done: string): Promise<boolean> => {
+  const applyToSelected = async (body: Record<string, unknown>, _done: string): Promise<boolean> => {
     setProcessing(true);
     try {
       const outcomes = await Promise.all(selectedIds.map((id) => patchOrganization(id, body)));
-      const reasons = Array.from(new Set(outcomes.flatMap((outcome) => (outcome.error === null ? [] : [outcome.error]))));
+      const failed = outcomes.filter(outcome => outcome.error !== null);
+      const unconfirmed = failed.filter(outcome => isUnconfirmedWrite(outcome.error)).length;
+      const reasons = Array.from(new Set(failed.map(outcome => requestFailureText(outcome.error, failure, failure('unconfirmed'), 'write'))));
       const changed = outcomes.length - outcomes.filter((outcome) => outcome.error !== null).length;
 
       if (reasons.length === 0) {
-        toast({ title: `${plural(changed)} ${done}` });
+        toast({ title: failure('bulkSaved', { count: changed }) });
       } else {
         toast({
-          title: changed === 0 ? `No organization was ${done}` : `${plural(changed)} ${done}; ${outcomes.length - changed} could not be`,
+          title: failure('bulkResults', { confirmed: changed, refused: failed.length - unconfirmed, unconfirmed }),
           description: reasons.join("; "),
           variant: "destructive",
         });
@@ -177,7 +183,7 @@ export function BulkOperations({
   const handleBulkParentChange = async () => {
     const parentId = newParentId.trim();
     if (parentId !== "" && !GUID.test(parentId)) {
-      setParentError("A parent organization ID is a UUID, such as 3f2b1c9e-7d4a-4e1b-9c55-0a6b8d2f1e33.");
+      setParentError(failure('invalidIdentifier'));
       return;
     }
     setParentError(null);
@@ -201,11 +207,11 @@ export function BulkOperations({
     setProcessing(true);
     try {
       const reads = await Promise.allSettled(selectedIds.map(readOrganization));
-      const failures = reads.flatMap((read) => (read.status === "rejected" ? [reasonOf(read.reason)] : []));
+      const failures = reads.flatMap((read) => (read.status === "rejected" ? [requestFailureText(read.reason, failure, failure('readFailed'))] : []));
       if (failures.length > 0) {
         // A file with some of the organizations missing would pass for the whole selection, so none is written.
         toast({
-          title: `${plural(failures.length)} could not be read, so nothing was exported`,
+          title: failure('exportReadFailed', { count: failures.length }),
           description: Array.from(new Set(failures)).join("; "),
           variant: "destructive",
         });

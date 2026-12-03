@@ -10,6 +10,9 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useTranslations } from 'next-intl';
+import { ApiShapeError, isRecord } from '@/lib/client/api-envelope';
+import { requestFailureText, responseFailure } from '@/lib/client/request-failure';
 import { Rocket, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LoadingSkeletonComposer } from '@/components/ui/loading-skeleton-composer';
@@ -51,6 +54,7 @@ async function reasonOf(response: Response, fallback: string, translated = false
 
 export default function OnboardingConsole({ supportEmail, organizationSetup = false, locale }: { supportEmail: string; organizationSetup?: boolean; locale?: string }) {
   const fr = locale?.startsWith('fr') ?? false;
+  const failure = useTranslations('requestFailures');
   const loadFailure = fr ? 'Impossible de charger l’état de la configuration.' : 'The setup status could not be loaded.';
   const verifyFailure = fr ? 'Impossible de vérifier cette étape. Vérifiez les données de votre organisation.' : 'The step could not be verified.';
   const [loading, setLoading] = useState(true);
@@ -63,10 +67,13 @@ export default function OnboardingConsole({ supportEmail, organizationSetup = fa
     try {
       const response = await fetch('/api/pilot/onboarding');
       if (!response.ok) {
-        setProblem(await reasonOf(response, loadFailure, fr));
+        setProblem(requestFailureText(await responseFailure(response), failure, loadFailure));
         return;
       }
-      const result = (await response.json()) as OnboardingAnswer;
+      const raw: unknown = await response.json();
+      if (!isRecord(raw) || raw.success !== true || !isRecord(raw.data) || !isRecord(raw.data.items) ||
+        !Object.values(raw.data.items).every(value => typeof value === 'boolean')) throw new ApiShapeError('onboarding state');
+      const result = raw as OnboardingAnswer;
       setProblem(null);
       setState({
         checklist: buildChecklistFromFlags(result.data?.items ?? {}),
@@ -74,11 +81,11 @@ export default function OnboardingConsole({ supportEmail, organizationSetup = fa
       });
     } catch (error) {
       logger.error('Failed to load pilot state', error);
-      setProblem(loadFailure);
+      setProblem(requestFailureText(error, failure, loadFailure));
     } finally {
       setLoading(false);
     }
-  }, [fr, loadFailure]);
+  }, [failure, loadFailure]);
 
   useEffect(() => {
     fetchPilotState();
@@ -120,10 +127,10 @@ export default function OnboardingConsole({ supportEmail, organizationSetup = fa
         body: JSON.stringify({ itemId, completed: true }),
       });
       if (response.ok) await fetchPilotState();
-      else setProblem(await reasonOf(response, verifyFailure, fr));
+      else setProblem(requestFailureText(await responseFailure(response), failure, verifyFailure, 'write'));
     } catch (error) {
       logger.error('Failed to update checklist', error);
-      setProblem(verifyFailure);
+      setProblem(requestFailureText(error, failure, verifyFailure, 'write'));
     }
   };
 
