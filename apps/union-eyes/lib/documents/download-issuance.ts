@@ -20,26 +20,21 @@ import {
   documentVersions,
 } from '@/db/schema/documents-schema';
 import { lockDocumentDownloadIn } from './document-read-lock';
-import { caseDocumentReadAllowedIn } from './case-document-read';
 import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
-import { invalidNonCaseDocumentLinkIds } from './case-document-target';
 import { loadCaseSubmissionSource } from './case-submission-source';
 import { blobIntakeStorage } from './intake-storage';
-import { isDocumentVisibleByPolicy, toGovernanceLabel } from '@/lib/services/document-governance-service';
 import { readBlobBounded, computeSha256 } from '@/lib/blob-client';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { logger } from '@/lib/logger';
 import type { RLSTx } from '@/lib/db/with-rls-context';
-import { verifiedAgreementDocumentIdsIn } from './agreement-target';
-import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
 import {
   isBlobPathOwnedByOrganization,
   verifiedLegacyBlobPath,
 } from '@/lib/services/document-blob-integrity-service';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
 import { importedVersionContentAdmitted } from '@/lib/ingestion/document-admission-contract';
-import { isCaseDocumentLinkType } from '@/lib/documents/case-link';
-import { allDocumentLinksWellFormed, readDocumentLinks } from '@/lib/documents/document-links';
+import { allDocumentLinksWellFormed } from '@/lib/documents/document-links';
+import { decideDocumentRead, loadDocumentReadScopeIn } from '@/lib/documents/document-read-scope';
 import { issueDocumentDownloadLease } from '@/lib/documents/download-lease';
 
 export const DOCUMENT_DOWNLOAD_MAX_BYTES = 50 * 1024 * 1024;
@@ -143,8 +138,9 @@ export async function locateDocumentDownload(
 
   if (!row) return { kind: 'not_found' };
 
-  // A document attached to several cases is decided on all of them, never on whichever row a join returned first.
-  const links = await readDocumentLinks(tx, organizationId, row.id);
+  // A document attached to several links is decided on all of them, never on whichever row a join returned first.
+  const scope = await loadDocumentReadScopeIn(tx, { organizationId, userId }, [row.id]);
+  const links = scope.links.get(row.id) ?? [];
   if (!allDocumentLinksWellFormed(links)) return { kind: 'denied', reason: 'policy' };
 
   const explicitGrant = (
@@ -168,30 +164,9 @@ export async function locateDocumentDownload(
       .limit(1)
   )[0];
 
-  // A case document is decided by the canonical kernel on its one typed link; several links, a mixed case/non-case set or a
-  // missing typed parent are refused there, so the answer never depends on which link a scan meets first.
-  const caseLinked = links.some((link) => isCaseDocumentLinkType(link.linkedEntityType));
-  const nonCaseLinked = links.some((link) => link.linkedEntityId && !isCaseDocumentLinkType(link.linkedEntityType));
-  let allowed: boolean;
-  if (caseLinked) {
-    allowed = await caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId);
-  } else {
-    // A non-case label that names a case keeps the case boundary: it is never an organization-level document.
-    if (nonCaseLinked && (await invalidNonCaseDocumentLinkIds(drizzleExecutor(tx), organizationId, [documentId])).has(documentId))
-      return { kind: 'denied', reason: 'policy' };
-    const agreementDocuments = links.some((link) => link.linkedEntityType === 'collective_agreement')
-      ? await verifiedAgreementDocumentIdsIn(tx, organizationId, [documentId]) : new Set<string>();
-    // Representative-level role: eligibility for organization-level documents only, never case content. Every link must admit.
-    allowed = links.every((link) => isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
-      isOrgMember: true, isPrimaryOwner: false,
-      hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: Boolean(explicitGrant),
-        linkedEntityType: link.linkedEntityType, linkedEntityId: link.linkedEntityId,
-        verifiedOrganizationTarget: agreementDocuments.has(row.id),
-        privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
-      canViewPrivateDocuments: false, hasExplicitDocumentGrant: Boolean(explicitGrant),
-    }));
-  }
-
+  // A case document (any link naming a case) is decided by the canonical kernel on every linked case; anything else by the
+  // member-personal or organization-level rule. Representative role is eligibility for organization-level documents only.
+  const allowed = decideDocumentRead(scope, row, { userId, isStaff, hasExplicitGrant: Boolean(explicitGrant) }).allowed;
   if (!allowed) return { kind: 'denied', reason: 'policy' };
   if (explicitGrant && !explicitGrant.canDownload) return { kind: 'denied', reason: 'download_not_granted' };
 

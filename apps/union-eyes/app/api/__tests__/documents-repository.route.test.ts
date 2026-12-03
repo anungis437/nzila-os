@@ -17,6 +17,8 @@ const m = vi.hoisted(() => {
   const state = {
     selectQueue: [] as unknown[][],
     blobInUse: false,
+    // The stored links the read decision sees; a queued candidate row contributes the link it was joined with.
+    linksById: new Map<string, Array<{ linkedEntityType: string; linkedEntityId: string }>>(),
   }
 
   // A queued result is consumed by the next statement; with none queued, a statement finds nothing, except that the stored file is
@@ -64,9 +66,16 @@ const m = vi.hoisted(() => {
     persistAtomicAudit: vi.fn(),
     loadUploaderNames: vi.fn(),
     withRLSContext: vi.fn(),
-    queueSelect: (...results: unknown[][]) => state.selectQueue.push(...results),
+    queueSelect: (...results: unknown[][]) => {
+      for (const row of results.flat() as Array<{ id?: string; linkedEntityType?: string | null; linkedEntityId?: string | null }>) {
+        if (row?.id && row.linkedEntityType && row.linkedEntityId)
+          state.linksById.set(row.id, [...(state.linksById.get(row.id) ?? []), { linkedEntityType: row.linkedEntityType, linkedEntityId: row.linkedEntityId }])
+      }
+      return state.selectQueue.push(...results)
+    },
     resetQueues: () => {
       state.selectQueue = []
+      state.linksById = new Map()
     },
     createSelectChain,
   }
@@ -104,8 +113,23 @@ vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: { read: m.
 vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: m.scan }))
 vi.mock('@/lib/documents/case-document-target', async (original) => ({
   ...(await original<typeof import('@/lib/documents/case-document-target')>()),
-  invalidNonCaseDocumentLinkIds: m.invalidLinks,
+  caseNamedNonCaseDocumentIds: m.invalidLinks,
 }))
+// The read-scope facts are this suite's stored links; the per-document decision itself is the real one.
+vi.mock('@/lib/documents/document-read-scope', async (original) => {
+  const actual = await original<typeof import('@/lib/documents/document-read-scope')>()
+  return {
+    ...actual,
+    loadDocumentReadScopeIn: async (tx: unknown, actor: { organizationId: string; userId: string }, ids: string[]) => {
+      const links = new Map(ids.map((id) => [id, m.state.linksById.get(id) ?? []]))
+      const caseTyped = ids.filter((id) => links.get(id)!.some((link) => link.linkedEntityType === 'case' || link.linkedEntityType === 'grievance'))
+      const nonCase = ids.filter((id) => !caseTyped.includes(id) && links.get(id)!.length > 0)
+      const named: Set<string> = nonCase.length ? await m.invalidLinks(tx, actor.organizationId, nonCase) : new Set()
+      const caseBound = new Set([...caseTyped, ...named])
+      return { links, caseBound, caseReads: await m.caseReads(tx, actor, [...caseBound]), memberSubjects: new Set(), grants: new Map() }
+    },
+  }
+})
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: m.hasMinRole }))
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: m.getEffectiveCaseAccess,
@@ -405,23 +429,46 @@ describe('documents/repository route', () => {
     )
   })
 
-  it('list hides inherited malformed non-case aliases instead of applying organization-level visibility', async () => {
+  it('list decides an inherited non-case label naming a case by that case, never by organization-level visibility', async () => {
     const { GET } = await loadRoute()
-    m.queueSelect([
+    const mislabelled = () => m.queueSelect([
       {
         id: 'bad-link',
-        title: 'Must withhold',
+        title: 'Case record under another label',
         linkedEntityType: 'other',
         linkedEntityId: CASE_ID,
         privacyLabel: 'public_internal',
         uploadedBy: TEST_USER_ID,
       },
     ])
-    m.invalidLinks.mockResolvedValueOnce(new Set(['bad-link']))
-    const response = await GET(new NextRequest('https://app.example.test/api/documents/repository'))
-    expect(response.status).toBe(200)
-    expect((await response.json()).data).toEqual([])
+    mislabelled()
+    m.invalidLinks.mockResolvedValue(new Set(['bad-link']))
+    m.caseReads.mockResolvedValueOnce(new Map([['bad-link', { effect: 'deny' }]]))
+    const refused = await GET(new NextRequest('https://app.example.test/api/documents/repository'))
+    expect(refused.status).toBe(200)
+    expect((await refused.json()).data).toEqual([])
     expect(m.invalidLinks).toHaveBeenCalledWith(expect.anything(), TEST_ORG_ID, ['bad-link'])
+    expect(m.caseReads).toHaveBeenLastCalledWith(expect.anything(), { organizationId: TEST_ORG_ID, userId: TEST_USER_ID }, ['bad-link'])
+    expect(m.isDocumentVisibleByPolicy).not.toHaveBeenCalled()
+    m.resetQueues()
+    mislabelled()
+    const allowed = await GET(new NextRequest('https://app.example.test/api/documents/repository'))
+    expect((await allowed.json()).data).toMatchObject([{ id: 'bad-link' }])
+    expect(m.isDocumentVisibleByPolicy).not.toHaveBeenCalled()
+  })
+
+  it('lists a document joined to two links once, decided on both', async () => {
+    const { GET } = await loadRoute()
+    const OTHER_CASE = '00000000-0000-0000-0000-0000000000bb'
+    const row = (linkedEntityId: string) => ({
+      id: 'two-cases', title: 'Two cases', name: 'Two cases', filename: 'two.pdf', documentType: 'evidence',
+      privacyLabel: 'case_restricted', uploadedBy: TEST_USER_ID, linkedEntityType: 'case', linkedEntityId,
+    })
+    m.queueSelect([row(CASE_ID), row(OTHER_CASE)])
+    m.caseReads.mockResolvedValueOnce(new Map([['two-cases', { effect: 'allow' }]]))
+    const payload = await (await GET(new NextRequest('https://app.example.test/api/documents/repository'))).json()
+    expect(payload.data).toHaveLength(1)
+    expect(m.caseReads).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), ['two-cases'])
   })
 
   const body = {
@@ -602,6 +649,7 @@ describe('documents/repository route', () => {
       acceptedVersionId: VERSION,
     }
     m.checkIntake.mockResolvedValueOnce({ ok: true, replay: true, intake })
+    m.state.linksById.set(DOC, [{ linkedEntityType: 'grievance', linkedEntityId: CASE_ID }])
     m.queueSelect(
       [{ id: VERSION }],
       [{ type: 'grievance', id: CASE_ID }],
@@ -630,7 +678,7 @@ describe('documents/repository route', () => {
       { kind: 'grievance', id: CASE_ID },
       [DOC],
     )
-    expect(m.caseRead).toHaveBeenCalled()
+    expect(m.caseReads).toHaveBeenLastCalledWith(expect.anything(), { organizationId: TEST_ORG_ID, userId: TEST_USER_ID }, [DOC])
     expect(m.scan).not.toHaveBeenCalled()
     expect(m.insertValues).not.toHaveBeenCalled()
     expect(m.persistAtomicAudit).not.toHaveBeenCalled()

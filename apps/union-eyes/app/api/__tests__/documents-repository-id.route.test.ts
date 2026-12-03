@@ -66,8 +66,27 @@ vi.mock('@/lib/documents/case-document-write', () => ({
 }))
 vi.mock('@/lib/documents/case-document-target', async (original) => ({
   ...(await original<typeof import('@/lib/documents/case-document-target')>()),
-  invalidNonCaseDocumentLinkIds: m.invalidLinks,
+  caseNamedNonCaseDocumentIds: m.invalidLinks,
 }))
+// The read-scope facts come from this transaction's statements (the stored links are its next select); the decision itself is the real one.
+vi.mock('@/lib/documents/document-read-scope', async (original) => {
+  const actual = await original<typeof import('@/lib/documents/document-read-scope')>()
+  return {
+    ...actual,
+    loadDocumentReadScopeIn: async (tx: typeof mockTx, actor: { organizationId: string; userId: string }, ids: string[]) => {
+      const links = new Map<string, Array<{ linkedEntityType: string | null; linkedEntityId: string | null }>>()
+      for (const id of ids) links.set(id, ((await tx.select({}).from('links').where('links').orderBy('links')) ?? [])
+        .filter((link: { linkedEntityType?: string | null; linkedEntityId?: string | null }) => link.linkedEntityType != null || link.linkedEntityId != null))
+      const caseTyped = ids.filter((id) => links.get(id)!.some((link) => link.linkedEntityType === 'case' || link.linkedEntityType === 'grievance'))
+      const nonCase = ids.filter((id) => !caseTyped.includes(id) && links.get(id)!.length > 0)
+      const named: Set<string> = nonCase.length ? await m.invalidLinks(tx, actor.organizationId, nonCase) : new Set()
+      const caseBound = new Set([...caseTyped, ...named])
+      const caseReads = new Map<string, { effect: string }>()
+      for (const id of caseBound) caseReads.set(id, { effect: (await m.caseRead(tx, actor, id)) ? 'allow' : 'deny' })
+      return { links, caseBound, caseReads, memberSubjects: new Set(), grants: new Map() }
+    },
+  }
+})
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: m.hasMinRole }))
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (a: any, b?: any) => {
@@ -358,26 +377,42 @@ describe('documents/repository/[id] route', () => {
     expect(response.status).toBe(403)
   })
 
-  it('GET denies inherited non-case labels that actually alias or mix case links', async () => {
+  it('GET decides an inherited non-case label naming a case by that case, never as an organization-level document', async () => {
     const { GET } = await loadRoute()
-    m.selectQueue.push(
-      [
-        {
-          id: DOCUMENT,
-          title: 'Mislabelled record',
-          privacyLabel: 'public_internal',
-          linkedEntityType: 'other',
-          linkedEntityId: CASE,
-        },
-      ],
+    const mislabelled = () => m.selectQueue.push(
+      [{ id: DOCUMENT, title: 'Mislabelled record', privacyLabel: 'public_internal' }],
       [],
       [{ linkedEntityType: 'other', linkedEntityId: CASE }],
+      [],
     )
-    m.invalidLinks.mockResolvedValueOnce(new Set([DOCUMENT]))
-    const response = await GET(get(DOCUMENT), params(DOCUMENT))
-    expect(response.status).toBe(403)
+    mislabelled()
+    m.invalidLinks.mockResolvedValue(new Set([DOCUMENT]))
+    m.caseRead.mockResolvedValueOnce(false)
+    expect((await GET(get(DOCUMENT), params(DOCUMENT))).status).toBe(403)
     expect(m.invalidLinks).toHaveBeenCalledWith(expect.anything(), 'org_1', [DOCUMENT])
     expect(m.isDocumentVisibleByPolicy).not.toHaveBeenCalled()
+    m.selectQueue = []
+    mislabelled()
+    m.caseRead.mockResolvedValueOnce(true)
+    expect((await GET(get(DOCUMENT), params(DOCUMENT))).status).toBe(200)
+    expect(m.isDocumentVisibleByPolicy).not.toHaveBeenCalled()
+  })
+
+  it('GET decides a document on two cases by the kernel on its complete link set, and keeps every link in the answer', async () => {
+    const { GET } = await loadRoute()
+    const OTHER_CASE = '33333333-3333-4333-8333-333333333333'
+    m.selectQueue.push(
+      [{ id: DOCUMENT, title: 'Two cases', privacyLabel: 'case_restricted' }],
+      [],
+      [{ linkedEntityType: 'case', linkedEntityId: CASE }, { linkedEntityType: 'case', linkedEntityId: OTHER_CASE }],
+      [],
+    )
+    const response = await GET(get(DOCUMENT), params(DOCUMENT))
+    expect(response.status).toBe(200)
+    expect(m.caseRead).toHaveBeenCalledTimes(1)
+    expect((await response.json()).data.links).toEqual([
+      { linkedEntityType: 'case', linkedEntityId: CASE }, { linkedEntityType: 'case', linkedEntityId: OTHER_CASE },
+    ])
   })
 
   it('PATCH returns 403 below the steward floor', async () => {

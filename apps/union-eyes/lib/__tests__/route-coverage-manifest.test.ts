@@ -388,7 +388,12 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
     const core = readFileSync(join(ROOT, 'lib', 'documents', 'download-issuance.ts'), 'utf8')
     // Issuance and the byte route share one locator; the kernel decides every case-linked document there.
     expect(functionBody(core, 'issueDocumentDownload')).toContain('await locateDocumentDownload(tx, input)')
-    expect(functionBody(core, 'locateDocumentDownload')).toContain('await caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId)')
+    expect(functionBody(core, 'locateDocumentDownload')).toContain('await loadDocumentReadScopeIn(tx, { organizationId, userId }, [row.id])')
+    expect(functionBody(core, 'locateDocumentDownload')).toContain('decideDocumentRead(scope, row,')
+    // The one read decision sends every document that names a case to the kernel, on all of its links.
+    const scope = sourceOf('lib/documents/document-read-scope.ts')
+    expect(functionBody(scope, 'loadDocumentReadScopeIn')).toContain('await caseDocumentReadDecisionsIn(tx, actor, [...caseBound])')
+    expect(functionBody(scope, 'decideDocumentRead')).toContain("scope.caseReads.get(document.id)?.effect === 'allow'")
     const reader = sourceOf('lib/documents/case-document-read.ts')
     expect(functionBody(reader, 'caseDocumentReadAllowedIn')).toContain('await caseDocumentReadDecisionsIn(tx, actor, [documentId])')
     const decisions = functionBody(reader, 'caseDocumentReadDecisionsIn')

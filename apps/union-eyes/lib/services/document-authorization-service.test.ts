@@ -1,84 +1,102 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const port = vi.hoisted(() => ({
-  grants: [] as Array<{documentId:string}>, decisions: new Map<string,{effect:string}>(), read: vi.fn(), tx: {},
-  legacyCases: new Map<string,string>(), invalidNonCase: new Set<string>(), agreements: new Set<string>(),
-  resolve: vi.fn(), staff: vi.fn(async () => false),
+  links: new Map<string, Array<{ type: string; id: string }>>(), grants: new Set<string>(),
+  decisions: new Map<string, { effect: string }>(), read: vi.fn(), tx: {},
+  caseNamed: new Set<string>(), subjects: new Set<string>(), staff: vi.fn(async () => false),
 }));
-vi.mock('@/db/db', () => ({ db: { select: () => { const query = { from: () => query, where: async () => port.grants }; return query } } }));
+// Stored facts are what the decision reads: candidate link fields are a caller's projection and never decide anything.
+const exec = {
+  query: async (text: string, params: unknown[]) => {
+    const ids = (params[text.includes('document_access_grants') ? 2 : 1] as string[]);
+    if (text.includes('document_access_grants'))
+      return { rows: ids.filter((id) => port.grants.has(id)).map((id) => ({ document_id: id, can_download: true })) };
+    return { rows: ids.flatMap((id) => (port.links.get(id) ?? []).map((link) => ({ document_id: id, linked_entity_type: link.type, linked_entity_id: link.id }))) };
+  },
+};
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn(port.tx) }));
 vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadDecisionsIn: port.read }));
-vi.mock('@/lib/documents/document-link-authority', () => ({ resolveDocumentCaseId: port.resolve }));
-vi.mock('@/lib/documents/case-document-target', () => ({ invalidNonCaseDocumentLinkIds: async (_exec: unknown, _org: string, ids: string[]) => new Set(ids.filter(id => port.invalidNonCase.has(id))) }));
-vi.mock('@/lib/documents/agreement-target', () => ({ verifiedAgreementDocumentIdsIn: async (_tx: unknown, _org: string, ids: string[]) => new Set(ids.filter(id => port.agreements.has(id))) }));
-vi.mock('@/lib/authority/store/route-adapter', () => ({ drizzleExecutor: (tx: unknown) => tx }));
+vi.mock('@/lib/documents/case-document-target', () => ({ caseNamedNonCaseDocumentIds: async (_exec: unknown, _org: string, ids: string[]) => new Set(ids.filter(id => port.caseNamed.has(id))) }));
+vi.mock('@/lib/documents/member-link-subject', () => ({ memberSubjectDocumentIdsIn: async (_exec: unknown, _org: string, _user: string, ids: string[]) => new Set(ids.filter(id => port.subjects.has(id))) }));
+vi.mock('@/lib/authority/store/route-adapter', () => ({ drizzleExecutor: () => exec }));
 vi.mock('@/lib/api-auth-guard', () => ({ hasRoleInOrganization: port.staff }));
 import { authorizeDocumentsForActor, filterAuthorizedDocumentsForActor } from './document-authorization-service';
+
+const DOC = '11111111-1111-4111-8111-111111111111', OTHER = '22222222-2222-4222-8222-222222222222';
+const CASE_1 = '33333333-3333-4333-8333-333333333333', CASE_2 = '44444444-4444-4444-8444-444444444444';
 const actor = { organizationId: 'org-1', actor: { userId: 'member' } };
 beforeEach(() => {
-  port.grants = []; port.decisions.clear(); port.legacyCases.clear(); port.invalidNonCase.clear(); port.agreements.clear();
-  port.read.mockReset().mockImplementation(async () => port.decisions);
-  port.resolve.mockReset().mockImplementation(async (_tx: unknown, input: { linkedEntityId?: string | null }) => input.linkedEntityId ? port.legacyCases.get(input.linkedEntityId) ?? null : null);
+  port.links.clear(); port.grants.clear(); port.decisions.clear(); port.caseNamed.clear(); port.subjects.clear();
+  port.read.mockReset().mockImplementation(async (_tx: unknown, _actor: unknown, ids: string[]) => new Map(ids.flatMap((id) => port.decisions.has(id) ? [[id, port.decisions.get(id)!]] : [])));
   port.staff.mockReset().mockResolvedValue(false);
 });
 describe('document-authorization-service canonical case boundary', () => {
-  it.each(['case','grievance'])('does not let a standalone explicit grant bypass a denied privileged %s document', async kind => {
-    port.grants = [{documentId:'document'}]; port.decisions.set('document',{effect:'deny'});
-    const result = await authorizeDocumentsForActor({...actor,documents:[{id:'document',privacyLabel:'privileged',linkedEntityType:kind,linkedEntityId:'case'}]});
-    expect(result[0]).toMatchObject({allowed:false,reason:'document_not_authorized'});
+  it.each(['case', 'grievance'])('does not let a standalone explicit grant bypass a denied privileged %s document', async kind => {
+    port.links.set(DOC, [{ type: kind, id: CASE_1 }]); port.grants.add(DOC); port.decisions.set(DOC, { effect: 'deny' });
+    const result = await authorizeDocumentsForActor({ ...actor, documents: [{ id: DOC, privacyLabel: 'privileged' }] });
+    expect(result[0]).toMatchObject({ allowed: false, reason: 'document_not_authorized' });
   });
-  it.each(['case','grievance'])('does not let a view grant restore a lost %s relationship', async kind => {
-    port.grants = [{documentId:'revoked'}]; port.decisions.set('revoked',{effect:'deny'});
-    const result = await authorizeDocumentsForActor({...actor,documents:[{id:'revoked',privacyLabel:'public_internal',linkedEntityType:kind,linkedEntityId:'case-1'}]});
+  it.each(['case', 'grievance'])('uses the exact canonical document decision for %s-linked records', async kind => {
+    port.links.set(DOC, [{ type: kind, id: CASE_1 }]); port.links.set(OTHER, [{ type: kind, id: CASE_1 }]);
+    port.decisions.set(DOC, { effect: 'allow' }); port.decisions.set(OTHER, { effect: 'deny' });
+    const documents = [{ id: DOC }, { id: OTHER }];
+    expect(await filterAuthorizedDocumentsForActor({ ...actor, documents })).toEqual([documents[0]]);
+    expect(port.read).toHaveBeenCalledWith(port.tx, { organizationId: 'org-1', userId: 'member' }, [DOC, OTHER].sort());
+    expect((await authorizeDocumentsForActor({ ...actor, documents }))[0]).toMatchObject({ allowed: true, reason: 'case_authority' });
+  });
+  it('decides on the stored links, not on the link a caller projected onto the candidate', async () => {
+    port.links.set(DOC, [{ type: 'policy_library', id: CASE_2 }, { type: 'case', id: CASE_1 }]); port.decisions.set(DOC, { effect: 'deny' });
+    const result = await authorizeDocumentsForActor({ ...actor, actor: { userId: 'office-user', isStaff: true },
+      documents: [{ id: DOC, privacyLabel: 'public_internal', linkedEntityType: 'policy_library', linkedEntityId: CASE_2 }] });
     expect(result[0]?.allowed).toBe(false);
+    expect(port.read).toHaveBeenCalledWith(port.tx, expect.anything(), [DOC]);
   });
-  it.each(['case','grievance'])('uses the exact canonical document decision for %s-linked records', async kind => {
-    port.decisions.set('own',{effect:'allow'}); port.decisions.set('other',{effect:'deny'});
-    const documents = [{id:'own',linkedEntityType:kind,linkedEntityId:'case'},{id:'other',linkedEntityType:kind,linkedEntityId:'case'}];
-    expect(await filterAuthorizedDocumentsForActor({...actor,documents})).toEqual([documents[0]]);
-    expect(port.read).toHaveBeenCalledWith(port.tx,{organizationId:'org-1',userId:'member'},['own','other']);
-    expect((await authorizeDocumentsForActor({...actor,documents}))[0]).toMatchObject({allowed:true,reason:'case_authority'});
+  it('decides a legacy non-case label naming a case by that case, for and against', async () => {
+    port.links.set(DOC, [{ type: 'policy_library', id: CASE_1 }]); port.caseNamed.add(DOC);
+    port.decisions.set(DOC, { effect: 'deny' });
+    const office = { ...actor, actor: { userId: 'office-user', isStaff: true } };
+    expect((await authorizeDocumentsForActor({ ...office, documents: [{ id: DOC, privacyLabel: 'public_internal' }] }))[0]?.allowed).toBe(false);
+    port.decisions.set(DOC, { effect: 'allow' });
+    expect((await authorizeDocumentsForActor({ ...office, documents: [{ id: DOC, privacyLabel: 'public_internal' }] }))[0]).toMatchObject({ allowed: true, reason: 'case_authority' });
   });
   it('preserves a legitimate explicit grant for an unlinked organization document', async () => {
-    port.grants = [{documentId:'library'}];
-    const result = await authorizeDocumentsForActor({...actor,documents:[{id:'library',privacyLabel:'privileged'}]});
-    expect(result[0]).toMatchObject({allowed:true,reason:'explicit_grant'});
+    port.grants.add(DOC);
+    const result = await authorizeDocumentsForActor({ ...actor, documents: [{ id: DOC, privacyLabel: 'privileged' }] });
+    expect(result[0]).toMatchObject({ allowed: true, reason: 'explicit_grant' });
   });
-  it.each([
-    ['case', null], ['grievance', null], ['unknown', 'case-1'], [null, 'case-1'], ['unknown', null],
-  ])('fails closed on malformed type/id %s/%s even with an explicit grant', async (linkedEntityType, linkedEntityId) => {
-    port.grants = [{documentId:'broken'}]; port.decisions.set('broken',{effect:'allow'});
-    const result = await authorizeDocumentsForActor({...actor,actor:{userId:'member',isStaff:true},
-      documents:[{id:'broken',privacyLabel:'public_internal',linkedEntityType,linkedEntityId}]});
+  it.each([['unknown', CASE_1], ['policy_library', ' padded ']])('fails closed on a malformed stored link %s/%s even with an explicit grant', async (type, id) => {
+    port.links.set(DOC, [{ type, id }]); port.grants.add(DOC);
+    const result = await authorizeDocumentsForActor({ ...actor, actor: { userId: 'member', isStaff: true }, documents: [{ id: DOC, privacyLabel: 'public_internal' }] });
     expect(result[0]?.allowed).toBe(false);
-    expect(port.read).toHaveBeenCalledWith(port.tx,expect.anything(),[]);
+    expect(port.read).toHaveBeenCalledWith(port.tx, expect.anything(), []);
   });
-  it('preserves a legacy case boundary under a recognized non-case spelling', async () => {
-    port.grants = [{documentId:'legacy'}]; port.legacyCases.set('case-1','case-1');
-    const result = await authorizeDocumentsForActor({...actor,actor:{userId:'office-user',isStaff:true},
-      documents:[{id:'legacy',privacyLabel:'public_internal',linkedEntityType:'policy_library',linkedEntityId:'case-1'}]});
-    expect(result[0]?.allowed).toBe(false);
+  it('refuses a candidate that is not a document identifier', async () => {
+    expect((await authorizeDocumentsForActor({ ...actor, actor: { userId: 'member', isStaff: true }, documents: [{ id: 'not-a-document', privacyLabel: 'public_internal' }] }))[0]?.allowed).toBe(false);
   });
-  it('refuses a non-case candidate whose stored links also name a case', async () => {
-    port.invalidNonCase.add('mixed');
-    const result = await authorizeDocumentsForActor({...actor,actor:{userId:'office-user',isStaff:true},
-      documents:[{id:'mixed',privacyLabel:'public_internal',linkedEntityType:'collective_agreement',linkedEntityId:'agreement-1'}]});
-    expect(result[0]?.allowed).toBe(false);
+  it.each(['policy_library', 'template_library', 'collective_agreement', 'other'])('opens a %s document to the uploader, a representative and every member when shared, and refuses others', async type => {
+    port.links.set(DOC, [{ type, id: CASE_2 }]);
+    const decide = async (document: Record<string, unknown>, isStaff = false) =>
+      (await authorizeDocumentsForActor({ ...actor, actor: { userId: 'member', isStaff }, documents: [{ id: DOC, ...document }] }))[0];
+    expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'member' })).toMatchObject({ allowed: true, reason: 'org_scope_access' });
+    expect((await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone' }, true))?.allowed).toBe(true);
+    expect((await decide({ privacyLabel: 'public_internal', uploadedBy: 'someone' }))?.allowed).toBe(true);
+    expect((await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone' }))?.allowed).toBe(false);
+    expect(port.read).not.toHaveBeenCalledWith(port.tx, expect.anything(), expect.arrayContaining([DOC]));
   });
-  it('opens a non-case link as organization scope only when the server verified its same-tenant target', async () => {
-    const library = {id:'library-doc',privacyLabel:'public_internal',linkedEntityType:'policy_library',linkedEntityId:'library-1'};
-    expect((await authorizeDocumentsForActor({...actor,documents:[library]}))[0]?.allowed).toBe(false);
-    port.agreements.add('agreement-doc');
-    const agreement = {id:'agreement-doc',privacyLabel:'public_internal',linkedEntityType:'collective_agreement',linkedEntityId:'agreement-1'};
-    expect((await authorizeDocumentsForActor({...actor,documents:[agreement]}))[0]).toMatchObject({allowed:true,reason:'org_scope_access'});
-    expect(port.read).not.toHaveBeenCalledWith(port.tx,expect.anything(),expect.arrayContaining(['agreement-doc']));
+  it('opens a member-personal document to the subject member but not to a representative by role', async () => {
+    port.links.set(DOC, [{ type: 'member', id: CASE_2 }]);
+    const office = await authorizeDocumentsForActor({ ...actor, actor: { userId: 'office-user', isStaff: true }, documents: [{ id: DOC, privacyLabel: 'public_internal', uploadedBy: 'someone' }] });
+    expect(office[0]?.allowed).toBe(false);
+    port.subjects.add(DOC);
+    expect((await authorizeDocumentsForActor({ ...actor, documents: [{ id: DOC, privacyLabel: 'team_confidential', uploadedBy: 'someone' }] }))[0]).toMatchObject({ allowed: true, reason: 'member_subject' });
+    expect(port.staff).not.toHaveBeenCalled();
   });
 
   describe('organization-level documents follow the rule the download applies', () => {
     const decide = async (document: Record<string, unknown>, options: { staff?: boolean; grant?: boolean; actor?: Record<string, unknown> } = {}) => {
-      port.grants = options.grant ? [{documentId:'doc-1'}] : [];
+      if (options.grant) port.grants.add(DOC); else port.grants.delete(DOC);
       port.staff.mockResolvedValue(Boolean(options.staff));
       const [result] = await authorizeDocumentsForActor({ organizationId: 'org-1', actor: { userId: 'reader', ...options.actor },
-        documents: [{ id: 'doc-1', linkedEntityType: null, linkedEntityId: null, ...document }] });
+        documents: [{ id: DOC, ...document }] });
       return result?.allowed;
     };
     it('keeps another member\'s confidential document from an ordinary member', async () => {
@@ -91,20 +109,23 @@ describe('document-authorization-service canonical case boundary', () => {
       expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone-else' }, { grant: true })).toBe(true);
       expect(await decide({ privacyLabel: 'public_internal', uploadedBy: 'someone-else' })).toBe(true);
     });
-    it('does not open a privileged document to a representative without a grant', async () => {
+    it('does not open a privileged document to a representative or its uploader without a grant', async () => {
       expect(await decide({ privacyLabel: 'privileged', uploadedBy: 'someone-else' }, { staff: true })).toBe(false);
       expect(await decide({ privacyLabel: 'privileged', uploadedBy: 'reader' })).toBe(false);
       expect(await decide({ privacyLabel: 'privileged', uploadedBy: 'someone-else' }, { grant: true })).toBe(true);
+    });
+    it('lets the uploader keep a restricted working file and refuses a representative without a grant', async () => {
+      expect(await decide({ privacyLabel: 'lro_confidential', uploadedBy: 'reader' })).toBe(true);
+      expect(await decide({ privacyLabel: 'lro_confidential', uploadedBy: 'someone-else' }, { staff: true })).toBe(false);
     });
     it('takes seniority as given by the caller and never looks it up when it is stated', async () => {
       expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone-else' }, { actor: { isStaff: true } })).toBe(true);
       expect(port.staff).not.toHaveBeenCalled();
       expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone-else' }, { staff: true, actor: { isStaff: false } })).toBe(false);
     });
-    it('never lets seniority open a case document, and judges a document linked to another record by the same rule', async () => {
-      port.decisions.set('doc-1',{effect:'deny'});
-      expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone-else', linkedEntityType: 'grievance', linkedEntityId: 'case-1' }, { staff: true })).toBe(false);
-      expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone-else', linkedEntityType: 'member', linkedEntityId: 'member-1' })).toBe(false);
+    it('never lets seniority open a case document', async () => {
+      port.links.set(DOC, [{ type: 'grievance', id: CASE_1 }]); port.decisions.set(DOC, { effect: 'deny' });
+      expect(await decide({ privacyLabel: 'team_confidential', uploadedBy: 'someone-else' }, { staff: true })).toBe(false);
     });
   });
 });

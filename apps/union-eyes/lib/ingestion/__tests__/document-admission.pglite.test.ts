@@ -31,7 +31,10 @@ vi.mock('@/db/db', () => ({ db: new Proxy({}, { get(_target, key) {
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: async (_ctx: unknown, work: (tx: unknown) => Promise<unknown>) =>
   (state.db as { transaction: (fn: (tx: unknown) => Promise<unknown>) => Promise<unknown> }).transaction(work) }));
 vi.mock('@/lib/documents/case-document-write', () => ({ requireExistingCaseDocumentWriteIn: async () => {if (!state.canModify) {const {ApiError}=await import('@/lib/api/errors');throw ApiError.notFound('Case')}return {kind:'grievance',id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc'} } }));
-vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadAllowedIn: async () => true })); // Explicit read-policy port; native sessions prove authority separately.
+vi.mock('@/lib/documents/case-document-read', () => ({
+  caseDocumentReadAllowedIn: async () => true,
+  caseDocumentReadDecisionsIn: async (_tx: unknown, _actor: unknown, ids: string[]) => new Map(ids.map((id) => [id, { effect: 'allow' }])),
+})); // Explicit read-policy port; native sessions prove authority separately.
 vi.mock('@/lib/services/case-access-service', () => ({ getEffectiveCaseAccess: async () => ({ canModifyDocuments: state.canModify, canViewCase: true, isPrimaryOwner: false, canViewPrivateDocuments: false }) }));
 vi.mock('@/lib/security/clamav', () => ({ scanBufferWithClamAV: state.scan }));
 vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: state.storage }));

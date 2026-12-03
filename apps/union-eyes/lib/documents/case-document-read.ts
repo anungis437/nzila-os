@@ -9,8 +9,9 @@ export async function caseDocumentReadDecisionsIn(tx: RLSTx, actor: { organizati
   const ids = [...new Set(documentIds)].sort(), decisions = new Map<string, Decision>()
   if (!ids.length) return decisions
   const exec = drizzleExecutor(tx)
+  // Every linked identifier: a non-case label can name a case, and a document can sit on several cases.
   const links = (await exec.query<{ id: string }>(`SELECT DISTINCT linked_entity_id::text AS id FROM public.document_links
-    WHERE organization_id=$1::uuid AND document_id=ANY($2::uuid[]) AND linked_entity_type::text IN('case','grievance')`, [actor.organizationId, ids])).rows
+    WHERE organization_id=$1::uuid AND document_id=ANY($2::uuid[])`, [actor.organizationId, ids])).rows
   await lockAuthorityReadSet(exec, { principalUserId: actor.userId, organizationId: actor.organizationId,
     resourceIds: [...ids, ...links.map(link => link.id)] })
   for (const documentId of ids) decisions.set(documentId, await enforceDocumentRead(exec, { memberships: activeMembershipSource },

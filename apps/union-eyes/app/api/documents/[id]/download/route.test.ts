@@ -53,6 +53,13 @@ vi.mock('@/db/db', () => ({
 }));
 
 vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadAllowedIn: async () => mocks.isDocumentVisibleByPolicy() })); // Controlled policy outcome; no actual kernel proof.
+// This scripted handle carries organization-level documents only; the stored-link read scope is proven against SQL elsewhere.
+vi.mock('@/lib/documents/document-read-scope', async (original) => ({
+  ...(await original<typeof import('@/lib/documents/document-read-scope')>()),
+  loadDocumentReadScopeIn: async (_tx: unknown, _actor: unknown, ids: string[]) => ({
+    links: new Map(ids.map((id) => [id, []])), caseBound: new Set(), caseReads: new Map(), memberSubjects: new Set(), grants: new Map(),
+  }),
+}));
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: mocks.getEffectiveCaseAccess,
 }));

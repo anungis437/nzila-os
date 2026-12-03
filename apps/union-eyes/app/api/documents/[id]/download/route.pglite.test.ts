@@ -44,9 +44,16 @@ vi.mock('@/db/db', () => ({
   }),
 }));
 
-vi.mock('@/lib/documents/case-document-read', () => ({ caseDocumentReadAllowedIn: async (_tx: unknown, _actor: unknown, documentId: string) => state.kernelOpen
-  ? state.kernelOpen.includes(state.labels.get(documentId) ?? '')
-  : state.caseAccess.canViewCase && (state.caseAccess.isPrimaryOwner || state.caseAccess.canViewPrivateDocuments) })); // Explicit policy port; this suite proves RLS/storage/audit separately.
+vi.mock('@/lib/documents/case-document-read', () => {
+  const open = (documentId: string) => state.kernelOpen
+    ? state.kernelOpen.includes(state.labels.get(documentId) ?? '')
+    : state.caseAccess.canViewCase && (state.caseAccess.isPrimaryOwner || state.caseAccess.canViewPrivateDocuments);
+  return {
+    caseDocumentReadAllowedIn: async (_tx: unknown, _actor: unknown, documentId: string) => open(documentId),
+    caseDocumentReadDecisionsIn: async (_tx: unknown, _actor: unknown, ids: string[]) =>
+      new Map(ids.map((id) => [id, { effect: open(id) ? 'allow' : 'deny' }])),
+  };
+}); // Explicit policy port; this suite proves RLS/storage/audit separately.
 // Member-submission provenance is proven by its own suites; these synthetic case files are not submissions.
 vi.mock('@/lib/documents/case-submission-source', () => ({ loadCaseSubmissionSource: async () => null }));
 vi.mock('@/lib/services/case-access-service', () => ({

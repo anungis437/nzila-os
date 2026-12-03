@@ -67,6 +67,21 @@ describe('FileUpload: uploading', () => {
     expect(screen.queryByText('a.pdf')).toBeNull()
   })
 
+  it('never shows the reason a server error states, nor the browser’s own network error text', async () => {
+    fetchMock.mockResolvedValueOnce(failed(500, 'Storage account uestore is over its quota'))
+    const { container } = render(<FileUpload claimId="11111111-1111-4111-8111-111111111111" />)
+    pick(container)
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Upload failed', description: 'The file could not be staged.' })))
+    h.toast.mockClear()
+    fetchMock.mockResolvedValueOnce(staged()).mockResolvedValueOnce(failed(503, 'Blob container uestore unavailable at https://uestore.blob.core.windows.net'))
+    pick(container)
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Upload failed', description: 'The evidence was not accepted.' })))
+    h.toast.mockClear()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    pick(container)
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Upload failed', description: 'Failed to upload file' })))
+  })
+
   it('falls back to its own words when the failure names nothing', async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 502, json: async () => { throw new SyntaxError('Unexpected token <') } })
     const { container } = render(<FileUpload claimId="11111111-1111-4111-8111-111111111111" />)
@@ -109,12 +124,23 @@ describe('FileUpload: deleting', () => {
 describe('FileUpload: retained source and case context', () => {
   it('offers an authorized download and no delete operation for the retained original', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, data: { downloadUrl: 'https://owned.example.test/read-only-sas' } }) })
+    const lease = `/api/documents/${documentId}/content?lease=signed`
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, data: { downloadUrl: lease } }) })
     render(<FileUpload claimId="11111111-1111-4111-8111-111111111111" existingAttachments={[original]} />)
     expect(screen.getAllByRole('button')).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'View' }))
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`/api/documents/${documentId}/download`, { method: 'GET' }))
-    await waitFor(() => expect(open).toHaveBeenCalledWith('https://owned.example.test/read-only-sas', '_blank', 'noopener,noreferrer'))
+    await waitFor(() => expect(open).toHaveBeenCalledWith(lease, '_blank', 'noopener,noreferrer'))
+    open.mockRestore()
+  })
+
+  it('opens nothing but the application byte route for a governed original, and says so in its own words', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ success: true, data: { downloadUrl: 'https://uestore.blob.core.windows.net/c/a.pdf?sig=secret' } }) })
+    render(<FileUpload claimId="11111111-1111-4111-8111-111111111111" existingAttachments={[original]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'File unavailable', description: 'The file link is unavailable.' })))
+    expect(open).not.toHaveBeenCalled()
     open.mockRestore()
   })
   it('immediately drops completed local uploads when the case changes even if both use default attachment props', async () => {

@@ -15,20 +15,12 @@ import {
 import { hasMinRole } from '@/lib/api-auth-guard';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { resolveDocumentCaseLinkIn, requireDocumentCaseWriteIn } from '@/lib/documents/case-document-write';
-import {
-  isDocumentVisibleByPolicy,
-  normalizeDocumentTitle,
-  toGovernanceLabel,
-} from '@/lib/services/document-governance-service';
+import { normalizeDocumentTitle } from '@/lib/services/document-governance-service';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
-import { verifiedAgreementDocumentIdsIn } from '@/lib/documents/agreement-target';
-import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
 import { bindIntakeInTx, checkIntakeForAcceptance, IntakeConflictError } from '@/lib/documents/intake-lifecycle';
 import { blobIntakeStorage } from '@/lib/documents/intake-storage';
-import { caseDocumentReadDecisionsIn, caseDocumentReadAllowedIn } from '@/lib/documents/case-document-read';
 import { intakeRefusal } from '@/lib/documents/intake-acceptance';
-import { invalidNonCaseDocumentLinkIds } from '@/lib/documents/case-document-target';
-import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
+import { decideDocumentRead, loadDocumentReadScopeIn } from '@/lib/documents/document-read-scope';
 import { listPage } from '@/lib/api/list-page';
 import { requireAgreementSourceAdministratorIn } from '@/lib/services/cba-source-document';
 import { loadUploaderNames } from '@/lib/documents/uploader-names';
@@ -42,7 +34,7 @@ function documentReceipt(row: typeof documents.$inferSelect, versionId: string, 
     documentType: row.documentType, privacyLabel: row.privacyLabel, mimeType: row.mimeType,
     fileSize: row.fileSize, createdAt: row.createdAt, updatedAt: row.updatedAt, versionId, replay };
 }
-import { DOCUMENT_CASE_LINK_TYPES, DOCUMENT_LINK_TYPES, isCaseDocumentLinkType, isDocumentLinkWellFormed } from '@/lib/documents/case-link';
+import { DOCUMENT_CASE_LINK_TYPES, DOCUMENT_LINK_TYPES, isDocumentLinkWellFormed } from '@/lib/documents/case-link';
 
 const uploadDocumentSchema = z.object({
   title: z.string().min(1).max(300),
@@ -175,7 +167,7 @@ export const GET = withApi(
       .orderBy(desc(documents.updatedAt), desc(documents.id))
       .limit(limit)
       .offset(offset);
-    // Legacy non-case labels that name a case are refused below by the invalid-link check; no per-row lookup is needed here.
+    // Legacy non-case labels that name a case are decided below as case documents; no per-row lookup is needed here.
     return candidates;
   });
 
@@ -186,27 +178,16 @@ export const GET = withApi(
   // A representative sees who filed each document by name (never by id alone); a member sees neither.
   const uploaderNames = isStaff ? await loadUploaderNames(organizationId, rows.map((row) => row.uploadedBy)) : {};
 
-  const caseDocumentIds = rows.filter(row => isCaseDocumentLinkType(row.linkedEntityType)).map(row => row.id);
-  const caseReads = await withRLSContext({ organizationId }, tx => caseDocumentReadDecisionsIn(tx, { organizationId, userId }, caseDocumentIds));
-
-  const nonCaseLinkedIds = rows.filter(row => row.linkedEntityId && !isCaseDocumentLinkType(row.linkedEntityType)).map(row => row.id);
-  const invalidLinks = nonCaseLinkedIds.length ? await withRLSContext({ organizationId }, tx => invalidNonCaseDocumentLinkIds(drizzleExecutor(tx), organizationId, nonCaseLinkedIds)) : new Set<string>();
-  const agreementIds = rows.filter(row => row.linkedEntityType === 'collective_agreement').map(row => row.id);
-  const agreementDocuments = agreementIds.length ? await withRLSContext({ organizationId }, tx => verifiedAgreementDocumentIdsIn(tx, organizationId, agreementIds)) : new Set<string>();
+  // Each document is decided once, on every stored link it holds (a joined row shows only one of them): a case document by
+  // the canonical kernel on each linked case, anything else by the member-personal or organization-level rule.
+  const documentIds = [...new Set(rows.map(row => row.id))];
+  const scope = await withRLSContext({ organizationId }, tx => loadDocumentReadScopeIn(tx, { organizationId, userId }, documentIds));
+  const listed = new Set<string>();
   const visible = await Promise.all(
     rows.map(async (row) => {
-      if (!isDocumentLinkWellFormed(row.linkedEntityType, row.linkedEntityId)) return null;
-      if (invalidLinks.has(row.id)) return null;
-      const caseBound = isCaseDocumentLinkType(row.linkedEntityType);
-      const allowed = caseBound ? caseReads.get(row.id)?.effect === 'allow' : isDocumentVisibleByPolicy(
-        toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
-          isOrgMember: true, isPrimaryOwner: false,
-          hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: false,
-            linkedEntityType: row.linkedEntityType, linkedEntityId: row.linkedEntityId,
-            verifiedOrganizationTarget: agreementDocuments.has(row.id),
-            privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
-          canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
-        });
+      if (listed.has(row.id)) return null;
+      listed.add(row.id);
+      const allowed = decideDocumentRead(scope, row, { userId, isStaff }).allowed;
 
       if (!allowed) {
         return null;
@@ -296,18 +277,8 @@ export const POST = withApi(
           const [row] = await tx.select().from(documents).where(and(eq(documents.id, acceptedDocumentId),
             eq(documents.organizationId, organizationId), sql`${documents.deletedAt} IS NULL`)).limit(1);
           if (!row) throw ApiError.notFound('Document');
-          if (caseTarget) {
-            if (!(await caseDocumentReadAllowedIn(tx, actor, row.id))) throw ApiError.notFound('Document');
-          } else {
-            const agreementDocuments = parsed.data.linkedEntityType === 'collective_agreement'
-              ? await verifiedAgreementDocumentIdsIn(tx, organizationId, [row.id]) : new Set<string>();
-            if (!isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
-              isOrgMember: true, isPrimaryOwner: false, canViewPrivateDocuments: false, hasExplicitDocumentGrant: false,
-              hasCaseAccess: hasDocumentContextAccess({ isStaff: staff, canViewCase: false, hasExplicitGrant: false,
-                linkedEntityType: parsed.data.linkedEntityType ?? null, linkedEntityId: parsed.data.linkedEntityId ?? null, verifiedOrganizationTarget: agreementDocuments.has(row.id),
-                privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
-            })) throw ApiError.notFound('Document');
-          }
+          const scope = await loadDocumentReadScopeIn(tx, actor, [row.id]);
+          if (!decideDocumentRead(scope, row, { userId, isStaff: staff }).allowed) throw ApiError.notFound('Document');
           return documentReceipt(row, acceptedVersionId, true);
         });
         return standardSuccessResponse(existing);

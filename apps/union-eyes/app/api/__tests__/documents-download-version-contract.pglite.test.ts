@@ -21,6 +21,9 @@ const state = vi.hoisted(() => ({
   read: vi.fn(),
   readHook: null as null | ((path: string) => void | Promise<void>),
   transactionDepth: 0,
+  // The case kernel's verdict per document; it is the only authority a case document is decided by here.
+  caseAllow: new Set<string>(),
+  caseDecided: [] as string[],
 }));
 
 vi.mock('@/lib/documents/document-read-lock', () => ({ lockDocumentDownloadIn: async () => undefined })); // Lock admission is exercised by the actual native concurrency suite.
@@ -53,6 +56,16 @@ vi.mock('@/lib/documents/intake-storage', () => ({ blobIntakeStorage: {
   read: async (key: string, max: number) => { const value = state.blobs.get(key); if (!value || value.length > max) throw new Error('Missing or out of bounds'); return Buffer.from(value); },
   remove: async (key: string) => { state.blobs.delete(key); },
 } }));
+vi.mock('@/lib/documents/case-document-read', () => {
+  const decide = (ids: readonly string[]) => {
+    state.caseDecided.push(...ids);
+    return new Map(ids.map((documentId) => [documentId, { effect: state.caseAllow.has(documentId) ? 'allow' : 'deny' }]));
+  };
+  return {
+    caseDocumentReadDecisionsIn: async (_tx: unknown, _actor: unknown, ids: string[]) => decide(ids),
+    caseDocumentReadAllowedIn: async (_tx: unknown, _actor: unknown, documentId: string) => decide([documentId]).get(documentId)?.effect === 'allow',
+  };
+});
 vi.mock('@/lib/services/case-access-service', () => ({
   getEffectiveCaseAccess: async () => ({ isPrimaryOwner: false, canViewCase: false, canViewPrivateDocuments: false, canModifyDocuments: false }),
 }));
@@ -195,6 +208,7 @@ beforeAll(async () => {
     CREATE TABLE grievances (id uuid PRIMARY KEY, organization_id uuid NOT NULL);
     CREATE TABLE claims (id uuid PRIMARY KEY, claim_id uuid NOT NULL UNIQUE, organization_id uuid NOT NULL);
     CREATE TABLE collective_agreements (id uuid PRIMARY KEY, organization_id uuid NOT NULL);
+    CREATE TABLE organization_members (id uuid PRIMARY KEY, organization_id uuid NOT NULL, user_id text NOT NULL, status text NOT NULL, deleted_at timestamptz);
     CREATE TABLE documents (
       id uuid PRIMARY KEY, organization_id uuid NOT NULL, title text, name text NOT NULL, filename text, file_url text,
       blob_path text,sha256 text,checksum text,file_size bigint,size_bytes bigint,content_type text, mime_type text, privacy_label text NOT NULL, uploaded_by text, import_batch_id uuid, metadata jsonb DEFAULT '{}'::jsonb,
@@ -250,7 +264,9 @@ beforeEach(async () => {
     return bytes;
   });
   process.env.EVIDENCE_SEAL_KEY = SYNTHETIC_SEAL_KEY;
-  await pg.exec('TRUNCATE document_transcript_publications,document_transcript_revisions,document_intakes,document_versions, document_links, document_access_grants, documents, document_test_audit_faults, audit_security.audit_logs CASCADE');
+  await pg.exec('TRUNCATE document_transcript_publications,document_transcript_revisions,document_intakes,document_versions, document_links, document_access_grants, documents, document_test_audit_faults, audit_security.audit_logs, organization_members CASCADE');
+  state.caseAllow.clear();
+  state.caseDecided = [];
 });
 
 afterAll(async () => {
@@ -453,12 +469,31 @@ describe('private application byte delivery: exact artifact, current authority a
     expect(await served()).toHaveLength(1);
   });
 
-  it.each(['policy_library', 'template_library', 'collective_agreement', 'member', 'other'])('refuses even the uploader a non-case %s link whose same-tenant target the server has not verified', async linkType => {
-    await versioned(id(186), 'ordinary organization document');
+  it.each(['policy_library', 'template_library', 'collective_agreement', 'other'])('delivers the uploader’s own %s-linked organization document and keeps another member’s private', async linkType => {
+    const { bytes } = await versioned(id(186), 'ordinary organization document');
     await q('INSERT INTO document_links (organization_id,document_id,linked_entity_type,linked_entity_id) VALUES($1,$2,$3,$4)', [ORG_A, id(186), linkType, id(190)]);
-    expect((await getOne(id(186))).status).toBe(403);
-    expect(state.read).not.toHaveBeenCalled();
-    expect(await auditRows()).toHaveLength(0);
+    const response = await readContent(id(186), await issuedUrl(id(186)));
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+    await versioned(id(189), 'another member’s organization document', { uploadedBy: 'someone-else' });
+    await q('INSERT INTO document_links (organization_id,document_id,linked_entity_type,linked_entity_id) VALUES($1,$2,$3,$4)', [ORG_A, id(189), linkType, id(190)]);
+    expect((await getOne(id(189))).status).toBe(403);
+    expect(state.caseDecided).toEqual([]);
+  });
+
+  it('delivers a member-personal document to the member it names and to nobody by a shared label alone', async () => {
+    const { bytes } = await versioned(id(196), 'personal record', { uploadedBy: 'someone-else', label: 'public_internal' });
+    await q('INSERT INTO document_links (organization_id,document_id,linked_entity_type,linked_entity_id) VALUES($1,$2,$3,$4)', [ORG_A, id(196), 'member', id(197)]);
+    expect((await getOne(id(196))).status).toBe(403);
+    await q("INSERT INTO organization_members (id,organization_id,user_id,status) VALUES($1,$2,'someone-else','active')", [id(197), ORG_A]);
+    expect((await getOne(id(196))).status, 'the link names another member').toBe(403);
+    await q("UPDATE organization_members SET user_id=$1 WHERE id=$2", [USER, id(197)]);
+    const url = await issuedUrl(id(196));
+    const response = await readContent(id(196), url);
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+    await q("UPDATE organization_members SET deleted_at=now() WHERE id=$1", [id(197)]);
+    expect((await readContent(id(196), url)).status, 'a removed membership no longer reads its record').toBe(403);
   });
 
   it('delivers the uploader’s document linked to a server-verified same-tenant collective agreement', async () => {
@@ -471,13 +506,18 @@ describe('private application byte delivery: exact artifact, current authority a
     expect(await served()).toHaveLength(1);
   });
 
-  it('does not open a legacy mislabelled case document through non-case scope', async () => {
-    await versioned(id(187), 'case-restricted despite a wrong old link spelling', { label: 'public_internal' });
+  it('decides a legacy mislabelled case document by its case, never through organization scope', async () => {
+    const { bytes } = await versioned(id(187), 'case-restricted despite a wrong old link spelling', { label: 'public_internal' });
     await q('INSERT INTO grievances(id,organization_id) VALUES($1,$2)', [id(191), ORG_A]);
     await q('INSERT INTO document_links (organization_id,document_id,linked_entity_type,linked_entity_id) VALUES($1,$2,$3,$4)', [ORG_A, id(187), 'policy_library', id(191)]);
-    expect((await getOne(id(187))).status).toBe(403);
+    expect((await getOne(id(187))).status, 'the uploader without case authority').toBe(403);
     expect(state.read).not.toHaveBeenCalled();
     expect(await auditRows()).toHaveLength(0);
+    expect(state.caseDecided).toContain(id(187));
+    state.caseAllow.add(id(187));
+    const response = await readContent(id(187), await issuedUrl(id(187)));
+    expect(response.status, 'the kernel authorizes the case').toBe(200);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
   });
 
   it.each(['policy_library', 'template_library', 'collective_agreement', 'member', 'other'])('denies issuance and old-lease byte delivery when a legacy %s link names a claim', async linkType => {

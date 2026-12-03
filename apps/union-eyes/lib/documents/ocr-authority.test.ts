@@ -142,11 +142,13 @@ describe('decideTranscriptAccess — read, write and publish are separate', () =
     expect(decideTranscriptAccess(unlinked, 'u2').canWrite).toBe(false);
   });
 
-  it('never opens a non-case library link without a server-verified organization target, even to its uploader', () => {
+  it('treats a non-case library link as an organization-level document: its uploader works on it, another member does not', () => {
     const library: DocumentAuthorityContext = { documentId: 'd', privacyLabel: 'team_confidential', uploadedBy: 'u1',
       linkedEntityType: 'policy_library', linkedEntityId: 'library-1', linkedCaseId: null, grant: null, kernel: null };
-    expect(decideTranscriptAccess(library, 'u1')).toEqual({canRead: false, canWrite: false, canPublish: false});
+    expect(decideTranscriptAccess(library, 'u1')).toEqual({canRead: true, canWrite: true, canPublish: false});
     expect(decideTranscriptAccess(library, 'u2')).toEqual({canRead: false, canWrite: false, canPublish: false});
+    const personal: DocumentAuthorityContext = { ...library, linkedEntityType: 'member', linkedEntityId: 'membership-1', privacyLabel: 'public_internal' };
+    expect(decideTranscriptAccess(personal, 'u2')).toEqual({canRead: false, canWrite: false, canPublish: false});
   });
 
   it('denies everything for an unknown classification', () => {

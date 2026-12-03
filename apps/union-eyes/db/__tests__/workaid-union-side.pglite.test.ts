@@ -407,7 +407,8 @@ describe('document authorisation is per document, by the consenting member, clas
       ['linked to another case too', await addDoc(f.caseId, { alsoCase: await newCase() })],
       ['linked to a different case', await addDoc(await newCase())],
     ]
-    for (const [name, doc] of refusals) await expect(authorise(f.matterId, doc), name).rejects.toThrow(name==='linked to another case too'?/one unambiguous original link/:/DOCUMENT_NOT_SHAREABLE/)
+    // A document on two cases is a readable case file, but it carries the other matter's information: never shared with counsel.
+    for (const [name, doc] of refusals) await expect(authorise(f.matterId, doc), name).rejects.toThrow(/DOCUMENT_NOT_SHAREABLE/)
     await expect(authorise(f.matterId, newUuid())).rejects.toThrow(/DOCUMENT_NOT_SHAREABLE/)
   })
 

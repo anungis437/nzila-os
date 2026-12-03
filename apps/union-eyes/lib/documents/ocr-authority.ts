@@ -22,7 +22,8 @@ import type { RLSTx } from '@/lib/db/with-rls-context';
 import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
 import { isCaseDocumentLinkType } from './case-link';
 import { allDocumentLinksWellFormed, readDocumentLinks } from './document-links';
-import { resolveDocumentCaseId } from './document-link-authority';
+import { loadDocumentCaseTargets } from './case-document-target';
+import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
 import {
   isDocumentVisibleByPolicy,
   type GovernancePrivacyLabel,
@@ -188,23 +189,26 @@ export async function loadDocumentAuthorityContext(
       .limit(1)
   )[0] ?? null;
 
-  // A case document is decided on exactly one typed case link, as the kernel's document facts require. Several links where one
-  // names a case, or a non-case label that names a case, are ambiguous: the case boundary is kept closed (no kernel verdict), so
-  // the answer never depends on row order and never borrows a looser link.
-  const resolved: Array<{ link: (typeof links)[number]; linkedCaseId: string | null }> = [];
-  for (const link of links) {
-    resolved.push({ link, linkedCaseId: await resolveDocumentCaseId(tx, { organizationId,
-      linkedEntityType: link.linkedEntityType, linkedEntityId: link.linkedEntityId }) });
+  // The case is resolved as the kernel's document facts resolve it: every link that names a case of this tenant, either
+  // spelling or a legacy non-case label. Processing, transcript work and evidence publication act on ONE case: a document on
+  // several cases, or whose case link names no case, keeps the case boundary closed (no kernel verdict).
+  let targets: Array<{ id: string }> | null;
+  try {
+    targets = await loadDocumentCaseTargets(drizzleExecutor(tx), organizationId, documentId);
+  } catch {
+    targets = null;
   }
-  const caseLinked = resolved.filter((candidate) => candidate.linkedCaseId !== null);
+  const caseLink = links.find((link) => isCaseDocumentLinkType(link.linkedEntityType)) ?? null;
   let chosen: { link: (typeof links)[number]; linkedCaseId: string | null; kernel: Awaited<ReturnType<typeof getEffectiveCaseAccess>> | null };
-  if (caseLinked.length === 0) {
-    chosen = { ...resolved[0], kernel: null };
-  } else if (resolved.length === 1 && isCaseDocumentLinkType(resolved[0].link.linkedEntityType)) {
-    // Both case models use their typed links; a primary claim is not an unlinked library document.
-    chosen = { ...resolved[0], kernel: await getEffectiveCaseAccess({ organizationId, grievanceId: resolved[0].linkedCaseId!, userId }) };
+  if (targets === null) {
+    chosen = { link: caseLink ?? links[0], linkedCaseId: (caseLink ?? links[0]).linkedEntityId, kernel: null };
+  } else if (targets.length === 0) {
+    chosen = { link: links[0], linkedCaseId: null, kernel: null };
+  } else if (targets.length === 1) {
+    chosen = { link: caseLink ?? links[0], linkedCaseId: targets[0].id,
+      kernel: await getEffectiveCaseAccess({ organizationId, grievanceId: targets[0].id, userId }) };
   } else {
-    chosen = { ...caseLinked[0], kernel: null };
+    chosen = { link: caseLink ?? links[0], linkedCaseId: targets[0].id, kernel: null };
   }
 
   return {

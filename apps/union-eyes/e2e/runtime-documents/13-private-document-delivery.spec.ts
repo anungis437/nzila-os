@@ -290,7 +290,7 @@ test.describe('private document delivery: authenticate, authorize, bind, read, r
     record('organization-level documents', { uploader: 200, unrelatedMemberConfidential: 403, otherRepresentative: 200 })
   })
 
-  test('a document linked to two cases is decided the same way for every link order: the canonical kernel refuses the ambiguous case link for everyone', async () => {
+  test('a document linked to two cases is read only with authority on both, the same way for every link order, and opens once one representative holds both', async () => {
     const steward = await as(U.stewardPrimary.userId)
     const stewardTwo = await as(U.stewardPrimaryTwo.userId)
     const outsider = await as(U.adminPrimary.userId)
@@ -302,14 +302,22 @@ test.describe('private document delivery: authenticate, authorize, bind, read, r
       [PRIMARY, documents.multi, caseTwo, U.stewardPrimary.userId],
     )
     for (let round = 0; round < 4; round += 1) {
-      // One document, one authoritative case: a second case link is ambiguous and never borrows either case's authority.
-      expect((await issue(steward, documents.multi)).status, 'assigned to the first linked case').toBe(403)
-      expect((await issue(stewardTwo, documents.multi)).status, 'assigned to the second linked case').toBe(403)
+      // The file may carry either case's information: authority on one linked case never borrows the other's.
+      expect((await issue(steward, documents.multi)).status, 'assigned to the first linked case only').toBe(403)
+      expect((await issue(stewardTwo, documents.multi)).status, 'assigned to the second linked case only').toBe(403)
       expect((await issue(outsider, documents.multi)).status, 'holds neither').toBe(403)
       // Reorder the physical rows: the answer must not depend on which link a scan meets first.
       await sql(`UPDATE document_links SET metadata = COALESCE(metadata,'{}'::jsonb) || jsonb_build_object('touch', $2::int) WHERE document_id=$1`, [documents.multi, round])
     }
-    record('multi-case document', { assignedFirst: 403, assignedSecond: 403, neither: 403, repeated: 4 })
+    // The governed resolution: the coordinator assigns one representative to both cases, and that representative reads it.
+    await assign(U.chiefStewardPrimary.userId, caseTwo, U.stewardPrimary.userId)
+    const both = await issue(steward, documents.multi)
+    expect(both.status, 'assigned to both linked cases').toBe(200)
+    expect((await bytesVia(steward, both.url!)).status).toBe(200)
+    expect((await issue(stewardTwo, documents.multi)).status, 'no longer assigned to either').toBe(403)
+    await assign(U.chiefStewardPrimary.userId, caseTwo, U.stewardPrimaryTwo.userId)
+    expect((await bytesVia(steward, both.url!)).status, 'the lease issued under authority on both cases is refused once one is lost').toBe(403)
+    record('multi-case document', { assignedFirstOnly: 403, assignedSecondOnly: 403, neither: 403, repeated: 4, assignedBoth: 200, afterReassignment: 403 })
   })
 
   test('reassignment and mandate revocation: the lease issued before is refused, and the new representative gains access', async () => {

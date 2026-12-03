@@ -311,12 +311,20 @@ describe('classified document access: the case file, the member\'s own submissio
     expect((await read(SCOPED, D.privInternal)).effect).toBe('allow') // privileged access AND an explicit internal-file grant
   })
 
-  it('each retained spelling is typed to its own case model: a claim spelling cannot alias a grievance id, and two spellings of one id are ambiguous', async () => {
+  it('a link spelling names the case the identifier holds: a claim spelling of a grievance id and two spellings of one id are that one case', async () => {
     for (const doc of [D.caseAlias, D.bothAliases]) {
-      const denied = await read(U.member, doc)
-      expect(denied.effect, doc).toBe('deny')
-      expect(codes(denied), doc).toContain('FACTS_CONTRADICTORY')
+      expect((await read(U.member, doc)).effect, doc).toBe('allow')
+      for (const who of [U.member2, U.stranger, U.president]) expect((await read(who, doc)).effect, `${who} ${doc}`).toBe('deny')
     }
+  })
+
+  it('a document on two cases is read only with authority on each of them, never through whichever case admits', async () => {
+    expect((await read(U.member, D.two)).effect).toBe('allow') // the uploader's own submission on both of their cases
+    expect((await read(OWNER, D.internal)).effect).toBe('allow') // the primary owner reads the first case's file
+    const one = await read(OWNER, D.two) // ... but holds no privileged grant on the second, privileged case
+    expect(one.effect).toBe('deny')
+    expect(codes(one)).not.toContain('FACTS_CONTRADICTORY')
+    for (const who of [U.member2, U.stranger]) expect((await read(who, D.two)).effect, who).toBe('deny')
   })
 
   it('a foreign-organization link cannot supply authority for a document in this organization', async () => {
@@ -325,9 +333,8 @@ describe('classified document access: the case file, the member\'s own submissio
     expect(codes(denied)).toContain('NO_SOURCE_OF_AUTHORITY')
   })
 
-  it('missing, ambiguous and mismatched typed case links remain denied with their distinct reasons', async () => {
+  it('an unlinked document and a case link naming no case of the tenant remain denied with their distinct reasons', async () => {
     expect(codes(await read(U.member, D.orphan))).toContain('NO_SOURCE_OF_AUTHORITY')
-    expect(codes(await read(U.member, D.two))).toContain('FACTS_CONTRADICTORY')
     expect(codes(await read(U.member, D.bare))).toContain('FACTS_CONTRADICTORY')
   })
 

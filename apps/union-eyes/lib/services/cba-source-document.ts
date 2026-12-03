@@ -136,7 +136,6 @@ async function referenceIn(
     hasExplicitGrant: false,
     linkedEntityType: links.length ? 'collective_agreement' : null,
     linkedEntityId: links.length ? agreementId : null,
-    verifiedOrganizationTarget: links.length > 0 && allAgreementLinks,
     privacyLabel: version.privacy_label,
     uploadedBy: version.uploaded_by,
     userId: actor.userId,

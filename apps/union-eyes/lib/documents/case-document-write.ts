@@ -16,8 +16,17 @@ export async function resolveDocumentCaseLinkIn(tx: RLSTx, actor: DocumentWriteA
     if (link.linkedEntityType === 'case' || link.linkedEntityType === 'grievance') throw ApiError.badRequest('A case document requires its case identifier.')
     return null
   }
-  if (link.linkedEntityType === 'case' || link.linkedEntityType === 'grievance')
-    return { kind: link.linkedEntityType === 'case' ? 'claim' : 'grievance', id: link.linkedEntityId }
+  if (link.linkedEntityType === 'case' || link.linkedEntityType === 'grievance') {
+    // Both spellings name a case by its public identifier. The spelling chooses the model only where both hold the identifier
+    // (a governed same-id continuation); otherwise the model that holds it is the case, as the read authority resolves it.
+    const spelled: ProcedureCaseKind = link.linkedEntityType === 'case' ? 'claim' : 'grievance'
+    const held = (await drizzleExecutor(tx).query<{ claim: boolean; grievance: boolean }>(`SELECT
+      EXISTS(SELECT FROM public.claims WHERE organization_id=$1::uuid AND claim_id=$2::uuid) AS claim,
+      EXISTS(SELECT FROM public.grievances WHERE organization_id=$1::uuid AND id=$2::uuid) AS grievance`,
+    [actor.organizationId, link.linkedEntityId])).rows[0]
+    const other: ProcedureCaseKind = spelled === 'claim' ? 'grievance' : 'claim'
+    return { kind: held && !held[spelled] && held[other] ? other : spelled, id: link.linkedEntityId }
+  }
   const named = await drizzleExecutor(tx).query<{ present: boolean }>(`SELECT EXISTS(
     SELECT FROM public.claims WHERE organization_id=$1::uuid AND (claim_id=$2::uuid OR id=$2::uuid)
     UNION ALL SELECT FROM public.grievances WHERE organization_id=$1::uuid AND id=$2::uuid

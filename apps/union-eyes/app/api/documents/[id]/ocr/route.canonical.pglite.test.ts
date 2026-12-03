@@ -71,7 +71,11 @@ async function seed(opts: { label?: string; linked?: boolean; linkType?: string;
            VALUES ($1, $2, 'T', 'T', 'f.pdf', 'https://x', 'pdf', 'application/pdf', $3, $4, 'active')`, [DOC, opts.org ?? ORG, opts.label ?? 'team_confidential', UPLOADER]);
   await q(`INSERT INTO document_versions (id, organization_id, document_id, version_no, storage_key, content_hash, uploaded_by)
            VALUES (gen_random_uuid(), $1, $2, 1, $3, $4, $5)`, [opts.org ?? ORG, DOC, KEY, sha(opts.hashOf ?? bytes), UPLOADER]);
-  if (opts.linked) await q(`INSERT INTO document_links (id, organization_id, document_id, linked_entity_type, linked_entity_id, linked_by) VALUES (gen_random_uuid(), $1, $2, $5, $3, $4)`, [ORG, DOC, CASE, UPLOADER, opts.linkType ?? 'grievance']);
+  if (opts.linked) {
+    // The case the link names exists in this organization, in the model the spelling names.
+    await q((opts.linkType ?? 'grievance') === 'case' ? 'INSERT INTO claims (claim_id, organization_id) VALUES ($1, $2)' : 'INSERT INTO grievances (id, organization_id) VALUES ($1, $2)', [CASE, ORG]);
+    await q(`INSERT INTO document_links (id, organization_id, document_id, linked_entity_type, linked_entity_id, linked_by) VALUES (gen_random_uuid(), $1, $2, $5, $3, $4)`, [ORG, DOC, CASE, UPLOADER, opts.linkType ?? 'grievance']);
+  }
 }
 
 async function grant(userId: string, over: { canProcessOcr?: boolean; status?: string; expired?: boolean; revoked?: boolean } = {}) {

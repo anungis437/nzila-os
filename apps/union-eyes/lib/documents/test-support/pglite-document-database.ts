@@ -43,6 +43,13 @@ export async function createDocumentDatabase(): Promise<PGlite> {
     CREATE TRIGGER inject_fault BEFORE INSERT ON audit_security.audit_logs FOR EACH ROW EXECUTE FUNCTION audit_security.refuse_faulted();
   `);
   for (const table of [documents, documentVersions, documentLinks, documentAccessGrants]) await pg.exec(ddl(table));
+  // The case parents and the membership directory a stored link can name (only the columns the document readers use).
+  await pg.exec(`
+    CREATE TABLE claims (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), claim_id uuid NOT NULL UNIQUE, organization_id uuid NOT NULL, metadata jsonb);
+    CREATE TABLE grievances (id uuid PRIMARY KEY, organization_id uuid NOT NULL);
+    CREATE TABLE organization_members (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL, user_id text NOT NULL,
+      status text NOT NULL DEFAULT 'active', deleted_at timestamptz);
+  `);
   await pg.exec('CREATE UNIQUE INDEX idx_document_versions_unique ON document_versions (document_id, version_no)');
   const migration = readFileSync(join(__dirname, '..', '..', '..', 'db', 'migrations-platform', '0022_document_intake_and_transcription.sql'), 'utf8');
   for (const statement of migration.split('--> statement-breakpoint')) if (statement.trim()) await pg.exec(statement);
@@ -55,7 +62,7 @@ export async function createDocumentDatabase(): Promise<PGlite> {
 /** Clears every table between tests. The intake guard refuses deletes by design, so it is switched off only here. */
 export async function resetDocumentDatabase(pg: PGlite): Promise<void> {
   await pg.query('DELETE FROM audit_fault_actions');
-  await pg.exec('TRUNCATE document_transcript_publications, document_transcript_revisions, document_links, document_access_grants, document_versions, documents, audit_security.audit_logs');
+  await pg.exec('TRUNCATE document_transcript_publications, document_transcript_revisions, document_links, document_access_grants, document_versions, documents, audit_security.audit_logs, claims, grievances, organization_members');
   await pg.exec('ALTER TABLE document_intakes DISABLE TRIGGER document_intakes_guard');
   await pg.exec('DELETE FROM document_intakes');
   await pg.exec('ALTER TABLE document_intakes ENABLE TRIGGER document_intakes_guard');

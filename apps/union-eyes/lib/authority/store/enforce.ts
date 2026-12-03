@@ -245,7 +245,9 @@ export async function enforceCaseProjection(
  *   - the union's working or restricted file: `case:read_internal` (representation handlers with an explicit scope);
  *   - third-party restricted information: `case:read_third_party_restricted` (primary handlers, or an explicit named grant);
  *   - privileged material: `case:read_privileged`; counsel-controlled material is not reachable at all.
- * A document with no single, authoritative grievance link has no basis for access.
+ * A document with no authoritative case link has no basis for access. A document attached to several cases may carry
+ * each case's information, so it is read only by a principal the kernel authorizes on EVERY linked case; it never borrows
+ * the authority of whichever case admits.
  */
 export async function enforceDocumentRead(
   exec: SqlExecutor,
@@ -263,28 +265,33 @@ export async function enforceDocumentRead(
   try {
     const doc = await loadDocument(exec, input.organizationId, input.documentId, policy)
     if (!doc) return deny(base, now, { code: 'RESOURCE_FACTS_MISSING', detail: 'document not found in this organization' })
-    if (doc.caseIds.length !== 1) {
-      return deny(base, now, {
-        code: 'NO_SOURCE_OF_AUTHORITY',
-        detail: doc.caseIds.length === 0 ? 'document has no authoritative case link' : 'document links to more than one case',
-      })
+    if (doc.caseIds.length === 0) {
+      return deny(base, now, { code: 'NO_SOURCE_OF_AUTHORITY', detail: 'document has no authoritative case link' })
     }
-    const resource = { type: 'case' as const, id: doc.caseIds[0], organizationId: input.organizationId }
     const classify = (reader: string) =>
       classifyDocument({ uploadedBy: doc.uploadedBy, label: doc.label, containsLegalPrivilege: doc.containsLegalPrivilege || doc.privileged, thirdPartySensitive: doc.thirdPartySensitive }, reader, policy)
-    if (classify(input.principalUserId) === 'member_submission') {
-      const own = await enforceAuthority(
-        exec,
-        deps,
-        { ...base, action: 'case:read_own_submission', resource, documentId: doc.id },
-        { authenticated: input.authenticated },
-      )
-      if (own.effect === 'allow') return own
-    }
-    // Uploader identity is not an access source: for everything else the document is judged as the union's record.
+    // Uploader identity is not an access source: beyond the reader's own submission the document is judged as the union's record.
     const action = actionForClass(classify(''))
-    if (!action) return deny(base, now, { code: 'COUNSEL_CONTROLLED', detail: 'counsel-controlled material is not reachable' })
-    return await enforceAuthority(exec, deps, { ...base, action, resource }, { authenticated: input.authenticated })
+    let decision: Decision | null = null
+    for (const caseId of doc.caseIds) {
+      const resource = { type: 'case' as const, id: caseId, organizationId: input.organizationId }
+      decision = null
+      if (classify(input.principalUserId) === 'member_submission') {
+        const own = await enforceAuthority(
+          exec,
+          deps,
+          { ...base, action: 'case:read_own_submission', resource, documentId: doc.id },
+          { authenticated: input.authenticated },
+        )
+        if (own.effect === 'allow') decision = own
+      }
+      if (!decision) {
+        if (!action) return deny(base, now, { code: 'COUNSEL_CONTROLLED', detail: 'counsel-controlled material is not reachable' })
+        decision = await enforceAuthority(exec, deps, { ...base, action, resource }, { authenticated: input.authenticated })
+      }
+      if (decision.effect !== 'allow') return decision
+    }
+    return decision!
   } catch (error) {
     return deny(base, now, { code: 'FACTS_CONTRADICTORY', detail: `document facts could not be loaded: ${error instanceof Error ? error.message : 'unknown'}` })
   }

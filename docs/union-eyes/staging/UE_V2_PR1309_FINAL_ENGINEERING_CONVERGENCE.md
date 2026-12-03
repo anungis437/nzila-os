@@ -201,6 +201,19 @@ Owner: `team-union-eyes-engineering@nzila.ai`. Future gate: the first upgrade or
 
 Risk retained: rollback, ACL restoration, preservation of history, and idempotency of that upgrade are undemonstrated. No other security requirement is relaxed. The document-upload limit stays 30 per hour. The authority kernel is unchanged. This disposition is the recorded scope for Step 1. It is not a pass and it is not a claim that the transition qualified.
 
+## Document access correction after the base-candidate merge
+
+The merge of this pull request into the base-release candidate (`e97413ca9`) refused some documents for everyone. The correction on `integration/ue-1309-merge` decides every document on all of its stored links through one read decision (`lib/documents/document-read-scope.ts`), used by the repository list and detail, download issuance and the byte route, search, related and precedent documents and AI retrieval.
+
+- Case documents (either link spelling, or a non-case label whose identifier is a case of the tenant) are decided by the canonical kernel. A spelling names the model that holds the identifier; it chooses only where both models hold it. A document on several cases is read only with kernel authority on every linked case. The governed way to open it to one representative is case assignment.
+- Organization library documents (`policy_library`, `template_library`, `collective_agreement`, `other`, unlinked) follow the organization-level rule: representative role, explicit grant, uploader, or `public_internal`.
+- Member-personal documents (`member`) open to the active member the link names, the uploader and an explicit grant holder; never by role or a shared label.
+- `lro_confidential` outside a case opens to its custodian or a named grant; `privileged` and `highly_sensitive` open only to a named grant.
+
+Still refused for everyone, by design: a case link naming no case of the tenant, an admitted case submission whose single original link was changed, and counsel-controlled material. The runtime has no route that issues or removes a document grant or a document link (`document_access_grants` is SELECT-only and `document_links` SELECT/INSERT-only for `union_eyes_runtime`). A governed relink or grant workflow needs a reviewed migration and regenerated V2 artifacts; it is not part of this correction.
+
+Evidence tier: `TARGETED_TESTED` (unit and PGlite suites named in the commit). The private-document browser suite was updated for the two-case rule and has not been rerun on this source.
+
 ## Step 1 decision on this source
 
 These decisions are separate.

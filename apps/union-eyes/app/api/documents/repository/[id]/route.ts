@@ -12,23 +12,15 @@ import {
   documentAccessGrants,
   documentVersions,
 } from '@/db/schema/documents-schema';
-import {
-  isDocumentVisibleByPolicy,
-  normalizeDocumentTitle,
-  toGovernanceLabel,
-} from '@/lib/services/document-governance-service';
+import { normalizeDocumentTitle } from '@/lib/services/document-governance-service';
 import { requireExistingCaseDocumentWriteIn } from '@/lib/documents/case-document-write';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
-import { verifiedAgreementDocumentIdsIn } from '@/lib/documents/agreement-target';
-import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
-import { isCaseDocumentLinkType } from '@/lib/documents/case-link';
 import { getDocumentMutabilityBlockReason } from '@/lib/services/document-retention-guard';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
-import { caseDocumentReadAllowedIn } from '@/lib/documents/case-document-read';
 import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source';
 import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
-import { invalidNonCaseDocumentLinkIds } from '@/lib/documents/case-document-target';
+import { decideDocumentRead, loadDocumentReadScopeIn } from '@/lib/documents/document-read-scope';
 import { loadUploaderNames } from '@/lib/documents/uploader-names';
 import { allDocumentLinksWellFormed, readDocumentLinks, type DocumentLinkFact } from '@/lib/documents/document-links';
 
@@ -47,7 +39,7 @@ export const GET = withApi(
   {
     auth: { required: true, minRole: 'member' },
     entitlement: 'grievance_case_suite',
-    // Two short organization transactions (the document, then its versions); the case decision between them takes its own connection.
+    // Two short organization transactions: the document with its read decision, then its versions.
     openapi: { tags: ['Documents'], summary: 'Read one document of the repository with its versions' },
   },
   async ({ params, organizationId, userId }) => {
@@ -63,7 +55,7 @@ export const GET = withApi(
     }
     const documentId = params.id;
 
-    const { row, explicitGrant, links } = await withRLSContext({ organizationId }, async (tx) => {
+    const { row, explicitGrant, links, scope } = await withRLSContext({ organizationId }, async (tx) => {
       const rowInner = (
         await tx
           .select({
@@ -89,7 +81,7 @@ export const GET = withApi(
       )[0];
 
       if (!rowInner) {
-        return { row: null as typeof rowInner, explicitGrant: null as { id: string } | null, links: [] as ReadonlyArray<DocumentLinkFact> };
+        return { row: null as typeof rowInner, explicitGrant: null as { id: string } | null, links: [] as ReadonlyArray<DocumentLinkFact>, scope: null };
       }
 
       const explicitGrantInner = (
@@ -110,33 +102,19 @@ export const GET = withApi(
           .limit(1)
       )[0];
 
-      const linksInner = await readDocumentLinks(tx, organizationId, rowInner.id);
-      return { row: rowInner, explicitGrant: explicitGrantInner ?? null, links: linksInner };
+      // Decided on every stored link, in this transaction: a case document by the canonical kernel on each linked case,
+      // anything else by the member-personal or organization-level rule.
+      const scopeInner = await loadDocumentReadScopeIn(tx, { organizationId, userId }, [rowInner.id]);
+      return { row: rowInner, explicitGrant: explicitGrantInner ?? null, links: scopeInner.links.get(rowInner.id) ?? [], scope: scopeInner };
     });
 
-    if (!row || !allDocumentLinksWellFormed(links)) {
+    if (!row || !scope || !allDocumentLinksWellFormed(links)) {
       return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
     }
 
-    // Representative-level role: eligibility for organization-level (unlinked) documents only, never case content.
+    // Representative-level role: eligibility for organization-level documents only, never case content.
     const isStaff = await hasMinRole('steward');
-    // A case document is decided by the canonical kernel on its one typed link; several links or a mixed set are refused there.
-    const caseLinked = links.some((link) => isCaseDocumentLinkType(link.linkedEntityType));
-    const nonCaseLinked = links.some((link) => link.linkedEntityId && !isCaseDocumentLinkType(link.linkedEntityType));
-    if (!caseLinked && nonCaseLinked && (await withRLSContext({ organizationId }, tx =>
-      invalidNonCaseDocumentLinkIds(drizzleExecutor(tx), organizationId, [documentId]))).has(documentId))
-      return standardErrorResponse(ErrorCode.FORBIDDEN, 'You do not have access to this document');
-    const agreementDocuments = !caseLinked && links.some((link) => link.linkedEntityType === 'collective_agreement')
-      ? await withRLSContext({ organizationId }, tx => verifiedAgreementDocumentIdsIn(tx, organizationId, [documentId])) : new Set<string>();
-    const allowed = caseLinked ? await withRLSContext({ organizationId }, tx => caseDocumentReadAllowedIn(tx, { organizationId, userId }, documentId))
-      : links.every((link) => isDocumentVisibleByPolicy(toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }), {
-        isOrgMember: true, isPrimaryOwner: false,
-        hasCaseAccess: hasDocumentContextAccess({ isStaff, canViewCase: false, hasExplicitGrant: Boolean(explicitGrant),
-          linkedEntityType: link.linkedEntityType, linkedEntityId: link.linkedEntityId,
-          verifiedOrganizationTarget: agreementDocuments.has(row.id),
-          privacyLabel: row.privacyLabel, uploadedBy: row.uploadedBy, userId }),
-        canViewPrivateDocuments: false, hasExplicitDocumentGrant: Boolean(explicitGrant),
-      }));
+    const allowed = decideDocumentRead(scope, row, { userId, isStaff, hasExplicitGrant: Boolean(explicitGrant) }).allowed;
 
     if (!allowed) {
       return standardErrorResponse(ErrorCode.FORBIDDEN, 'You do not have access to this document');

@@ -10,8 +10,8 @@
  * Source coverage (see docs/union-eyes/convergence for the full matrix):
  *   case          public.grievances, else public.claims (creator, represented member, classification) + ue_authority_resource_relationships
  *                 (governed assignments) + ue_authority_workaid_matters (counsel control)
- *   document      public.documents + public.document_links (both retained case-link spellings, each typed to its own case model;
- *                 exactly one unambiguous link)
+ *   document      public.documents + public.document_links (every link that names a case of the tenant, resolved to the model
+ *                 that holds the identifier; a document on several cases needs authority on each of them)
  *   financial     public.payments (amount, currency) + ue_authority_financial_steps
  *   review        ue_authority_reviews
  *   workaid       ue_authority_workaid_matters (union-side references only)
@@ -19,7 +19,7 @@
  * No authoritative source exists for: case unit/territory, case respondents,
  * member financial records keyed to a principal, or WorkAid counsel content.
  */
-import { loadTypedDocumentCaseTarget } from '@/lib/documents/case-document-target'
+import { loadDocumentCaseTargets } from '@/lib/documents/case-document-target'
 import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source'
 import { createHash } from 'node:crypto'
 import { requireBaseFinancialAuthority } from '@/lib/finance/base-release-boundary'
@@ -223,7 +223,7 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
   if (req.action === 'case:read_own_submission' && isUuid(req.documentId)) {
     const doc = await loadDocument(exec, org, req.documentId, policy)
     facts.requestedDocumentIsPrincipalsOwnSubmission =
-      !!doc && !doc.privileged && doc.uploadedBy === req.principalUserId && doc.caseIds.length === 1 && doc.caseIds[0] === facts.id
+      !!doc && !doc.privileged && doc.uploadedBy === req.principalUserId && doc.caseIds.includes(facts.id)
   }
 
   const relationships: ResourceRelationship[] = []
@@ -279,7 +279,7 @@ export interface DocumentFacts {
   thirdPartySensitive: boolean
   /** documents.privacy_label; null when absent. Anything unrecognised is treated as the union's working file. */
   label: string | null
-  /** Grievance ids this document is linked to. Exactly one is required to derive access. */
+  /** Every case this document is attached to (sorted, distinct). Access requires authority on each of them. */
   caseIds: string[]
 }
 
@@ -301,9 +301,10 @@ export async function loadDocument(
     )
   ).rows[0]
   if (!doc) return null
-  const target = await loadTypedDocumentCaseTarget(exec, organizationId, documentId)
-  const submission = target?.kind === 'claim' ? await loadCaseSubmissionSource(exec, organizationId, documentId) : null
-  if (submission && (submission.caseId !== target?.id || submission.principalUserId !== doc.uploaded_by))
+  const targets = await loadDocumentCaseTargets(exec, organizationId, documentId)
+  const submission = targets.some(target => target.kind === 'claim') ? await loadCaseSubmissionSource(exec, organizationId, documentId) : null
+  // An admitted submission keeps the one case it was admitted to; a second case on it is a provenance contradiction.
+  if (submission && (targets.length !== 1 || submission.caseId !== targets[0].id || submission.principalUserId !== doc.uploaded_by))
     throw new Error('The admitted document creator or typed primary source changed')
   return {
     id: String(doc.id),
@@ -313,7 +314,7 @@ export async function loadDocument(
     containsLegalPrivilege: doc.contains_legal_privilege === true,
     thirdPartySensitive: doc.third_party_sensitive === true,
     label: doc.privacy_label ? String(doc.privacy_label) : null,
-    caseIds: target ? [target.id] : [],
+    caseIds: targets.map(target => target.id),
   }
 }
 
