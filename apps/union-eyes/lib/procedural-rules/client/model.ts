@@ -198,6 +198,13 @@ export function ruleFromForm(
         mutualAgreementRequired: checked(form, p + 'mutual'),
         parentParticipationRequired: checked(form, p + 'parent'),
         maxTotalCalendarDays: text(form, p + 'max') ? Number(text(form, p + 'max')) : null,
+        ...(text(form, p + 'decisionPower')
+          ? {
+              decisionAuthority: { power: text(form, p + 'decisionPower'), sourceInstrument: text(form, p + 'decisionSource') },
+              lateGrantPermitted: checked(form, p + 'lateGrant'),
+              timelyApplicationPreserves: checked(form, p + 'timelyApplication'),
+            }
+          : {}),
       },
       sourceClause: text(form, p + 'clause'),
     }
@@ -254,6 +261,16 @@ export function ruleFromForm(
       transitions,
       requiredDeterminations: lines(text(form, 'determinations')),
       distinctDecisionMakerPerLevel: checked(form, 'distinct'),
+      ...(form.getAll('pauseKinds').length
+        ? {
+            pauseGovernance: {
+              kinds: form.getAll('pauseKinds').map(String),
+              abeyanceAuthority: text(form, 'abeyancePower')
+                ? { power: text(form, 'abeyancePower'), sourceInstrument: text(form, 'abeyanceSource') }
+                : null,
+            },
+          }
+        : {}),
       ...(agreementId
         ? {
             agreementEdition: {
@@ -555,13 +572,20 @@ export function procedureFactFromForm(kind: FactKind, form: FormData) {
       receivedAt: factInstant(form, 'receivedAt'),
       evidenceRef: optional(form, 'evidenceRef'),
     }
-  else if (kind === 'pause')
+  else if (kind === 'pause') {
+    const pauseKind = optional(form, 'pauseKind')
     payload = {
       startDay: text(form, 'startDay'),
       endDay: optional(form, 'endDay'),
       reason: text(form, 'reason'),
       authority: text(form, 'authority'),
+      ...(pauseKind ? { kind: pauseKind } : {}),
+      ...(pauseKind === 'joint_mediation'
+        ? { unionPartyRef: optional(form, 'pauseUnionPartyRef'), employerPartyRef: optional(form, 'pauseEmployerPartyRef') }
+        : {}),
+      ...(pauseKind === 'abeyance' ? { mandateId: optional(form, 'pauseMandateId') } : {}),
     }
+  }
   else if (kind === 'extension') {
     const mode = text(form, 'extensionMode')
     if (!['newDueDay', 'additionalDays'].includes(mode))
@@ -575,6 +599,17 @@ export function procedureFactFromForm(kind: FactKind, form: FormData) {
       parentPartyRef: optional(form, 'parentPartyRef'),
       form: text(form, 'form'),
       clockKey: text(form, 'clockKey'),
+      ...(optional(form, 'applicationDay') ? { applicationDay: optional(form, 'applicationDay') } : {}),
+      ...(optional(form, 'decisionKind')
+        ? {
+            decision: {
+              kind: optional(form, 'decisionKind'),
+              decidedOnDay: text(form, 'decidedOnDay'),
+              permittedLate: checked(form, 'permittedLate'),
+              mandateId: optional(form, 'decisionMandateId'),
+            },
+          }
+        : {}),
       ...(mode === 'newDueDay'
         ? { newDueDay: text(form, 'newDueDay') }
         : {

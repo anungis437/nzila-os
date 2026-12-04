@@ -30,6 +30,7 @@ import {
 import {
   Action,
   Area,
+  Check,
   Field,
   Form,
   Select,
@@ -895,6 +896,14 @@ function FactForm({
               required
               maxLength={200}
             />
+            <Select label={t('Kind of pause (when the procedure governs pauses)', 'Type de suspension (si la procédure les encadre)')} name="pauseKind">
+              <option value="joint_mediation">{t('Joint mediation request', 'Demande conjointe de médiation')}</option>
+              <option value="abeyance">{t('Abeyance granted by an empowered office', 'Mise en suspens accordée par une fonction habilitée')}</option>
+              <option value="other">{t('Other recorded pause', 'Autre suspension consignée')}</option>
+            </Select>
+            <Field label={t('Union party (joint mediation)', 'Partie syndicale (médiation conjointe)')} name="pauseUnionPartyRef" maxLength={200} />
+            <Field label={t('Employer party (joint mediation)', 'Partie patronale (médiation conjointe)')} name="pauseEmployerPartyRef" maxLength={200} />
+            <Field label={t('Empowered mandate id (abeyance)', 'Mandat habilité (mise en suspens)')} name="pauseMandateId" maxLength={36} />
           </>
         )}
         {kind === 'extension' && (
@@ -910,6 +919,18 @@ function FactForm({
               type="date"
               required
             />
+            <Field
+              label={t('Application day (when the procedure decides extensions)', 'Date de la demande (si la procédure tranche les prorogations)')}
+              name="applicationDay"
+              type="date"
+            />
+            <Select label={t('Recorded decision', 'Décision consignée')} name="decisionKind">
+              <option value="granted">{t('Granted', 'Accordée')}</option>
+              <option value="refused">{t('Refused', 'Refusée')}</option>
+            </Select>
+            <Field label={t('Decision calendar day', 'Date civile de la décision')} name="decidedOnDay" type="date" />
+            <Field label={t('Empowered mandate id of the decision-maker', 'Mandat habilité du décideur')} name="decisionMandateId" maxLength={36} />
+            <Check label={t('The decision-maker records that the instrument permits a grant after expiry', 'Le décideur consigne que l’instrument permet un octroi après l’échéance')} name="permittedLate" />
             <Field
               label={t(
                 'Union party reference (if recorded)',

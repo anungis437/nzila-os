@@ -162,6 +162,23 @@ export async function recordProceduralFactIn(tx: RLSTx, actor: GrievanceProcedur
     let check: FactRecordResult['decisionMakerCheck'] = 'not_required';
     let unavailableReason: string | undefined;
 
+    // Empowered procedural decisions (an extension decision, an abeyance) need the same-case institutional mandate the
+    // governing rule set names; the engine then only counts what such a decision recorded.
+    if ((kind === 'extension' && data.decision) || (kind === 'pause' && data.kind === 'abeyance')) {
+      const binding = await currentBinding(tx, actor, grievanceId);
+      const ctx = await selectionContext(tx, actor, binding);
+      const selected = ctx.referenceDay ? selectRuleSet(ctx.ruleSets, ctx.matter, ctx.referenceDay) : null;
+      if (!selected?.ok) throw ApiError.conflict('No single adopted rule set governs this case; an empowered decision cannot be validated.', { code: selected ? selected.exception.code : 'missing_reference_day' });
+      const requirement = kind === 'extension'
+        ? selected.ruleSet.clocks.find((c) => c.key === data.clockKey)?.extension.decisionAuthority
+        : selected.ruleSet.pauseGovernance?.abeyanceAuthority ?? undefined;
+      if (!requirement) throw ApiError.conflict('The governing rule set names no empowered authority for this decision.', { code: 'decision_authority_not_defined' });
+      const mandateId = kind === 'extension' ? (data.decision as { mandateId?: unknown }).mandateId : data.mandateId;
+      // Loaded at the point of use: case-decisions depends on this module.
+      const { requireDecisionMandateIn } = await import('@/lib/representation-workflows/case-decisions');
+      await requireDecisionMandateIn(tx, { userId: actor.userId, organizationId: actor.organizationId }, grievanceId, actor.userId, mandateId, requirement);
+    }
+
     if (kind === 'level_hearing' || kind === 'level_waiver') {
       const binding = await currentBinding(tx, actor, grievanceId);
       const ctx = await selectionContext(tx, actor, binding);

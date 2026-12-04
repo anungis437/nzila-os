@@ -2259,11 +2259,13 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'lib/procedural-rules/__tests__/engine.golden.test.ts; lib/procedural-rules/__tests__/procedural-store.pglite.test.ts; lib/procedural-rules/__tests__/case-source.pglite.test.ts — day counting, versioned rule/calendar lifecycle and case-source binding against PGlite',
       'db/__tests__/procedural-rules.postgres.test.ts; db/__tests__/case-procedure-sources.postgres.test.ts — FORCE RLS tenant isolation and case procedure sources on a disposable native PostgreSQL (skipped without a database URL)',
       'components/procedure/__tests__/rule-administration-console.test.tsx; components/procedure/__tests__/case-procedure-console.test.tsx — controlled-port UI behaviour, not served browser evidence',
+      'lib/procedural-rules/__tests__/procedure-extensions.golden.test.ts — hand-worked: reply and non-response escalation clocks from one presentation, per-level reply clocks, extension application/empowered decision/refusal/late grant/preserved timely application, joint mediation and empowered abeyance pauses, directive and statutory-classification tracks never falling back to the ordinary track; definitions refuse a late grant or abeyance without an authority',
+      'lib/procedural-rules/__tests__/procedural-store.pglite.test.ts — an extension decision or abeyance is recorded only with the same-case mandate the adopted rule names (check wired; kernel mandate logic proven natively in representation tests), refusal writes nothing, an application alone leaves the deadline under review, a grant moves it',
     ],
     targetWave: 0,
     notes:
       'Rule sources, versioned rule sets and holiday calendars with independent review/adoption, and per-case procedural facts, exceptions and ' +
-      'calculation. A calculated deadline is SYSTEM_CALCULATED and still goes through human confirmation; a recalculation never moves a confirmed date. ' +
+      'calculation. Extensions may follow an application/decision model with an empowered decision-maker, late grants only where the adopted rule permits; pauses may be governed (joint mediation by both parties, abeyance by an empowered mandate); separate tracks (directive, statutory classification) are selected by procedure route and never fall back. A calculated deadline is SYSTEM_CALCULATED and still goes through human confirmation; a recalculation never moves a confirmed date. ' +
       'No statutory rule content is adopted by the product for any customer. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {

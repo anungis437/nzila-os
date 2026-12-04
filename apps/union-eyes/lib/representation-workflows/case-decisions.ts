@@ -65,7 +65,7 @@ export function dispositionReviewFor(rows: CaseDecisionRow[], selected: Selected
 }
 
 /** Historical signatories are checked as stored facts, never impersonated as the session actor. */
-async function requireDecisionMandateIn(tx: RLSTx, actor: Actor, caseId: string, principal: string,
+export async function requireDecisionMandateIn(tx: RLSTx, actor: Actor, caseId: string, principal: string,
   mandateId: unknown, requirement: ProcedureAuthorityRequirement) {
   if (typeof mandateId !== 'string') conflict('decision_mandate_required', 'An explicit accepted mandate is required for this decision.')
   const exec = drizzleExecutor(tx)

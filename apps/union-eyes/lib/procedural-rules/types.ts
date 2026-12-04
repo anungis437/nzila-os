@@ -93,6 +93,15 @@ export interface ClockRule {
     /** An affiliated parent body must also be recorded. */
     parentParticipationRequired: boolean;
     maxTotalCalendarDays: number | null;
+    /**
+     * Application/decision model. When set, an extension takes effect only on a recorded decision by the holder of this
+     * institutional mandate power; an application with no decision leaves the deadline under review.
+     */
+    decisionAuthority?: ProcedureAuthorityRequirement;
+    /** The governing instrument lets the empowered decision-maker grant an extension after the deadline expired. */
+    lateGrantPermitted?: boolean;
+    /** An application made before expiry preserves the right to an extension decided after it. */
+    timelyApplicationPreserves?: boolean;
   };
   /** The clause the clock is read from, for the evidence. */
   sourceClause: string;
@@ -105,6 +114,8 @@ export interface StageDefinition {
   /** May this level be eliminated by recorded agreement of both parties? */
   waivable: boolean;
   isFinal: boolean;
+  /** The office the rule set names as deciding at this step (e.g. a directive track's own decision authority). */
+  decisionAuthorityRef?: string;
 }
 
 export interface TransitionDefinition {
@@ -200,6 +211,9 @@ export interface RuleSet {
   distinctDecisionMakerPerLevel: boolean;
   workflow?: ProcedureWorkflow;
   agreementEdition?: AgreementEditionSnapshot;
+  pauseGovernance?: PauseGovernance;
+  /** Agreement appendices and the bargaining groups each governs; applicability must stay within them. */
+  appendixGroups?: Array<{ appendixRef: string; bargainingGroups: string[] }>;
 }
 
 /** One recorded fact that can start a clock. */
@@ -211,13 +225,35 @@ export interface TriggerFact {
   receivedAt?: string | null;
 }
 
+export const PAUSE_KINDS = ['joint_mediation', 'abeyance', 'other'] as const;
+export type PauseKind = (typeof PAUSE_KINDS)[number];
+
 export interface PauseRecord {
   id: string;
   startDay: CalendarDay;
-  /** Inclusive. Null: still paused. */
+  /** Inclusive. Null: still paused; resumption is recorded by replacing the open pause with a closed one. */
   endDay: CalendarDay | null;
   reason: string;
   authority: string;
+  /** A joint mediation request names both parties; an abeyance is granted under an empowered mandate. */
+  kind?: PauseKind;
+  unionPartyRef?: string | null;
+  employerPartyRef?: string | null;
+  mandateId?: string | null;
+}
+
+/** Which pauses the governing rule set admits, and who may grant an abeyance. Absent: any recorded pause (legacy). */
+export interface PauseGovernance {
+  kinds: PauseKind[];
+  abeyanceAuthority: ProcedureAuthorityRequirement | null;
+}
+
+export interface ExtensionDecision {
+  kind: 'granted' | 'refused';
+  decidedOnDay: CalendarDay;
+  /** The decision-maker states that the instrument permits this grant after expiry. */
+  permittedLate?: boolean;
+  mandateId?: string | null;
 }
 
 export interface ExtensionRecord {
@@ -229,6 +265,9 @@ export interface ExtensionRecord {
   form: string;
   newDueDay?: CalendarDay | null;
   additionalDays?: number | null;
+  /** The day the extension was applied for, under the application/decision model. */
+  applicationDay?: CalendarDay | null;
+  decision?: ExtensionDecision | null;
 }
 
 /** What the matter records about itself for rule selection. */
@@ -268,6 +307,10 @@ export type ProceduralExceptionCode =
   | 'extension_after_expiry'
   | 'extension_invalid'
   | 'extension_exceeds_maximum'
+  | 'extension_decision_pending'
+  | 'extension_decision_required'
+  | 'pause_party_missing'
+  | 'pause_authority_required'
   | 'invalid_time_zone';
 
 export interface ProceduralException {

@@ -215,6 +215,20 @@ export function calculateProceduralDeadline(input: ProceduralCalculationInput): 
       pauseIds: relevantPauses.map((p) => p.id),
     });
   }
+  // Pause authority is separate from calculation: the rule set names which pauses stop the clock and who grants an abeyance.
+  const governance = rs.pauseGovernance;
+  if (governance) {
+    for (const p of relevantPauses) {
+      const kind = p.kind ?? 'other';
+      if (!governance.kinds.includes(kind)) return fail('pause_not_permitted', `The governing rule set does not admit a "${kind}" pause.`, { pauseId: p.id, kind });
+      if (kind === 'joint_mediation' && (!p.unionPartyRef || !p.employerPartyRef)) {
+        return fail('pause_party_missing', 'A joint mediation request must record both parties.', { pauseId: p.id });
+      }
+      if (kind === 'abeyance' && (!governance.abeyanceAuthority || !p.mandateId)) {
+        return fail('pause_authority_required', 'An abeyance stops the clock only when granted under the empowered mandate the rule set names.', { pauseId: p.id });
+      }
+    }
+  }
 
   const ctx = { policy: clock.calendar, holidays, pauses: relevantPauses };
   const base = countDays(triggerDay, clock.days, ctx);
@@ -228,16 +242,36 @@ export function calculateProceduralDeadline(input: ProceduralCalculationInput): 
   evidence.trace.baseDueDay = base.dueDay;
 
   let due = base.dueDay;
+  const decided = clock.extension.decisionAuthority !== undefined;
   for (const ext of extensions) {
     if (!clock.extension.permitted) return fail('extension_not_permitted', 'The governing clock does not permit extension.', { extensionId: ext.id });
     if (!isCalendarDay(ext.agreedOnDay)) return fail('extension_invalid', 'The extension has no valid agreement day.', { extensionId: ext.id });
+    if (decided) {
+      // Application/decision model: an application alone extends nothing, and a refusal is recorded but has no effect.
+      if (!ext.decision) {
+        return ext.applicationDay
+          ? fail('extension_decision_pending', 'An extension was applied for and no empowered decision is recorded yet.', { extensionId: ext.id, applicationDay: ext.applicationDay })
+          : fail('extension_decision_required', 'This clock is extended only by a recorded decision of its empowered decision-maker.', { extensionId: ext.id });
+      }
+      if (!ext.decision.mandateId || !isCalendarDay(ext.decision.decidedOnDay)) {
+        return fail('extension_decision_required', 'The extension decision does not record its empowered mandate and day.', { extensionId: ext.id });
+      }
+      if (ext.applicationDay && (!isCalendarDay(ext.applicationDay) || ext.applicationDay > ext.decision.decidedOnDay)) {
+        return fail('extension_invalid', 'An extension cannot be decided before it was applied for.', { extensionId: ext.id });
+      }
+      if (ext.decision.kind === 'refused') continue;
+    }
     const missingParties = [
       !ext.unionPartyRef ? 'union' : null,
       clock.extension.mutualAgreementRequired && !ext.employerPartyRef ? 'employer' : null,
       clock.extension.parentParticipationRequired && !ext.parentPartyRef ? 'affiliated_parent' : null,
     ].filter((v): v is string => v !== null);
     if (missingParties.length > 0) return fail('extension_party_missing', 'The extension does not record every party the rule requires.', { extensionId: ext.id, missingParties });
-    if (ext.agreedOnDay > due) return fail('extension_after_expiry', 'The extension was agreed after the deadline had already passed.', { extensionId: ext.id, dueDay: due });
+    if (ext.agreedOnDay > due) {
+      const preserved = decided && clock.extension.timelyApplicationPreserves === true && !!ext.applicationDay && ext.applicationDay <= due;
+      const lateGrant = decided && clock.extension.lateGrantPermitted === true && ext.decision?.permittedLate === true;
+      if (!preserved && !lateGrant) return fail('extension_after_expiry', 'The extension was agreed after the deadline had already passed.', { extensionId: ext.id, dueDay: due });
+    }
     const hasDay = typeof ext.newDueDay === 'string';
     const hasDays = typeof ext.additionalDays === 'number';
     if (hasDay === hasDays) return fail('extension_invalid', 'An extension names either a new due day or a number of additional days, not both or neither.', { extensionId: ext.id });

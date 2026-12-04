@@ -17,6 +17,9 @@ const state = vi.hoisted(() => ({
   failAuditAction: null as string | null,
   failSchedule: false,
   schedules: [] as Array<{ sourceDeadlineId: string; dueDate: Date }>,
+  /** Accepted same-case mandates for the empowered-decision check (its kernel logic is proven natively elsewhere). */
+  mandates: new Set<string>(),
+  mandateChecks: [] as Array<{ caseId: string; mandateId: unknown; power: string }>,
 }));
 
 vi.mock('@/lib/deadline-engine/reminder-scheduler', () => ({ scheduleGrievanceDeadlineReminders: vi.fn(async (input: { sourceDeadlineId: string; dueDate: Date }) => { if (state.failSchedule) throw new Error('injected scheduler failure'); state.schedules.push(input); }) }));
@@ -39,6 +42,17 @@ vi.mock('@/lib/authority/store/route-adapter', () => ({
     if (denied === 'read') return { effect: 'deny' };
     if (denied === 'action' && input.action !== 'case:read') return { effect: 'deny' };
     return { effect: 'allow' };
+  }),
+}));
+vi.mock('@/lib/representation-workflows/case-decisions', async (original) => ({
+  ...(await original<typeof import('@/lib/representation-workflows/case-decisions')>()),
+  requireDecisionMandateIn: vi.fn(async (_tx: unknown, _actor: unknown, caseId: string, _principal: string, mandateId: unknown, requirement: { power: string }) => {
+    state.mandateChecks.push({ caseId, mandateId, power: requirement.power });
+    if (typeof mandateId !== 'string' || !state.mandates.has(mandateId)) {
+      const { ApiError } = await import('@/lib/api/errors');
+      throw ApiError.forbidden('A current independent, accepted, same-case institutional mandate is required.');
+    }
+    return mandateId;
   }),
 }));
 vi.mock('@/lib/deadline-engine/organization-time-zone', () => ({ loadOrganizationTimeZone: async () => ({ timeZone: 'America/Toronto', source: 'settings' }) }));
@@ -131,6 +145,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   state.deny.clear();
+  state.mandates.clear();
+  state.mandateChecks.length = 0;
   state.audits.length = 0;
   state.failAuditAction = null;
   state.failSchedule = false;
@@ -160,16 +176,16 @@ beforeEach(async () => {
 
 const human = (userId: string) => ({ userId, kind: 'human' as const });
 
-async function adoptedRegimeA(org = ORG_A, over: { status?: 'draft' | 'reviewed' | 'adopted'; workflow?: import('../types').ProcedureWorkflow } = {}) {
+async function adoptedRegimeA(org = ORG_A, over: { status?: 'draft' | 'reviewed' | 'adopted'; workflow?: import('../types').ProcedureWorkflow; ruleSet?: Partial<import('../types').RuleSet> } = {}) {
   const store = await import('../store');
-  const rs = regimeA();
+  const rs = regimeA(over.ruleSet);
   const source = await store.createRuleSource(org, DRAFTER, {
     kind: 'collective_agreement', title: rs.source.title, edition: rs.source.edition, language: 'en', reference: rs.source.reference,
     effectiveFrom: '2026-01-01', effectiveTo: null, supersedesSourceId: null,
   });
   const draft = await store.createRuleSetDraft(org, DRAFTER, {
     ruleKey: rs.key, sourceId: source.id, origin: 'human_authored', applicability: rs.applicability, effectiveFrom: rs.effectiveFrom, effectiveTo: null,
-    definition: { stages: rs.stages, transitions: rs.transitions, clocks: rs.clocks, requiredDeterminations: rs.requiredDeterminations, distinctDecisionMakerPerLevel: rs.distinctDecisionMakerPerLevel, agreementEdition: { agreementId: org === ORG_A ? CBA_A : CBA_B, version: 1, documentHash: AGREEMENT_HASH }, ...(over.workflow ? { workflow: over.workflow } : {}) },
+    definition: { stages: rs.stages, transitions: rs.transitions, clocks: rs.clocks, requiredDeterminations: rs.requiredDeterminations, distinctDecisionMakerPerLevel: rs.distinctDecisionMakerPerLevel, agreementEdition: { agreementId: org === ORG_A ? CBA_A : CBA_B, version: 1, documentHash: AGREEMENT_HASH }, ...(over.workflow ? { workflow: over.workflow } : {}), ...(rs.pauseGovernance ? { pauseGovernance: rs.pauseGovernance } : {}) },
   });
   const calendar = await store.createHolidayCalendarDraft(org, DRAFTER, {
     calendarKey: SYNTHETIC_HOLIDAYS_2027.calendarKey, origin: 'human_authored', sourceReference: SYNTHETIC_HOLIDAYS_2027.sourceReference,
@@ -359,6 +375,50 @@ describe('employer decision-maker per level and level waivers', () => {
     await expect(gp.recordProceduralFact(actorA, G_A, 'level_hearing', { stageKey: 'L2', employerDecisionMakerRef: 'mgr-1' })).rejects.toMatchObject({ code: 'CONFLICT' });
     expect(state.audits.at(-1)).toEqual({ action: 'grievance_procedure.fact.level_hearing', outcome: 'failure' });
     expect(await gp.recordProceduralFact(actorA, G_A, 'level_hearing', { stageKey: 'L2', employerDecisionMakerRef: 'mgr-2' })).toMatchObject({ decisionMakerCheck: 'passed' });
+  });
+
+  it('an empowered extension decision or abeyance needs the same-case mandate the adopted rule set names; an application alone extends nothing', async () => {
+    const gp = await import('../grievance-procedure');
+    const authority = { power: 'procedure.extension.decide', sourceInstrument: 'Synthetic statute s. 7 (invented)' };
+    const base = regimeA();
+    await adoptedRegimeA(ORG_A, { ruleSet: {
+      clocks: base.clocks.map((c) => (c.key === 'reply_l1' ? { ...c, extension: { ...c.extension, decisionAuthority: authority, lateGrantPermitted: true } } : c)),
+      pauseGovernance: { kinds: ['joint_mediation', 'abeyance'], abeyanceAuthority: { power: 'procedure.abeyance.grant', sourceInstrument: 'Synthetic Art. 18.9 (invented)' } },
+    } });
+    await gp.recordProcedureBinding(actorA, G_A, binding);
+    await gp.recordProceduralFact(actorA, G_A, 'trigger', { event: 'presentation', receivedAt: '2027-03-01T15:00:00Z' });
+    const facts = async () => (await pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM grievance_procedural_facts WHERE grievance_id = '${G_A}'`)).rows[0].n
+    const before = await facts();
+    const extension = { agreedOnDay: '2027-03-10', unionPartyRef: 'u', employerPartyRef: 'e', parentPartyRef: null, form: 'written', additionalDays: 5, clockKey: 'reply_l1', applicationDay: '2027-03-09' };
+    // No such mandate: the decision is refused and nothing is written.
+    await expect(gp.recordProceduralFact(actorA, G_A, 'extension', { ...extension, decision: { kind: 'granted', decidedOnDay: '2027-03-10', mandateId: '00000000-0000-4000-8000-0000000000aa' } }))
+      .rejects.toMatchObject({ code: expect.stringMatching(/CONFLICT|FORBIDDEN/) });
+    await expect(gp.recordProceduralFact(actorA, G_A, 'pause', { startDay: '2027-03-03', endDay: '2027-03-05', reason: 'Synthetic', authority: 'x', kind: 'abeyance', mandateId: '00000000-0000-4000-8000-0000000000aa' }))
+      .rejects.toMatchObject({ code: expect.stringMatching(/CONFLICT|FORBIDDEN/) });
+    expect(await facts()).toBe(before);
+    // The application is recorded; it leaves the deadline under review rather than moving it.
+    await gp.recordProceduralFact(actorA, G_A, 'extension', extension);
+    expect(await gp.computeGrievanceDeadline(actorA, G_A, 'reply_l1')).toMatchObject({ status: 'exception', exceptions: [{ code: 'extension_decision_pending' }] });
+    expect(state.mandateChecks).toEqual([
+      { caseId: G_A, mandateId: '00000000-0000-4000-8000-0000000000aa', power: 'procedure.extension.decide' },
+      { caseId: G_A, mandateId: '00000000-0000-4000-8000-0000000000aa', power: 'procedure.abeyance.grant' },
+    ]);
+    // The empowered decision-maker's grant is recorded and moves the deadline by five business days.
+    state.mandates.add('00000000-0000-4000-8000-0000000000bb');
+    await gp.recordProceduralFact(actorA, G_A, 'extension', { ...extension, decision: { kind: 'granted', decidedOnDay: '2027-03-10', mandateId: '00000000-0000-4000-8000-0000000000bb' } });
+    const { rows: [pending] } = await pg.query<{ id: string }>(`SELECT id::text FROM grievance_procedural_facts WHERE grievance_id = '${G_A}' AND fact_kind = 'extension' AND payload->'decision' IS NULL`);
+    await gp.voidProceduralFact(actorA, G_A, pending.id, 'superseded by the decision');
+    expect(await gp.computeGrievanceDeadline(actorA, G_A, 'reply_l1')).toMatchObject({ status: 'computed', dueDay: '2027-03-22' });
+    // A joint mediation request names both parties and needs no mandate.
+    await expect(gp.recordProceduralFact(actorA, G_A, 'pause', { startDay: '2027-03-03', endDay: '2027-03-05', reason: 'Synthetic', authority: 'x', kind: 'joint_mediation', unionPartyRef: 'u', employerPartyRef: 'e' })).resolves.toMatchObject({ factId: expect.any(String) });
+  });
+
+  it('a decision recorded against a rule set that names no empowered authority is refused', async () => {
+    const gp = await import('../grievance-procedure');
+    await adoptedRegimeA();
+    await gp.recordProcedureBinding(actorA, G_A, binding);
+    await expect(gp.recordProceduralFact(actorA, G_A, 'extension', { agreedOnDay: '2027-03-10', unionPartyRef: 'u', employerPartyRef: 'e', parentPartyRef: null, form: 'written', additionalDays: 5, clockKey: 'reply_l1', decision: { kind: 'granted', decidedOnDay: '2027-03-10', mandateId: '00000000-0000-4000-8000-0000000000aa' } }))
+      .rejects.toMatchObject({ code: 'CONFLICT', details: { code: 'decision_authority_not_defined' } });
   });
 
   it('records a hearing but says the check was unavailable when no rule set governs', async () => {

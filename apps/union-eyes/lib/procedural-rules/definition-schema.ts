@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { isCalendarDay } from '@/lib/deadline-engine/deadline-day';
-import { CLOCK_KINDS, DAY_COUNT_MODES, RECEIPT_MODES, RULE_ORIGINS, RULE_SOURCE_KINDS } from './types';
+import { CLOCK_KINDS, DAY_COUNT_MODES, PAUSE_KINDS, RECEIPT_MODES, RULE_ORIGINS, RULE_SOURCE_KINDS } from './types';
 
 const day = z.string().refine(isCalendarDay, 'must be a calendar day (YYYY-MM-DD)');
 const key = z.string().regex(/^[a-z0-9][a-z0-9_./-]{0,119}$/, 'lower-case key: letters, digits, _ . / -');
@@ -66,8 +66,12 @@ const ClockSchema = z
         mutualAgreementRequired: z.boolean(),
         parentParticipationRequired: z.boolean(),
         maxTotalCalendarDays: z.number().int().min(0).max(3650).nullable(),
+        decisionAuthority: z.lazy(() => procedureAuthority).optional(),
+        lateGrantPermitted: z.boolean().optional(),
+        timelyApplicationPreserves: z.boolean().optional(),
       })
-      .strict(),
+      .strict()
+      .refine((e) => (!e.lateGrantPermitted && !e.timelyApplicationPreserves) || e.decisionAuthority !== undefined, 'a late or preserved extension needs an empowered decision authority'),
     sourceClause: z.string().trim().min(1).max(300),
   })
   .strict()
@@ -94,7 +98,7 @@ export const ProcedureAdjudicationSchema = z.object({
 export const RuleDefinitionSchema = z
   .object({
     stages: z
-      .array(z.object({ key: ident, level: z.number().int().min(1).max(20), label, waivable: z.boolean(), isFinal: z.boolean() }).strict())
+      .array(z.object({ key: ident, level: z.number().int().min(1).max(20), label, waivable: z.boolean(), isFinal: z.boolean(), decisionAuthorityRef: label.optional() }).strict())
       .min(1)
       .max(20),
     transitions: z
@@ -116,6 +120,11 @@ export const RuleDefinitionSchema = z
       disposition: ProcedureDispositionSchema.optional(),
       adjudication: ProcedureAdjudicationSchema.optional(),
     }).strict().optional(),
+    pauseGovernance: z.object({
+      kinds: z.array(z.enum(PAUSE_KINDS)).min(1).max(3),
+      abeyanceAuthority: procedureAuthority.nullable(),
+    }).strict().refine((g) => !g.kinds.includes('abeyance') || g.abeyanceAuthority !== null, 'an abeyance needs an empowered authority').optional(),
+    appendixGroups: z.array(z.object({ appendixRef: label, bargainingGroups: z.array(z.string().trim().min(1).max(200)).min(1).max(100) }).strict()).min(1).max(100).optional(),
   })
   .strict()
   .superRefine((d, ctx) => {
@@ -212,9 +221,16 @@ export const FACT_PAYLOAD_SCHEMAS = {
     .strict()
     .refine((t) => Boolean(t.occurredAt || t.sentAt || t.deliveredAt || t.receivedAt), 'a trigger records at least one instant'),
   pause: z
-    .object({ startDay: day, endDay: day.nullable(), reason: z.string().trim().min(1).max(500), authority: ref })
+    .object({
+      startDay: day, endDay: day.nullable(), reason: z.string().trim().min(1).max(500), authority: ref,
+      kind: z.enum(PAUSE_KINDS).optional(),
+      unionPartyRef: ref.nullable().optional(), employerPartyRef: ref.nullable().optional(),
+      mandateId: z.string().uuid().nullable().optional(),
+    })
     .strict()
-    .refine((p) => p.endDay === null || p.endDay >= p.startDay, 'a pause cannot end before it starts'),
+    .refine((p) => p.endDay === null || p.endDay >= p.startDay, 'a pause cannot end before it starts')
+    .refine((p) => p.kind !== 'joint_mediation' || (p.unionPartyRef && p.employerPartyRef), 'a joint mediation request names both parties')
+    .refine((p) => p.kind !== 'abeyance' || p.mandateId, 'an abeyance names the empowered mandate that grants it'),
   extension: z
     .object({
       agreedOnDay: day,
@@ -225,6 +241,13 @@ export const FACT_PAYLOAD_SCHEMAS = {
       newDueDay: day.nullable().optional(),
       additionalDays: z.number().int().positive().max(365).nullable().optional(),
       clockKey: ident,
+      applicationDay: day.nullable().optional(),
+      decision: z.object({
+        kind: z.enum(['granted', 'refused']),
+        decidedOnDay: day,
+        permittedLate: z.boolean().optional(),
+        mandateId: z.string().uuid().nullable().optional(),
+      }).strict().nullable().optional(),
     })
     .strict(),
   level_hearing: z.object({ stageKey: ident, employerDecisionMakerRef: ref, heardOnDay: day.nullable().optional() }).strict(),

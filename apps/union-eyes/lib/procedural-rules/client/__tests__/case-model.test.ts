@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   procedureCaseUrl,
   procedureFactFromForm,
@@ -67,4 +67,16 @@ it('requires typed server permissions on a private procedure answer', () => {
     CaseProcedureView.safeParse({ binding: null, facts: [], exceptions: [], deadlines: [] })
       .success,
   ).toBe(false)
+})
+
+describe('empowered procedural facts from the console form', () => {
+  it('builds an extension decision and a governed pause, and refuses an abeyance without its mandate', async () => {
+    const { procedureFactFromForm } = await import('../model')
+    const form = (entries: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(entries)) f.set(k, v); return f }
+    const ext = procedureFactFromForm('extension', form({ extensionMode: 'additionalDays', additionalDays: '5', agreedOnDay: '2027-03-10', form: 'written', clockKey: 'reply_l1', unionPartyRef: 'u', employerPartyRef: 'e', applicationDay: '2027-03-09', decisionKind: 'granted', decidedOnDay: '2027-03-10', decisionMandateId: '00000000-0000-4000-8000-0000000000aa', permittedLate: 'on' }))
+    expect(ext.payload).toMatchObject({ applicationDay: '2027-03-09', decision: { kind: 'granted', decidedOnDay: '2027-03-10', permittedLate: true, mandateId: '00000000-0000-4000-8000-0000000000aa' } })
+    const pause = procedureFactFromForm('pause', form({ startDay: '2027-03-03', reason: 'Synthetic', authority: 'x', pauseKind: 'joint_mediation', pauseUnionPartyRef: 'u', pauseEmployerPartyRef: 'e' }))
+    expect(pause.payload).toMatchObject({ kind: 'joint_mediation', unionPartyRef: 'u', employerPartyRef: 'e' })
+    expect(() => procedureFactFromForm('pause', form({ startDay: '2027-03-03', reason: 'Synthetic', authority: 'x', pauseKind: 'abeyance' }))).toThrow()
+  })
 })

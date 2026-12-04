@@ -819,6 +819,35 @@ function RuleBuilder({
         name="distinct"
         checked={initial?.distinctDecisionMakerPerLevel}
       />
+      <fieldset className="space-y-1">
+        <legend className="text-sm">
+          {t(
+            'Pauses this procedure admits (none ticked: any recorded pause, reviewed by a person)',
+            'Suspensions admises par cette procédure (aucune cochée : toute suspension consignée, examinée par une personne)',
+          )}
+        </legend>
+        {(['joint_mediation', 'abeyance', 'other'] as const).map((kind) => (
+          <Check
+            key={kind}
+            label={kind === 'joint_mediation' ? t('Joint mediation request', 'Demande conjointe de médiation') : kind === 'abeyance' ? t('Abeyance granted by an empowered office', 'Mise en suspens accordée par une fonction habilitée') : t('Other recorded pause', 'Autre suspension consignée')}
+            name="pauseKinds"
+            value={kind}
+            checked={initial?.pauseGovernance?.kinds.includes(kind)}
+          />
+        ))}
+      </fieldset>
+      <Field
+        label={t('Mandate power that grants an abeyance', 'Pouvoir du mandat qui accorde une mise en suspens')}
+        name="abeyancePower"
+        maxLength={120}
+        value={initial?.pauseGovernance?.abeyanceAuthority?.power ?? ''}
+      />
+      <Field
+        label={t('Source instrument of that power', 'Instrument source de ce pouvoir')}
+        name="abeyanceSource"
+        maxLength={500}
+        value={initial?.pauseGovernance?.abeyanceAuthority?.sourceInstrument ?? ''}
+      />
       <h3 className="font-semibold">
         {t('Ordered procedure stages', 'Étapes ordonnées de la procédure')}
       </h3>
@@ -1038,6 +1067,31 @@ function RuleBuilder({
               min={0}
               max={3650}
               value={clock?.extension.maxTotalCalendarDays ?? ''}
+            />
+            <Field
+              label={t(
+                'Mandate power of the empowered extension decision-maker (blank: extensions by agreement only)',
+                'Pouvoir du mandat du décideur habilité des prorogations (vide : prorogations par accord seulement)',
+              )}
+              name={p + 'decisionPower'}
+              maxLength={120}
+              value={clock?.extension.decisionAuthority?.power ?? ''}
+            />
+            <Field
+              label={t('Source instrument of that power', 'Instrument source de ce pouvoir')}
+              name={p + 'decisionSource'}
+              maxLength={500}
+              value={clock?.extension.decisionAuthority?.sourceInstrument ?? ''}
+            />
+            <Check
+              label={t('The instrument permits a grant after expiry', 'L’instrument permet un octroi après l’échéance')}
+              name={p + 'lateGrant'}
+              checked={clock?.extension.lateGrantPermitted}
+            />
+            <Check
+              label={t('An application made before expiry preserves a later decision', 'Une demande présentée avant l’échéance préserve une décision ultérieure')}
+              name={p + 'timelyApplication'}
+              checked={clock?.extension.timelyApplicationPreserves}
             />
             <Field
               label={t('Exact source clause for this clock', 'Clause source exacte de ce délai')}
