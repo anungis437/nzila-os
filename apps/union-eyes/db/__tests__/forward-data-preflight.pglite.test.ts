@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import {
-  forwardDataCompatibilityProbes, runForwardDataCompatibilityProbes, assertForwardDataCompatible,
+  forwardDataCompatibilityProbes, runForwardDataCompatibilityProbes, assertForwardDataCompatible, countForwardDataViolations,
 } from '../../../../tooling/scripts/lib/ue-v2-forward-data-preflight'
 
 // The restored platform 0048/0050/0058 rules, in the form pg_dump emits them for the forward bundle.
@@ -23,9 +23,13 @@ const hash = (c: string) => c.repeat(64)
 
 let pg: PGlite
 const client = { query: async (sql: string) => ({ rows: (await pg.query<Record<string, unknown>>(sql)).rows }) }
-const tables = async () => (await pg.query<{ schema: string; table: string; owner: string; force: boolean }>(`SELECT n.nspname AS schema,c.relname AS table,'uev2admin' AS owner,c.relforcerowsecurity AS force
-  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'`)).rows
-const assess = async () => runForwardDataCompatibilityProbes(client, await forwardDataCompatibilityProbes(bundle), await tables())
+// The executor counts inside its own locked transaction, which is always refused or committed by its caller.
+const assess = async () => {
+  await pg.exec('BEGIN')
+  try { return await runForwardDataCompatibilityProbes(client, await forwardDataCompatibilityProbes(bundle)) }
+  finally { await pg.exec('ROLLBACK') }
+}
+const forced = async () => (await pg.query<{ force: boolean }>(`SELECT relforcerowsecurity AS force FROM pg_class WHERE relname='scim_configurations'`)).rows[0].force
 
 beforeAll(async () => {
   pg = new PGlite()
@@ -35,10 +39,18 @@ beforeAll(async () => {
     CREATE TABLE scim_configurations(id serial PRIMARY KEY, organization_id uuid NOT NULL, token_hash varchar(128));
     CREATE TABLE satisfaction_surveys(id serial PRIMARY KEY, is_anonymous boolean, status text, member_id text, claim_id uuid);
     CREATE TABLE pilot_fixture_rows(id serial PRIMARY KEY, organization_id uuid NOT NULL, resource_type varchar(40) NOT NULL, resource_id uuid NOT NULL, fixture_source text);
-    -- A forced policy that hides every row must not hide a violation from the preflight.
+    -- A forced policy that hides every row from its own non-superuser owner must not hide a violation.
+    CREATE ROLE ue_v2_owner NOLOGIN;
+    ALTER TABLE scim_configurations OWNER TO ue_v2_owner;
     ALTER TABLE scim_configurations ENABLE ROW LEVEL SECURITY;
     ALTER TABLE scim_configurations FORCE ROW LEVEL SECURITY;
     CREATE POLICY hide_all ON scim_configurations USING (false);
+    -- A rule whose two tables have owners that cannot read each other.
+    CREATE ROLE ue_retained_owner NOLOGIN;
+    CREATE TABLE retained_parents(id uuid PRIMARY KEY);
+    ALTER TABLE retained_parents OWNER TO ue_retained_owner;
+    CREATE TABLE owner_children(id serial PRIMARY KEY, parent_id uuid);
+    ALTER TABLE owner_children OWNER TO ue_v2_owner;
     INSERT INTO organizations VALUES ('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');
   `)
 })
@@ -68,7 +80,7 @@ describe('forward upgrade data compatibility preflight', () => {
     const findings = await assess()
     expect(findings.every(f => f.violatingRows === 0)).toBe(true)
     expect(() => assertForwardDataCompatible(findings)).not.toThrow()
-    expect((await pg.query<{ force: boolean }>(`SELECT relforcerowsecurity AS force FROM pg_class WHERE relname='scim_configurations'`)).rows[0].force).toBe(true)
+    expect(await forced()).toBe(true)
   })
 
   it('counts each incompatible family without revealing a value and refuses the upgrade', async () => {
@@ -94,7 +106,7 @@ describe('forward upgrade data compatibility preflight', () => {
     expect(message).toMatch(/^UE_UPGRADE_DATA_INCOMPATIBLE:/)
     expect(message).not.toMatch(/plain-secret-token|ldap|invoice|m3|33333333/)
     expect(JSON.parse(message.slice('UE_UPGRADE_DATA_INCOMPATIBLE:'.length))).toHaveLength(7)
-    expect((await pg.query<{ force: boolean }>(`SELECT relforcerowsecurity AS force FROM pg_class WHERE relname='scim_configurations'`)).rows[0].force).toBe(true)
+    expect(await forced()).toBe(true)
   })
 
   it('agrees with PostgreSQL: each counted rule really fails, and a rule counted clean really applies', async () => {
@@ -112,9 +124,18 @@ describe('forward upgrade data compatibility preflight', () => {
     await pg.exec('ROLLBACK')
   })
 
-  it('refuses a probe on a table the caller has not locked and a key shape it cannot count faithfully', async () => {
-    const probes = await forwardDataCompatibilityProbes(bundle)
-    await expect(runForwardDataCompatibilityProbes(client, probes, [])).rejects.toThrow('UE_UPGRADE_DATA_PREFLIGHT_TABLE_UNLOCKED')
+  it('hands a rule no single owner can read back to PostgreSQL validation, and refuses unfaithful key shapes', async () => {
+    const [probe] = await forwardDataCompatibilityProbes({
+      before: [{ kind: 'relation', id: 'public.owner_children' }, { kind: 'relation', id: 'public.retained_parents' }],
+      statements: [{ phase: 'fk constraint', object: 'public.owner_children.owner_children_parent_fk', sql: 'ALTER TABLE ONLY public.owner_children\n    ADD CONSTRAINT owner_children_parent_fk FOREIGN KEY (parent_id) REFERENCES public.retained_parents(id);' }],
+    })
+    expect(probe.relations).toEqual(['public.owner_children', 'public.retained_parents'])
+    await pg.exec('BEGIN')
+    try {
+      expect(await countForwardDataViolations(client, probe)).toBe('UNCOUNTABLE')
+      // The savepoint kept the transaction usable.
+      expect((await pg.query<{ n: number }>('SELECT 1 AS n')).rows).toEqual([{ n: 1 }])
+    } finally { await pg.exec('ROLLBACK') }
     await expect(forwardDataCompatibilityProbes({ before: bundle.before, statements: [
       { phase: 'index', object: 'public.x', sql: 'CREATE UNIQUE INDEX x ON public.scim_configurations USING btree (token_hash text_pattern_ops);' },
     ] })).rejects.toThrow('UE_UPGRADE_DATA_PREFLIGHT_INDEX_KEY_REFUSED')

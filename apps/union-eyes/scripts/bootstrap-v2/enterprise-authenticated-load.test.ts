@@ -161,7 +161,7 @@ describe('real route workload contracts', () => {
     const database = new PGlite()
     try {
       await database.exec(`CREATE TABLE claims (claim_id uuid,organization_id uuid,member_id text);
-        CREATE TABLE audit_logs (organization_id uuid,resource_id uuid,user_id text,action text,
+        CREATE TABLE audit_logs (organization_id uuid,resource_id varchar(255),user_id varchar(255),action text,
           resource_type text,content_hash text,details jsonb);`)
       await database.query('INSERT INTO claims VALUES ($1,$2,$3)', [person.caseId, person.organizationId, person.userId])
       const audit = { route: '/api/cases/intake', event: 'CASE_INTAKE_SUBMITTED' }

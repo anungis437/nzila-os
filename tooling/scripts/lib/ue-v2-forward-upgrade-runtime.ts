@@ -26,7 +26,7 @@ import {
   type UpgradeStatement,
 } from './ue-v2-forward-upgrade'
 import { parseSql } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
-import { forwardDataCompatibilityProbes, runForwardDataCompatibilityProbes, assertForwardDataCompatible } from './ue-v2-forward-data-preflight'
+import { forwardDataCompatibilityProbes, countForwardDataViolations, assertForwardDataCompatible, type ForwardDataFinding, type ForwardDataProbe } from './ue-v2-forward-data-preflight'
 
 export interface ForwardUpgradeBundle {
   version: 1
@@ -624,9 +624,11 @@ export async function executeForwardUpgrade(
   const originalRows = await fingerprintRows(client, tables)
   const originalSequences = await fingerprintSequences(client)
   // Every validating rule this bundle adds to an existing table is counted
-  // against the retained rows before any DDL; a non-zero count refuses here.
-  const dataCompatibility = await runForwardDataCompatibilityProbes(client, await forwardDataCompatibilityProbes(bundle), tables)
-  assertForwardDataCompatible(dataCompatibility)
+  // against the retained rows immediately before its statement (see the loop).
+  const probesByStatement = new Map<number, ForwardDataProbe[]>()
+  for (const probe of await forwardDataCompatibilityProbes(bundle))
+    probesByStatement.set(probe.statementIndex, [...(probesByStatement.get(probe.statementIndex) ?? []), probe])
+  const dataCompatibility: ForwardDataFinding[] = []
   await client.query('RESET ROLE')
   const oldRoles = new Map(before.filter((o) => o.kind === 'role').map((o) => [o.id, o]))
   for (const role of bundle.target.filter((o) => o.kind === 'role')) {
@@ -711,17 +713,57 @@ export async function executeForwardUpgrade(
       retainedOwner || bundle.target.some((o) => o.kind === 'role' && o.id === role),
       'UE_UPGRADE_EXECUTOR_ROLE_REFUSED',
     )
-    await client.query(`SET LOCAL ROLE ${q(role)}`)
-    try {
-      await client.query(executableStatement.sql)
-    } catch (error) {
-      const code = (error as { code?: string }).code
-      throw new Error(
-        `UE_UPGRADE_STATEMENT_FAILED:${index}:${statement.phase}:${statement.object}:${code ?? 'UNKNOWN'}`,
-      )
+    let refused = false,
+      validated = false
+    for (const probe of probesByStatement.get(index) ?? []) {
+      const counted = await countForwardDataViolations(client, probe)
+      let violatingRows = counted === 'UNCOUNTABLE' ? null : counted
+      if (counted === 'UNCOUNTABLE' && !validated) {
+        // No single owner may read every table of this rule: PostgreSQL's own
+        // validation decides, as the statement's own role, under a savepoint.
+        await client.query(`SET LOCAL ROLE ${q(role)}`)
+        await client.query('SAVEPOINT ue_forward_data_validation')
+        try {
+          await client.query(executableStatement.sql)
+          await client.query('RELEASE SAVEPOINT ue_forward_data_validation')
+          validated = true
+          violatingRows = 0
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT ue_forward_data_validation')
+          await client.query('RELEASE SAVEPOINT ue_forward_data_validation')
+          const code = (error as { code?: string }).code
+          if (!['23502', '23503', '23505', '23514'].includes(code ?? ''))
+            throw new Error(`UE_UPGRADE_STATEMENT_FAILED:${index}:${statement.phase}:${statement.object}:${code ?? 'UNKNOWN'}`)
+        }
+      } else if (counted === 'UNCOUNTABLE') violatingRows = 0
+      dataCompatibility.push({ object: probe.object, rule: probe.rule, table: probe.table, violatingRows })
+      if (violatingRows !== 0) refused = true
+    }
+    const incompatible = dataCompatibility.some(finding => finding.violatingRows !== 0)
+    // An incompatible rule is never applied. Later statements still run so that
+    // every incompatibility is classified; the transaction is refused below.
+    if (refused) continue
+    if (!validated) {
+      await client.query(`SET LOCAL ROLE ${q(role)}`)
+      if (incompatible) await client.query('SAVEPOINT ue_forward_after_incompatibility')
+      try {
+        await client.query(executableStatement.sql)
+        if (incompatible) await client.query('RELEASE SAVEPOINT ue_forward_after_incompatibility')
+      } catch (error) {
+        const code = (error as { code?: string }).code
+        if (!incompatible)
+          throw new Error(
+            `UE_UPGRADE_STATEMENT_FAILED:${index}:${statement.phase}:${statement.object}:${code ?? 'UNKNOWN'}`,
+          )
+        // Depends on a refused rule; the refused transaction is rolled back anyway.
+        await client.query('ROLLBACK TO SAVEPOINT ue_forward_after_incompatibility')
+        await client.query('RELEASE SAVEPOINT ue_forward_after_incompatibility')
+        continue
+      }
     }
     await options.afterStatement?.(index)
   }
+  assertForwardDataCompatible(dataCompatibility)
   await client.query('SET LOCAL ROLE ue_v2_owner')
   const finalRows = await fingerprintRows(client, tables)
   const finalSequences = await fingerprintSequences(client)

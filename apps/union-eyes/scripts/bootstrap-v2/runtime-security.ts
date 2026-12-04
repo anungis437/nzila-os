@@ -418,6 +418,10 @@ export async function* iterateRuntimeSecurityReports(
       current_usage: 0,
     },
     contract_covered_orgs: { role: 'local', deactivated_at: null },
+    // Platform 0048 and 0058 integrity rules restored in the canonical schema: a provider is SAML or OIDC, and a pilot
+    // ledger row names only a fixture grievance, member or (self-naming) organization.
+    sso_providers: { provider_type: 'oidc' },
+    pilot_fixture_rows: { resource_type: 'grievance' },
     // Valid shapes under the tables' own CHECK constraints (no constraint is relaxed).
     // Provisioning keys are the lower-cased identity, never an unrelated synthetic scalar.
     scim_provisioned_users: { user_name: 'Fixture.Scim@example.invalid', user_name_key: 'fixture.scim@example.invalid' },

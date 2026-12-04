@@ -85,7 +85,7 @@ export async function observeEnterpriseIntakePersistence(
      SELECT e."claimId"::text AS "claimId",c.organization_id::text AS "organizationId",
        c.member_id AS "memberId",EXISTS (
          SELECT 1 FROM public.audit_logs a WHERE a.organization_id=e."organizationId"
-           AND a.resource_id=e."claimId" AND a.user_id=e."userId" AND a.action='claim.create'
+           AND a.resource_id=e."claimId"::text AND a.user_id=e."userId" AND a.action='claim.create'
            AND a.resource_type='claims' AND a.content_hash ~ '^[0-9a-f]{64}$'
            AND a.details->>'outcome' IS DISTINCT FROM 'failure'
            AND a.details->>'route'='/api/cases/intake'

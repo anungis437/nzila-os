@@ -1,11 +1,12 @@
 /** Value-free data compatibility preflight for the bounded V2 forward upgrade.
  *
  * A forward bundle may add a validating rule (CHECK, UNIQUE/PRIMARY KEY, FOREIGN
- * KEY or unique index) to a table that already holds rows. Every such rule is
- * classified here before any DDL runs: each probe counts the existing rows the
- * rule would reject and returns only that count, never a value. The executor
- * refuses the whole upgrade with UE_UPGRADE_DATA_INCOMPATIBLE when any count is
- * non-zero, inside the same locked transaction, so nothing is changed.
+ * KEY or unique index) to a table that already holds rows. The executor counts,
+ * immediately before each such statement, the retained rows the rule would
+ * reject and records only that count, never a value. Any incompatible rule is
+ * skipped, the remaining statements continue so every incompatibility is
+ * classified, and the whole locked transaction is then refused with
+ * UE_UPGRADE_DATA_INCOMPATIBLE, so nothing is committed.
  */
 import assert from 'node:assert/strict'
 import { parseSql, type ParseNode } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
@@ -26,7 +27,8 @@ export interface ForwardDataFinding {
   object: string
   rule: ForwardDataRule
   table: string
-  violatingRows: number
+  /** null: PostgreSQL's own validation refused the rule, but no single owner could count the rows. */
+  violatingRows: number | null
 }
 
 export const FORWARD_DATA_REMEDIATION: Readonly<Record<ForwardDataRule, string>> = Object.freeze({
@@ -168,51 +170,58 @@ export async function forwardDataCompatibilityProbes(
   return probes
 }
 
-/** Runs the probes as each table's owner. The caller must hold ACCESS EXCLUSIVE
- * locks on every table in its transaction; FORCE RLS is lifted only for the
- * count and restored before the next probe, exactly as the row fingerprint does. */
-export async function runForwardDataCompatibilityProbes(
-  client: { query: (sql: string) => Promise<{ rows: Record<string, unknown>[] }> },
-  probes: readonly ForwardDataProbe[],
-  tables: readonly { schema: string; table: string; owner: string; force: boolean }[],
-): Promise<ForwardDataFinding[]> {
-  const byName = new Map(tables.map(t => [`${t.schema}.${t.table}`, t]))
+type ProbeClient = { query: (sql: string) => Promise<{ rows: Record<string, unknown>[] }> }
+
+/** Counts one probe inside a savepoint, reading each involved table as its live owner with FORCE RLS lifted only for
+ * the count (the caller holds ACCESS EXCLUSIVE locks, so no other session observes it). Returns UNCOUNTABLE when no
+ * single owner may read every involved table; the caller then lets PostgreSQL's own validation decide. The caller
+ * restores its own role afterwards. */
+export async function countForwardDataViolations(client: ProbeClient, probe: ForwardDataProbe): Promise<number | 'UNCOUNTABLE'> {
+  const live = (await client.query(`SELECT n.nspname||'.'||c.relname AS name,pg_catalog.pg_get_userbyid(c.relowner) AS owner,c.relforcerowsecurity AS force
+    FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname||'.'||c.relname IN (${[...new Set(probe.relations)].map(name => (qrel(name), `'${name}'`)).join(',')})`)).rows
+  assert.equal(live.length, new Set(probe.relations).size, `UE_UPGRADE_DATA_PREFLIGHT_TABLE_MISSING:${probe.table}`)
+  const owners = new Map(live.map(row => [String(row.name), String(row.owner)]))
+  const as = (owner: string) => client.query(`SET LOCAL ROLE ${q(owner)}`)
+  await client.query('SAVEPOINT ue_forward_data_probe')
+  try {
+    // A forced policy would hide rows from the owner and under-count.
+    for (const row of live) if (row.force === true) {
+      await as(String(row.owner))
+      await client.query(`ALTER TABLE ${qrel(String(row.name))} NO FORCE ROW LEVEL SECURITY`)
+    }
+    await as(owners.get(probe.table)!)
+    const rows = (await client.query(probe.sql)).rows
+    assert.equal(rows.length, 1, 'UE_UPGRADE_DATA_PREFLIGHT_COUNT_MISSING')
+    const violating = Number(rows[0].violating)
+    assert(Number.isSafeInteger(violating) && violating >= 0, 'UE_UPGRADE_DATA_PREFLIGHT_COUNT_MISSING')
+    for (const row of live) if (row.force === true) {
+      await as(String(row.owner))
+      await client.query(`ALTER TABLE ${qrel(String(row.name))} FORCE ROW LEVEL SECURITY`)
+    }
+    await client.query('RELEASE SAVEPOINT ue_forward_data_probe')
+    return violating
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT ue_forward_data_probe')
+    await client.query('RELEASE SAVEPOINT ue_forward_data_probe')
+    const code = (error as { code?: string }).code
+    if (code === '42501') return 'UNCOUNTABLE'
+    throw new Error(`UE_UPGRADE_DATA_PREFLIGHT_FAILED:${probe.object}:${code ?? 'UNKNOWN'}`)
+  }
+}
+
+/** Standalone, in an explicit transaction the caller rolls back: every probe against the current schema. */
+export async function runForwardDataCompatibilityProbes(client: ProbeClient, probes: readonly ForwardDataProbe[]): Promise<ForwardDataFinding[]> {
   const findings: ForwardDataFinding[] = []
   for (const probe of probes) {
-    const involved = [...new Set(probe.relations)].map(name => {
-      const live = byName.get(name)
-      assert(live, `UE_UPGRADE_DATA_PREFLIGHT_TABLE_UNLOCKED:${name}`)
-      return live
-    })
-    const as = (owner: string) => client.query(owner === 'uev2admin' ? 'RESET ROLE' : 'SET LOCAL ROLE ue_v2_owner')
-    const lifted: typeof involved = []
-    let violatingRows: number
-    try {
-      // A forced policy would hide rows from the owner and under-count, so each
-      // table's own owner lifts FORCE for this locked, uncommitted read only.
-      for (const live of involved) if (live.force) {
-        await as(live.owner)
-        await client.query(`ALTER TABLE ${qrel(`${live.schema}.${live.table}`)} NO FORCE ROW LEVEL SECURITY`)
-        lifted.push(live)
-      }
-      await as(involved[0].owner)
-      const rows = (await client.query(probe.sql)).rows
-      assert.equal(rows.length, 1, 'UE_UPGRADE_DATA_PREFLIGHT_COUNT_MISSING')
-      violatingRows = Number(rows[0].violating)
-      assert(Number.isSafeInteger(violatingRows) && violatingRows >= 0, 'UE_UPGRADE_DATA_PREFLIGHT_COUNT_MISSING')
-    } finally {
-      for (const live of lifted) {
-        await as(live.owner)
-        await client.query(`ALTER TABLE ${qrel(`${live.schema}.${live.table}`)} FORCE ROW LEVEL SECURITY`)
-      }
-    }
-    findings.push({ object: probe.object, rule: probe.rule, table: probe.table, violatingRows })
+    const count = await countForwardDataViolations(client, probe)
+    findings.push({ object: probe.object, rule: probe.rule, table: probe.table, violatingRows: count === 'UNCOUNTABLE' ? null : count })
   }
   return findings
 }
 
 export function assertForwardDataCompatible(findings: readonly ForwardDataFinding[]) {
-  const incompatible = findings.filter(f => f.violatingRows > 0)
+  const incompatible = findings.filter(f => f.violatingRows !== 0)
     .map(f => ({ ...f, remediation: FORWARD_DATA_REMEDIATION[f.rule] }))
     .sort((a, b) => a.object.localeCompare(b.object))
   if (incompatible.length) throw new Error('UE_UPGRADE_DATA_INCOMPATIBLE:' + JSON.stringify(incompatible))
