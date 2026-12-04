@@ -37,6 +37,10 @@ test('declared initialization preserves unresolved and legacy states and retires
   assert(reminder?.[0].sql.endsWith('DEFAULT ARRAY[7,3,1]'))
   const cases=await sourceAddedColumnStatement(source,column('public.deadline_reassignment_convergence.case_kind',{notnull:true,default:"'grievance'::text"}))
   assert.equal(cases?.length,1)
+  // A retained ongoing default is stored exactly as the canonical target spells it (length typmod included).
+  const status=await sourceAddedColumnStatement(source,column('public.claim_deadlines.confirmation_status',{type:'character varying(32)',notnull:true,default:"'LEGACY_RECORDED'::character varying(32)"}))
+  assert.deepEqual(status?.map(s=>s.phase),['source-initialized-column','source-initialization-default-spelling'])
+  assert(status![1].sql.endsWith(`SET DEFAULT 'LEGACY_RECORDED'::character varying(32)`))
 })
 test('source initialization rejects substituted type, nullability, default, identity and generated values',async()=>{
   const source=await preservingShapeSource(),id='public.member_history_events.identity_state'

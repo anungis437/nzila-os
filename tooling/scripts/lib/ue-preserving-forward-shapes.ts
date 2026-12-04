@@ -116,9 +116,11 @@ export async function sourceAddedColumnStatement(source:PreservingShapeSource,co
   assert.equal(definition.notnull,declaration.notNull,'UE_UPGRADE_ADDED_SOURCE_NULLABILITY_CHANGED:'+column.id)
   assert.equal(definition.identity,'','UE_UPGRADE_ADDED_SOURCE_IDENTITY_REFUSED')
   assert.equal(definition.generated,'','UE_UPGRADE_ADDED_SOURCE_GENERATED_REFUSED')
+  let typmodCast=false
   if(definition.default!==null){
     const parsed=await parseSql('SELECT '+String(definition.default));assert(parsed.ok&&parsed.statements.length===1,'UE_UPGRADE_ADDED_DEFAULT_PARSE_REQUIRED')
     const written=parsed.statements[0].SelectStmt?.targetList?.[0]?.ResTarget?.val
+    typmodCast=Boolean(written?.TypeCast?.typeName?.typmods?.length)
     // The same literal may be spelled with or without a cast to the column's own type; any other cast or value differs.
     const bare=written?.TypeCast&&same(canonicalType(written.TypeCast.typeName),declaration.type)?written.TypeCast.arg:written
     const spellings=[bare,written].flatMap(node=>{try{return[literal(node)]}catch{return[]}})
@@ -131,6 +133,9 @@ export async function sourceAddedColumnStatement(source:PreservingShapeSource,co
   // Initialization describes legacy rows; it must not silently become an
   // ongoing default when the current source requires explicit new evidence.
   if(definition.default===null)statements.push({phase:'source-initialization-default-retired',object:column.id,sql:`ALTER TABLE ${id.name} ALTER COLUMN ${id.column} DROP DEFAULT`})
+  // The ongoing default is the same verified literal; a target cast that carries the column's length typmod is not
+  // reproduced by the bare initialization, so store it exactly as the canonical target spells it. No row is rewritten.
+  else if(typmodCast)statements.push({phase:'source-initialization-default-spelling',object:column.id,sql:`ALTER TABLE ${id.name} ALTER COLUMN ${id.column} SET DEFAULT ${String(definition.default)}`})
   return statements
 }
 export function sourceExistingColumnStatements(source:PreservingShapeSource,before:UpgradeObject[],after:UpgradeObject[]):UpgradeStatement[]{

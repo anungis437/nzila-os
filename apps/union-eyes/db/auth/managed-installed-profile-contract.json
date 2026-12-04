@@ -103761,6 +103761,11 @@
         "sqlSha256": "32ba306ec4e71acef4591973b78515f3dd07106a4cdb3615c0b2688d4fc63a97"
       },
       {
+        "phase": "source-initialization-default-spelling",
+        "object": "public.claim_deadlines.confirmation_status",
+        "sqlSha256": "3856e7b481c062b66578c2296177b38a3f2fe8861e989ba5343ae37db08bbef2"
+      },
+      {
         "phase": "nullable-column",
         "object": "public.claim_deadlines.confirmed_at",
         "sqlSha256": "79641bb25e28ea6a0bae03c7251f1a8bf3b79c8714935e4a8ab48c7de12f0ffd"
@@ -149484,7 +149489,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "752319feea28d46b6df3a508bf4230fc62e9d1c386af846c0dd02111b92681cf",
+  "managedGeometryArtifactSha256": "f47478213a3e2055f83ef3ed9494b99df77cb8867934f59908ccce83111a0d20",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",
