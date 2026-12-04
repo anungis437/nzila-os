@@ -23,6 +23,11 @@ vi.mock('@/components/members/member-lifecycle-console', () => ({
       'data-member-id': memberId,
     }),
 }))
+// The rights panel reads its own route (components/members/__tests__/member-rights-panel.test.tsx).
+vi.mock('@/components/members/member-rights-panel', () => ({
+  MemberRightsPanel: ({ memberId }: { memberId: string }) =>
+    createElement('aside', { 'data-testid': 'member-rights', 'data-member-id': memberId }),
+}))
 const push = vi.hoisted(() => vi.fn())
 
 vi.mock('next/navigation', () => ({

@@ -3467,7 +3467,7 @@
       "route": "/api/governance/authority/approvals/[id]/decisions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 3
+      "testFiles": 4
     },
     {
       "route": "/api/governance/authority/delegations/[id]/accept",
@@ -3617,13 +3617,13 @@
       "route": "/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 1
+      "testFiles": 2
     },
     {
       "route": "/api/governance/instruments/[kind]/[key]/versions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 1
+      "testFiles": 2
     },
     {
       "route": "/api/governance/lifecycle/conflicts/[conflictId]",
@@ -4325,7 +4325,7 @@
       "route": "/api/members/[id]/lifecycle",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 1
+      "testFiles": 2
     },
     {
       "route": "/api/members/[id]/preferences",

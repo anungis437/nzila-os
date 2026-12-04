@@ -289,6 +289,17 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     expect(live.rows).toHaveLength(0)
     const revoked = await call('delegations', vp, { body: { delegateUserId: pres.id, office: 'Vice-president', actions: ['case:read'], resourceTypes: ['case'], effectiveAt: minutesAgo(), expiresAt: daysAhead(10) } })
     expect(revoked.code).toBe('NO_SOURCE_OF_AUTHORITY')
+    // Reinstatement never revives authority: what a membership end would leave dormant is counted from the kernel store.
+    const { dormantAuthorityCount } = await import('@/lib/services/member-access-revocation-service')
+    await harness.declareCaller(pres.id, BRANCH, 'president')
+    expect(await dormantAuthorityCount(BRANCH, treas.id)).toBeGreaterThanOrEqual(1)
+    const before = await dormantAuthorityCount(BRANCH, vp.id)
+    const stored = Number((await admin.query(
+      `SELECT ((SELECT count(*) FROM ue_authority_mandates WHERE organization_id=$1 AND principal_user_id=$2 AND revoked_at IS NULL AND status IN ('active','suspended') AND expires_at>now())
+             + (SELECT count(*) FROM ue_authority_delegations WHERE organization_id=$1 AND (delegate_user_id=$2 OR delegator_user_id=$2) AND revoked_at IS NULL AND expires_at>now()))::int AS n`, [BRANCH, vp.id])).rows[0].n)
+    expect(before).toBe(stored)
+    // Another organization's store holds nothing of this one's (or its tenant transaction is refused outright).
+    expect(['0', 'refused']).toContain(await dormantAuthorityCount(OTHER, treas.id).then(String, () => 'refused'))
   }, 60_000)
 
   it('an expired office mandate confers nothing', async () => {

@@ -1,0 +1,171 @@
+/**
+ * Member rights determination on the combined schema, as the real runtime role (G05: MEM-02, REP-22, AFP-06, GOV-05).
+ *
+ * The organization adopts its rights policy through the existing versioned governance instrument (append → kernel
+ * approval → approve). The determination evaluates documentary facts and bargaining-unit employment under the CURRENT
+ * approved version and never changes account, office or case authority.
+ *
+ * Negatives: no adopted policy, an adopted policy that conditions representation on good standing (invalid → fail closed),
+ * a missing payroll deduction (not in standing) never removing representation, an attestation the system does not hold,
+ * another member's rights, the wrong tenant.
+ *
+ * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
+ */
+import { randomUUID } from 'node:crypto'
+import type pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const URL = process.env.UE_AUTHORITY_COMBINED_URL
+
+vi.mock('@/db/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
+vi.mock('@/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
+vi.mock('@/lib/db/with-rls-context', async () => (await import('./native-route-harness')).rlsContextModule)
+vi.mock('@/lib/audit/atomic-audit', async () => ({ persistAtomicAudit: (await import('./native-route-harness')).recordAudit }))
+vi.mock('@/lib/api/with-api', async () => ({ withApi: (await import('./native-route-harness')).emulatedWithApi }))
+
+const { harness } = await import('./native-route-harness')
+
+type Handler = (ctx: unknown) => Promise<Response>
+const routes = URL
+  ? {
+      versions: (await import('@/app/api/governance/instruments/[kind]/[key]/versions/route')) as unknown as Record<string, Handler>,
+      approve: (await import('@/app/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve/route')) as unknown as Record<string, Handler>,
+      decisions: (await import('@/app/api/governance/authority/approvals/[id]/decisions/route')) as unknown as Record<string, Handler>,
+      lifecycle: (await import('@/app/api/members/[id]/lifecycle/route')) as unknown as Record<string, Handler>,
+      rights: (await import('@/app/api/members/[id]/rights/route')) as unknown as Record<string, Handler>,
+    }
+  : null
+
+describe.skipIf(!URL)('member rights determination under an adopted policy', () => {
+  const tag = `rgt${randomUUID().slice(0, 8)}`
+  const BRANCH = randomUUID()
+  const OTHER = randomUUID()
+  const MEMBER_ROW = randomUUID()
+  const PEER_ROW = randomUUID()
+  const UNIT = randomUUID()
+  const who = (role: string, organizationId = BRANCH) => ({ id: `${tag}-${role}-${randomUUID().slice(0, 6)}`, organizationId, role })
+  const admin = who('admin')
+  const vp = who('vice_president')
+  const member = who('member')
+  const peer = who('member')
+  const foreignAdmin = who('admin', OTHER)
+  let operator: pg.Client
+
+  async function call(route: keyof NonNullable<typeof routes>, actor: { id: string; organizationId: string }, options: { method?: string; body?: unknown; params?: Record<string, string>; url?: string } = {}) {
+    const method = options.method ?? 'POST'
+    const response = await routes![route][method]({
+      request: new Request(options.url ?? 'http://localhost/api/test', method === 'GET' ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(options.body ?? {}) }),
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      body: options.body,
+      params: options.params ?? {},
+    })
+    // A handler that returns a plain value is wrapped by production's withApi; the emulation hands it back unwrapped.
+    if (!(response instanceof Response)) return { status: 200, data: response as unknown as Record<string, any>, code: undefined }
+    const json = (await response.json()) as { data?: Record<string, any>; code?: string }
+    return { status: response.status, data: (json.data ?? {}) as Record<string, any>, code: json.code }
+  }
+  const thrown = (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e as { code?: string; statusCode?: number; status?: number })
+  const KEY = { kind: 'policy', key: 'member-rights' }
+
+  async function adopt(content: unknown) {
+    const appended = await call('versions', admin, { params: KEY, body: { content, sourceInstrument: 'Synthetic bylaw: membership rights', namedApproverIds: [vp.id] } })
+    expect(appended.status).toBe(201)
+    expect((await call('decisions', vp, { params: { id: appended.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    const approved = await call('approve', admin, { params: { ...KEY, versionId: appended.data.versionId } })
+    expect(approved.status).toBe(200)
+    return appended.data.version as number
+  }
+  async function fact(facet: string, value: string, expectedRevision = 0) {
+    const r = await call('lifecycle', admin, {
+      params: { id: MEMBER_ROW },
+      body: { operationId: randomUUID(), facet, value, expectedRevision, effectiveFrom: '2026-01-01T00:00:00.000001Z', effectiveUntil: null, reviewState: 'documented', evidenceRef: 'Synthetic recorded source', note: null },
+    })
+    expect(r.status).toBe(200)
+  }
+  type Determination = { right: string; outcome: string; reasons: string[]; policyVersion: number | null }
+  const rights = async (actor: typeof admin, row = MEMBER_ROW, url?: string) => {
+    const r = await call('rights', actor, { method: 'GET', params: { id: row }, url })
+    return { ...r, by: Object.fromEntries(((r.data.determinations ?? []) as Determination[]).map((d) => [d.right, d])) as Record<string, Determination> }
+  }
+
+  beforeAll(async () => {
+    operator = await harness.start(URL!)
+    for (const [id, name] of [[BRANCH, 'Branch'], [OTHER, 'Other']] as const)
+      await operator.query(
+        `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
+         VALUES ($1,$2,$3,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`,
+        [id, `${name} ${tag}`, `${name.toLowerCase()}-${tag}-${id.slice(0, 6)}`],
+      )
+    for (const a of [admin, vp, member, peer, foreignAdmin]) await harness.setRole(a.id, a.organizationId, a.role)
+    for (const [id, user] of [[MEMBER_ROW, member.id], [PEER_ROW, peer.id]])
+      await operator.query(
+        `INSERT INTO organization_members(id,organization_id,user_id,name,email,role,status,is_primary,exempt_from_per_capita,created_at,updated_at)
+         VALUES($1,$2,$3,'Synthetic member',$4,'member','active',false,false,now(),now()) ON CONFLICT (id) DO NOTHING`,
+        [id, BRANCH, user, `contact-${id}@example.test`],
+      )
+    const employer = randomUUID()
+    await operator.query(`INSERT INTO employers(id, organization_id, name, employer_type) VALUES ($1,$2,'Synthetic employer','private')`, [employer, BRANCH])
+    await operator.query(`INSERT INTO bargaining_units(id, organization_id, employer_id, name, unit_type) VALUES ($1,$2,$3,'Synthetic unit','full_time')`, [UNIT, BRANCH, employer])
+    await operator.query(
+      `INSERT INTO member_employment(organization_id, member_id, bargaining_unit_id, employment_status, hire_date, seniority_date, job_title)
+       VALUES ($1,$2,$3,'active','2020-01-01','2020-01-01','Synthetic role')`,
+      [BRANCH, MEMBER_ROW, UNIT],
+    )
+  }, 120_000)
+
+  afterAll(async () => {
+    await operator?.end()
+    await harness.stop()
+  })
+
+  it('with no adopted policy nothing is presumed: every right reads no_adopted_policy', async () => {
+    const r = await rights(admin)
+    expect(r.status).toBe(200)
+    expect(r.data.policy).toBeNull()
+    expect(Object.values(r.by).map((d) => d.outcome)).toEqual(['no_adopted_policy', 'no_adopted_policy', 'no_adopted_policy', 'no_adopted_policy'])
+  })
+
+  it('an adopted policy that makes representation depend on good standing cannot be applied', async () => {
+    const version = await adopt({ schema: 'ue.member-rights.v1', rights: { representation: { allOf: [{ kind: 'fact', facet: 'standing', anyOf: ['in_standing'] }] } } })
+    const r = await rights(admin)
+    expect(r.data.policy.version).toBe(version)
+    expect(new Set(Object.values(r.by).map((d) => d.outcome))).toEqual(new Set(['policy_invalid']))
+  })
+
+  it('a missing payroll deduction never removes representation; each right is decided from its own facts', async () => {
+    await adopt({
+      schema: 'ue.member-rights.v1',
+      rights: {
+        representation: { allOf: [{ kind: 'fact', facet: 'represented_worker', anyOf: ['represented'] }] },
+        democratic_vote: { allOf: [{ kind: 'fact', facet: 'membership_status', anyOf: ['active'] }, { kind: 'fact', facet: 'standing', anyOf: ['in_standing', 'exception_recorded'] }] },
+        strike_ratification_vote: { allOf: [{ kind: 'bargaining_unit_employment' }, { kind: 'attestation', name: 'information_session' }] },
+      },
+    })
+    await fact('represented_worker', 'represented')
+    await fact('membership_status', 'active')
+    await fact('standing', 'not_in_standing')
+    const r = await rights(admin)
+    expect(r.by.representation).toMatchObject({ outcome: 'eligible', reasons: [] })
+    expect(r.by.democratic_vote).toMatchObject({ outcome: 'not_eligible', reasons: ['FACT_NOT_SATISFIED:standing=not_in_standing'] })
+    // Employment in the unit is held; the information session is not recorded by the system: escalated, not inferred.
+    expect(r.by.strike_ratification_vote).toMatchObject({ outcome: 'requires_review', reasons: ['ATTESTATION_REQUIRED:information_session'] })
+    expect(r.by.office_candidacy).toMatchObject({ outcome: 'not_eligible', reasons: ['RIGHT_NOT_CONFERRED_BY_POLICY'] })
+    // Another unit's vote: the member holds no employment there.
+    const elsewhere = await rights(admin, MEMBER_ROW, `http://localhost/api/members/${MEMBER_ROW}/rights?unit=${randomUUID()}`)
+    expect(elsewhere.by.strike_ratification_vote.reasons).toContain('NO_BARGAINING_UNIT_EMPLOYMENT')
+    // A recorded exception restores the vote; the determination follows the facts, it never changed them.
+    await fact('standing', 'exception_recorded', 1)
+    expect((await rights(admin)).by.democratic_vote.outcome).toBe('eligible')
+    expect((await operator.query('SELECT role, is_active FROM user_management.organization_users WHERE organization_id = $1 AND user_id = $2', [BRANCH, member.id])).rows)
+      .toEqual([{ role: 'member', is_active: true }])
+  })
+
+  it('the member reads their own determination; another member and another organization cannot', async () => {
+    expect((await rights(member)).status).toBe(200)
+    const peerRead = await thrown(call('rights', peer, { method: 'GET', params: { id: MEMBER_ROW } }))
+    expect(peerRead?.code ?? peerRead?.statusCode ?? peerRead?.status).toMatch(/FORBIDDEN|403/)
+    const foreign = await thrown(call('rights', foreignAdmin, { method: 'GET', params: { id: MEMBER_ROW } }))
+    expect(foreign?.code ?? foreign?.statusCode ?? foreign?.status).toMatch(/NOT_FOUND|404/)
+  })
+})

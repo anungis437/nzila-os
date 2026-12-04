@@ -67,6 +67,35 @@ export interface ReactivateMemberAccessResult {
   authMembershipReenabled: boolean;
   localStatusUpdated: boolean;
   errors: string[];
+  /**
+   * Live kernel instruments the member still holds from before (mandates, delegations held or issued, explicit case
+   * assignments). Reinstatement never revives them: while any remain, reactivation is refused until each is revoked or
+   * re-confirmed through governance. `null` when they could not be counted (refused as well).
+   */
+  dormantAuthority?: number | null;
+}
+
+/**
+ * Counts the authority a membership end left dormant: the kernel denies it while the membership is inactive, so
+ * reactivating the membership would silently put it back in force. Read in the organization's own tenant transaction.
+ */
+export async function dormantAuthorityCount(organizationId: string, authUserId: string): Promise<number> {
+  return withRLSContext({ organizationId }, async (tx) => {
+    const rows = await tx.execute(sql`
+      SELECT ((SELECT count(*) FROM ue_authority_mandates
+                WHERE organization_id = ${organizationId}::uuid AND principal_user_id = ${authUserId}
+                  AND revoked_at IS NULL AND status IN ('active', 'suspended') AND expires_at > now())
+            + (SELECT count(*) FROM ue_authority_delegations
+                WHERE organization_id = ${organizationId}::uuid AND (delegate_user_id = ${authUserId} OR delegator_user_id = ${authUserId})
+                  AND revoked_at IS NULL AND expires_at > now())
+            + (SELECT count(*) FROM ue_authority_resource_relationships
+                WHERE organization_id = ${organizationId}::uuid AND principal_user_id = ${authUserId}
+                  AND origin = 'explicit' AND relation IN ('owner', 'assignee', 'collaborator')
+                  AND status = 'active' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())))::int AS n`);
+    const list = (Array.isArray(rows) ? rows : (rows as { rows?: { n: number }[] }).rows ?? []) as { n: number }[];
+    if (list.length !== 1 || !Number.isInteger(Number(list[0].n))) throw new Error('dormant authority count unreadable');
+    return Number(list[0].n);
+  });
 }
 
 /**
@@ -315,6 +344,29 @@ export async function reactivateMemberAccess(
     return { success: false, authMembershipReenabled, localStatusUpdated, errors: [`audit_unavailable: ${message}`] };
   }
 
+  // Reinstatement re-evaluates: authority from before the membership ended is never revived by reactivation.
+  let dormantAuthority: number | null = null;
+  try {
+    dormantAuthority = await dormantAuthorityCount(input.organizationId, input.authUserId);
+    if (dormantAuthority > 0) errors.push(`dormant_authority_requires_disposition: ${dormantAuthority}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    errors.push(`dormant_authority_not_measured: ${message}`);
+    logger.error('dormant_authority_not_measured', { membershipId: input.membershipId, error: err });
+  }
+  if (errors.length > 0) {
+    try {
+      await withSystemContext((tx) => persistAtomicAudit(
+        tx as RLSTx,
+        auditEntry('member.access.reactivate', { errors, dormantAuthority }),
+        'failure',
+      ));
+    } catch (err) {
+      logger.error('reactivation_outcome_audit_failed', { membershipId: input.membershipId, error: err });
+    }
+    return { success: false, authMembershipReenabled, localStatusUpdated, errors, dormantAuthority };
+  }
+
   try {
     const { authOrganizationUsers } = await import('@nzila/db/schema');
 
@@ -388,5 +440,6 @@ export async function reactivateMemberAccess(
     authMembershipReenabled,
     localStatusUpdated,
     errors,
+    dormantAuthority,
   };
 }

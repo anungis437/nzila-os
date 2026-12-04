@@ -11,6 +11,7 @@
 export const dynamic = 'force-dynamic'
 import Link from 'next/link'
 import { MemberLifecycleConsole } from '@/components/members/member-lifecycle-console'
+import { MemberRightsPanel } from '@/components/members/member-rights-panel'
 import { useParams, useRouter } from 'next/navigation'
 import { useOrganizationId } from '@/lib/hooks/use-organization'
 import { useLocale, useTranslations } from 'next-intl'
@@ -493,6 +494,7 @@ export default function MemberDetailPage() {
           </div>
         </div>
         <MemberLifecycleConsole memberId={member.id} />
+        <MemberRightsPanel memberId={member.id} />
       </motion.div>
     </div>
   )
