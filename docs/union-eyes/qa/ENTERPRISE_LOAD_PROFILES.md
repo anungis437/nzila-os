@@ -1,8 +1,9 @@
 # Enterprise load profiles (SEC-08)
 
-Status: **profiles and SLO thresholds defined; no measured load stage exists.** Owned runs on 2026-12-03 authenticated every principal
-and then stopped in the per-actor preflight, before any measured stage (section 5). The thresholds are proposals awaiting approval. They
-were written down before any run, and nothing here relaxes them.
+Status: **one measured stage exists: `enterprise-100` on an owned workstation, 2026-12-04. It fails every latency objective, the
+error-rate limit and the throughput minimum, with zero boundary violations (section 5.1).** `enterprise-500` and `enterprise-1000`
+have no measured stage. The thresholds are proposals awaiting approval. They were written down before any run, and nothing here
+relaxes them.
 
 Definitions: [`apps/union-eyes/scripts/bootstrap-v2/enterprise-load-profiles.ts`](../../../apps/union-eyes/scripts/bootstrap-v2/enterprise-load-profiles.ts),
 next to the existing harness ([`authenticated-casework-load.ts`](../../../apps/union-eyes/scripts/bootstrap-v2/authenticated-casework-load.ts),
@@ -67,8 +68,40 @@ An empty run is a failure, never a pass.
 
 ## 5. Results
 
-**No measured stage exists for any profile. No latency, error-rate or throughput number has been produced.** Every attempt below stopped in
-the per-actor preflight, before the ramp.
+### 5.1 Measured stage: `enterprise-100`, 2026-12-04 (candidate `3724e0f96`)
+
+Run on the same class of owned workstation (8 CPUs, 16 GiB), loopback only:
+- **Server:** a production Next.js build of the candidate application source, served on `127.0.0.1`.
+- **Database:** an owned PostgreSQL 16 container limited to 2 CPUs and 1 GiB.
+- **Data:** a fresh `national` clone (25 organizations, 12,750 members, 5,100 cases).
+- The load generator ran on the same host.
+
+| Measure | Result | Objective |
+|---|---:|---:|
+| Requests scheduled / skipped at the in-flight limit / recorded (60 s ramp + 600 s steady, 670 s actual) | 20,029 / 12,692 / 8,039 | — |
+| Throughput | 12.2 requests/s; scheduled-throughput ratio 0.366 | ≥ 0.95 |
+| Error rate (requests ending at the 15 s client timeout) | 5.2% | ≤ 0.1% |
+| Boundary violations (foreign tenant, branch or case in any response) | 0 | 0 |
+| Foreign-tenant probes denied in preflight | 200 of 200 | all |
+| Member intakes persisted with their creation audit | 251 of 251 | all |
+
+Every operation exceeded its p95 and p99 objectives. p95 ranged from 4.1 s for the branch roll-up to over 15 s, at the client timeout,
+for the deadlines read, the case note, the search and others. The same routes answered in under 100 ms during the ramp. Throughput
+plateaued at about 12 requests/s while the database showed 1–8 active connections and no waiting or deadlocks. Host load average was
+about 13 on 8 CPUs.
+
+The stage is therefore saturation of a single application process sharing the host with the load generator and a 2-CPU database, not
+a correctness or isolation fault. Which component saturates first has not been profiled. This result is not a capacity statement for
+any deployed environment.
+
+Three harness defects were found and fixed on the way. They are recorded so the result is not read as a first-attempt pass:
+- The upcoming-deadlines read refused every steward. It is now case-authorized.
+- The principal planner made a claim's own member act as its steward. Stewards now represent another member.
+- The post-stage intake readback compared a varchar audit column with a uuid and had never executed.
+
+### 5.2 Earlier attempts (2026-12-03)
+
+Every attempt below stopped in the per-actor preflight, before the ramp.
 
 Environment (2026-12-03): an owned Apple-silicon workstation with 8 CPUs and 16 GiB.
 
@@ -127,10 +160,10 @@ measurement on 2026-11-29 took 3.3 s. A non-loopback template is refused before 
 
 ## 6. What is still needed
 
-1. **Resolve the upcoming-deadlines read for a steward** (product or authority decision). The alternative is an approved change to the
-   workload mix. Thresholds and weights must not be changed to get a run through.
-2. **Regenerate the source-plan commitments** for the changed load-harness files, then commit them with the harness changes.
-3. **Execution** once the preflight passes: `enterprise-100` on an owned workstation, then `enterprise-500` and `enterprise-1000` where
-   observed capacity admits them. All three profiles authenticate from a single loopback address, so the per-address API and
+1. **Profile the `enterprise-100` saturation** (section 5.1): measure per-request database round trips and application CPU. Rerun with
+   the generator on a separate host and the application at its deployed instance count. Thresholds and weights must not be changed to
+   get a run through.
+2. **Execution of `enterprise-500` and `enterprise-1000`** only on a sized disposable environment. A workstation that cannot meet
+   `enterprise-100` gives no information about them. All three profiles authenticate from a single loopback address, so the per-address API and
    organization-switch limits apply to the whole population. A run from one address is a statement about one address.
-4. **Approval of the thresholds above.**
+3. **Approval of the thresholds above.**
