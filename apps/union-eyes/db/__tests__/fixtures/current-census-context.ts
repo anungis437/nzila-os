@@ -52,7 +52,7 @@ export async function qualifyCurrentCensusContext(client: pg.Client, operatorUrl
   let witness: CanonicalCurrentWitness
   await client.query('BEGIN')
   try {
-    witness = await issueCanonicalFreshCurrentWitness(plan, client)
+    witness = await issueCanonicalFreshCurrentWitness(plan, client, 'OWNED_NATIVE_QA')
     const envelope = await projectCanonicalCurrentAdmission(plan, witness)
     assertSourceAdmissionEnvelope(envelope, witness, plan, 'replay-current')
     await client.query(envelope.sql)
@@ -149,14 +149,23 @@ export function selectedCurrentCensusColumns(context: CurrentCensusContext, tabl
   return matches[0].columns.map(column => ({ name: column.name, notNull: column.notNull, type: column.type }))
 }
 /** The issued witness remains bound to the original client and source. Verify
- * complete source geometry again inside a discarded transaction after fixtures. */
+ * complete source geometry again inside a discarded transaction after fixtures:
+ * a fresh exact witness (whole catalogue and every source facet) is issued in
+ * that transaction and must name the same source, inputs, geometry and target
+ * database as the original; only the transaction identity may differ. */
 export async function assertCurrentCensusSourceUnchanged(client: pg.Client, context: CurrentCensusContext) {
   const value = stored(context)
   if (value.client !== client) throw Error('CURRENT_CENSUS_ORIGINAL_CLIENT_REQUIRED')
   await client.query('BEGIN')
   try {
-    const envelope = await projectCanonicalCurrentAdmission(value.plan, value.witness)
-    assertSourceAdmissionEnvelope(envelope, value.witness, value.plan, 'replay-current')
+    const witness = await issueCanonicalFreshCurrentWitness(value.plan, client, 'OWNED_NATIVE_QA')
+    const { transactionId: _now, ...target } = witness.target
+    const { transactionId: _then, ...original } = value.witness.target
+    if (witness.mode !== value.witness.mode || witness.sourcePlanDigest !== value.witness.sourcePlanDigest ||
+      witness.sourceInputsDigest !== value.witness.sourceInputsDigest || witness.geometryProfileDigest !== value.witness.geometryProfileDigest ||
+      JSON.stringify(target) !== JSON.stringify(original)) throw Error('CURRENT_CENSUS_SOURCE_WITNESS_CHANGED')
+    const envelope = await projectCanonicalCurrentAdmission(value.plan, witness)
+    assertSourceAdmissionEnvelope(envelope, witness, value.plan, 'replay-current')
     await client.query(envelope.sql)
   } finally { await client.query('ROLLBACK') }
 }

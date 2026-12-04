@@ -21,6 +21,7 @@ import {CURRENT_ADMISSION_TARGET_QUERY,managedCurrentMetadataObservationSource,i
 export {installedReceiptSourceDigest,installedOriginalMetadataSourceDigest} from './union-eyes-current-metadata-observation'
 
 import { CATALOG_INSTALLED_PROFILE_CATALOG_QUERY, catalogInstalledProfileViolations } from '../../../apps/union-eyes/db/auth/catalog-installed-profile-source'
+import {RUNTIME_LOGIN_BINDINGS,NATIVE_CLONE_LOGIN_BINDINGS,NATIVE_CLONE_DATABASE_PATTERN,nativeCloneLoginName,CANONICAL_RUNTIME_DATABASE} from './ue-runtime-canonical-auth.mjs'
 
 export const CURRENT_ADMISSION_SOURCE_VERSION='UE_SOURCE_CREATED_CURRENT_ADMISSION_PG16/1'
 export const CANONICAL_CURRENT_WITNESS_VERSION='UE_CANONICAL_CURRENT_SOURCE_WITNESS/1'
@@ -171,15 +172,41 @@ function issue(mode:CurrentMode,plan:V2Plan,client:pg.Client,asset:CurrentAdmiss
  const witness=Object.freeze({version:CANONICAL_CURRENT_WITNESS_VERSION,mode,sourcePlanDigest,sourceInputsDigest,geometryProfile,geometryProfileDigest,phaseDigest:sha(JSON.stringify({mode,sourcePlanDigest,sourceInputsDigest,geometryProfile,geometryProfileDigest,target,provenance})),historicalPrefix:null,target:Object.freeze(target)})
  witnesses.set(witness,{plan,client,asset,assetSha256,metadata,managed});return witness
 }
+/** Closed login topology of the owned native QA fixture: the six runtime logins of
+ * tooling/scripts/ue-runtime-up.mjs and, inside a per-file clone, that clone's four logins.
+ * Each is checked for its exact attributes and its single SET-only edge, and only those
+ * edges are added to the source catalogue; every other object is still compared exactly. */
+export type FreshCurrentLoginProfile='SOURCE_ONLY'|'OWNED_NATIVE_QA'
+async function ownedNativeQaLoginEdges(client:pg.Client):Promise<CatalogObject[]>{
+ const target=(await client.query<{database:string;bootstrap:string}>("SELECT pg_catalog.current_database()::text AS database,(SELECT rolname::text FROM pg_catalog.pg_roles WHERE oid=10) AS bootstrap")).rows
+ if(target.length!==1)throw Error('UE_FRESH_CURRENT_OWNED_NATIVE_QA_TARGET_REQUIRED')
+ const {database,bootstrap}=target[0],clone=NATIVE_CLONE_DATABASE_PATTERN.test(database)
+ if(!clone&&database!==CANONICAL_RUNTIME_DATABASE)throw Error('UE_FRESH_CURRENT_OWNED_NATIVE_QA_TARGET_REQUIRED')
+ const bindings=[...RUNTIME_LOGIN_BINDINGS.map(binding=>({login:binding.role,target:binding.target})),
+  ...(clone?NATIVE_CLONE_LOGIN_BINDINGS.map(binding=>({login:nativeCloneLoginName(database,binding.principal),target:binding.target})):[])]
+ const logins=bindings.map(binding=>binding.login)
+ const roles=(await client.query(`SELECT r.rolname::text AS name,r.rolcanlogin AS login,r.rolinherit AS inherit,r.rolsuper AS superuser,r.rolbypassrls AS bypassrls,
+  r.rolcreatedb AS createdb,r.rolcreaterole AS createrole,r.rolreplication AS replication,
+  (SELECT pg_catalog.count(*) FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid)::integer AS memberships,
+  (SELECT pg_catalog.count(*) FROM pg_catalog.pg_auth_members m WHERE m.roleid=r.oid)::integer AS members
+  FROM pg_catalog.pg_roles r WHERE r.rolname=ANY($1::text[]) ORDER BY r.rolname COLLATE "C"`,[logins])).rows
+ const expected=[...logins].sort().map(name=>({name,login:true,inherit:false,superuser:false,bypassrls:false,createdb:false,createrole:false,replication:false,memberships:1,members:0}))
+ if(!isDeepStrictEqual(roles,expected))throw Error('UE_FRESH_CURRENT_OWNED_NATIVE_QA_LOGIN_TOPOLOGY_DRIFT')
+ // Keys in PostgreSQL jsonb order, exactly as inspectCatalog reports a role_membership definition.
+ return bindings.map(({login,target})=>({kind:'role_membership',id:target+':'+login,definition:{set:true,role:target,admin:false,member:login,grantor:bootstrap,inherit:false}}))
+}
 /** A genuine current bootstrap receipt plus the whole source catalogue is mandatory. */
-export async function issueCanonicalFreshCurrentWitness(plan:V2Plan,client:pg.Client):Promise<CanonicalCurrentWitness>{
+export async function issueCanonicalFreshCurrentWitness(plan:V2Plan,client:pg.Client,loginProfile:FreshCurrentLoginProfile='SOURCE_ONLY'):Promise<CanonicalCurrentWitness>{
+ if(loginProfile!=='SOURCE_ONLY'&&loginProfile!=='OWNED_NATIVE_QA')throw Error('UE_FRESH_CURRENT_LOGIN_PROFILE_REQUIRED')
  const {asset,digest}=await loadAsset(plan),target=await targetIdentity(client)
  await client.query("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('UE_BOOTSTRAP_V2'));SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('ue-v2-staging-forward-upgrade',0))")
  if((await client.query(ledgerPresenceQuery)).rows[0]?.present!==false)throw Error('UE_FRESH_CURRENT_IS_NOT_HISTORICAL_LEDGER_MODE')
  const receipt=(await client.query(receiptQuery)).rows
  const expected={contract_version:'2.0',source_digest:hash(JSON.stringify(plan)),catalog_digest:catalogDigest(asset.catalogue)}
  if(!isDeepStrictEqual(receipt,[expected]))throw Error('UE_FRESH_CURRENT_BOOTSTRAP_RECEIPT_DRIFT')
- if(catalogDigest(await inspectCatalog(client))!==expected.catalog_digest)throw Error('UE_FRESH_CURRENT_COMPLETE_CATALOGUE_DRIFT')
+ const loginEdges=loginProfile==='OWNED_NATIVE_QA'?await ownedNativeQaLoginEdges(client):[]
+ const catalogue=[...asset.catalogue,...loginEdges].sort((a,b)=>`${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`))
+ if(catalogDigest(await inspectCatalog(client))!==catalogDigest(catalogue))throw Error('UE_FRESH_CURRENT_COMPLETE_CATALOGUE_DRIFT')
  await client.query(renderCurrentSql(asset,target,{mode:'fresh',receipt:expected}))
  if(!isDeepStrictEqual((await client.query(receiptQuery)).rows,receipt)||!isDeepStrictEqual(await targetIdentity(client),target))throw Error('UE_FRESH_CURRENT_OBSERVATION_CHANGED')
  return issue('CANONICAL_FRESH_CURRENT',plan,client,asset,digest,target,{receipt:expected,historicalLedger:'ABSENT'},{mode:'fresh',receipt:expected})
