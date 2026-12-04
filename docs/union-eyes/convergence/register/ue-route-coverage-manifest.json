@@ -1,8 +1,8 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1157,
-  "mutating": 807,
+  "routes": 1159,
+  "mutating": 809,
   "kernel": 117,
   "byGuard": {
    "ADMIN_AUTH": 7,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 104,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 530,
+   "WITH_API": 532,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -31,11 +31,11 @@
    "ROLE_AUTH": 56,
    "SESSION_AUTH": 40,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 355
+   "WITH_API": 357
   },
   "mutatingByAudit": {
    "ATOMIC": 179,
-   "ATOMIC_SERVICE": 231,
+   "ATOMIC_SERVICE": 233,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 80,
    "EXEMPT_BALLOT_SECRECY": 2,
@@ -49,7 +49,7 @@
    "CRUD_TENANT_TX": 80,
    "NONE": 385,
    "SYSTEM_CONTEXT": 59,
-   "TENANT_TX": 282
+   "TENANT_TX": 284
   }
  },
  "routes": [
@@ -14251,6 +14251,30 @@
    "subordinate": null,
    "data": "TENANT_TX",
    "audit": "ATOMIC"
+  },
+  {
+   "route": "voting/sessions/[id]/eligibility/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
+  },
+  {
+   "route": "voting/sessions/[id]/external-result/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC_SERVICE"
   },
   {
    "route": "voting/sessions/[id]/results/route.ts",

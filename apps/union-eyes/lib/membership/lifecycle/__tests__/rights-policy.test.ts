@@ -60,3 +60,13 @@ describe('member rights determination', () => {
     expect(by(determineMemberRights({ facts: [], employment: [], policy: adopted(policy) })).office_candidacy).toMatchObject({ outcome: 'not_eligible', reasons: ['RIGHT_NOT_CONFERRED_BY_POLICY'] })
   })
 })
+
+describe('employment type admission', () => {
+  const typed: RightsPolicy = { schema: 'ue.member-rights.v1', rights: { strike_ratification_vote: { allOf: [{ kind: 'bargaining_unit_employment' }, { kind: 'employment_type', anyOf: ['full_time', 'part_time'] }] } } }
+  it('admits only the employment types the adopted policy names, and escalates an unrecorded type', () => {
+    const run = (employmentType: string | null) => by(determineMemberRights({ facts: [], employment: [{ bargainingUnitId: UNIT, employmentStatus: 'active', employmentType }], policy: adopted(typed) })).strike_ratification_vote
+    expect(run('part_time').outcome).toBe('eligible')
+    expect(run('casual')).toMatchObject({ outcome: 'not_eligible', reasons: ['EMPLOYMENT_TYPE_NOT_ADMITTED:casual'] })
+    expect(run(null)).toMatchObject({ outcome: 'requires_review', reasons: ['EMPLOYMENT_TYPE_UNKNOWN'] })
+  })
+})

@@ -9,6 +9,11 @@
  * a missing payroll deduction (not in standing) never removing representation, an attestation the system does not hold,
  * another member's rights, the wrong tenant.
  *
+ * Voting (G15: AFP-08, AFP-06, AFP-07, GOV-05, GOV-19): a draft session's eligibility snapshot is derived at a cut-off by
+ * bargaining unit under the policy adopted then, undecided members are escalated, the snapshot is taken once, an external
+ * result is recorded provider-neutrally only for an externally conducted session, and the decision applies the adopted
+ * threshold.
+ *
  * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
  */
 import { randomUUID } from 'node:crypto'
@@ -33,6 +38,10 @@ const routes = URL
       decisions: (await import('@/app/api/governance/authority/approvals/[id]/decisions/route')) as unknown as Record<string, Handler>,
       lifecycle: (await import('@/app/api/members/[id]/lifecycle/route')) as unknown as Record<string, Handler>,
       rights: (await import('@/app/api/members/[id]/rights/route')) as unknown as Record<string, Handler>,
+      sessions: (await import('@/app/api/voting/sessions/route')) as unknown as Record<string, Handler>,
+      eligibility: (await import('@/app/api/voting/sessions/[id]/eligibility/route')) as unknown as Record<string, Handler>,
+      external: (await import('@/app/api/voting/sessions/[id]/external-result/route')) as unknown as Record<string, Handler>,
+      results: (await import('@/app/api/voting/sessions/[id]/results/route')) as unknown as Record<string, Handler>,
     }
   : null
 
@@ -159,6 +168,48 @@ describe.skipIf(!URL)('member rights determination under an adopted policy', () 
     expect((await rights(admin)).by.democratic_vote.outcome).toBe('eligible')
     expect((await operator.query('SELECT role, is_active FROM user_management.organization_users WHERE organization_id = $1 AND user_id = $2', [BRANCH, member.id])).rows)
       .toEqual([{ role: 'member', is_active: true }])
+  })
+
+  it('a draft session takes one eligibility snapshot at a cut-off, by unit, under the policy adopted then', async () => {
+    const created = await call('sessions', admin, { body: { title: `Ratification ${tag}`, type: 'ratification', meetingType: 'ratification', allowAnonymous: true, governance: {
+      decisionRule: { base: 'votes_cast', numerator: 2, denominator: 3, comparison: 'at_least', sourceInstrument: 'Synthetic bylaw art. 4' },
+      conduct: { method: 'external', timeZone: 'America/Toronto', appealWindowDays: 14, tieRule: 'refer_to_adopted_procedure', acclamationWhenUnopposed: false },
+    } } })
+    expect(created.status).toBe(200)
+    const sessionId = created.data.id as string
+    // Before any rights policy was adopted nothing can be derived.
+    const early = await thrown(call('eligibility', admin, { params: { id: sessionId }, body: { cutoffAt: '2020-01-01T00:00:00Z', right: 'strike_ratification_vote' } }))
+    expect(early?.code).toMatch(/CONFLICT|NO_ADOPTED_RIGHTS_POLICY/)
+    const snapshot = await call('eligibility', admin, { params: { id: sessionId }, body: { cutoffAt: new Date().toISOString(), right: 'democratic_vote', unitIds: [UNIT] } })
+    expect(snapshot.data).toMatchObject({ eligible: 1, notEligible: 0, requiresReview: 0 })
+    const stored = (await operator.query(`SELECT member_id::text, is_eligible, verification_status, voter_metadata->'snapshot'->>'outcome' AS outcome FROM voter_eligibility WHERE session_id = $1`, [sessionId])).rows
+    expect(stored).toEqual([{ member_id: MEMBER_ROW, is_eligible: true, verification_status: 'verified', outcome: 'eligible' }])
+    expect((await operator.query(`SELECT total_eligible_voters FROM voting_sessions WHERE id = $1`, [sessionId])).rows[0].total_eligible_voters).toBe(1)
+    // Once per session.
+    expect((await thrown(call('eligibility', admin, { params: { id: sessionId }, body: { cutoffAt: new Date().toISOString(), right: 'democratic_vote' } })))?.code).toMatch(/CONFLICT|ELIGIBILITY_ALREADY_RECORDED/)
+    // The strike vote needs an information session the system does not hold: escalated, recorded undecided.
+    const strike = await call('sessions', admin, { body: { title: `Strike ${tag}`, type: 'ratification', meetingType: 'ratification' } })
+    const escalated = await call('eligibility', admin, { params: { id: strike.data.id }, body: { cutoffAt: new Date().toISOString(), right: 'strike_ratification_vote', unitIds: [UNIT] } })
+    expect(escalated.data).toMatchObject({ eligible: 0, requiresReview: 1, escalations: [{ memberId: MEMBER_ROW, reasons: ['ATTESTATION_REQUIRED:information_session'] }] })
+    expect((await operator.query(`SELECT is_eligible, verification_status FROM voter_eligibility WHERE session_id = $1`, [strike.data.id])).rows).toEqual([{ is_eligible: null, verification_status: 'pending' }])
+    // An excluded unit removes the member from the snapshot entirely.
+    const excluded = await call('sessions', admin, { body: { title: `Excluded ${tag}`, type: 'ratification', meetingType: 'ratification' } })
+    expect((await call('eligibility', admin, { params: { id: excluded.data.id }, body: { cutoffAt: new Date().toISOString(), right: 'democratic_vote', excludeUnitIds: [UNIT] } })).data.eligible).toBe(0)
+    // A member cannot take a snapshot; another organization cannot see the session.
+    expect((await thrown(call('eligibility', member, { params: { id: excluded.data.id }, body: { cutoffAt: new Date().toISOString(), right: 'democratic_vote' } })))?.code).toMatch(/FORBIDDEN/)
+
+    // The externally run ratification: certified counts only, decided against the adopted two-thirds threshold.
+    const [yes, no] = ['Accept', 'Reject']
+    const certified = { provider: 'Synthetic paper count', reference: 'COUNT-1', certifiedBy: 'Synthetic returning officer', certifiedAt: new Date(Date.now() - 60_000).toISOString(), eligibleVoters: 30, spoiledBallots: 0, evidenceRef: 'Synthetic count sheet', options: [{ label: yes, votes: 14 }, { label: no, votes: 7 }] }
+    // A certification from the future is refused.
+    expect((await thrown(call('external', admin, { params: { id: sessionId }, body: { ...certified, certifiedAt: new Date(Date.now() + 3_600_000).toISOString() } })))?.code).toMatch(/BAD_REQUEST|VALIDATION/)
+    expect((await thrown(call('external', admin, { params: { id: strike.data.id }, body: certified })))?.code).toMatch(/CONFLICT|NOT_AN_EXTERNAL_SESSION/)
+    const recorded = await call('external', admin, { params: { id: sessionId }, body: certified })
+    expect(recorded.data).toMatchObject({ status: 'closed' })
+    expect((await thrown(call('external', admin, { params: { id: sessionId }, body: certified })))?.code).toMatch(/CONFLICT|EXTERNAL_RESULT_ALREADY_RECORDED/)
+    const results = await call('results', admin, { method: 'GET', params: { id: sessionId } })
+    expect(results.data).toMatchObject({ certification: 'EXTERNALLY_CERTIFIED_RECORDED', decision: { outcome: 'carried', leadingOptionId: yes, thresholdMet: true, quorumMet: true } })
+    expect(harness.audits.map((a) => a.action)).toEqual(expect.arrayContaining(['voting_session.eligibility_snapshot', 'voting_session.external_result_recorded']))
   })
 
   it('the member reads their own determination; another member and another organization cannot', async () => {

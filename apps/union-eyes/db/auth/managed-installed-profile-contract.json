@@ -143,7 +143,7 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "b33dd90c6c6121601aa557263fb2651827fc837e0afd05ffb0a088b3a15ce611",
+    "programmesSha256": "c25513a2b4ab0e7f7c8b242692576644bed6e0a1e4eb54672e7cbb4d88307ded",
     "sourceSha256": "7cc84620194a9b2a869ca12aed0b32253f7d955253a192ce324b6c6a3d3c03e2",
     "schemaTypesSha256": "a444f40327ae4f08dd5a33f9bfc3bd1b20aad5724967081eb2e9c7158ff0c8cb",
     "physicalSourceSha256": "5cdfeec61f932477d5bf2c3da9ff547811f7de18f72262c6a7b2b42b6c99c8bb"
@@ -120656,6 +120656,11 @@
         "sqlSha256": "4b5d2796fd4a57397a358b9e1f1a3674e10464d945fd7e09b38277ecca3bc3d5"
       },
       {
+        "phase": "policy",
+        "object": "public.voter_eligibility.ue_v2_insert",
+        "sqlSha256": "c407331c903dd7bd3c1db5814e5bfce2282f65fa4be37560434e67033a244f1f"
+      },
+      {
         "phase": "replace-policy",
         "object": "public.arbitration_precedents.ue_v2_select",
         "sqlSha256": "69167c919f7a2d3a91fb4d52e368e1aab4f429f50a953d3b48ba9ae0d319dc70"
@@ -145713,7 +145718,7 @@
       {
         "phase": "target-acl",
         "object": "public.TABLE voter_eligibility",
-        "sqlSha256": "0f35dee5030ffa9be31fc335ba2d6d8ca49df36e2f84154e1c51d60ddae4dd67",
+        "sqlSha256": "abacb46744af83ee9a489dca297df355920a747a8b10d00b58f7fd744c10be79",
         "role": "ue_v2_owner"
       },
       {
@@ -149479,7 +149484,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "e6b7684686d35590314747fb891c975cae4269948a3376cfb32a0e528583ec38",
+  "managedGeometryArtifactSha256": "752319feea28d46b6df3a508bf4230fc62e9d1c386af846c0dd02111b92681cf",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

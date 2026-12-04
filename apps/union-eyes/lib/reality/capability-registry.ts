@@ -1300,6 +1300,29 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     notes:
       'A global platform record readable by platform staff only; not runtime-proven against PostgreSQL. A signed-in member who is not platform staff sees an explicit 403 state, not an empty list.',
   },
+  {
+    id: 'UE-GOV-VOTING-ELIGIBILITY-AND-DECISION-RULES',
+    title: 'Voting session eligibility snapshots, adopted decision thresholds and provider-neutral external vote records',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/voting/sessions/[id]/eligibility/route.ts',
+      'app/api/voting/sessions/[id]/external-result/route.ts',
+      'app/api/voting/sessions/[id]/results/route.ts',
+      'lib/voting/eligibility-snapshot.ts',
+      'lib/voting/decision-rule.ts',
+      'lib/voting/external-vote-record.ts',
+    ],
+    evidence: [
+      'lib/voting/__tests__/decision-rule.test.ts — no rule presumes no majority, integer supermajority at and below threshold, base of eligible voters, quorum before threshold, adopted tie rule, acclamation only when adopted',
+      'db/__tests__/member-rights-policy.postgres.test.ts — draft snapshot at a cut-off by bargaining unit under the policy adopted then (none adopted refuses), undecided members escalated, once per session, unit exclusion, member refused; external result only for an externally conducted session, once, never from the future, decided against the adopted two-thirds threshold (native, skipped without a database URL)',
+      'app/api/__tests__/voting-session-results.route.test.ts — results carry a decision; no adopted rule reads no_adopted_rule',
+    ],
+    targetWave: 9,
+    notes:
+      'Live electronic voting and certification are not activated in Step 2. Eligibility is derived from the adopted member-rights policy and employment as currently recorded ' +
+      '(no employment history is kept). The decision applies the threshold, quorum, tie and acclamation rules fixed with the draft session; certification stays a separate human act. ' +
+      'An external result records provider, reference, certifier and counts only. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
 
   // ------------------------------------------------------------------------
   // Organization, members and health & safety screens whose backing capability does not exist (UE-CONV-H-018).

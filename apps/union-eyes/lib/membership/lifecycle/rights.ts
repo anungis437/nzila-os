@@ -25,8 +25,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function readMemberRightsIn(tx: RLSTx, actor: MemberActor, memberId: string, unitIds?: string[]): Promise<MemberRightsView> {
   if (unitIds && (unitIds.length > 50 || unitIds.some((u) => !UUID.test(u)))) throw new MemberLifecycleError(400, 'Invalid bargaining unit filter')
   const view = await readMemberLifecycleIn(tx, actor, memberId, 1)
-  const employment = resultRows<{ bargainingUnitId: string | null; employmentStatus: string }>(
-    await tx.execute(sql`SELECT bargaining_unit_id::text AS "bargainingUnitId", employment_status::text AS "employmentStatus"
+  const employment = resultRows<{ bargainingUnitId: string | null; employmentStatus: string; employmentType: string | null }>(
+    await tx.execute(sql`SELECT bargaining_unit_id::text AS "bargainingUnitId", employment_status::text AS "employmentStatus", employment_type::text AS "employmentType"
       FROM public.member_employment WHERE organization_id=${actor.organizationId}::uuid AND member_id=${memberId}::uuid LIMIT 50`),
   )
   const history = await readInstrumentHistory(drizzleExecutor(tx), { organizationId: actor.organizationId, kind: 'policy', key: RIGHTS_POLICY_KEY })

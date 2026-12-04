@@ -32,6 +32,7 @@ const AWAITING_SCOPE_RECONCILIATION: ReadonlySet<string> = new Set([
   'UE-OPERATIONAL-INCIDENT-REGISTER',
   'UE-AI-PRECEDENT-MATCHING',
   'UE-AI-CASE-AGREEMENT-ASSISTANCE',
+  'UE-GOV-VOTING-ELIGIBILITY-AND-DECISION-RULES',
 ])
 
 // Historical corpus rows intentionally retain different record shapes.

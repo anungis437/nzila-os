@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 1016,
+    "mutationExports": 1018,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 701,
+      "GUARDED_SESSION": 703,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 283,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 602,
+    "guardedWithRouteTest": 604,
     "guardedWithoutRouteTest": 99,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -5924,6 +5924,18 @@
       "testFiles": 1
     },
     {
+      "route": "/api/voting/sessions/[id]/eligibility",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/voting/sessions/[id]/external-result",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
       "route": "/api/voting/sessions/[id]/vote",
       "method": "POST",
       "class": "GUARDED_SESSION",
@@ -5945,7 +5957,7 @@
       "route": "/api/voting/sessions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 3
+      "testFiles": 4
     },
     {
       "route": "/api/voting/verify",

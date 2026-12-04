@@ -30,8 +30,11 @@ const factCondition = z
         c.addIssue({ code: 'custom', message: `unsupported value ${value} for ${v.facet}` })
   })
 const employmentCondition = z.object({ kind: z.literal('bargaining_unit_employment') }).strict()
+export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'casual', 'seasonal', 'temporary', 'contract', 'probationary'] as const
+/** The employment types an adopted policy admits (e.g. term, casual or probationary members); evaluated on in-scope employment. */
+const employmentTypeCondition = z.object({ kind: z.literal('employment_type'), anyOf: z.array(z.enum(EMPLOYMENT_TYPES)).min(1).max(7) }).strict()
 const attestationCondition = z.object({ kind: z.literal('attestation'), name: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/) }).strict()
-const condition = z.discriminatedUnion('kind', [factCondition, employmentCondition, attestationCondition])
+const condition = z.discriminatedUnion('kind', [factCondition, employmentCondition, employmentTypeCondition, attestationCondition])
 export type RightsCondition = z.infer<typeof condition>
 
 export const rightsPolicySchema = z
@@ -54,6 +57,7 @@ export interface AdoptedRightsPolicy {
 export interface EmploymentFact {
   bargainingUnitId: string | null
   employmentStatus: string
+  employmentType?: string | null
 }
 export type RightOutcome = 'eligible' | 'not_eligible' | 'requires_review' | 'no_adopted_policy' | 'policy_invalid'
 export interface RightDetermination {
@@ -94,6 +98,12 @@ export function determineMemberRights(input: {
         const inScope = input.employment.filter((e) => e.bargainingUnitId && (!units || units.has(e.bargainingUnitId)))
         if (inScope.length === 0) failed.push('NO_BARGAINING_UNIT_EMPLOYMENT')
         else if (!inScope.some((e) => e.employmentStatus === 'active')) failed.push('BARGAINING_UNIT_EMPLOYMENT_NOT_ACTIVE')
+      } else if (c.kind === 'employment_type') {
+        const units = input.unitIds ? new Set(input.unitIds) : null
+        const active = input.employment.filter((e) => e.employmentStatus === 'active' && (!units || (e.bargainingUnitId && units.has(e.bargainingUnitId))))
+        if (active.length === 0) failed.push('NO_ACTIVE_EMPLOYMENT_FOR_TYPE')
+        else if (active.some((e) => !e.employmentType)) review.push('EMPLOYMENT_TYPE_UNKNOWN')
+        else if (!active.some((e) => (c.anyOf as readonly string[]).includes(String(e.employmentType)))) failed.push(`EMPLOYMENT_TYPE_NOT_ADMITTED:${active.map((e) => e.employmentType).join('|')}`)
       } else {
         review.push(`ATTESTATION_REQUIRED:${c.name}`)
       }
