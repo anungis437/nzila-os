@@ -23,7 +23,9 @@ class LegacyCaseAuthorityContainmentTests(SimpleTestCase):
                     # A senior title, platform status and active session remain insufficient.
                     force_authenticate(request, user=SimpleNamespace(is_authenticated=True,
                         is_staff=True, is_superuser=True, organization_role="admin"))
-                    response = viewset.as_view({method: action})(request, pk="00000000-0000-4000-8000-000000000001")
+                    # A read-only adapter has no write handler at all; its permission still refuses before any handler.
+                    actions = {method: action} if hasattr(viewset, action) else {"get": "list"}
+                    response = viewset.as_view(actions)(request, pk="00000000-0000-4000-8000-000000000001")
                     self.assertEqual(response.status_code, 403)
 
     def test_permission_also_refuses_anonymous_and_object_access(self):
