@@ -6,7 +6,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex'),stable=v=>Array.isArra
 export const additionalDigest=v=>sha(JSON.stringify(stable(v)));
 export const ADDITIONAL_PROFILE_VERSION='UE_INDEPENDENT_ADDITIONAL_HISTORICAL_PROFILE/1';
 export const ADDITIONAL_BINDING_VERSION='UE_ADDITIONAL_HISTORICAL_CASE_BINDING/1';
-const DEFINITION_SHA='f04afc4b63c4a607fc6aaffe6917e8208f7c360d81fed5a1e36a88380bff19d8';
+const DEFINITION_SHA='c6b3b4166d3cd7f0a0bdba14e376de129fb83930076774e86e1dcba07645e48d';
 const definitions=new WeakSet(),sourceFiles=new WeakMap(),programmes=new WeakSet(),profiles=new WeakSet(),contexts=new WeakMap();
 const namespaces=Object.freeze(['public','user_management','audit_security','drizzle']);
 const freeze=v=>{if(v&&typeof v==='object'&&!Object.isFrozen(v)){for(const x of Object.values(v))freeze(x);Object.freeze(v)}return v};

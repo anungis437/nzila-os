@@ -66,7 +66,7 @@
       "caseKeySha256": "ba055e70f66da652de35e4179796cccfc753086f3a3bdfe1a195f9f49bb4b666",
       "profile": "LEGACY_0103_0077_CONVERGENCE_DECLARATIONS",
       "beforePhase": "BASELINE",
-      "afterPhase": "BASELINE",
+      "afterPhase": "REAPPLIED",
       "requiresReminderDuplicateFixture": false,
       "applicationReady": false
     },
