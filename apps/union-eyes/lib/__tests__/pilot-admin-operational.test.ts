@@ -116,9 +116,9 @@ describe('pilot-admin-operational: probeDemoProfileEnforcement', () => {
 });
 
 describe('pilot-admin-operational: unmeasuredProbes', () => {
-  it('returns >=19 unknown probes with the full mandated shape', () => {
+  it('returns >=13 unknown probes with the full mandated shape (six dependencies are now measured)', () => {
     const probes = unmeasuredProbes();
-    expect(probes.length).toBeGreaterThanOrEqual(19);
+    expect(probes.length).toBeGreaterThanOrEqual(13);
     for (const p of probes) {
       expect(p.state).toBe('unknown');
       expect(p.severity).toBe('error');
@@ -136,3 +136,33 @@ describe('pilot-admin-operational: unmeasuredProbes', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('measured dependency and reminder backlog probes', () => {
+  it('maps a service measurement truthfully: not configured is unknown, unreachable degraded is warn, ok is pass', async () => {
+    const { fromServiceMeasurement } = await import('../pilot-admin-operational')
+    const probe = { capabilityId: 'UE-REDIS-PING', name: 'Redis', dependency: 'redis', expectedValue: 'PONG', evidenceReference: 'x', remediationGuidance: 'Configure it.' }
+    expect(fromServiceMeasurement(probe, { state: 'ok', ms: 3 })).toMatchObject({ state: 'pass', remediationGuidance: 'None — probe healthy.' })
+    expect(fromServiceMeasurement(probe, { state: 'degraded', note: 'Redis not configured: rate limiting is degraded' })).toMatchObject({ state: 'unknown', remediationGuidance: 'Configure it.' })
+    expect(fromServiceMeasurement(probe, { state: 'degraded', note: 'Redis unreachable' })).toMatchObject({ state: 'warn' })
+    expect(fromServiceMeasurement(probe, { state: 'fail', note: 'down' })).toMatchObject({ state: 'fail', severity: 'error' })
+  })
+
+  it('reports the reminder backlog and worker freshness from what was measured', async () => {
+    const { probeReminderQueueDepth, probeReminderWorkerHeartbeat } = await import('../pilot-admin-operational')
+    expect(probeReminderQueueDepth({ overdue: 0, oldestOverdueMinutes: null, lastExecutionMinutes: null }).state).toBe('pass')
+    expect(probeReminderQueueDepth({ overdue: 60, oldestOverdueMinutes: 2, lastExecutionMinutes: 1 }).state).toBe('warn')
+    expect(probeReminderQueueDepth({ overdue: 3, oldestOverdueMinutes: 180, lastExecutionMinutes: 1 }).state).toBe('fail')
+    // Idle with nothing due is healthy; work waiting with no recent execution is a failed worker.
+    expect(probeReminderWorkerHeartbeat({ overdue: 0, oldestOverdueMinutes: null, lastExecutionMinutes: null }).state).toBe('pass')
+    expect(probeReminderWorkerHeartbeat({ overdue: 4, oldestOverdueMinutes: 40, lastExecutionMinutes: 45 }).state).toBe('fail')
+    expect(probeReminderWorkerHeartbeat({ overdue: 4, oldestOverdueMinutes: 5, lastExecutionMinutes: null }).state).toBe('fail')
+    expect(probeReminderWorkerHeartbeat({ overdue: 4, oldestOverdueMinutes: 5, lastExecutionMinutes: 2 }).state).toBe('pass')
+  })
+
+  it('no longer reports the measured dependencies as unmeasured stubs', async () => {
+    const { unmeasuredProbes } = await import('../pilot-admin-operational')
+    const ids = unmeasuredProbes().map((p) => p.capabilityId)
+    for (const measured of ['UE-REDIS-PING', 'UE-DJANGO-SIDECAR-HEALTH', 'UE-QUEUE-DEPTH', 'UE-WORKER-HEARTBEAT', 'UE-CLAMAV-PROBE', 'UE-STORAGE-PROBE']) expect(ids).not.toContain(measured)
+    expect(unmeasuredProbes().every((p) => p.state === 'unknown')).toBe(true)
+  })
+})

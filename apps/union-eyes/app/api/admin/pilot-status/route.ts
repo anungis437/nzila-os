@@ -15,6 +15,7 @@
  * Admin-only endpoint.
  */
 
+import { probeCache, probeQueue, probeScanner, probeStorage } from '@/lib/operations/service-probes';
 import { NextRequest, NextResponse } from 'next/server';
 import { withApiAuth, hasMinRole } from '@/lib/api-auth-guard';
 import { createLogger } from '@nzila/os-core';
@@ -26,6 +27,9 @@ import {
   probeSecretPresence,
   probeDemoProfileEnforcement,
   unmeasuredProbes,
+  fromServiceMeasurement,
+  probeReminderQueueDepth,
+  probeReminderWorkerHeartbeat,
   type OperationalHealthCheck,
 } from '@/lib/pilot-admin-operational';
 import type { CaseRow } from '@/lib/dashboard-metrics';
@@ -168,6 +172,33 @@ export const GET = withApiAuth(async (_request: NextRequest) => {
         'Required for Entra SSO fallback path in @nzila/platform-auth.',
       ),
     );
+
+    // Dependency probes measured exactly as /api/health and /api/ready measure them.
+    const [cache, backend, scanner, storage] = await Promise.all([probeCache(), probeQueue(), probeScanner(), probeStorage()]);
+    operational.push(
+      fromServiceMeasurement({ capabilityId: 'UE-REDIS-PING', name: 'Redis / rate-limit store ping', dependency: 'redis', expectedValue: 'PING → PONG', evidenceReference: 'lib/operations/service-probes.ts probeCache', remediationGuidance: 'Configure REDIS_URL (or the Upstash REST pair) and confirm the store is reachable from the app.' }, cache),
+      fromServiceMeasurement({ capabilityId: 'UE-DJANGO-SIDECAR-HEALTH', name: 'Django backend readiness', dependency: 'django-sidecar container', expectedValue: 'GET /api/auth_core/ready/ returns 200', evidenceReference: 'lib/operations/service-probes.ts probeQueue', remediationGuidance: 'Configure DJANGO_API_URL and confirm the backend container is ready.' }, backend),
+      fromServiceMeasurement({ capabilityId: 'UE-CLAMAV-PROBE', name: 'Document scanner reachability', dependency: 'clamav sidecar', expectedValue: 'scanner health answers', evidenceReference: 'lib/operations/service-probes.ts probeScanner', remediationGuidance: 'Configure CLAMAV_URL and confirm the scanner answers.' }, scanner),
+      fromServiceMeasurement({ capabilityId: 'UE-STORAGE-PROBE', name: 'Document storage container', dependency: 'blob storage', expectedValue: 'the document container exists', evidenceReference: 'lib/operations/service-probes.ts probeStorage', remediationGuidance: 'Configure blob storage credentials and create the document container.' }, storage),
+    );
+    try {
+      const backlog = await withSystemContext(async (tx) => {
+        const rows = (await tx.execute(sql`SELECT
+            (SELECT count(*)::int FROM deadline_reminders WHERE status = 'pending' AND scheduled_for <= now()) AS overdue,
+            (SELECT floor(extract(epoch FROM now() - min(scheduled_for)) / 60)::int FROM deadline_reminders WHERE status = 'pending' AND scheduled_for <= now()) AS oldest,
+            (SELECT floor(extract(epoch FROM now() - max(attempted_at)) / 60)::int FROM deadline_reminder_executions) AS last_execution`)) as unknown as Array<{ overdue: number; oldest: number | null; last_execution: number | null }>;
+        const row = (Array.isArray(rows) ? rows : (rows as unknown as { rows: typeof rows }).rows)[0];
+        if (!row || !Number.isFinite(Number(row.overdue))) throw new Error('reminder backlog unreadable');
+        return { overdue: Number(row.overdue), oldestOverdueMinutes: row.oldest === null ? null : Number(row.oldest), lastExecutionMinutes: row.last_execution === null ? null : Number(row.last_execution) };
+      });
+      operational.push(probeReminderQueueDepth(backlog), probeReminderWorkerHeartbeat(backlog));
+    } catch {
+      // A backlog that cannot be read is unknown, never healthy.
+      operational.push(
+        { capabilityId: 'UE-QUEUE-DEPTH', name: 'Deadline reminder queue depth', state: 'unknown', severity: 'error', observedValue: null, expectedValue: 'readable backlog', measuredTimestamp: new Date().toISOString(), dependency: 'deadline_reminders', evidenceReference: 'pilot-status backlog query', remediationGuidance: 'The reminder backlog could not be read; check database connectivity and grants.' },
+        { capabilityId: 'UE-WORKER-HEARTBEAT', name: 'Deadline reminder worker freshness', state: 'unknown', severity: 'error', observedValue: null, expectedValue: 'readable executions', measuredTimestamp: new Date().toISOString(), dependency: 'deadline_reminder_executions', evidenceReference: 'pilot-status backlog query', remediationGuidance: 'The worker executions could not be read; check database connectivity and grants.' },
+      );
+    }
 
     // Unmeasured probes — Wave 0 stubs that MUST NOT default to `pass`.
     operational.push(...unmeasuredProbes());
