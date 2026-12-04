@@ -586,10 +586,71 @@ export function splitUpgradeDump(dump: string): DumpSection[] {
 }
 
 /** Reject changes to stored shape rather than guessing a conversion/backfill. */
+
+/** A column default that is a constant: a literal, optionally cast to a built-in type (including an array literal), or the transaction clock. */
+async function constantDefaultExpression(expression: unknown): Promise<boolean> {
+  if (typeof expression !== 'string' || expression.length > 4096) return false
+  const parsed = await parseSql('SELECT ' + expression)
+  if (!parsed.ok || parsed.statements.length !== 1) return false
+  let node = parsed.statements[0].SelectStmt?.targetList?.[0]?.ResTarget?.val
+  if (parsed.statements[0].SelectStmt?.targetList?.length !== 1) return false
+  if (node?.TypeCast) node = node.TypeCast.arg
+  // The transaction clock is a fixed built-in default too: like a literal it never reads or rewrites a stored row.
+  const clock = node?.SQLValueFunction?.op
+  if (clock === 'SVFOP_CURRENT_TIMESTAMP' || clock === 'SVFOP_CURRENT_DATE') return Object.keys(node).length === 1
+  return Boolean(node?.A_Const) && Object.keys(node).length === 1
+}
+
+const withoutLocations = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutLocations)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.entries(value).filter(([k]) => k !== 'location').map(([k, v]) => [k, withoutLocations(v)]))
+      : value
+
+/** The DEFAULT expression each table's CREATE TABLE in the hash-bound target dump declares, by column id. */
+async function dumpDeclaredDefaults(dump: string) {
+  const declared = new Map<string, unknown>()
+  for (const section of splitUpgradeDump(dump).filter((s) => s.type === 'TABLE')) {
+    const parsed = await parseSql(section.sql)
+    if (!parsed.ok) continue
+    for (const statement of parsed.statements) {
+      const create = statement.CreateStmt
+      if (!create) continue
+      for (const element of create.tableElts ?? []) {
+        const def = element.ColumnDef
+        const constraint = def?.constraints?.map((c: Record<string, unknown>) => c.Constraint as Record<string, unknown>)
+          .find((c: Record<string, unknown>) => c.contype === 'CONSTR_DEFAULT')
+        if (constraint) declared.set(`${create.relation.schemaname ?? section.schema}.${create.relation.relname}.${def.colname}`, withoutLocations(constraint.raw_expr))
+      }
+    }
+  }
+  return declared
+}
+
+/** Existing columns that gain a constant default the target dump itself declares: metadata only, no stored value is
+ * rewritten. A default present only in the catalogue export, or any other default change, stays refused. */
+async function constantDefaultAdditions(before: UpgradeObject[], after: UpgradeObject[], dump: string) {
+  const old = new Map(before.filter((o) => o.kind === 'column').map((o) => [o.id, o]))
+  const added = new Map<string, string>()
+  const declared = await dumpDeclaredDefaults(dump)
+  for (const column of after.filter((o) => o.kind === 'column' && old.has(o.id))) {
+    const previous = old.get(column.id)!
+    if (previous.definition.default !== null || column.definition.default === null) continue
+    if (previous.definition.identity !== '' || previous.definition.generated !== '') continue
+    if (!(await constantDefaultExpression(column.definition.default))) continue
+    const parsed = await parseSql('SELECT ' + String(column.definition.default))
+    const expression = parsed.ok ? withoutLocations(parsed.statements[0].SelectStmt?.targetList?.[0]?.ResTarget?.val) : undefined
+    if (!declared.has(column.id) || !isDeepStrictEqual(declared.get(column.id), expression)) continue
+    added.set(column.id, String(column.definition.default))
+  }
+  return added
+}
+
 export function assertStoredShapePreserved(before: UpgradeObject[], after: UpgradeObject[]) {
   assertStoredShape(before, after)
 }
-function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:PreservingShapeSource,initialized:ReadonlySet<string>=new Set()) {
+function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:PreservingShapeSource,initialized:ReadonlySet<string>=new Set(),constantDefaults:ReadonlyMap<string,string>=new Map()) {
   const target = new Map(after.map((o) => [key(o), o]))
   for (const o of before) {
     if (!['relation', 'column', 'sequence', 'enum'].includes(o.kind)) continue
@@ -614,6 +675,7 @@ function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:
             : ['type', 'start', 'increment', 'minimum', 'maximum', 'cache', 'cycle', 'owned_by']
     for (const field of fields) {
       if(source&&sourcePreservesChangedFacet(source,o,next,field))continue
+      if(field==='default'&&o.kind==='column'&&constantDefaults.get(o.id)===next.definition.default)continue
       assert.equal(
         upgradeDigest(o.definition[field]),
         upgradeDigest(next.definition[field]),
@@ -652,7 +714,8 @@ export async function planCanonicalForwardUpgrade(input: {
     const statements=await sourceAddedColumnStatement(shapeSource,column)
     if(statements)initialized.set(column.id,statements)
   }
-  assertStoredShape(before,after,shapeSource,new Set(initialized.keys()))
+  const constantDefaults=await constantDefaultAdditions(before,after,dump)
+  assertStoredShape(before,after,shapeSource,new Set(initialized.keys()),constantDefaults)
   const result: UpgradeStatement[] = []
   for (const retained of before.filter((object) => object.kind === 'retained_audit_acl')) {
     const next = target.get(key(retained))
@@ -662,6 +725,16 @@ export async function planCanonicalForwardUpgrade(input: {
   }
   const add = (phase: string, object: string, sql: string) => result.push({ phase, object, sql })
   result.push(...sourceExistingColumnStatements(shapeSource,before,after))
+  for (const [id, expression] of constantDefaults) {
+    const [schema, table, column] = id.split('.')
+    const relation = old.get(`relation|${schema}.${table}`)
+    result.push({
+      phase: 'constant-default-addition',
+      object: id,
+      sql: `ALTER TABLE ${q(schema)}.${q(table)} ALTER COLUMN ${q(column)} SET DEFAULT ${expression}`,
+      role: String(relation?.definition.owner ?? 'ue_v2_owner'),
+    })
+  }
   for (const o of after.filter(
     (o) =>
       o.kind === 'column' &&

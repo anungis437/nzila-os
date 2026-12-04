@@ -141,7 +141,7 @@
     "public.user_signatures",
     "public.workplace_incidents"
   ],
-  "sourceSha256": "02f4c926af29154962a36114b4892d7d98666e1f8d6b9487e1382efa0ca75ce4",
+  "sourceSha256": "1cc81f9eae457114c2ba08888f64146f4e6fc6fb3887239737c3ffa52cfd0bac",
   "tables": [
     {
       "databaseCollation": {
@@ -4484,7 +4484,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "false",
           "dropped": false,
           "notNull": true,
           "ordinal": 4,
@@ -4640,7 +4640,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "false",
           "dropped": false,
           "notNull": true,
           "ordinal": 9,
@@ -4664,7 +4664,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "true",
           "dropped": false,
           "notNull": true,
           "ordinal": 10,
@@ -4688,7 +4688,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "CURRENT_TIMESTAMP",
           "dropped": false,
           "notNull": true,
           "ordinal": 11,
@@ -7043,7 +7043,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "0",
           "dropped": false,
           "notNull": true,
           "ordinal": 13,
@@ -7983,7 +7983,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "CURRENT_TIMESTAMP",
           "dropped": false,
           "notNull": true,
           "ordinal": 9,
@@ -8702,7 +8702,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'{}'::character varying(255)[]",
           "dropped": false,
           "notNull": true,
           "ordinal": 9,
@@ -9922,7 +9922,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'LEGACY_RECORDED'::character varying(32)",
           "dropped": false,
           "notNull": true,
           "ordinal": 7,
@@ -9979,7 +9979,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'{}'::jsonb",
           "dropped": false,
           "notNull": true,
           "ordinal": 9,
@@ -10231,7 +10231,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "ARRAY[7, 3, 1]",
           "dropped": false,
           "notNull": false,
           "ordinal": 18,
@@ -19116,7 +19116,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "CURRENT_TIMESTAMP",
           "dropped": false,
           "notNull": true,
           "ordinal": 2,
@@ -19670,7 +19670,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'*'::character varying(240)",
           "dropped": false,
           "notNull": true,
           "ordinal": 2,
@@ -19703,7 +19703,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'*'::character varying(96)",
           "dropped": false,
           "notNull": true,
           "ordinal": 3,
@@ -19736,7 +19736,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'*'::character varying(124)",
           "dropped": false,
           "notNull": true,
           "ordinal": 4,
@@ -19769,7 +19769,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'*'::character varying(64)",
           "dropped": false,
           "notNull": true,
           "ordinal": 5,
@@ -19802,7 +19802,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'*'::character varying(64)",
           "dropped": false,
           "notNull": true,
           "ordinal": 6,
@@ -20299,7 +20299,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'[]'::text",
           "dropped": false,
           "notNull": true,
           "ordinal": 8,
@@ -20332,7 +20332,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'{}'::text",
           "dropped": false,
           "notNull": true,
           "ordinal": 9,
@@ -20464,7 +20464,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'{}'::text",
           "dropped": false,
           "notNull": true,
           "ordinal": 13,
@@ -20569,7 +20569,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "false",
           "dropped": false,
           "notNull": true,
           "ordinal": 17,
@@ -20617,7 +20617,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "true",
           "dropped": false,
           "notNull": true,
           "ordinal": 19,
@@ -20665,7 +20665,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "0",
           "dropped": false,
           "notNull": true,
           "ordinal": 21,
@@ -21180,7 +21180,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "1",
           "dropped": false,
           "notNull": true,
           "ordinal": 1,
@@ -22515,7 +22515,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'PENDING'::character varying(50)",
           "dropped": false,
           "notNull": true,
           "ordinal": 7,
@@ -42946,7 +42946,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "'legacy_unresolved'::text",
           "dropped": false,
           "notNull": true,
           "ordinal": 5,
@@ -43306,7 +43306,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "false",
           "dropped": false,
           "notNull": true,
           "ordinal": 17,
@@ -43330,7 +43330,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "true",
           "dropped": false,
           "notNull": true,
           "ordinal": 18,
@@ -47217,7 +47217,7 @@
             "domainNotNull": false,
             "domainModifier": -1
           },
-          "default": null,
+          "default": "false",
           "dropped": false,
           "notNull": true,
           "ordinal": 13,

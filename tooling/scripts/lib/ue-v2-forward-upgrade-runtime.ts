@@ -696,11 +696,11 @@ export async function executeForwardUpgrade(
         statement.phase,
       )
     const relationId =
-      statement.phase === 'reset-column-acl'
+      statement.phase === 'reset-column-acl' || statement.phase === 'constant-default-addition'
         ? statement.object.split('.').slice(0, 2).join('.')
         : statement.object
     const retainedTableOwner =
-      ['reset-table-acl', 'reset-column-acl', 'retained-audit-acl'].includes(statement.phase) &&
+      ['reset-table-acl', 'reset-column-acl', 'retained-audit-acl', 'constant-default-addition'].includes(statement.phase) &&
       bundle.before.some(
         (o) =>
           (o.kind === 'relation' || o.kind === 'retained_audit_acl') &&

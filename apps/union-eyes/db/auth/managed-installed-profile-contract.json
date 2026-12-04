@@ -146,9 +146,9 @@
     "programmesSha256": "b33dd90c6c6121601aa557263fb2651827fc837e0afd05ffb0a088b3a15ce611",
     "sourceSha256": "7cc84620194a9b2a869ca12aed0b32253f7d955253a192ce324b6c6a3d3c03e2",
     "schemaTypesSha256": "a444f40327ae4f08dd5a33f9bfc3bd1b20aad5724967081eb2e9c7158ff0c8cb",
-    "physicalSourceSha256": "02f4c926af29154962a36114b4892d7d98666e1f8d6b9487e1382efa0ca75ce4"
+    "physicalSourceSha256": "1cc81f9eae457114c2ba08888f64146f4e6fc6fb3887239737c3ffa52cfd0bac"
   },
-  "freshGeometryArtifactSha256": "f8322a15678b6103065e66604568e07b5e3d9c4a2319004b3e115640f2bdf4af",
+  "freshGeometryArtifactSha256": "7171c5c2960b8a0a3860214addcb9feb9fe13898e316a45c6b672be5b13391f1",
   "predecessorGeometryArtifactSha256": "9628f2db1f176a8f73344d195e3d309ec4e4d25d2e53d7ec53dec38d9fba6c39",
   "geometryInputs": {
     "baseline": {
@@ -99846,6 +99846,3852 @@
         "sqlSha256": "3cb790777f3ea3a5ec8a5dd3573dfd72fcb87b94ea4a6944a6b088fa0b2962f1"
       },
       {
+        "phase": "constant-default-addition",
+        "object": "public.ab_test_assignments.assigned_at",
+        "sqlSha256": "80ea6e0c8854fd3ad759090ca9bb4d447d1f1cb6666379e21575454a7b837d88",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_test_events.timestamp",
+        "sqlSha256": "6f484678057ba2ad191d4f2cf52a8aebe5862678ac74c099c23a65cae9e075dc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_test_variants.conversions",
+        "sqlSha256": "1b885eff959b7a72a47056a2b8b2dacba2833f4ac097fdc2c86544ed5bc93d56",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_test_variants.impressions",
+        "sqlSha256": "5e3054bc4d989d3cfc3c034922e7d09620418316eef48a94850b13e8ed1f23d5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_test_variants.is_control",
+        "sqlSha256": "e22f9d61055dcd4120aa81a034ae9f50c38e2967e3db27ffd457baa49bf865ef",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_test_variants.weight",
+        "sqlSha256": "0dcdf9c58f40b0205b5a8f10a86c422f415261a8b049490531d26cbbb20c1b82",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_tests.confidence",
+        "sqlSha256": "d75867842e6c9dba563f1f510bf59f842f294e7c4561b0cea61705596deaad51",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_tests.current_sample_size",
+        "sqlSha256": "7659f71fe3f9fb3e0c8043b9337a40269362750deee6e8e2be1bf016a9878602",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_tests.metadata",
+        "sqlSha256": "37bc1f09c8f5c2c41c09595e96df527e0f52ba0af9c101f44effc8bfe736eca1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_tests.status",
+        "sqlSha256": "fa865effc202813cab2a4107987f85763e2981300d6b771491196afa12b5aaff",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ab_tests.target_sample_size",
+        "sqlSha256": "b565788db6be6aa6009f3527bed197c231a853a3dfe34271a3f7454dd9ee02ea",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.access_justification_requests.request_status",
+        "sqlSha256": "9cfac7f215a339d243689900f494fd8267952760bed2778dd496b692d24a8f52",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.conformance_level",
+        "sqlSha256": "be3c3bf169c9d6a7266a66eca09445907c85b693bdfeb2d712d9bb7ff135051d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.critical_issues",
+        "sqlSha256": "8dd059dee411a1e6a3362be5c1937e956bbe2de3586023a55a7177d878c06584",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.elements_scanned",
+        "sqlSha256": "8aaf4762dc39a5a96414db99917e5399f212dc398a2c41430d5a2013ab40f4ff",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.minor_issues",
+        "sqlSha256": "59249e44df2d2fa9936a098affb07f3d8c7e9edbb95fd2a7c34416c787f72f48",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.moderate_issues",
+        "sqlSha256": "173d590512e5fb1c9b2141966ac28cf8e9228e5a7d0cd2c6cac28605bc99a521",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.pages_scanned",
+        "sqlSha256": "0c932db6fdd7575c6d2fd1209a681d3dc22f8bb9845a29666f5268f3f4919d17",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.serious_issues",
+        "sqlSha256": "42dcd9962b81996c92a50afdde4ec2948827408c0580fbdd8d758d4d77502fc2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.status",
+        "sqlSha256": "da21ac01dc72e1d2d592f4adddc50fd316a363466770367907e03b7689011349",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.total_issues",
+        "sqlSha256": "96ef8704def9ce6ae1f34f3ec40520706393df7dac7aa2b852c3d91f3e9697a2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_audits.wcag_version",
+        "sqlSha256": "3b7e6d5281b0c4a815551850373d9ea5feb95f562e237762231b3a92883dad10",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.affects_color_blindness",
+        "sqlSha256": "152cbe6132a190fa4b1a9db37be8127517906b019cab3301eec8929f051b6b76",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.affects_keyboard_nav",
+        "sqlSha256": "635b696f355ed864ee4ecb986b9bdc7e5143e64b757e543035fd5745e723a9e1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.affects_screen_readers",
+        "sqlSha256": "4ece16dbb2150fefb94b69581b50eb8c71c0cc667d67e280915a424fbdebf2ef",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.first_seen_at",
+        "sqlSha256": "6b25cd10bf052c070834093e49b8dd1e1ac472bf19177587f175841fc572684d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.last_seen_at",
+        "sqlSha256": "2a055b4066a69ec12324b957d8ea5d70417407875c5c3c8dfaaaea5885e218d5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.occurrence_count",
+        "sqlSha256": "4cf8f318e04ec7f9f53d10edc0adebd1f663f925542962ca1565bb5972bbecd0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.priority",
+        "sqlSha256": "606bb6046337ca501c391eee4cb3b92e5f271735618e1e02cfb942ba80132b0d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.accessibility_issues.status",
+        "sqlSha256": "69b31c687f3d04de72c7cadd0bf64f0bf7f29d29543ef76d5b684487ddc2bd03",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.account_balance_reconciliation.reconciliation_status",
+        "sqlSha256": "e6b2efbef09565492716e7a82c4029b93dfe1cfb02a6330a5c1a7023c60a746d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.address_validation_cache.hit_count",
+        "sqlSha256": "c40c61df714b4812651d8c12e2c3cb838dc0186f05b42c0974dd88cfcd586574",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ai_budgets.alert_threshold",
+        "sqlSha256": "7e0b3f03a75e8fc4d66156506ae719ca201d47243be8679e04d1d4d36e90f50a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ai_budgets.current_spend_usd",
+        "sqlSha256": "fcd7727509294efb265a19f856f7c04167c090dee0d37d2ebe11e4c089e47e3f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ai_budgets.hard_limit",
+        "sqlSha256": "1c27446152b6f4d200c19cc2a8bc322b1389d610b111b090de9ef915fb64caaa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.alert_recipients.delivery_methods",
+        "sqlSha256": "a7aa6460cadaa503d2d0937ae5d2c4560d3dd73aeed05f2ec18f69c0e4c3f46e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.api_access_tokens.enabled",
+        "sqlSha256": "996fd8cf5788f21aded3f29ebe420764ba6fc77c0d030fae467182ee33354b53",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.api_access_tokens.metadata",
+        "sqlSha256": "91c731c237c5dfe700051bf84a1fadd508087b80f81d929825a897744ad762a9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.api_access_tokens.rate_limit",
+        "sqlSha256": "4f08536548a1541d05ae5580ccae57738f6926eb6977b5676513e6274376ee69",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.api_access_tokens.usage_count",
+        "sqlSha256": "a09b8b10c8a35a2bb7c587d6adc9637c66a47bdcc7ca105cc4db80d046adeeea",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.arbitrator_profiles.is_active",
+        "sqlSha256": "d621e59b28233b42717757031bb043307e68fa54cfe50fe4a9a9c44b7e48d665",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.arbitrator_profiles.total_decisions",
+        "sqlSha256": "9673b1a7f53bd6311eaa672e93a9dd90e39e0ef760fb2d4990f6b2fe3214f25e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.arms_length_verification.arms_length_status",
+        "sqlSha256": "d3c6ae891aa5f77c1115c4f68a80cfdcb9f34ac1c1211f1da9fb3885fb9d4057",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.arms_length_verification.compliant",
+        "sqlSha256": "22d4e87b7ebc94995119b8b3f21f4cf2a10c0cbacd20e2058cd8cfed47cbf3d8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.arms_length_verification.relationship_exists",
+        "sqlSha256": "c215013cd4f8b719438abc6b5dd965d697ad3a099ebd6f02e5d3277b817fc2a6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.auth_user.date_joined",
+        "sqlSha256": "84de89878c24cd96e42f2d4aaab6c4546167133bee2ca455e109426db30278d8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.auth_user.is_active",
+        "sqlSha256": "1ccfe22e877678c43c2f4804eaddd7de307a9feeae275240301b38567fb19dd0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.auth_user.is_staff",
+        "sqlSha256": "a05b43c073492ff8533836fba323fd64d585b3ce979531f54864d66037b021ad",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.auth_user.is_superuser",
+        "sqlSha256": "5435c1a65b1cbe3d0880fa77651457442b416072769290a45df115ff23bf0889",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.automation_rules.credit_amount",
+        "sqlSha256": "406b613197804cb553ad0b26ca36a82fa83c35e27027015c6c28e8212173629c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.automation_rules.is_active",
+        "sqlSha256": "c0f6f2d3cc91fefdd24e615bd784b90c1f2e8791282a4a922e95ce77ce73d19e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.automation_rules.trigger_count",
+        "sqlSha256": "d5f06c9d8c99612d60b8445406b3f4bbd383e49a08706376fa7400ef571971b9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.day_of_month",
+        "sqlSha256": "f7fc8a7408eecacff731f38ab241c7d2b90576cec0030334566f8f42320b2e47",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.enabled",
+        "sqlSha256": "8b083d14c273d61063b4fefd9393a00c731cf8e4002021896eb01fd41c1d03bb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.failure_count",
+        "sqlSha256": "1eaf04ffae2e1938d550bb22aa8fb7744d98ee416386e61ae6d8b15508f6c720",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.frequency",
+        "sqlSha256": "111e58e0801bb5250b07310661ca19e00bc467d82d3cc0a5079f29bf4cb93ec7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.notify_before_payment",
+        "sqlSha256": "5b090f35ab94b170fe53d1d823ec1e085923aeccdbf112c5a4ae0985e5038044",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.notify_days_before",
+        "sqlSha256": "db7750ecf83b280f0dce87f77d528d4420493c3766765e4c1d805ff2679befb4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.autopay_settings.payment_method_type",
+        "sqlSha256": "8e574bd6ae0af35d030e8d8816e219d2d58a9c5fdb8763f6a36f1b04dd033f3f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_history.awarded_at",
+        "sqlSha256": "304086475a9fdf855d2092d54d95be46b5a519634160041d3a12d5851bea43ba",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_history.badge_awarded",
+        "sqlSha256": "731d6bcd05b6353bb9699da27c66baf33aff935b60222374bcd67ba3db0088c5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_history.monetary_value",
+        "sqlSha256": "085d7d0875fac99464c5a1a18f9aa1b449d30fb2c8d72bf67ddda3465e0e7664",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_history.points_awarded",
+        "sqlSha256": "f4912cd8b9454452481c02cd4177aef1966549df786eb8f4ac01e55f2875f1e2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_history.status",
+        "sqlSha256": "00c7e39cac43d8c89c144a94d44d24e72e93b530b32f2b459cb638e34034ec13",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_history.visibility",
+        "sqlSha256": "61f254b64e3409f906e5c2ad3d1c0888f3c2d624dbacc2b829e8ad36fac9c1d2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.currency",
+        "sqlSha256": "56dacdc927d9d1f13428c18d903b1a5a472706e7606f0ecabf2d09756cd20195",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.monetary_value",
+        "sqlSha256": "e9b3292d74c3ca8357c960e1c39e07577842f63ab03bc47c20c7be202c638e0e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.points_value",
+        "sqlSha256": "27f73995da3746f845f098c7e4c3671d44556fea6efe5cead9e925f4c7ddd131",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.requires_approval",
+        "sqlSha256": "cd6aa69451dc20bbc1735ee22088c8fc1d5b9d48909aa03fe9942722db8225bc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.status",
+        "sqlSha256": "eb6da0bf38e6402b52f35851e945f5f47307d7af80c72dda22e506b7f097c20c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.total_awarded",
+        "sqlSha256": "71e61410fb10e1ca59bad075f3b8875bfee1e61fe90e47b3e10a9cd411aef02c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.total_value_awarded",
+        "sqlSha256": "f0971c762c2bce639989e79d1713a5706c750a0f2c1341685b0a16ce767007a3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.award_templates.use_count",
+        "sqlSha256": "c25239b2e570db3c936d8af18161138235c570811c389c7f2ebf774f3d560bae",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.band_council_consent.anonymization_required",
+        "sqlSha256": "fd7ffe766f2912be2546ae3b36a4a6cec4d182f12eac4735775c59abd8e9cefc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.band_council_consent.restricted_to_members",
+        "sqlSha256": "f8d02e53939f600f9ac35b56b211ea31192e36a887d66257e3198524b440e6a9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.band_councils.aggregation_allowed",
+        "sqlSha256": "618e77a7954b510c41521a75c5005897fc8cc1808559892a7f7345561cfa38e1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.band_councils.data_residency_required",
+        "sqlSha256": "e49e1bde1c1ed0169bc5f2b724da79e021bc5bcf1ee6d64c852fc2404c18ba61",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.band_councils.on_reserve_storage_enabled",
+        "sqlSha256": "f5eafa2f5659c5706d34194d3634e053a9dd2e11034706e22299c76fafee1b63",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.band_councils.third_party_access_allowed",
+        "sqlSha256": "7629ec20de47cc5aab299d72829f9bd0893000fe8203a38c318dd895f6fc0840",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.bank_of_canada_rates.data_quality",
+        "sqlSha256": "d0d2bcfd2e6da6e04473396bd65dbed3b2152b89a41a9186602db124eafd2c2a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.bank_of_canada_rates.imported_at",
+        "sqlSha256": "2ec486c57e8900fb846cd76664834113cfd14b23abda518f0e67b1a1079552da",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.bank_of_canada_rates.source",
+        "sqlSha256": "a3b73ec89a8a21c045037b80069e9dde75dfbe1ea30b833c4f64d787af810658",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.bargaining_team_members.is_active",
+        "sqlSha256": "a386d17ba5318aa52115781903551c22ca6c4ff2aef466094e37c61424bf4b7f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.bargaining_team_members.is_chief",
+        "sqlSha256": "e08b6c62b8baef824407c83ab37060fe3b37cd2ba5d6f377e4a0a8072f45ca26",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.bargaining_team_members.start_date",
+        "sqlSha256": "654e9996711345fe82dbd4048c27c387afd75b3298d739927121f910de35286b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.benchmark_categories.display_order",
+        "sqlSha256": "e204c23be2cd0a2d403ac4c81e925100f8652f65c4c26068de8c8c70c8b18d7f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.benchmark_categories.higher_is_better",
+        "sqlSha256": "321cf3f886208dcf3a0c2544645244460a90359bdbb5a6b52e29cccd94aa64e9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.benchmark_categories.is_active",
+        "sqlSha256": "0fe9cf9b446789d23a9a51b47a7f902f53951133c8b4dbf21ce295b16e10fc06",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.blind_trust_registry.compliant",
+        "sqlSha256": "e119f283d8051fc5604e7771cccd99022ca94d5726f2357dd31a5c7ba2de1dd9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.blind_trust_registry.trust_status",
+        "sqlSha256": "40d429e94a78941f10fbc0b0f539dfb732d5b58fa79ef9d10a75f7dca3d10040",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_activations.required_signatures",
+        "sqlSha256": "f3a0b23c36408341020d781410fad81de790f83c2fb7ca8884c3d6d40cd9f1b8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_activations.signatures_received",
+        "sqlSha256": "008d1905fb19303a052b45bf0042074c6847a46acdc5a33135a090e6353855c4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_activations.swiss_cold_storage_accessed",
+        "sqlSha256": "334cf45864bceed45729f32f7128f780d15fc2e8a55e03683e084c32c8c765c5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_system.shamir_threshold",
+        "sqlSha256": "c41c7bc4175c7abbf424562ff90ae21ef76b091a1b260b0f8265cf5bed999d4c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_system.shamir_total_shares",
+        "sqlSha256": "d6126c7bac40cfb16641f5bd392e3dbfb16afeb87208565fe2c05267b75905b4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_system.status",
+        "sqlSha256": "b691f9b5e925c2f430c6371f49e5917850408e5463eb3580db744b7f227466b1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.break_glass_system.testing_frequency",
+        "sqlSha256": "9b0e3d487ccba9e5e72c2ce250b6d1976b8e3b365c928283b54e74d77302daad",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.budget_reservations.status",
+        "sqlSha256": "99a744d117d63005519dd34b55234260424e35f9792378897fade6ab5e58c64a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.case_authority_scopes.revision",
+        "sqlSha256": "ea3c71b979ed7f3797e4f9a3147a501926dcae281481e37c94ba3085034d8348",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.case_respondents.recorded_at",
+        "sqlSha256": "a7b8d366240171b6a6171ee9644f57920f0a2d1aff77c703382ba14f99996010",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.case_scope_proposals.respondent_user_ids",
+        "sqlSha256": "5e337aeac9a1f303b0ce75d01cfaae9d409620c2fa4a8aa03239d9e209cc87a4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cba_contacts.is_active",
+        "sqlSha256": "88c50b31ddaa958e8577fcad829ad3f1b2a8b287506503433289e2a178a24201",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cba_contacts.is_primary",
+        "sqlSha256": "1fd85fc3ad08f94eb85794fcdb66b0c9322bf5d217d5217e4faa2dfddd672a83",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cba_footnotes.click_count",
+        "sqlSha256": "452d5db456b7b18cd02d84abb379e9a3974fae1d7be105b9a424d58f514d3a1f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_alerts.alert_date",
+        "sqlSha256": "2cbaf58212f9018c1b0dd69430c5c48dd935b9a488254b3bf223a47a9511e86c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_alerts.notification_sent",
+        "sqlSha256": "8b5bb7578d9ddeff3ae46551ecab784b36ee11baba3a8e2a8510f56c7dbcd429",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_alerts.resolved",
+        "sqlSha256": "bf7da006d53c0cae5bd8379cec500e396fb5d8f8fc178bd66b24b9e272c85cd5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_compliance_reports.report_format",
+        "sqlSha256": "332f191b49d8786760ce83bb55f440ac491c13aaa6cf42a4697bfc2cef75a7ea",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_types.continuing_education_required",
+        "sqlSha256": "1a76b85af5d128ba1207a94ed56340cd1f30ef843050d8c9eed5580a0c1e1059",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_types.mandatory",
+        "sqlSha256": "0931357c74136c805e5cc65322b477c0db41d61d482fcf41b8e4e9f395f041c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.certification_types.requires_renewal",
+        "sqlSha256": "4397c0d6430ae68cd0eb6a9f851c615dfb057ffe2104fe75c1770e26c569c2d0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.allow_transactions",
+        "sqlSha256": "87c8082f3de5d45f26c3e446d9b310314a05a83248e26101832122b165ff28aa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.balance",
+        "sqlSha256": "a152c63021d127eafb75aef4349b4d06926c9c4aabb102c4ac1892ac795ecc6d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.currency",
+        "sqlSha256": "33b7908440847e25775cbb879055adf8a061d8018464646ab81194d5cc2cedcf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.display_order",
+        "sqlSha256": "a305badcdb349a89721053c0add2eb49933a760eecf15d14ec18990e47ca6cfa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.is_header",
+        "sqlSha256": "0275f34c1b91f1aa7ad22b862b6209ca5491970effa5663cb7025d717616bb68",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.is_reconciled_daily",
+        "sqlSha256": "262f8a0e69c6f0356a863b60334d75ec6e9bf7ed648e5981ad6edeaaa22fc25b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.is_sub_account",
+        "sqlSha256": "0d415f8747857bddf6f49bd9e0713b0d6028061dfd563a3f986dde65bee26d40",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.opening_balance",
+        "sqlSha256": "38219d00de602cd2b18afb40a972cc8e87899849fde188b598fb60081c08a2a0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.require_approval",
+        "sqlSha256": "762138db7a9b477df3717d53587322a4e00ee3cf28e3d3a4329ce6f4689d216a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.require_cost_center",
+        "sqlSha256": "1402bb2b594a755206bbf6559623e1bfe648e36c77a1f48929b1f4b76b9409fd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.require_department",
+        "sqlSha256": "9a923041df5ed86f25a6043e0cb8ab413f3da84eacb049e5ce686e09ec03282a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.require_invoice",
+        "sqlSha256": "707736de2600c47c934e7890982868109e392d51c31a5617a6d25aa31fe753bb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.chart_of_accounts.status",
+        "sqlSha256": "4b032e3d735883702eb9231e8062b94bb44833ca68789134fde4c5506fdaae83",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_bargaining_trends.source",
+        "sqlSha256": "1f7db218a609c3707b9221990d75ff916dfd4e29ef0ab21bdfa322bfe2b21f22",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_chart_of_accounts.is_active",
+        "sqlSha256": "b8a8f2fb9ae5220358dec9b35399ce4194de73fa2af1698bccdf684e12a0fdfe",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_oauth_tokens.is_active",
+        "sqlSha256": "54adfe2ec9b23886b2bbc32b15e1fed3ccb80863b3d3df587da2d86ffff50541",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_per_capita_benchmarks.currency",
+        "sqlSha256": "18a97d9420f5dcd7efe958f7b655dde147c1dfdf5283f2b4d6871241895ee34b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_per_capita_benchmarks.is_verified",
+        "sqlSha256": "bb03a68e115bece7b59d7974a2f4b131fa317bc2c4e3e528c23ed1b27e8c01ec",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_per_capita_benchmarks.source",
+        "sqlSha256": "773e13012dd00f659d2c8b0f009b2fa52679887a5da2b32e47a8cc55a5f8e0e2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_sync_log.records_inserted",
+        "sqlSha256": "31cdc7d210c04d900adb81749f1612b7f67dc4f593d595c0d9f67907e17e28c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_sync_log.records_updated",
+        "sqlSha256": "7dc8b7c4ed1e66297fc11d5e9a5a6e13b906a4b6fe185415e7f29249548d5630",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_sync_log.started_at",
+        "sqlSha256": "71606a765f68387221da31966d62723e33a73855f82ffd9bfb7ef64b0f8a42f2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_sync_log.synced_at",
+        "sqlSha256": "413db8e5008aa197ff63ce1de4d17a166caa97d538fa9476f7ff48e6439b0ef8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_sync_log.token_refreshed",
+        "sqlSha256": "0bd5ca60dec5dae5026bb0b0876a4ab675c3b509bd75afaa90a7ba496d1e64bb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_union_density.source",
+        "sqlSha256": "854de88c5785afb290108e1ec77ca6bd0bf08d71d6004255a95117eb07148632",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_webhook_log.received_at",
+        "sqlSha256": "9a0eb2ce8a20dd82b8f851c4d6afdd5d1bc02b28a8e48eb53c884d9be0e7dbe5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_webhook_log.requires_manual_review",
+        "sqlSha256": "4e66b03308a05d0f874acda53ea09b468797fcd5f9c19ec714fb213bcc59f045",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_webhook_log.retry_count",
+        "sqlSha256": "7a38e0c8369479a446e60be6c104203daae4a989b5ea8986dc67aa188d84627e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.clc_webhook_log.status",
+        "sqlSha256": "f03824b83879bbf5b3015db5fc1f40a8f05f3ee631ede8443ee6a8153b919819",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.bounces",
+        "sqlSha256": "4eca0422ee7ef0f07c12800742c2ead215e9c20c5f6e97432590afdd5e723282",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.complaints",
+        "sqlSha256": "e57bc54784944a1bfdf1fc435a904520a05074680394b07ca89b59bd4c14dbf3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.messages_clicked",
+        "sqlSha256": "f3cd14497757f61c84703542cb2da4e1481529350cbe726bf608c41314482c9f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.messages_delivered",
+        "sqlSha256": "af3a0edb3dfb260f4d75e24e5a9752dc31184016ff64a7dff920206b945e6054",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.messages_failed",
+        "sqlSha256": "ef61f82e86739c8e397347af6366225f16dfe6e241718d89579d6326496a3c59",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.messages_opened",
+        "sqlSha256": "2f9157207785faafdf2d40809e3a6dfffb40847e43489a2d181c4a7eec1fbc38",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.messages_sent",
+        "sqlSha256": "7326112e4c5f2f12702354a8962115bb249ee048299b5c83b7910110077494ce",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.opt_outs",
+        "sqlSha256": "7c57764c2a427feab77d80acfbddb8ed4ca2a22f306dda96e9b19989bf190ba3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_analytics.unique_recipients",
+        "sqlSha256": "ea681b06182de5c79264af127ab664092bfefe70a8b593bc69c69293450de789",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.deadline_alerts",
+        "sqlSha256": "eec46dfdab36911f28f45ce291b30afb238bf9913deb14778d2b8da282c73753",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.dues_reminders",
+        "sqlSha256": "8c70ea90dc03254a07079add5494511b794a679b15182c60c9b8cb25a3f47897",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.grievance_updates",
+        "sqlSha256": "99f0b7b5091aa69743d4f055b6e733f04e8fbc075abbf0c4a9779e525e65dc54",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.marketing_enabled",
+        "sqlSha256": "96fcb450505ff603be16038e78c82a18d3ba07531f38c0c09655e5bb837afd0a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.newsletter_enabled",
+        "sqlSha256": "f3ea66f547dd39ffd87ebf6a7a42661e2eda39e7b666bebbd66b46833e600905",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.strike_fund_updates",
+        "sqlSha256": "66b965e850158175056db6fd02604b37d0e8adc1cf48fea978389aafd1945363",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.timezone",
+        "sqlSha256": "513dfe4c52e2266eea3a99556dfdb0b397c7ba9b4b695b7a942523cd5f70cacc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.communication_preferences.training_reminders",
+        "sqlSha256": "3026c44511bade07ad6732fb5b44298214d1f0e35af12ba6c456251a768d5464",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.compliance_snapshots.created_by",
+        "sqlSha256": "1321a7b7d01a12ab7b32ab9302d457f6237fb9956ebd1e86ada0d4a1d2453f20",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.compliance_snapshots.metadata",
+        "sqlSha256": "a2194e36be42eaf38ba59063f99632296efd7efdbcc76ccd19d4192c48ddd662",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.compliance_snapshots.previous_hash",
+        "sqlSha256": "35c2ff5cb4673d15844a709e0c481695089fa6ee4044acad1399ae973f2518d5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.compliance_snapshots.sequence_number",
+        "sqlSha256": "2fc32b9db5c0d696cf36af93f1e3a1f6d2b790746d9d77e73f147f85f5b98c3c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_disclosures.overdue",
+        "sqlSha256": "b6a20def9909636ee0130d3ff5f491557b58242598486c361ade7f6735fe37c3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_disclosures.recusal_documented",
+        "sqlSha256": "30eda154cb8dca18782b77534639242afe8c961bc242e43214213536d00a33f2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_disclosures.recusal_required",
+        "sqlSha256": "e3482ce4dfcbd9aa09c57bfa922b6cf45b6615de215ca5af3243c7958df10cbd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_disclosures.review_status",
+        "sqlSha256": "fc5f2df6472d740085f2e871ebce834f10f477ce6cbb7884a4edadf8718f27b5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_disclosures.submitted_at",
+        "sqlSha256": "8a83b99aa7ba5291ac1169c28ccea899eb5fed99be18a16da754e1d99eb3d94e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.annual_disclosure_required",
+        "sqlSha256": "3478a1b06fe9698d2479454e4155fcd6881ee2ec763a81e3aca98993a8d78d24",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.arms_length_verification_required",
+        "sqlSha256": "32637e7f9cc3bf9d0d63d75c735560e6834189ce688bfdd570d3aa27fe3f9fc6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.blind_trust_required",
+        "sqlSha256": "26f3efd327efe8fcfe2caea62efbb0cd9c29961881887301ef4fc1620bc0bcfd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.covered_roles",
+        "sqlSha256": "6d1773a2a19b627b872151ed0380a0b76e9c4481f0a362ef31bc45392f0a39ee",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.disclosure_deadline",
+        "sqlSha256": "000eb6de669d626a5b5f34561337f26a6f55de8c06d2c7b1df9803f1a3ad5b4b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.minimum_reviewers",
+        "sqlSha256": "1f609129dd4d6f1c503423d5cc8044e5185cdcd9a73ae70b866b2a388a7ce026",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.policy_enabled",
+        "sqlSha256": "524f803f95fc2c62034191b0380f45eccce58316ec46fd5301112267d80cdd43",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.review_committee_required",
+        "sqlSha256": "ee720ea46fc31c1af4b079ab832253085f111a03592ec60285c32eb7b29f6bdb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.conflict_of_interest_policy.significant_interest_threshold",
+        "sqlSha256": "0993c8e249997df87fafb2b469e10c82333a8e2dfb4d45274bc8f6242cfc03cb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.consent_records.withdrawn",
+        "sqlSha256": "a17767a9a38bd9a9329a3bfe2ac6fad65ddc518575324b0400836058c59a373c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.administrative_area_label",
+        "sqlSha256": "031417e3f3c6e88467be46a7c294dd53b197f651aeccf55c0e50ee43784e6d72",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.geocoding_supported",
+        "sqlSha256": "86449b62a882fc8930089f1df8458b3fc2f2af858151f91c04f7751ff6abaca9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.has_subdivisions",
+        "sqlSha256": "2c4abf36f8538cc5efbe32f215caa9c65eae4952458b2a11f9efce644eb073cf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.locality_label",
+        "sqlSha256": "fc9eb64c185a27b4afc3d6db2405e30d183b44c6225e37c10f70ed64ce04bbc7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.postal_code_label",
+        "sqlSha256": "ed64a302fae06b6a6cba42d65438405ba2f70926b01b5ea328b1007cd5dba048",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.postal_code_required",
+        "sqlSha256": "2d9d0bf63b763b5cce2200d813e25f18af23e341de8b2c3547e00d3ef9c5c62c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.country_address_formats.standardization_available",
+        "sqlSha256": "6a34105eafc356cd7a61a1a704c2c830f0585fb04fa73caa5cd1c76b6d007cf7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cpi_adjusted_pricing.adjustment_approved",
+        "sqlSha256": "27d46ee8eb33428a3c5204a35afd0c7e5006cc229fc6846a1e41467ebb71b8f7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cpi_data.base_year",
+        "sqlSha256": "89b88e3f308c0834dd59b1acffec9ba22db552993bcbaef14c6d5d1ae952b6f1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cpi_data.data_quality",
+        "sqlSha256": "be66699cd755faf73d00cc39d21dba8f0867a7c454e4a2924546f6321919a1d9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cpi_data.imported_at",
+        "sqlSha256": "5ae60deb5c17a1c4a286fb4fc21ef258d4bcf0b2717c596c4b67a4813b55542d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cpi_data.source",
+        "sqlSha256": "15b824506c87edc1ccd571bb821ff6c6639055902d284df7eb2bbf6191122639",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cross_border_transactions.cra_reporting_status",
+        "sqlSha256": "29a66509fb488460da9677012fe7cbd065c88bdbad19738413a620c63c1a9555",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cross_border_transactions.from_country_code",
+        "sqlSha256": "61eca6921d9280cc0b588784519213fe80b08b2ed3af52aa0f2e80bc9277c011",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cross_border_transactions.requires_t106",
+        "sqlSha256": "5af951d7487612327dd99fa42d1040956be72da4ddcae2a629b6b956b67abd69",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.cross_border_transactions.t106_filed",
+        "sqlSha256": "12ecc9a1ebe732cb83106541a47fd181a3eebc2a6603d8cabe6f62ffe0a3ae0e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.allow_foreign_currency",
+        "sqlSha256": "7e369edf6030145508b1a31608f67190506eac9bcbf40ec787652c4ff48e48a9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.enforcement_enabled",
+        "sqlSha256": "12c67e01077ec5f7709fa6afa1a829e55924c66aedcae90e469fac2b09ea2a95",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.fx_rate_source",
+        "sqlSha256": "ea8f6b283b5b23e5cc57fb3cb601877176d0863037ff9d2a8c3209870c9f02c1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.fx_rate_update_frequency",
+        "sqlSha256": "8c8d5b4106f564842755233cb88942d659c4d1317b7d034e22bf36f080cdd5d7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.mandatory_currency",
+        "sqlSha256": "f5436d6c0b696724a261c016e46762a09a4dc7074cd430ee27f687f4f14de1de",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.t106_filing_required",
+        "sqlSha256": "12f13999f416a83014cc31bb9c33f5f814d22a70b1535e89ac786814f730916e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_policy.t106_threshold_cad",
+        "sqlSha256": "f86d845790244a1982875b3772c9548ef5093ed06d11742679629ff2c7e2f588",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_violations.attempted_at",
+        "sqlSha256": "993c121069c5b5045842d635a7ede4f71c719f15686c2a9ec4757bd44686e467",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.currency_enforcement_violations.status",
+        "sqlSha256": "55784a06ef5f38717130eeb9c27fcc4d4c4702d48c7c281247fb1c718f5189d7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_anonymization_log.can_reverse",
+        "sqlSha256": "59778a6d832d5baf6dfa5e3dd8f6bedf0d33d8134964b4972d449f219c035f23",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_anonymization_log.executed_at",
+        "sqlSha256": "98bf4d3346c22d7ac91d6ac7bc1cabe98c3973f039004014d3e37d1c58152707",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_classification_registry.accessible_by_employer",
+        "sqlSha256": "519bb1687f2e2ebc5ce4583801e619d25e467b3389c37e95348e264a416ca5d3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_classification_registry.accessible_by_union",
+        "sqlSha256": "417810f8a4b2384b0059899e53a9739ff8a98dfeb0e9762e6a53bf5d2e0680ba",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_classification_registry.requires_justification",
+        "sqlSha256": "cc1fb991edccab01c4922b51abd131d62f41f9e84296fe278af73da78b3578d0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_residency_configs.allow_cross_border_transfer",
+        "sqlSha256": "f7af01574d846a796d53347dcaaba76546cd3b2eaab61362776bb932a91f0869",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_residency_configs.metadata",
+        "sqlSha256": "c6b584d5e5960a888c6d00cddb107f4eaab8371bfb3f42c388382cd18d968ae5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.data_residency_configs.status",
+        "sqlSha256": "def52d3c9c25310cc60260bc304894ad63b5dd9fb8fe527281d4733cab0defd1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.allows_extension",
+        "sqlSha256": "a2cc52bf21e79a48c91cbe6c617f8018519c51dc01f7a1e4b91ae67ffb5526ee",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.business_days_only",
+        "sqlSha256": "5289d3c76ddd40e62cf71659750049ad861ee38c60031b795830768ad91eccbf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.escalation_delay_days",
+        "sqlSha256": "6670f149a3c0901bee2c92945c0455f10d75243294e704ab9457015d7dc8eecc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.event_type",
+        "sqlSha256": "892fe022ea8f95a7060b3de0c17b8346c86fd7ddd72d10007e622043d5a68c4b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.is_active",
+        "sqlSha256": "3347cbda38de22ffc26e0c81cb2b0c95be3ab0d3a588a8d08f40c7ab219cab59",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.is_system_rule",
+        "sqlSha256": "b44488c684947839e5bfb51aeb017c2e81b33c0d276d7ed7ca552b45279bf88c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.max_extension_days",
+        "sqlSha256": "86c8cf36cf6e85e74f31e02916031a050b634b912d454589d943832f3ebf1b84",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.deadline_rules.requires_approval",
+        "sqlSha256": "6239cf37225057dbb72015b1820a3d92cebd866494b931ab667400ca2a5864a3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.disaster_recovery_drills.recovery_time_objective_met",
+        "sqlSha256": "757c79b444dc53de0738965b7e21ed9dbd89304e8a22d8c1b363aa05466a1125",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.disaster_recovery_drills.status",
+        "sqlSha256": "fcc043415aa429e3211572449508ee0554842239817eae05bf8ad904d1e96514",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_admin_log.action_time",
+        "sqlSha256": "0a94588533dd26e2e7819cab7355422078a9be27b1b86fe223738c0c639a2523",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_crontabschedule.day_of_month",
+        "sqlSha256": "8bfc2b795607692d964e14645a66df6e29fc8bdb02d7277886809e08a226fea7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_crontabschedule.day_of_week",
+        "sqlSha256": "1b7636e7694fc426742cbd86a4aa5eacc17a72b08116d6d16195785586b53cdd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_crontabschedule.hour",
+        "sqlSha256": "4ba75256832a09a58685a10371ec6b1640fd128d3d2b11682ada0bcbe88d25c4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_crontabschedule.minute",
+        "sqlSha256": "75dcd4c7daec3f71eef1611eab1e658559529403026964807576f14e444f09c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_crontabschedule.month_of_year",
+        "sqlSha256": "84e5cc083fff20609f009b746f926651975eadd6c105c001f36c7114642e3374",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictask.args",
+        "sqlSha256": "ca9d58f750f73d1340909129d4b853af414c50c20bfa77f1493ead0280f7aa1b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictask.enabled",
+        "sqlSha256": "7aba9b6eb5fd405c85fc31683d37635ef1f41c4a37ed331be5d76aefdacbec63",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictask.headers",
+        "sqlSha256": "fce33a8b8a39a64c65f0eb63ce3cfd334057c40890c239a33071b2d061319c02",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictask.kwargs",
+        "sqlSha256": "92c355ef02a077992f383b81459ab64e3d355bd8bf75a37e5b7a6ee43d6a71a8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictask.one_off",
+        "sqlSha256": "f8471b8e0cb5197a3d9c22f77b9077dd10f3e7c221c6b5a7d69201a88ad9b40f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictask.total_run_count",
+        "sqlSha256": "a2c0889c7ae4e6a1d0c531ef5c411907a8b1a1f06622895ca19f1339e8e10bc6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_beat_periodictasks.ident",
+        "sqlSha256": "4a82cba022688ffa0532693d25680392ad0186b46c72c49b0392e4fc255515af",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.django_celery_results_taskresult.status",
+        "sqlSha256": "90b9332292d8a66da3307e5426cb707d4e4c4a523b02fa21723ad4854510cb8d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.domain_events.correlation_id",
+        "sqlSha256": "82280f6200b925836fc6aa756d37787e1d053f40de1e944e43f66cf04b65a497",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.domain_events.created_at",
+        "sqlSha256": "554d1bea51872356b7d324ce0a6c12342d8d4e6563d84297f90c07cd2a6543cb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.domain_events.metadata",
+        "sqlSha256": "ab0a33760e5910070e78c031bc693be13518aaca1a6055a960f42533cf9bb4d9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.domain_events.payload",
+        "sqlSha256": "fbab6b5efc0f31a243135853a1f5519406e1001452127bbec66098bd7b596553",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.donations.currency",
+        "sqlSha256": "d47b6556a98986a6b4ccdd320515d0026f17dba397e058bfb7580d3cacf49a07",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.donations.custom_data",
+        "sqlSha256": "7009cdfc6a6754f503e0480ac5b5e2e1f50c4f75f6f135346feec610ae8c0516",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.donations.is_anonymous",
+        "sqlSha256": "4ee472b1ac4ad50932cbb39f0526af0119544b1e02db9d97b02542615afcb4e2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.donations.is_recurring",
+        "sqlSha256": "b6818ac0e1faa31ae151f7310bed0ee3d517232bbba66bcb2e97411d0bed0e2a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.donations.payment_status",
+        "sqlSha256": "272f76850418b56f720aa968f908bbfc4ba2795946b0a26dfa0b06105466ce77",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.donations.receipt_sent",
+        "sqlSha256": "27875915d38fe67f147eac0575fca2cfe6d9a906395e50b185922f58c1a81857",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.dsr_activity_log.metadata",
+        "sqlSha256": "edcf44c7d4ddb1b8d8f2631468a35daf84afca340f9c5ed004ab737e8225c013",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.dsr_requests.metadata",
+        "sqlSha256": "2de47faa8c066ac0e923a84cc6a484a4e61c74465fc6367142e91abbf5496cbb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.dsr_requests.request_source",
+        "sqlSha256": "2fa23cd446267f3caebd3eb3c6b3e508d31ec7c059c914eca7ca427713e561d0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.dsr_requests.status",
+        "sqlSha256": "cc687a6829e2c6f5db71febd5ef05e551dbc3433b758db61a394b2f805dadd38",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.dsr_requests.submitted_at",
+        "sqlSha256": "871d66f916dcdcba097761492773fd657d7a9929b2346a739c7be0374e83a709",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.dsr_requests.verified",
+        "sqlSha256": "ba3f6e51882a835e1030cfb9b54e6be2696cfd6ef65f9baf39577bfffa47ffbb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.emergency_declarations.affected_member_count",
+        "sqlSha256": "f09d94d69c38df3a97c3e9317d94a34779b0672e24f8a61572b152ccff757326",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.emergency_declarations.break_glass_activated",
+        "sqlSha256": "1bc8fa7adccd8c8a46a7d01e97c9d003686fcd3cd8cfeb7a5bbca3ec150be4da",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.emergency_declarations.notification_sent",
+        "sqlSha256": "a54fdd7fffdcd0f265270dbd51c3cabe58df72eb210de4ff25f1a08ef73e4b14",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.emergency_declarations.severity_level",
+        "sqlSha256": "16bd8a94e108917f28a216fbf17086aff9b2c93bf53fb2a676848f9cfef7efd3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.emergency_declarations.status",
+        "sqlSha256": "12f40319c2611ca9c33503e6081390a40763d7fe6836e57af616b75372ed3f6c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.employer_access_attempts.access_granted",
+        "sqlSha256": "087763fe479d948cf584ff012df6f9ebd441f5c050699e871a5f83f39bdc1eaa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.employer_access_attempts.flagged_for_review",
+        "sqlSha256": "1a09fffc8f128eff45428683f649c9466296c6798e8a8025d9be35b7bc33da5f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.event_attendees.is_optional",
+        "sqlSha256": "8701ad43db693fa7d3ef36e2a63853f42c56bb912ccb652022b69b8079fec7b5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.event_attendees.is_organizer",
+        "sqlSha256": "899837e666ca39fa107a324a85f77542089a3a474380483acff30e9ea7a42aa4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.event_attendees.notification_sent",
+        "sqlSha256": "04be33ce16dd0e46c1a136bbf9c348e1024349db6801f465e9e41e0c75528ec7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.event_attendees.status",
+        "sqlSha256": "9280c5940d0bc4c111195299b72094285090d83c953739c70af5be3c4dbd1a2b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.event_reminders.reminder_type",
+        "sqlSha256": "50665859a1147db5bbf2ac6e4e95b745a25f82361c768d154594b009848544d7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.event_reminders.status",
+        "sqlSha256": "0bfe8d5acdb51868eec3da019123a65421fbdcc0353c02a865f415d5c50464f7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_artifacts.size_bytes",
+        "sqlSha256": "01daf4175489d9d34bc5f2f7c73f29da4fb8021d78e59df046cf4977c195a433",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.artifact_count",
+        "sqlSha256": "674d1d974b6549a8faedf5670a10e3ec9f1f4e4cb498d59fff7d57a5f8175b54",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.checksum_manifest",
+        "sqlSha256": "27b3bdc92eab2e9729a312bd104293008b53f836769fb2ebae8296813c922211",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.description",
+        "sqlSha256": "24f6ce4fcd2d42af16ab08fec0f883fa8f2c81d4689ef628c5ebdc27516eeab2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.metadata",
+        "sqlSha256": "caf2f9c04a1779622e1db6d63da34787b036deef6614cbf688b3d07dc4402017",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.pack_hash",
+        "sqlSha256": "6901821f800b092e48160836b9ae33b5e8886444d32cccccb4947bbcc7df8c55",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.requested_by",
+        "sqlSha256": "f525cb1e5bef191165ae287309d77c0b1a8d199498b3f83c86f1d666e97fdce1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.sealed_by",
+        "sqlSha256": "b3c87f3e8918f02015ba3a227402892115b33841fb43943138c4c04225898913",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.status",
+        "sqlSha256": "e482729aed57b6b8928d7cc3dd118315843bef799a58fc0306867820eed3117e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.evidence_packs.total_size_bytes",
+        "sqlSha256": "0e9ba144ec54aa71377b6966c340ffc4809c474a8d941c642ad7c830d2061817",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.exchange_rates.data_quality",
+        "sqlSha256": "538e0911b73047ea94a485d20ecdb36d04ae65057a6e51f510e2feb9cffc1987",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.exchange_rates.to_currency",
+        "sqlSha256": "8cfbe5cd8bdc66f925cec34dd94391f33ce9a75e20ab83198329d9641ab42063",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.exit_interview_sessions.duration_minutes",
+        "sqlSha256": "41cd297bd164f58c6aafec078111148b2fc223952ff2e2127be05d5c5e1d488d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.external_document_files.is_folder",
+        "sqlSha256": "b0318a64363f05d8345536fd1f39981f56fb75cfe7c37a12eec5d5cd1d7b0493",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.external_document_files.last_synced_at",
+        "sqlSha256": "1796b57b04ff829f8968125b714d7ba53f481e8cb19583ef9453d3e585ede767",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.external_document_libraries.last_synced_at",
+        "sqlSha256": "081a0afd6dbb2e97fed22a92faa0e3717e301bd91e08a3bed5847f6459f64830",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.external_document_permissions.last_synced_at",
+        "sqlSha256": "e10d9e71fbe43c2fbc04345f1b4bbf647ce937e6a9a4c250bb1a67d104d41cd2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.external_document_sites.last_synced_at",
+        "sqlSha256": "8e26052e3eb8ea05445917f64100437ad0a4dd0bfb7d86631d8f9a6cae362eae",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_memberships.status",
+        "sqlSha256": "0e35ac4d81fea22634777fa786483bbb488471ddf33499ae550f509aa5eb1a94",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.adjustment_amount",
+        "sqlSha256": "df74c1e38ef9a53dea154851821a4fde46185c102039373d06ce2a869594cf5c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.amount_paid",
+        "sqlSha256": "d50c5366fcacb70e199a4261921d0e0864396127936e394e2d3aad4be7def1bf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.approval_status",
+        "sqlSha256": "f0e0e1900668a5c322071b21a21631d111ae30c822449f26c2bed343773eaeb1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.currency",
+        "sqlSha256": "7929db4a36356882d718dee953eb00bd324a359749a530a048f51a142eb9c610",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.late_fee_amount",
+        "sqlSha256": "d784f7513bef933aefbed1a2415deb82b7ea6b301006da47d46a49c97756d355",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.payment_status",
+        "sqlSha256": "9c753bc78138e8ef9f63d72c1a48f5409df574cd0be720931c852ddcf223427a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.federation_remittances.status",
+        "sqlSha256": "1068f9c066520bb8d35e02de8bce428f338763cd849324383953c37137f35250",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.financial_audit_log.timestamp",
+        "sqlSha256": "2c26efad5a3c2d3dc9a8d6ed530e009cca4dea86249b34283214b825b66d3500",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.firewall_access_rules.access_permitted",
+        "sqlSha256": "f5907d39cfbc5a37832a10c4b52b648f34615a801ba1ea39171fbe430c5a9252",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.firewall_access_rules.justification_required",
+        "sqlSha256": "069300a5b161e7472608bc3ec5ce8ab75fdf1da738cec994f52602a383f23a2b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.firewall_access_rules.requires_approval",
+        "sqlSha256": "6478533f0ff4c3fb519cca936b2131e924cba2e5f2f126b61ce0ac006c1939c9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.firewall_violations.incident_status",
+        "sqlSha256": "7edbcb4a4ee9f49e1705341c070668347e044375d90c8193478fde4f99e2cace",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.firewall_violations.system_detected",
+        "sqlSha256": "356bbd965d0951b43834ca5604e99c4ef2e2352fe0f5d132429f6f4a26c9ac16",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_benchmarks.cpi_adjusted",
+        "sqlSha256": "b3d0406a58e34041224985d2116cfcfb7cadeb4f7f525fa97698c998d4b73b1c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.appraisal_required",
+        "sqlSha256": "dd932f0ded36d8d12295c6b1bbe22c05e7432facafa37deff2a3874ca339ad3f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.appraisal_threshold",
+        "sqlSha256": "3d7544859bd327edbbe1d91672b46f97a79752c3f8811813b65a45b0cfd3942b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.competitive_bidding_threshold",
+        "sqlSha256": "1fe7e69e2cd288fa6dcc12de75854f295c4f931a093f3ce47d1550547bb763b6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.cpi_base_year",
+        "sqlSha256": "5cfc5cd03609b8cc61ee28c0d99d1449b432c8ef564becbff4abcac4dc49a5ab",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.cpi_escalator_enabled",
+        "sqlSha256": "fb213f1bbb46361bc48839f3a66ef1ca7ed15afa030f7b0b6bd1e7bf45f18660",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.cpi_update_frequency",
+        "sqlSha256": "ec532190dbf2776fd7f0c7f3531564f612dfa220f9076e7196b3ef2f791bc282",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.fmv_verification_required",
+        "sqlSha256": "fb852389e0c4d7fa93f80ebabda6500b1be317c35887164cf06c49237df4996a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.minimum_bids_required",
+        "sqlSha256": "c16ec5a8d8b5140eed45fd2032bc50b917298de48e6a7b255ec7484e1824c525",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_policy.policy_enabled",
+        "sqlSha256": "e6ada3789ffa602e52dffc15a03b573639f8654ab5c2fa541cc034c33023a8a5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_violations.detected_at",
+        "sqlSha256": "08ee7f78425dd810378f88eadc739cfe2a06c287d10e9aa110c7ed1df627cbcf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_violations.severity",
+        "sqlSha256": "e4cbf3e084652ac39952182a1f38106a5030afd149d98e10151608a353466f71",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.fmv_violations.status",
+        "sqlSha256": "97e9201958c6665c64a0a9a24b5de481128037d62c0723b533658bc124b1bd57",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.foreign_workers.compliance_status",
+        "sqlSha256": "9674f279320963f5b6346e93e3a16291055f60a0ecfb6eff1702f0c5e2cfd7ce",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.foreign_workers.lmbp_letter_generated",
+        "sqlSha256": "5dd0295430db392a30363243d702f0d08a57b0a04fe204aec7e9e7abb125ec39",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.foreign_workers.requires_lmbp",
+        "sqlSha256": "314781f6f4a1d9ec6362934abfb70187b4f88ab6943e142c0563867dfd070e8f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.gl_account_mappings.auto_sync",
+        "sqlSha256": "279da926ce532b0e07fb7a1b2cac7239caaa848e6dfe40dd5cc15ef2a9bcf28c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_approvals.metadata",
+        "sqlSha256": "f2504a4510d17d2cc96f4c3fee31690b9220329ee1b4fd44777ea732bace5e31",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_approvals.reviewed_at",
+        "sqlSha256": "23d86d00420e0943c39772374676ed6d14f20ae953461931530930df4e0282ca",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_assignments.assigned_at",
+        "sqlSha256": "f284928aede29019081097d800ac488ca9630a1e47d4c50aaf4469325078fbe7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_assignments.metadata",
+        "sqlSha256": "f0ca7e326a27ac9dae27900258299daa6d1a6d87737bb4ad17e3a9e00432a68e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_assignments.status",
+        "sqlSha256": "3045a90e7c88e51f2c8161625c8ca89911fd540ba4bf12151cf762dd5a01782a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_communications.communication_date",
+        "sqlSha256": "2696d771d8ddcf31750d88f42a619f11c4e976d71e8578da7045e42469a4b7e8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_communications.followup_completed",
+        "sqlSha256": "be4ca3b4b71e19b20f175b2fbcd56c899aa6baf1e4466414f780de69636eb240",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_communications.is_important",
+        "sqlSha256": "03145b024615b3e9572900a27a4d8ccb77a4fdaccdbaf9ce10548a5bc3c4f02f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_communications.metadata",
+        "sqlSha256": "792e4868526f1230a429ef04c95cdf7da45980bd39a265f6bdf08ffb2b66db49",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_communications.requires_followup",
+        "sqlSha256": "9463a1132a24ba9ed5fc2d4ec2f558f540bbe9260c4fa6bd7031c70e30051012",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.auto_transition",
+        "sqlSha256": "ce29d5394cfb43483e23a2030ab7ab81db078ce22c2670a3d8cf09c9d5d4c615",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.conditions",
+        "sqlSha256": "7d0b4fc383b7f7b9448e0a2c25257df637c1aa54448a96da38b15f9811e28a87",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.entry_actions",
+        "sqlSha256": "e0ca018357fe651ca4990a1b8f0609286af4e38dcd2a14bf34da8d963c3b17a4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.exit_actions",
+        "sqlSha256": "69715758c9626ddca021f0ee0d932651b27b86130274cd1f52ace46292da654e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.is_required",
+        "sqlSha256": "91a5317bb3a4183ef125be29b05c580ff92a57d5fecb747006a0a58e7cd576a7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.metadata",
+        "sqlSha256": "e82fcbdb5ad397b926d9abfe90338a9e379198132f26a3f808c3758be0feeb33",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.notify_on_deadline",
+        "sqlSha256": "b18e202d37d58e228cf9c084a595a154a705aac0b84a1ef82f157ac1608eb17a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.notify_on_entry",
+        "sqlSha256": "15f2ee921b69f419be33dc72e4b446a14d0ae95589a7cbac01e38e6529bad39e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_stages.require_approval",
+        "sqlSha256": "5cdea8a1c521bf7b325464019e0f7f9dab1aba99fe4b89ad3f3e68d42a6d391d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_workflows.auto_assign",
+        "sqlSha256": "67a8acb2e6ee8c83006da69f8d0f567cbf9a79d0587ef771e097fa6226aa1a9d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_workflows.is_default",
+        "sqlSha256": "a45bb9f7d45acf36ded02e22c8a0dc28efefe4135387f5d330feedfc1c0741f7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_workflows.metadata",
+        "sqlSha256": "e14aba7af0a0351e7e1681b4c0b26ecd3c03cdf89cf6d4b47aa0dc550e7a1321",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_workflows.require_approval",
+        "sqlSha256": "eba0678b1d6b388b11a3b6c9817bd163f85f2349668a252ca7225f9a3266cd89",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_workflows.stages",
+        "sqlSha256": "ef6746809081da0e6a9e926b9377d5326e0b6855127514df6f3e3cb07cc9430a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.grievance_workflows.status",
+        "sqlSha256": "d72699059c14b423497923a0b14a7f0e3b6abdaf427703a7db8e5e84af09b099",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.gss_applications.status",
+        "sqlSha256": "31d31dd3ce73dcf17a7de28616266a00106a6c6ce232b94aad59f61576014167",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_data_sharing_agreements.anonymization_required",
+        "sqlSha256": "388a095efb79c85b3d3338aa72942d0e6a80fe2bf77b388d264b401966d601c5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_data_sharing_agreements.auto_renewal",
+        "sqlSha256": "d718099c928f50013b1eb3f34076a7e481f86255be321b497661895d16071cef",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_data_sharing_agreements.status",
+        "sqlSha256": "7e9fdaf81fe68a93f93057251d4a8df9b7be223b20b2e7762435520b1dc21d01",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.allow_aggregation",
+        "sqlSha256": "5d7f7fd3b50b2d8b147efd62c4a2f8c0f41ad18773bebcec4145dd4ed47b6f56",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.allow_third_party_access",
+        "sqlSha256": "84769bc5a18add4f645df0c60ff89deee395d0b95aeb9a7b75f67b79d4fe8a88",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.cultural_data_sensitivity",
+        "sqlSha256": "f9532a185ddf84ab5b78afe7a98ceeec86c05cd8a7da031bedb8c90af403d1e0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.data_control_preference",
+        "sqlSha256": "ef8d9f1ae699e91d0c710602ee44301933f30be358739cb9028a80774b2aeb3d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.elder_status",
+        "sqlSha256": "ebb6ea5569b13dcf383734cf5118011570393c9d350198792dec0168b8fc5d90",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.on_reserve_data_only",
+        "sqlSha256": "f7fba525a65650baf6e4b1e56175bcbf58e90a9651b89f620d97333d5292a297",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.indigenous_member_data.traditional_knowledge_holder",
+        "sqlSha256": "61919df271fdcc01832e2688af9d33b9081bad60980c625fc8793bf3ad6aef6b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.consecutive_failures",
+        "sqlSha256": "86a6031485e3855edb64ea44bae2e72033ca77e2f3e79f6754845eee38b09719",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.endpoint_url",
+        "sqlSha256": "38f55d7c25e8eadf6ac3c4e9f060a4d1d6e959620016f2291d84e09b4d0471b4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.failure_count",
+        "sqlSha256": "811c9372408a80477aedb2936159475c0bebb66e2d97a676d97e22e9392e5dd0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.last_failure_reason",
+        "sqlSha256": "e622a3bb8289c6cd57d0f7aab919f52f7e8c061bc76d2a2a28fce9dbcc5d418f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.max_retries",
+        "sqlSha256": "07bd95d1d36106c7a5d7f7c4023b84a7f695a17f2f28144b37eeaefdb686fceb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.metadata",
+        "sqlSha256": "2061c344739a43c400e22c0783fef711ff24df440d76678ca559b8e39bcb5259",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.retry_policy",
+        "sqlSha256": "9e360e97c86dc2a881e295fd4e252f5a8a4518fb40505324439b9313b90e8795",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.secret",
+        "sqlSha256": "a82da014fb4aa5ace58d5b54a08cd5ca893ededfa9a0f2b507da3a8e83f214d0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_registry.status",
+        "sqlSha256": "56a561843864c0f8bc819e7b4995a41c79ac2d82e99c7da66249396d9d423948",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.integration_sync_schedules.enabled",
+        "sqlSha256": "0dd532a9f33f7863411051c4e0bbdc18cfc2949de838015450764fcd40e00203",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.international_addresses.address_type",
+        "sqlSha256": "da25f10760e54b1972284dd90335f9531c05d5455569a0a7622c24fc81bab66b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.international_addresses.is_primary",
+        "sqlSha256": "cfd5d104b1989664dd6c28487919b625ae840363a448230039f6fd2832cb6968",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.international_addresses.is_standardized",
+        "sqlSha256": "931dabc3ac5cbf99bc0291c51880c8c9a8de31f5b75ccc5e69c17e26c96627c2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.international_addresses.is_validated",
+        "sqlSha256": "134ddd754fdf744b1c8e837fb1ed1686b99a6ab7a46e88ee3d903e535ffc922b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.international_addresses.status",
+        "sqlSha256": "733ee3b22e879d96737b8ba2ed6c83e29ebe02f1677b2dfa51c994eeaa287185",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.key_holder_registry.break_glass_training_completed",
+        "sqlSha256": "102f2593c3e050e8d5fe737e9b2175a088a64c6301123245546c27b605dc55a5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.key_holder_registry.status",
+        "sqlSha256": "8b0639718852b8f83d2dd98ad9d0a4eb9b71cd688d00ffb25f137faa258d6d5c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.helpful_count",
+        "sqlSha256": "61fcc1be3282a442d6d699a5d62b9a9801212ff020ea3ac84f0025ddf9671d79",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.meta_keywords",
+        "sqlSha256": "53e99111b77de35005fe831630b102f26bae103af440aa6582596d32e3ac3af7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.not_helpful_count",
+        "sqlSha256": "f2ff5326eb788142c8617d68268e2c617b6bf6531c1177bf4db558df11ec816b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.status",
+        "sqlSha256": "beea45ad320c77cd8ee761c40c45d31d26fc3136064c7ed7f5b70218d41615ff",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.tags",
+        "sqlSha256": "8b7be418e8995e70bfe8ba176f7262cebc5a9d11c62607555df3332fb62c3a8b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.version",
+        "sqlSha256": "781ea60cff17c5b30d0662c7dc3ba9079003967d554400723a0f71ca9f78ae4a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.view_count",
+        "sqlSha256": "09bc9a17cd5fa0c53fa3d70d8243eb35e12445bbba23523a6fe8b0b429be1354",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.knowledge_base_articles.visibility",
+        "sqlSha256": "d383ca09e5784b1c59cabf998f6cfdf93fd9926f22508efd8240c1fbea9239bb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.legal_holds.metadata",
+        "sqlSha256": "18d74b43edf68e8b1243a36d315c6328b5e0cd4512570b0259b428e4002212c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.legal_holds.notifications_sent",
+        "sqlSha256": "76589150125feee6b0d274c294ae450dd1225f5faa11bfb6fc9e35e52f8d83b5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.legal_holds.status",
+        "sqlSha256": "dbac93b251137e4295beed9212441e6021dc6c30fc97e70880614a13c93194be",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.license_renewals.application_complete",
+        "sqlSha256": "fcc7823023390674f54c5b06291b9b583f0cd1ec5e6d681beb78d682e9510db0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.license_renewals.ce_requirements_met",
+        "sqlSha256": "68c85b267a37224045072d5046f3f97c448727b803e300bea3f2e8ed1a15821b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.license_renewals.fee_paid",
+        "sqlSha256": "60cb63c6b76a205c5d1d8e52b0e6cec56083e4dc2feac7b410b7ec32d8ae4697",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.license_renewals.renewal_status",
+        "sqlSha256": "73fefc299ae7f949970dd293d2dc024200afbde38c1bfa8e20577d41af384e6d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lmbp_compliance_alerts.dashboard_notified",
+        "sqlSha256": "97de86cc6d3a587ee4b73c77b1052c09f0e9e9ad34cc96dfbe445c5381468525",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lmbp_compliance_alerts.email_sent",
+        "sqlSha256": "3959874f314153e52e14773f7a31cf822c7c9383f8a76bf75ca9e8046f1cbecc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lmbp_compliance_alerts.status",
+        "sqlSha256": "6804b635e9a56a130ccaff78bfecf1bf5db27eaffe1ced62bb54466f505ec169",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lmbp_compliance_reports.submitted_to_ircc",
+        "sqlSha256": "e8cf8eea5879b21c0c0fb3bf9cd21900568b1048d9ea44af2a1d0cf9e4da5d69",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lmbp_letters.compliance_status",
+        "sqlSha256": "20b660b87d539332cf6aa036b26bf2f2da10103f8d513fbc2649f5d4191e743b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.location_deletion_log.record_count",
+        "sqlSha256": "ecc86125f812f104cc185fe8d88834371584ac929479252241b0d2eed0044d95",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_agreements.status",
+        "sqlSha256": "76eeb8dd19cbd42c81c231d2606a976410ce038b7e8f8b51d2714a8bebfec5bb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.agreements_failed",
+        "sqlSha256": "4a75d20500c76e92ea2c3a44825b9b1797105fc77188440fcf46a4635684b204",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.agreements_found",
+        "sqlSha256": "34594e153ae0f37429e9b1e56edc8f803c70a28586c7617cee8e529f4c77df10",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.agreements_inserted",
+        "sqlSha256": "4a23d24190e1569f27ad5c5c5f2ad8da5a6e9bc367a831a98c64f2d812189873",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.agreements_updated",
+        "sqlSha256": "b579e63c121999ded8c51c4c8c40cc5689dce1ad8e0afced060f9db5518781a9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.pages_processed",
+        "sqlSha256": "82fb2b9a34e9a4870b933332241656ff531fc02a59e5cf05284d1c150af85215",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.started_at",
+        "sqlSha256": "72298e567a0697411089eedc67d673a18ae7812f8ec25eacdd373ac9ce505229",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.status",
+        "sqlSha256": "c48eb4504480e2a0ae63823fb4e550091099bb0da23d56ada23fe8fb4676c117",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.lrb_sync_log.sync_type",
+        "sqlSha256": "8c48daf20770e42644894b05a30aade2fe1c0547718b694fe4bd5095337cf668",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_addresses.address_type",
+        "sqlSha256": "8fdb3506d089a5427af52fe2e4f0798c22c377462f064fed0d610ab763381e16",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_addresses.country",
+        "sqlSha256": "c84be4f87fb09a2dadc8a79d751acfdc6fbf12578836da6902eb87895d0cdcc0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_addresses.is_primary",
+        "sqlSha256": "1d3960140001ea105859942b04341cfcba647c3f40bada17388e2a7a967e3b82",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_consents.requires_renewal",
+        "sqlSha256": "a926dfef1e094db4ca30361d22593f480727e5b664911264371f18c2e3b300b0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.email_opt_in",
+        "sqlSha256": "177e515006c08b19cc2cad99eb045139358f96813ef6255e2ba4a15822d8eb2d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.interpreter_required",
+        "sqlSha256": "814c4027b3390295538bbac7525036ddd26896f2af6fde31b1f7515796d0db35",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.mail_opt_in",
+        "sqlSha256": "9060f205a4222d671088db5c7dabe19434e1eacdf88eff7cbc6b161bca0a6395",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.phone_opt_in",
+        "sqlSha256": "89cf75ab3305cf41f036438b9ddf7f9b069774c848b991bdc2cc448db8ff5384",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.preferred_contact_method",
+        "sqlSha256": "2d0e5c9478c5f8bb6693b9480dd1d72437f8ad89da445f4b7da22c0914080e3c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.preferred_language",
+        "sqlSha256": "8c1a2cfbb80869866c9288e3687b55182883b036c1851a9d89e8a803bdd24969",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_contact_preferences.sms_opt_in",
+        "sqlSha256": "d973d2b6c8514fe17e5027164919d09b49ea283c06eb36f61ec8ca9fd494b473",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_documents.is_expired",
+        "sqlSha256": "b515d0f95bbcb032329b2ebbc2bf0a4c5ff24aaa3c2999d0a6cc1fb6ae56234a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_documents.verified",
+        "sqlSha256": "8e86654de5bd896dbb7e909ed05af8d91ef9da5c300a55ae6a45644b1c60a363",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.benefits_eligible",
+        "sqlSha256": "d153c2850a204c4afaf63355344d0e01b3926f02d8c3cabd3af5914986b58157",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.committee_member",
+        "sqlSha256": "208d855c8bcd7f8e620590465cbba307f776aba29a9287dadf5d4c6b8b8177ff",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.employment_status",
+        "sqlSha256": "258ac2b5f0ce9d4426d2e8b4c6ae05fa10d1ec6400463272594a186ffeefb7a3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.is_probationary",
+        "sqlSha256": "a95e6d55e71245cd22df020592bdbb4e8802880b6421e43a4f8dd24453537e68",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.officer",
+        "sqlSha256": "48572cc2b2613c735742d61db2c48c7b059c32c2a4b0e8fade9616d0ebd8aef1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.pension_plan_enrolled",
+        "sqlSha256": "d406fad38907fb99c2ba0e05df7ddd75b4bb70afc81bfe88be74d9bcb01d5a88",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_employment_details.steward",
+        "sqlSha256": "8d19776f73a2e47f9ec6c133f48e566b6dcf6c6803d00eaf46b9485899268ad2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_history_events.is_public",
+        "sqlSha256": "86fcfba482d6bc689aa080c04885307b755a28523f9b04acc85919a8d588059f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_history_events.visible_to_member",
+        "sqlSha256": "97a0be2deb46b1ab418bad8cb9c7d116dc7d4a57e27e56df03f4d3e47653d044",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_leaves.affects_dues",
+        "sqlSha256": "0f30136b8f1eefdb9d67249954497c419d4552b80f4588d2c971efcddfd5b74a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_leaves.affects_seniority",
+        "sqlSha256": "7233103456d2b9878c1f8f1831eb3f7753c890069e83f194b074d2bce51e1c09",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_leaves.dues_waiver_approved",
+        "sqlSha256": "b2fe0ad3dd1dd0bf1927c392239d1de9bd3d2636412325c7bd21c4f1150a7c88",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.member_leaves.is_approved",
+        "sqlSha256": "648b43916556431c0439c24520c7ea82f4f809f984ba0b7aff80ac392e2e6325",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mentorships.canadian_worker_trained",
+        "sqlSha256": "ef051b7fa752201c9d32ad37a612fb513d7b5a02e220abe17bd0596333738b1c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mentorships.completion_percentage",
+        "sqlSha256": "e2b0c36ae53695a74fe91ddd363e22b094fb9d70afc7674397f8431f82cf5cfc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mentorships.knowledge_transfer_documented",
+        "sqlSha256": "7c610203cee86358aa5e50976698c6fcaa927743ab8f0b684854da7442e2e3b6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mentorships.status",
+        "sqlSha256": "660e4892e2b29b01c02f0289c2eaa3535424ad9c47cbc45802232125816e9715",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mentorships.total_meetings",
+        "sqlSha256": "bd4280e8a217059862300ce81c687952b13607894e00bf849adf6b4938d84ccd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mfa_configurations.enabled",
+        "sqlSha256": "8cc239e73578ecb0c8945e8dd5d7a60712aba4515060f1a5a93ed59ff3f2a8c8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mfa_configurations.metadata",
+        "sqlSha256": "2ffa6e3001678ea3b60ab09c474a82a9076394435d5b395f8142a1da76736e3f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mfa_configurations.verified",
+        "sqlSha256": "17524c71128145bb416c3448d67ecf5aae3dd95f763d2c134136c13661ae43a5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mfa_configurations.webauthn_counter",
+        "sqlSha256": "3ed662b999d03e093806c1421a8ba1ded6e863df724ee126e5be5a7f0b789194",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_analytics.properties",
+        "sqlSha256": "6cb690b4fe605e6da052ba56f066a13d3fcc3806e1d6dd837daf54a184108218",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_analytics.timestamp",
+        "sqlSha256": "e3612eafc4e506b5fc85ced92f31e4c2a18c8e024566bc92409a54d0ceef7eda",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.biometric_enabled",
+        "sqlSha256": "87ea584f1b4817389c7d56f416cb0339f3a418282d6315a844173589e6359d92",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.notification_types",
+        "sqlSha256": "681faae1667d04aedaa9a5ef415ade01b331dbc3e3ffa06b9d4c594f08e9bce2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.offline_data_retention",
+        "sqlSha256": "b290392c511fe6a8132a5d2e61db3eb5599eb1060f98101a3e2ddd64175ef313",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.offline_enabled",
+        "sqlSha256": "855cefd30567677e103ff7512a4074b9426e37e672e181322339e8118ab73f6a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.push_enabled",
+        "sqlSha256": "ee8d68ca64dd282f3d148b390a691327dbea54927024ccf203b07431a25cd96f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.require_pin_on_launch",
+        "sqlSha256": "7080a081fcf971eab8624a8db6d1611efba9e63ccf8845525f0d0d724beb946c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.session_timeout",
+        "sqlSha256": "da5955f2fa5e9c549a8bae0ce14a8295a4a42aac9eb11375a9c2194b0b110b6a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_app_config.sync_on_wifi_only",
+        "sqlSha256": "e484b6b23dff3262e42884a282a88aa905ceb452a3f867453926ea0fefbe7faa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_notifications.data",
+        "sqlSha256": "b936021ccf5cc018673a9dcd5f5e442c886d1ac9d1ddedc15b016743fbd044c7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_notifications.priority",
+        "sqlSha256": "d96ac505b3b3e4f563dc416d33cd3d0bd3da03bb9e7c84d33f0f0a3befb76477",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_notifications.provider_response",
+        "sqlSha256": "c64be52b4e355ee653ad79cea9342ade76987013b036b7375d6335521d7fd77f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_sync_queue.max_retries",
+        "sqlSha256": "9d6c64720852a5a62d8a2756142be03d52037f0517eb4035f19040c2d29a2c40",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_sync_queue.retry_count",
+        "sqlSha256": "cc38514dfe9459e9e569344d25f059bc1329a9c118370ec09ef7989728cf7d48",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.mobile_sync_queue.status",
+        "sqlSha256": "283a58941dd038433f093423049d973f0e44276456fa438e9d8863bba112988b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.negotiation_sessions.cancelled",
+        "sqlSha256": "498ec1a0d6e4d4f47199a5a2879cdd8a1c52ac6c5762686dc8f124966a0ed9fe",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.negotiation_sessions.is_virtual",
+        "sqlSha256": "0062ec03de0f12835a14622acc712105e000e0423c7d8f625ffd1f228e89ff32",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.negotiation_sessions.status",
+        "sqlSha256": "ba243cca0f3ff7d6b2e371676a0e0f71d4ef3fc365ac8cfe2fe232307f86fb33",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.newsletter_engagement.occurred_at",
+        "sqlSha256": "f4d4c49ae31b1d6debc565c67e5cbd7a2d71ed922658ae913bb23df99279f1a4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.notification_log.failure_count",
+        "sqlSha256": "f8b535a0d814db6fc7505cf96275c712d140f563f79b70a137fe09ad58fb8916",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.notification_log.sent_at",
+        "sqlSha256": "630c996787cee4521b6bf8c8c8b6d3f2808e569ae49ce30aa42fe4253f4c9dd2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.notification_log.success_count",
+        "sqlSha256": "41a8d47d10fc41c477439e10db1194346a9f168c94a55eca4582805ec268e249",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_contacts.is_active",
+        "sqlSha256": "d44d435377bd1c0a31dc3ab480c1b9c5de0465aaf7f54889cd67b3c05fb3728c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_contacts.is_primary",
+        "sqlSha256": "503a0022a67fbfde0f261b0c4cf3e7943932e86c7701f85e394ce13806057c5f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_contacts.receive_reminders",
+        "sqlSha256": "538c6a879cf78f45cc66ffa5d80481cd66497eca1604dc0b6dff3b0830cc6baa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_contacts.receive_reports",
+        "sqlSha256": "00004fdb8b5065f39ac8ff13a4007e099179908bb54427c05884b537bbe43354",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_members.exempt_from_per_capita",
+        "sqlSha256": "a65469c2c0b7ab6c5dc0ada942f351f50a30eaa1d88a1b849984c4fcbcf3c8a7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.allow_congress_sharing",
+        "sqlSha256": "16758a6a2051269b1fc88d3941a84f133c6f4bf6c740e19cfcd41f51450fe965",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.allow_federation_sharing",
+        "sqlSha256": "2281af32afe8ba58c73a7d3d3fc5e8639e30f8dfe66484d2d65a4293c442ae9f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.allow_province_sharing",
+        "sqlSha256": "eef53b6720f4340c5afd61b27de554d2c2d491261870f2451a1e7dea8ced2cf0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.allow_sector_sharing",
+        "sqlSha256": "306b394092e8e1c93133b00ad51cdc9d6736612c54758c411813974219a87a23",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.auto_share_clauses",
+        "sqlSha256": "59578967c80ca7611db2880bcfac78483db3f03a834f5582be345c2a7c626891",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.auto_share_precedents",
+        "sqlSha256": "0f0f681868c5acbc9cc28252f7768c2d166cc37a6637eb0c6558234b2cf6dc64",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.default_sharing_level",
+        "sqlSha256": "6fda25544368111302ec8af5f9c982ef5065b9cf4c3f454ca687316896b4fac8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.require_anonymization",
+        "sqlSha256": "b7f177607917357963d99215586a411b61d8b769cfc48cfe31a8d8dbf75cd89e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.sharing_approval_required",
+        "sqlSha256": "db1b268bdd5d673e3d888eb4754cee60ee855f8eb424f8ffbec302ab9420ee13",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.organization_sharing_settings.sharing_approver_role",
+        "sqlSha256": "05d7fc89d3ed4a1a75c08113ed0b6616d52c0ded6dcd1c7e6fb7019ce85676d8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_classification_policy.allow_operational_fallback",
+        "sqlSha256": "8b54383451be1d6d81414bd38f9fa4c871e0262ec5346d53c7438a49a78822f4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_classification_policy.automatic_classification",
+        "sqlSha256": "57bf836edc95a92353e38ef03b478e14076937daadf59d3a0f1a29380aaa7097",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_classification_policy.enforce_strict_separation",
+        "sqlSha256": "b495e3661db35bf6e5d143fa076f71efe342e95f00d9b891f7f8a7daea5417c1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_classification_policy.require_trust_account",
+        "sqlSha256": "c0ed83ed0732d7f2241f07d6767bb3fe3bf194a1b9333537e4fbae4c3c62a495",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_routing_rules.allow_fallback",
+        "sqlSha256": "106bd193fe5007ee85543d069c792bfd3f98351bdf42e3c4f9d281532e230536",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_routing_rules.routing_mandatory",
+        "sqlSha256": "774be891534f769ec17e1b86e97922f2938206dd35a62ad9b7f0f981ac65149f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.payment_routing_rules.routing_priority",
+        "sqlSha256": "6dd451720abad2665f6a14cf3baafc6d9b311d3082753e703673d509389beaf5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_encryption_keys.metadata",
+        "sqlSha256": "dda39daf8542b44b4cce8538e27da663bc8db9524c9dcde5147522e47d6c3181",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_encryption_keys.rotated_at",
+        "sqlSha256": "c8427a07038e908f2a856761653c87004afb23796a89450ed7de16ee956177ef",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_quarterly_scans.critical_issues",
+        "sqlSha256": "8c0e36961ae597a1196ced47857ed16e0485b8c6b14b6724431be1cf38c0a216",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_quarterly_scans.scan_date",
+        "sqlSha256": "d1491412eecc9a87c0097b82a990c0f40e381a5f9412f7281aa4fbfef74c6396",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_quarterly_scans.scan_status",
+        "sqlSha256": "a3c193a01a38c77e0b7dbe2f7e0120db49dc2f45587cc329ee55616b2a5a99d8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_quarterly_scans.vulnerabilities_found",
+        "sqlSha256": "6257ee95aa6eaa5ae0574a42515b598266b60bd9a6fcc3320285279d8c9e2b89",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_requirements.compliance_status",
+        "sqlSha256": "0e10668f40c46317e51737d90b887ca44ffff7f9e5eeeddaa1e84b666e4cb534",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_saq_assessments.assessment_date",
+        "sqlSha256": "ba8f720949d4fe8685adb5e74471b694793684a91bb1f35728bda1092ab596ad",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_saq_assessments.metadata",
+        "sqlSha256": "74853df7f31b83cefef3f21e345cfb879d2a840ccf6bc29efabf1fbd205df4b8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_saq_assessments.overall_status",
+        "sqlSha256": "104e83fdc7925915b842a03d0a71150ed3114ef52e21790d516f27548ec9edaa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.pci_dss_saq_assessments.sqa_level",
+        "sqlSha256": "5b9127eb64049388c505711218c0858c52d5950cce15bbe6e75142b4a7183d6b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.precedent_citations.cited_at",
+        "sqlSha256": "0a36dcf0896a1a909fcb1a09aa5a814e11b03dc1aede0135c0e165aa31856b7d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.privacy_breaches.affected_user_count",
+        "sqlSha256": "a893ef74425a12e7f200073f6f67cf40fc2ba902b1c582f4664dfd5f0d81752f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.privacy_breaches.deadline_met",
+        "sqlSha256": "d5413d8e872ae36fee1ee610d532a3de52c1fc7a77aec0eae1a8c5911c42d7ed",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.privacy_breaches.regulator_notification_required",
+        "sqlSha256": "a4ac3df5f4adbfd526b964e9d9b32da36d3c754bfeeb5e948d5158c31a43c26c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.privacy_breaches.user_notification_required",
+        "sqlSha256": "fcbf45262887341db6fd9d0b7ada180422c711e90317688056fc206dd9822da6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_bids.bid_status",
+        "sqlSha256": "dfb122ab2c5967dcea1a47b11e79ac0c3d61bc93f014f9b9d80b80538616c150",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_bids.submitted_at",
+        "sqlSha256": "993c5fa456303197c23f7d8e3e74070f7346701ea4fc3e945f265feaf304a98a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_bids.within_fmv_range",
+        "sqlSha256": "44007aecb8fad3ef5819acd48addb4ba87ce885cf27dc4336b462e17ffe97c78",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_requests.bids_received",
+        "sqlSha256": "7abc141b70b0487a2d7b410588460d993dabf53265d6aeb02c8a1de0e10e428d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_requests.budget_approved",
+        "sqlSha256": "3ce14c91fb473a9adecf2959c3d8a1a2c62989ad97dfa4d8ab9134516ff8464c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_requests.minimum_bids_required",
+        "sqlSha256": "15e9b7745851f496e84b0b6c7bd34317113f85c62ea7b1dfc8bbe7383b788d2e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_requests.procurement_method",
+        "sqlSha256": "c37e68ae28f6e50a31aa9186b590c948634e20fbcea46d6874ebad51a7e5285c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_requests.requested_at",
+        "sqlSha256": "8c2b8afcc5ed008c4b91ae08bbe1bf942bf380adc7ef7d13e4969865379552cc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.procurement_requests.status",
+        "sqlSha256": "206d99d1a2126a699b236f944eb15ef2f680a319511594576fe2195a0e2676a6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.public_content.is_published",
+        "sqlSha256": "290f12d2ea31471293c763417f8caf39a8cb817588ba88aa477897cc2e890ba4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.public_content.metadata",
+        "sqlSha256": "ac01202613206cff0f3c9e915c65dfaa229b77687b318fb8cb86843ffb5d2625",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.push_deliveries.retry_count",
+        "sqlSha256": "c9fc607fbb4dd9559c64352c39591a4236d8f4e85269678327ee9c89faedff5b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.push_deliveries.status",
+        "sqlSha256": "29335bd00afdc437202f54468e376f999e004a61417399b4190298bcec0f2028",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.recusal_tracking.recusal_documented",
+        "sqlSha256": "31390f3557d2800a358ccdcb70a23a2e750e0704f15f29e8ed78892db92f2fc9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.retention_policies.can_be_held",
+        "sqlSha256": "b72ea0dd55100c4889af67a1cb1ca299d3752b513f80203ea56e18846bc5cd1a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.retention_policies.metadata",
+        "sqlSha256": "429e76a397df69fadd240f9f8c93bfc8da8f48c03f4848a528ef1ce1f676445a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.retention_policies.status",
+        "sqlSha256": "1bd22f8ea79f8781230287999c4b96eccaa94c11ee38f92efb427e86363e8efc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.rl1_tax_slips.box_e_quebec_income_tax_deducted",
+        "sqlSha256": "c38cd1cfa6cbec866bc86e1d487e978f100d2e3565d3b8d4ff972fb2748e2aaf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.rl1_tax_slips.delivered_to_member",
+        "sqlSha256": "501ea48ef85b39265d4c2f49ca848198ed692fea6fcb5f642265cfec62352ef6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.rl1_tax_slips.filed_with_revenu_quebec",
+        "sqlSha256": "b8e9759d913669109a8f3ae1679b3d5df6ca8d578e949bca74596d5d10d124fd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.rl1_tax_slips.generated_at",
+        "sqlSha256": "6e8c22189334aec76372e6f6d69c38d7b97a26191e7671049d77701fefb5b0ab",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.rl1_tax_slips.is_amendment",
+        "sqlSha256": "76e1258297419986221fbfffb479ee0f31b9f05609e61b89023fe1a681d02431",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.role_tenure_history.is_current_role",
+        "sqlSha256": "a31cf50d33d19c58635607e5aa187a9fc229e322551c8399f7abee489fcef7b2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.role_tenure_history.term_number",
+        "sqlSha256": "42bd47fbddbbccfd8e1d684332ed19394d2359c7ca050b38ae0af1086a4cf5cf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.segment_executions.executed_at",
+        "sqlSha256": "7b896612d9a573731d8753e344b1ce882b069f131c7f6ccbbb229fc00008488d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.segment_exports.data_retention_days",
+        "sqlSha256": "1d037474bd92398d2e98e3e5a25511346c2b8558a4d45e01411fdee38702d1f7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.segment_exports.exported_at",
+        "sqlSha256": "885fb85d542e5205ece3dce73580e094c6f6c715916be1c022e6603227849474",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.separated_payment_transactions.correct_account_used",
+        "sqlSha256": "48d6d357ad49c503df0925b535914312ac668f1aeecf4dcfa71aef4a0be9826a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.separated_payment_transactions.payment_currency",
+        "sqlSha256": "6b8a235c622d806ee6ce9147f4200a00f898f81474a79e433f884eb9994056d7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.separated_payment_transactions.payment_status",
+        "sqlSha256": "177f34b3bb4d50354f09bdeba56bb9af97b0d86b70c8ae65c1f3de513c00eb94",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.separated_payment_transactions.separation_enforced",
+        "sqlSha256": "171bcbea26257e2cec2de69a898d1449aae58925d4a4f92f955e610b85a4da21",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_audit_log.timestamp",
+        "sqlSha256": "be1c0345b69e9a86ca10ab57188d7a4c4375ca57905e457006c0ae76a0555896",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_verification.is_verified",
+        "sqlSha256": "66907ace75b3e9504415444046192dbabaa9c55e97cbb77b92c4494b0d446cc9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_verification.tamper_detected",
+        "sqlSha256": "98fbb139701b9fc4b815906ddb175b5af8446b3ae6a20cb6f8d41afecf275d19",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_workflows.auto_reminders_enabled",
+        "sqlSha256": "69dfad60782756b7d91cc54fc725711d86b9f5a67f9ebd4efac9f6d7dffc882a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_workflows.completed_signatures",
+        "sqlSha256": "f06f4e2fbc753209bc785ae1c44597574784ac7d6a33f50f8e08c6da076dac5a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_workflows.reminder_frequency_days",
+        "sqlSha256": "1bd743dfe893fa5f868533c04400c1fa88a6a85315f360e2b823c2cf6caaf7c1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signature_workflows.status",
+        "sqlSha256": "3711e18cdf692cc8013778d0c10875040278102135f4a24cd39f3b7e5db770d3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signers.reminder_count",
+        "sqlSha256": "77f2c07bde847f8731cbf10551802fdd2d7b2d87986752632511416c92dad5b7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.signers.status",
+        "sqlSha256": "9cd085968d95fd23bdc1b4fcb0a735309628558ffb518174339bc825209391c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sla_policies.business_hours_only",
+        "sqlSha256": "08f942129f12ab23a5f80b5083bfb8c37fb99ae91eb72b073583d27a8b08a6f8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sla_policies.escalation_enabled",
+        "sqlSha256": "f15c4d8feb4b050be0b3a7e9d38ab50f984f3f3bb8f04a6fd18202ea46c97edb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sla_policies.is_active",
+        "sqlSha256": "357b75c9b4e8b463cca491d73d462e60608cf963d075efae1e40e6b1d80485c8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sla_policies.is_default",
+        "sqlSha256": "9dfcda735dcb1eecbc50230db728367a884520b1db92db45f2e0d53faa9bfda4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sla_policies.timezone",
+        "sqlSha256": "8b5806ca8e7d748e73b334e1406705a1fac82fffe7e392df3535cb5d8ee8588b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sms_campaign_recipients.status",
+        "sqlSha256": "acc5e9b41600959ce1aa4f4dccb3f89000ec0748bc537cf6368fdcd2ae21ea71",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sms_opt_outs.opted_out_at",
+        "sqlSha256": "77c02c09a959b62416be2d77c7f3f82d49d7b3ec9426c6cf54bd099584c96bf6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sms_templates.is_active",
+        "sqlSha256": "5c440ac25d55f191dbcc057a45ffecf49b6c5f7719613042c076dd8bab3fd6ec",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sms_templates.variables",
+        "sqlSha256": "dfa05afa5d7d844bca9370246888a03fc90666eefe9cf91c790d126c56520183",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sso_sessions.authenticated_at",
+        "sqlSha256": "9c90757009fea5b2d149a7c207453500d7186b85b317575632612037dcaded44",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sso_sessions.last_access_at",
+        "sqlSha256": "684e7b5d4395efa8acfaa5c14a2d990a0c92360cec6b8353b0a61275d3b20e62",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sso_sessions.metadata",
+        "sqlSha256": "7a4ed66ede4cefdc36f0b2f1cf8ba345fc12506ecd2de3938ceb306d0e76b460",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sso_sessions.status",
+        "sqlSha256": "eae5bcd8a39e492eebce7f107a436669bee8285d4ccd8925d8368c7ef6c4d7cc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.staff_certifications.compliant",
+        "sqlSha256": "2d467005c008f18949b5461d9219e2b25a41839f905d3309f70bc94c97324785",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.staff_certifications.status",
+        "sqlSha256": "c041492d3587ac3b7e660dc8808f3dbca0cca65831c4db5d847b5065ee41c8be",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.stripe_connect_accounts.account_status",
+        "sqlSha256": "a8be9b021baeb250d1bf71f70f935d7e0756dad6d3c67e82a92900e322e8ac96",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.stripe_connect_accounts.account_verified",
+        "sqlSha256": "427fb758b00bbc0dbc497dc5ae367cc7f870706d58052ed2fd833d7fbf032bf8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.stripe_connect_accounts.country",
+        "sqlSha256": "ed40ff51b317752ed4ee87abb02445f6852a8aeace6bbb35bb6ad395d4114ef3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.stripe_connect_accounts.currency",
+        "sqlSha256": "a4e7c68eb94187c061f328284dd336a5a573c98a40c074f347416d30d9446747",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.stripe_connect_accounts.separate_account",
+        "sqlSha256": "6c765246fa7dc723a80a08afe7ed868c7b008f310b98468a9e2c449c4e7623d3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.stripe_connect_accounts.trust_account_designation",
+        "sqlSha256": "e299a95296af7ea2f1002e64300f58d30eb906bde9651801323e532b84c88117",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.swiss_cold_storage.access_requires_multi_sig",
+        "sqlSha256": "2b7decd4e69fbd63336243f14ab5208ce9ac1dd6c245e9b18ed7c84635caf5d3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.swiss_cold_storage.encryption_algorithm",
+        "sqlSha256": "0de175851676449b192c28780d170f8b494e4ed88e8e3f0999aa0d7a32a10ba6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.swiss_cold_storage.minimum_signatures",
+        "sqlSha256": "8998f73cefaf191095105a8cc21a3c9fe2dfa2bb8f512f20e3ec1ff2359d63b0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.swiss_cold_storage.total_key_holders",
+        "sqlSha256": "8b11728b039b59f7a63da753eb467d77cbb7cc0868c5aa4087679d60cf148ed1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sync_jobs.records_failed",
+        "sqlSha256": "b2ddaf2e5bb6941eb4561f66c524fac4d36144b65c97d5cad1977a8139e0c280",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sync_jobs.records_processed",
+        "sqlSha256": "099fb08c83e557c66b05b90d8cb0447278b506dc7644846dd5d2b013ad19105a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sync_jobs.records_succeeded",
+        "sqlSha256": "aaadc2ced265dbc54afddf7cbe92b2dd42b3438c44065172351e3eb8c6c16464",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.sync_jobs.status",
+        "sqlSha256": "031aab86c06f31e756b4b7f430aee84fab4df93a70461252eab6794d7727c648",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t106_filing_tracking.filing_status",
+        "sqlSha256": "3aad13dbffbbd15039386822cc4884c54c85bf12ac18606265089e38891e1811",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t106_filing_tracking.reportable_transaction_count",
+        "sqlSha256": "fe32a06992f54cd421f5e10d5f6a2d45c06072ce581dc88eb8d5ce4e3f42a431",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t106_filing_tracking.t106_filing_required",
+        "sqlSha256": "d13ce2a48aea1dfa86379d1f3d265ef9c9f8122370ae626fa2a18ec48a639f4c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t106_filing_tracking.t106_threshold_exceeded",
+        "sqlSha256": "485595e40875e36a54ea9b29d81506b3140f0495b0f6e861de47a621d164d110",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t106_filing_tracking.total_cad_equivalent",
+        "sqlSha256": "da244029dfe1905bbde20b2136b0486d2e5821079229097ae3adf1ea703219f0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t106_filing_tracking.total_foreign_transactions",
+        "sqlSha256": "177d2776908fca54eca1755b7845230adb7e08029536150c13529acc99291a2b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t4a_tax_slips.box_022_income_tax_deducted",
+        "sqlSha256": "a741157539dce2d1ad7eb6ff56fac8747305fb5bfbd3a0a86f40e90ba6c4cf5c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t4a_tax_slips.delivered_to_member",
+        "sqlSha256": "ddd26486d567911b59ad1faac03ce6d5a61fbbc92feac3a2a0d44bf222ac5785",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t4a_tax_slips.filed_with_cra",
+        "sqlSha256": "83ccb44bc5acca4373bc82da6ad0ce512b34742bbee70cf73fedf6a0b200d9b4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t4a_tax_slips.generated_at",
+        "sqlSha256": "c657e9110b36346f3259e7e75063bb68b603fde2719740db3fdf9d2a39fba088",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.t4a_tax_slips.is_amendment",
+        "sqlSha256": "29a52b17eb140b9463b77b389fffab89688d38b8fe867627828d1b1ebe529fa2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.compliance_status",
+        "sqlSha256": "fe41978799863f2280dc514ab77df21683dd2c00f369eac83b88857b56e824cc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.deadline_missed",
+        "sqlSha256": "f3da9005f5c62ff59d2d17d0f95ac8f1d3a3bc5e3b77a3e7adeae5608a0deaf1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.rl1_filing_confirmed",
+        "sqlSha256": "ba379672ffe4e24260b92e3ce1be59f33ca06d3f0262b60b707de437935897d4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.rl1_slips_generated",
+        "sqlSha256": "147c36ca40ab488f02aa94abec47eba6b7341aa2a4cbe1a9a82887d08f973b55",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.rl1_total_amount",
+        "sqlSha256": "ab0c78141780dc6684d2d16583e5db0602739c8a70a495374a5febb90d135dc8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.slips_delivered_to_members",
+        "sqlSha256": "7f7fbebef449361fe2607d04e58308b9e8b69d402c6c2f7de328b0c0ea2058eb",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.t4a_filing_confirmed",
+        "sqlSha256": "b19508b8111e7c62e810d5e1b1d667755a5d7f670d6635f3db2a40bbe0245f2c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.t4a_slips_generated",
+        "sqlSha256": "e41439d672ffae6cd2ef6a6aa3f558494c6c8bb8ebc3df8ba2b6e1b58a1fa013",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.tax_year_end_processing.t4a_total_amount",
+        "sqlSha256": "18f9798a5febd651afc04942d25559dcc4c769f49227a74ccf202524e31d50fd",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ticket_comments.attachments",
+        "sqlSha256": "ec6f3ae5164b84ec715614ef252fa2d29e3eb41b2d97b93a25fa0170f867075c",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ticket_comments.is_automated",
+        "sqlSha256": "1caa953ccadaf99dae09201657a8ea897ba11a025eb8e7868ec4d6a4f13b4df3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ticket_comments.is_internal",
+        "sqlSha256": "28fa7e691ca2739f1163d8dd90dc007708f7ef166ff81fe356bb8e93782143f2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.ticket_history.metadata",
+        "sqlSha256": "54281bfae7103480a3e16e9882eb4408ed4a2613c81fb0c924fc45cb99dc66a2",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.traditional_knowledge_registry.age_restricted",
+        "sqlSha256": "9fe4dfc3ad699f5e8f144d3f49266f3d510ccb7b9a34e0163679a72286853fee",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.traditional_knowledge_registry.elder_approval_required",
+        "sqlSha256": "114b33c94087b21a721a1e6ecd25f631c1f794b154dbb9e1e58d34ea0720377b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.traditional_knowledge_registry.gender_restricted",
+        "sqlSha256": "1324f0c115cefc2c2da07b89045dca147be1a15523279768e41b7c3972b472d5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.traditional_knowledge_registry.member_only_access",
+        "sqlSha256": "ba0b627fff963f237d9d33f4fd7c8cf270e9f66ee9d58fc5660177f50bc100fa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.traditional_knowledge_registry.public_access",
+        "sqlSha256": "9846d73d0e44274ebfc6b09e135931990347e1fa4687b4724df9173419b61be5",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transaction_currency_conversions.conversion_method",
+        "sqlSha256": "1cc2e0fa7a6f0855ed8f5d8a9647de6a5c0829a504a1ca9b497a5747faccbdab",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transaction_currency_conversions.exception_approved",
+        "sqlSha256": "8976a6a33eb3d1cfd66ea1a84ca86223ac73f27ab941c96e6c41d6112987c182",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transaction_currency_conversions.fx_rate_source",
+        "sqlSha256": "a898caa731f4e5aca4897d8dbd9dd706851adaf12b89e34c8de1773ec3bf3268",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transfer_pricing_documentation.arms_length_confirmed",
+        "sqlSha256": "40b1ca9f0ce354b8c44b81bb702cdb26266f0bf52997e3e723cb1f9fcc19a13b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transfer_pricing_documentation.arms_length_required",
+        "sqlSha256": "616a3a59bc81ef84aba7072d0aae5e255fe40d0a3aec5675ad3f5cab1a69dfff",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transfer_pricing_documentation.documented_at",
+        "sqlSha256": "9a4241e3c16b990adf3d5d998d414cd3d5333b5f2edf6b80e7a4e89e5217c565",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.transfer_pricing_documentation.review_required",
+        "sqlSha256": "497535a68ea96103cfbbee5eb4399b1a50dda324959aad14d87a408c70fd6026",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.union_only_data_tags.classification_level",
+        "sqlSha256": "8672614bb0f28fb6e68209e72632096d4b6d3e9c0666ae3c56ef3f59cdbf210d",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.union_only_data_tags.employer_access_blocked",
+        "sqlSha256": "9df5264d539b32463c70534ce1de52148ff22d477a8567309cc77aa9b8ac1c0e",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.union_only_data_tags.union_only_flag",
+        "sqlSha256": "8d6545a9e1a9a4d512d63f15265f505026e1fc13b9390da9c30c375ecda545b1",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.calculated_at",
+        "sqlSha256": "363e3d0e538e9ecb2e7a0c4b39310759d781ba63e5b84ab50ccb3c788bca9ba8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.email_score",
+        "sqlSha256": "49ffe2a946bd916224aa8a019fedcb7dc2409b26dbadee455cee6c7f8b8db6aa",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.overall_score",
+        "sqlSha256": "1e145a786c5955935476dc79385a3030737b637a258e9c9b24c56cc90d5833c3",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.push_score",
+        "sqlSha256": "a3918c7ca3137bdb37e807a893695194a58591ae8d29272236fd93b8168e2788",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.sms_score",
+        "sqlSha256": "b1a0631c4a9a1d2be4c95a0aed499bb5f5c5299a31e9c65df08a8ce9d02d0359",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.total_emails_opened",
+        "sqlSha256": "5508d7637a0ebf79351c12175270e0f0a2969bfbbb66304a8bf30eb2d7a4342a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.total_emails_received",
+        "sqlSha256": "e59d3eeddd44dc51ea00a68ddaac48d10074f4c1525878d54e6641e080431285",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.total_push_opened",
+        "sqlSha256": "07995014bed68460acb5564f286f778268c9b2321bd183b8605613a3c18a6480",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.total_push_received",
+        "sqlSha256": "1382a59724196faac78f77d6d6d3e08812a6d519894776b5946e6f602dfd6137",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.total_sms_received",
+        "sqlSha256": "37e73e657aa2ba19cfe8eb88a22bc18f0ffb418da7322e1c6039b0ad20654b63",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_engagement_scores.total_sms_replied",
+        "sqlSha256": "e877cdc2b9edd75ec7e1d316be664d4fab7b53786e02c614686d2222453b3fa6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_sessions.device_info",
+        "sqlSha256": "af42a63759aed890198d44d2d5e033021dc7dcefce05f3843e6e84ef7ef6e5a6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_sessions.is_active",
+        "sqlSha256": "0cd2d8c45ed93ba987550cb8a44a280b385e345c83c5b32da8400dca821fc9f0",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_sessions.last_used_at",
+        "sqlSha256": "e295039770e9feb2a465d974460d9eae6fe1029dbf03e7e16131f85035629326",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.user_uuid_mapping.created_at",
+        "sqlSha256": "4bbcfbe44e344d4f1ff7398f75433a7481e7abddaf6b00018b6653adcafdb61f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_audit_log.audit_metadata",
+        "sqlSha256": "6169928ad74aab93c2833350441caa6fb5b4d8f6726ededa72a77c352fa6f0d9",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_audit_log.chain_valid",
+        "sqlSha256": "1ce346368d4adb8181ed56ad8642a0598a01fb310ff50aec55b43782e6c6f505",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_audit_log.is_anonymous",
+        "sqlSha256": "c700e00cdb212b85ab2909fe28b109e829486f75bd808324b2815679e6f47da8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_notifications.delivery_method",
+        "sqlSha256": "6eb1a28acdb65adb650f29e9191434d11d201babb16b5bc9672f4b8aedd2c5c8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_notifications.is_read",
+        "sqlSha256": "4615fa869ec4e37934bc17e1f0af8d2784e3235048a033e3b662e1eba287bf1f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_notifications.metadata",
+        "sqlSha256": "43303c7c4390f0cf8202bfab139e40197e933699c8a1018134502dc5c88b0f40",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_notifications.priority",
+        "sqlSha256": "99a4d49d5afda6d6441b15f92489957656b6e8aff333438267e2d2de9e163793",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.voting_notifications.sent_at",
+        "sqlSha256": "2162ee76ecff6cf3ff96ab579cdd79e030fe0f12da8458556204b267e20bd426",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.wcag_success_criteria.wcag_version",
+        "sqlSha256": "e0d3437bdf6d90fde89706084b0be62eff839187345da1ad18f16393a7d9fd97",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_events.received_at",
+        "sqlSha256": "2280bdf1e9fa7c75f409f3bc899efecff36bb7ae85e3627445921ea807c25f0b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_events.status",
+        "sqlSha256": "45d53b3f4d1ab60e45ec04bb05e9066df917bca3c5e67617b2ee4b9068e2bd65",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_events.verified",
+        "sqlSha256": "b0801320f071e2ba5e28533f379d25ae357189f93b52f573235e204897499493",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.auth_type",
+        "sqlSha256": "078bfb6fc3ba8ace397e38ab9d35c9fb007bc011c3baf5780038849c08894ce8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.delivery_failure_count",
+        "sqlSha256": "bf6dce6f7c1eba17d4ca696cb7c33796bd81c319ecc987051d64165e7ff93d53",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.delivery_success_count",
+        "sqlSha256": "c210e8775d7ac734910a405db1fcf241502c2e14eefcd76ff1a605860796e550",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.enabled",
+        "sqlSha256": "fd38a5eaa49064ff4f3ed6653935cf4b49f452133d6e36135abd71bb762a7ddf",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.max_retries",
+        "sqlSha256": "bfa121deaeecf1fe4c400b1e8777334c3567a5583b420c57bce313e7ff05b29a",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.metadata",
+        "sqlSha256": "29bba810a2886d498b3ed2589d1cb3880c2c234ce5e23ff20701a1e3d7edfca4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.retry_backoff",
+        "sqlSha256": "2a90264a0862e55377f6e13063a12a7d31b384369f23b05f420f88721a1ab808",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.webhook_subscriptions.retry_enabled",
+        "sqlSha256": "474517db4c351adcf06d1a99ff6fc731382db84de39d8efb19ae334217331005",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.weekly_threshold_tracking.exceeds_threshold",
+        "sqlSha256": "f08c976bf155facedb78fbfe5bbfee6130a045fcd873bc414774b7016d3eb04b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.weekly_threshold_tracking.payment_count",
+        "sqlSha256": "76afe8820040f613104b519c11a09bc55bcd0ecf87cb50d3acf0535864e67128",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.weekly_threshold_tracking.requires_rl1",
+        "sqlSha256": "2e55bafed7fdf4176b3ef4288fdf9b07ee1f9a964a866797c302f05c7b8021f6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.weekly_threshold_tracking.requires_t4a",
+        "sqlSha256": "833d4b02aff1f4beb64387311d50fabd61658509dffcc66a95b8d29187d3619f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.weekly_threshold_tracking.threshold_amount",
+        "sqlSha256": "32759dd0b20f2bed194d1d0bcc2db20d7709d5a1f5f25b3b47f68f48f348b436",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.weekly_threshold_tracking.weekly_total",
+        "sqlSha256": "ad6d4a9c2e2e4a90d44f7dda6aca3f7025e584be679d163f271667e277265ca7",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.whiplash_violations.correction_required",
+        "sqlSha256": "3487f7694fff1b4c62312872bc334fefa4c5e39cd1c02a1c0ea5bff106303b43",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "constant-default-addition",
+        "object": "public.whiplash_violations.violation_status",
+        "sqlSha256": "78d507716e220b656ea009fee68f7b5c12b30c63b8d15a95789d3af51e52b4a8",
+        "role": "ue_v2_owner"
+      },
+      {
         "phase": "nullable-column",
         "object": "public.claim_deadlines.calculated_due_date",
         "sqlSha256": "7c9d06d9f5bb11e00d2617339d7a47963519bb7140776346afeea4bd4366b52b"
@@ -99856,19 +103702,9 @@
         "sqlSha256": "5aec6527152be80e0e067e7200c76158d3078d3f490fbe865b4c555288de3be2"
       },
       {
-        "phase": "source-initialization-default-retired",
-        "object": "public.claim_deadlines.calculation_provenance",
-        "sqlSha256": "f75f89e56e8f59cbf908c210f4f92d16b7a49d6197efe0efd6da5dddc22774c0"
-      },
-      {
         "phase": "source-initialized-column",
         "object": "public.claim_deadlines.confirmation_status",
         "sqlSha256": "32ba306ec4e71acef4591973b78515f3dd07106a4cdb3615c0b2688d4fc63a97"
-      },
-      {
-        "phase": "source-initialization-default-retired",
-        "object": "public.claim_deadlines.confirmation_status",
-        "sqlSha256": "25f7f50e9cba6e2154b540446eabf3a32bda7f0212388431c0fe164ed2324c31"
       },
       {
         "phase": "nullable-column",
@@ -99904,11 +103740,6 @@
         "phase": "source-initialized-column",
         "object": "public.claim_deadlines.reminder_days",
         "sqlSha256": "ffad9c9402afff2cd521c244926ec15b791b59157855dcecaaa6ee7c385c12c9"
-      },
-      {
-        "phase": "source-initialization-default-retired",
-        "object": "public.claim_deadlines.reminder_days",
-        "sqlSha256": "2a1bb5bd43854bd7fb7f36e3ea92be3e2edb6f49d9579b1fc0956822b594ddc1"
       },
       {
         "phase": "nullable-column",
@@ -99969,11 +103800,6 @@
         "phase": "source-initialized-column",
         "object": "public.member_history_events.identity_state",
         "sqlSha256": "2bb25f303ed1b67734c575ec6e19b9db3aed9351a9e287512f34b6df03c14473"
-      },
-      {
-        "phase": "source-initialization-default-retired",
-        "object": "public.member_history_events.identity_state",
-        "sqlSha256": "3138bfc3570e89520716fc149784eebac6192aa2719cfc9282da559df4615c87"
       },
       {
         "phase": "nullable-column",
@@ -145599,7 +149425,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "a8ac80ffa6368831b93270bac7d99f4e03d08c23e52936693f17dd8cfe52a5f2",
+  "managedGeometryArtifactSha256": "e62e1998b3e204f83178bed869087b109d36a9390ca38bea473f117e912f429d",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

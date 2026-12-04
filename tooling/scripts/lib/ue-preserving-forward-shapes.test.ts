@@ -66,3 +66,15 @@ test('the actual planner consumes fixed source declarations and continues refusi
   for(const delta of [{type:'integer'},{notnull:false},{default:"'new'::text"},{collation:'"C"'}])
     await assert.rejects(planCanonicalForwardUpgrade({before,after:after.map(o=>o.id==='public.member_history_events.user_id'?{...o,definition:{...o.definition,...delta}}:o),dump:'-- Name: public; Type: SCHEMA; Schema: -; Owner: ue_v2_owner\n--\nCREATE SCHEMA public;\n'}),/STORED_SHAPE_CHANGED/)
 })
+test('an existing column gains only the constant default its own target CREATE TABLE declares, as metadata',async()=>{
+  const before=[...roles,relation('public.sample_rows'),column('public.sample_rows.state',{notnull:true})]
+  const after=[...roles,relation('public.sample_rows'),column('public.sample_rows.state',{notnull:true,default:"'draft'::text"})]
+  const table=(clause:string)=>'--\n-- Name: sample_rows; Type: TABLE; Schema: public; Owner: ue_v2_owner\n--\n\nCREATE TABLE public.sample_rows (\n    state text '+clause+'NOT NULL\n);\n'
+  const plan=await planCanonicalForwardUpgrade({before,after,dump:table("DEFAULT 'draft'::text ")})
+  assert.deepEqual(plan.filter(s=>s.phase==='constant-default-addition').map(s=>s.sql),['ALTER TABLE "public"."sample_rows" ALTER COLUMN "state" SET DEFAULT \'draft\'::text'])
+  // The catalogue alone is not a declaration, a different declared value is not this default, and a computed default is never added.
+  await assert.rejects(planCanonicalForwardUpgrade({before,after,dump:table('')}),/STORED_SHAPE_CHANGED/)
+  await assert.rejects(planCanonicalForwardUpgrade({before,after,dump:table("DEFAULT 'other'::text ")}),/STORED_SHAPE_CHANGED/)
+  const computed=after.map(o=>o.id==='public.sample_rows.state'?{...o,definition:{...o.definition,default:'gen_random_uuid()'}}:o)
+  await assert.rejects(planCanonicalForwardUpgrade({before,after:computed,dump:table('DEFAULT gen_random_uuid() ')}),/STORED_SHAPE_CHANGED/)
+})

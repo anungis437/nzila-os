@@ -118,9 +118,12 @@ export async function sourceAddedColumnStatement(source:PreservingShapeSource,co
   assert.equal(definition.generated,'','UE_UPGRADE_ADDED_SOURCE_GENERATED_REFUSED')
   if(definition.default!==null){
     const parsed=await parseSql('SELECT '+String(definition.default));assert(parsed.ok&&parsed.statements.length===1,'UE_UPGRADE_ADDED_DEFAULT_PARSE_REQUIRED')
-    let expression=parsed.statements[0].SelectStmt?.targetList?.[0]?.ResTarget?.val
-    if(expression?.TypeCast&&same(canonicalType(expression.TypeCast.typeName),declaration.type))expression=expression.TypeCast.arg
-    assert.equal(literal(expression),declaration.initialization,'UE_UPGRADE_ADDED_SOURCE_DEFAULT_CHANGED:'+column.id)
+    const written=parsed.statements[0].SelectStmt?.targetList?.[0]?.ResTarget?.val
+    // The same literal may be spelled with or without a cast to the column's own type; any other cast or value differs.
+    const bare=written?.TypeCast&&same(canonicalType(written.TypeCast.typeName),declaration.type)?written.TypeCast.arg:written
+    const spellings=[bare,written].flatMap(node=>{try{return[literal(node)]}catch{return[]}})
+    assert(spellings.length>0,'UE_UPGRADE_SOURCE_LITERAL_REQUIRED')
+    assert(spellings.includes(declaration.initialization),'UE_UPGRADE_ADDED_SOURCE_DEFAULT_CHANGED:'+column.id)
   }
   const id=table(column.id)
   const sql=`ALTER TABLE ${id.name} ADD COLUMN ${id.column} ${String(definition.type)}${declaration.notNull?' NOT NULL':''} DEFAULT ${declaration.initialization}`

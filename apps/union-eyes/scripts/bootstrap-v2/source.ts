@@ -73,6 +73,8 @@ export interface CurrentColumn {
   hasClientDefault: boolean
   clientDefault: unknown
   defaultKind?: 'UUID4' | 'AUDIT_NOW' | 'CALLABLE' | 'SCALAR' | 'NONE'
+  /** The constant an omitted field is written with (current_models.py constant_server_default); absent when computed. */
+  serverDefault?: { kind: 'boolean' | 'number' | 'text' | 'structured' | 'now'; value: unknown } | null
   choices: unknown[]
   enumType?: string | null
   enumValues?: string[] | null
@@ -152,6 +154,43 @@ export function currentModelEnumTypes(
   return types
 }
 
+const sqlText = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+/** A typed SQL literal equal to the model's constant default for this column, or null when no faithful literal exists. */
+export function currentModelConstantDefault(column: CurrentColumn): string | null {
+  const constant = column.serverDefault
+  if (!constant) return null
+  const type = column.type
+  const array = /\[\]$/.test(type)
+  if (constant.kind === 'now') return type.startsWith('timestamp') ? 'CURRENT_TIMESTAMP' : type === 'date' ? 'CURRENT_DATE' : null
+  if (constant.kind === 'boolean') return type === 'boolean' && typeof constant.value === 'boolean' ? String(constant.value) : null
+  if (constant.kind === 'number') {
+    const text = String(constant.value)
+    if (!/^-?\d+(\.\d+)?$/.test(text)) return null
+    return /^(smallint|integer|bigint|real|double precision|numeric(\(\d+, ?\d+\))?)$/.test(type) ? text : null
+  }
+  if (constant.kind === 'text') {
+    if (typeof constant.value !== 'string' || array) return null
+    if (type === 'jsonb' || type === 'json') return `${sqlText(JSON.stringify(constant.value))}::${type}`
+    return `${sqlText(constant.value)}::${type}`
+  }
+  if (!Array.isArray(constant.value) && (typeof constant.value !== 'object' || constant.value === null)) return null
+  if (type === 'jsonb' || type === 'json') return `${sqlText(JSON.stringify(constant.value))}::${type}`
+  if (array && Array.isArray(constant.value)) {
+    // PostgreSQL renders an integer array default as ARRAY[...]; the same spelling keeps one form across sources.
+    if (/^(smallint|integer|bigint)\[\]$/.test(type) && constant.value.length && constant.value.every((item) => Number.isSafeInteger(item)))
+      return `ARRAY[${constant.value.join(',')}]`
+    const elements = constant.value.map((item) => {
+      if (typeof item === 'number' && Number.isFinite(item)) return String(item)
+      if (typeof item === 'string') return `"${item.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+      return null
+    })
+    if (elements.some((item) => item === null)) return null
+    return `${sqlText(`{${elements.join(',')}}`)}::${type}`
+  }
+  return null
+}
+
 export function currentModelServerDefaults(model: CurrentModel): string[] {
   return model.columns.flatMap((column) => {
     const expression =
@@ -159,7 +198,7 @@ export function currentModelServerDefaults(model: CurrentModel): string[] {
         ? 'gen_random_uuid()'
         : column.defaultKind === 'AUDIT_NOW' && column.type.startsWith('timestamp')
           ? 'CURRENT_TIMESTAMP'
-          : null
+          : currentModelConstantDefault(column)
     return expression
       ? [
           `ALTER TABLE public.${quote(model.table)} ALTER COLUMN ${quote(column.name)} SET DEFAULT ${expression};`,
@@ -1282,12 +1321,12 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     })
   }
   decisions.push({
-    disposition: 'CURRENT_CANONICAL_UUID_AND_AUDIT_SERVER_DEFAULTS',
+    disposition: 'CURRENT_CANONICAL_UUID_AUDIT_AND_CONSTANT_SERVER_DEFAULTS',
     source: 'apps/union-eyes/scripts/bootstrap-v2/current_models.py',
     sourceDigest: commitments['apps/union-eyes/scripts/bootstrap-v2/current_models.py'],
     count: currentModels.models.flatMap(currentModelServerDefaults).length,
     rationale:
-      'Canonical source UUID4 and auto-managed timestamp fields need server initialization for non-Django callers, including required audit columns omitted from their projections. Client-only Django defaults are not assumed to exist in PostgreSQL; no update trigger or arbitrary callable default is inferred.',
+      'Canonical source UUID4 and auto-managed timestamp fields need server initialization for non-Django callers, including required audit columns omitted from their projections. A constant model default (literal, dict/list factory or generated core.defaults constant) is also the column default, so every writer that omits the column stores what the Django model writes: Drizzle emits DEFAULT for a declared default, and the physical-parity contract refuses a divergence. No update trigger or computed callable default is inferred.',
   })
   for (const entry of operationalSources) {
     commitments[entry.caller] = hash(
