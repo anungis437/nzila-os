@@ -103,6 +103,10 @@ export const satisfactionSurveys = pgTable(
       sql`${table.professionalismRating} IS NULL OR (${table.professionalismRating} >= 1 AND ${table.professionalismRating} <= 5)`),
     checkOutcome: check('valid_outcome_rating',
       sql`${table.outcomeRating} IS NULL OR (${table.outcomeRating} >= 1 AND ${table.outcomeRating} <= 5)`),
+    // Platform 0050: a completed anonymous response is held without its member and claim. The anonymizing trigger
+    // (db/auth/survey-anonymity-authority.ts) unlinks it; this check refuses any path that would keep the link.
+    checkAnonymousUnlinked: check('satisfaction_surveys_anonymous_unlinked_check',
+      sql`NOT (${table.isAnonymous} IS TRUE AND ${table.status} = 'completed') OR (${table.memberId} IS NULL AND ${table.claimId} IS NULL)`),
   })
 );
 

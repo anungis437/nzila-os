@@ -71,6 +71,8 @@ export const ssoProviders = pgTable("sso_providers", {
 }, (table) => [
   uniqueIndex("sso_providers_org_saml_entity_idx").on(table.organizationId, table.samlEntityId).where(sql`${table.samlEntityId} IS NOT NULL`),
   uniqueIndex("sso_providers_org_oidc_issuer_client_idx").on(table.organizationId, table.oidcIssuer, table.oidcClientId).where(sql`${table.oidcIssuer} IS NOT NULL`),
+  // Platform 0048: a provider is exactly one of the two protocols the routes implement.
+  check('sso_providers_provider_type_check', sql`${table.providerType} IN ('saml', 'oidc')`),
 ]);
 
 export const ssoProviderVersions = pgTable("sso_provider_versions", {
@@ -149,6 +151,11 @@ export const scimConfigurations = pgTable("scim_configurations", {
   metadata: jsonb("metadata").default(sql`'{}'::jsonb`),
 }, (table) => [
   check('scim_configurations_deprovision_check', sql`${table.deprovisionAction} IN ('suspend', 'delete', 'archive')`),
+  // Platform 0048: only a SHA-256 of the bearer token is held; a presented token resolves to at most one configuration,
+  // and an organization has one SCIM configuration.
+  check('scim_configurations_token_hash_check', sql`${table.tokenHash} IS NULL OR ${table.tokenHash} ~ '^[0-9a-f]{64}$'`),
+  uniqueIndex('scim_configurations_token_hash_uq').on(table.tokenHash).where(sql`${table.tokenHash} IS NOT NULL`),
+  uniqueIndex('scim_configurations_organization_uq').on(table.organizationId),
 ]);
 
 /**

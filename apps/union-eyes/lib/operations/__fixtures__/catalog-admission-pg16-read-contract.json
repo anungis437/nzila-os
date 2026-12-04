@@ -200,6 +200,10 @@
       "sha256": "c56e4241a52d95671bcd14a098e3d64c7c92a183ac81b64b58f615a0b64cd5e6"
     },
     {
+      "identity": "companion:survey-anonymity",
+      "sha256": "731475f5e8882da93f27695c8d6bce854418e8039eeb8bcad0dd4047fb2b5159"
+    },
+    {
       "identity": "companion:operational-support",
       "sha256": "84a48dacbf7d9592e6b7aeb8ed0c399fb5043ce48058f95461f0a03e32793c7e"
     },
@@ -733,17 +737,19 @@
     },
     {
       "identity": "complete-companion-source-geometry",
-      "sha256": "fbdbc96ada9593437a25c03e416a841e4b78f8380241e0e9d9b87094d534da2b"
+      "sha256": "34cf29dfe71dd7bd69edef0e82d05d0393d533ffd8cf2c3fabef4681ae3d0e3c"
     }
   ],
-  "previousContractSha256": "ab9af3d764d0eb9664ef278ee568b29411072930208e680c909afe9769330719",
+  "previousContractSha256": "17c0f00ad199aa81d610bc54f5223dc71e0f40a9141c242d2bc99908c51923a0",
   "reviewedDelta": {
-    "priorReads": 173,
-    "currentReads": 174,
+    "priorReads": 174,
+    "currentReads": 175,
     "addedReadIdentities": [
-      "companion:canonical-audit-hash-head"
+      "companion:survey-anonymity"
     ],
-    "replacedReadIdentities": [],
+    "replacedReadIdentities": [
+      "complete-companion-source-geometry"
+    ],
     "removedReadIdentities": [],
     "orderedMultiplicitiesPreserved": true,
     "sourceOnly": true,

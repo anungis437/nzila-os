@@ -80,6 +80,8 @@
       "public.rbac_audit_log",
       "public.recognition_awards",
       "public.representation_authorities",
+      "public.satisfaction_survey_responded",
+      "public.satisfaction_surveys",
       "public.signature_documents",
       "public.triage_designations",
       "public.ue_authority_acceptances",
@@ -141,13 +143,13 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "f8aeabf6ce4b5d2c5676b40bc8caa0cb93b86fc93273a179724648a9a7db127e",
-    "sourceSha256": "1aa4806ecf99920eac1c48bc90cec8b15c9af700bbc55e1c1d7d5a510cdfc993",
-    "schemaTypesSha256": "87754b6bba36be1040b95b33c7aadac9cd4d0228091cdb7753a9b8d8c38dca03",
-    "physicalSourceSha256": "8abe85f927f0619f2ac1277bad1c39a841810d2e93311a27dc6dcc9bb7f2a44e"
+    "programmesSha256": "b33dd90c6c6121601aa557263fb2651827fc837e0afd05ffb0a088b3a15ce611",
+    "sourceSha256": "7cc84620194a9b2a869ca12aed0b32253f7d955253a192ce324b6c6a3d3c03e2",
+    "schemaTypesSha256": "a444f40327ae4f08dd5a33f9bfc3bd1b20aad5724967081eb2e9c7158ff0c8cb",
+    "physicalSourceSha256": "02f4c926af29154962a36114b4892d7d98666e1f8d6b9487e1382efa0ca75ce4"
   },
-  "freshGeometryArtifactSha256": "a11b5ae3a3c43e436b3ab17f54fb3a0e3f401c9e3734cef4a96949bdef18f2c8",
-  "predecessorGeometryArtifactSha256": "ba3b003027d6e3b4fdb1d595da8e533e019ad8b26305bfb7c7f5405a378fb671",
+  "freshGeometryArtifactSha256": "f8322a15678b6103065e66604568e07b5e3d9c4a2319004b3e115640f2bdf4af",
+  "predecessorGeometryArtifactSha256": "9628f2db1f176a8f73344d195e3d309ec4e4d25d2e53d7ec53dec38d9fba6c39",
   "geometryInputs": {
     "baseline": {
       "manifestSha256": "702a07dabdb2a04b8efffa6b7aef0daa6e5b55b850a24c601bf078967d44ecdc",
@@ -101575,6 +101577,16 @@
       },
       {
         "phase": "function",
+        "object": "ue_satisfaction_anonymize_response()",
+        "sqlSha256": "815f8c64d1bd1ab199c6151ac3ab3d5347dc8249805efbeadcc286e917aa1a86"
+      },
+      {
+        "phase": "function",
+        "object": "ue_satisfaction_anonymize_response()",
+        "sqlSha256": "e834619819f71bd138152faa64684f7d41bf5e4c381e7b9b6aefa1679f84c6e8"
+      },
+      {
+        "phase": "function",
         "object": "ue_signature_documents_ack_guard()",
         "sqlSha256": "a9868a940339eb06d83a32d6031751c7de73a3b3ef89d2fb42f6d676272e6567"
       },
@@ -110645,6 +110657,11 @@
       },
       {
         "phase": "index",
+        "object": "public.ue_v2_pilot_fixture_rows_pilot_fixture_r_99ffc4ad43ae",
+        "sqlSha256": "964338a46b01a046464546173e831cc806d5540583d962921f0b12d60659034c"
+      },
+      {
+        "phase": "index",
         "object": "public.ue_v2_procedural_holiday_c_procedural_holi_aa64f2f5475f",
         "sqlSha256": "ee169b58103f0cd2e15bbb044d1815d8ab83df8fafdeb02a9762438f23d427d1"
       },
@@ -110667,6 +110684,16 @@
         "phase": "index",
         "object": "public.ue_v2_procedural_rule_sour_idx_procedural__740e04265a35",
         "sqlSha256": "4033b1c5e7aa33250389bdfa0f5116471ce84bd8b4cb34ec471757392f940cfd"
+      },
+      {
+        "phase": "index",
+        "object": "public.ue_v2_scim_configurations_scim_configurat_cce16cf502bd",
+        "sqlSha256": "4d17b1af7aa765a4d79f43905c1c6db2391ab3adc41b6ca49e5a0b1c3cade16a"
+      },
+      {
+        "phase": "index",
+        "object": "public.ue_v2_scim_configurations_scim_configurat_debe70951787",
+        "sqlSha256": "d7bd162a9072ef7960c68a1836997f7fa78203b8b12eb892969f1cc87640577b"
       },
       {
         "phase": "index",
@@ -111420,6 +111447,11 @@
       },
       {
         "phase": "trigger",
+        "object": "satisfaction_surveys.ue_satisfaction_anonymize_response",
+        "sqlSha256": "168a661710597fe073bc171694a19932cffca2d2b95d7500ee82f2a5a4adf6c7"
+      },
+      {
+        "phase": "trigger",
         "object": "ue_support_access_grants.ue_support_grant_atomic_audit",
         "sqlSha256": "0387d4addee60dc8d8cb1271f72259bd365eb6beb92b12e4ff57035ebd0aefe0"
       },
@@ -111612,6 +111644,11 @@
         "phase": "fk constraint",
         "object": "grievance_representation_records.grievance_representation_records_parent_record_id_grievance_rep",
         "sqlSha256": "604ac534b65fffac08d4f35c3cff784d38931b7dd85fd49518d1354a029e8267"
+      },
+      {
+        "phase": "fk constraint",
+        "object": "pilot_fixture_rows.pilot_fixture_rows_organization_id_organizations_id_fk",
+        "sqlSha256": "e12f2e47168926adae7c6f31172c403b201de7932aef8edf750db0915c648ca6"
       },
       {
         "phase": "fk constraint",
@@ -116424,6 +116461,11 @@
         "sqlSha256": "5081ef490e9ae3826dcd0281333826141af0e7579109f4080dfa5b08960fbd17"
       },
       {
+        "phase": "policy",
+        "object": "public.satisfaction_survey_responded.ue_survey_anonymity_writer",
+        "sqlSha256": "e96534eda553ee96afa3830a46c03bfe33c853eb04cbf8a4851a1d586aaa94b1"
+      },
+      {
         "phase": "row security",
         "object": "public.ue_tenant_exit_artifacts",
         "sqlSha256": "abd5fec9aa1f2f784350bc1d80340a00fcd8544db7d4f74ac79c935722625e4c"
@@ -116557,6 +116599,16 @@
         "phase": "policy",
         "object": "public.grievance_representation_records.ue_v2_insert",
         "sqlSha256": "8d2b561c2890210e5ccf7cb1b04a31580d64e50c320bd81a79a5a13affa53106"
+      },
+      {
+        "phase": "replace-policy",
+        "object": "public.pilot_fixture_rows.ue_v2_insert",
+        "sqlSha256": "fe8a26f2e49917b2048ffb69f2de63c7d64455f821b0304aabf3e6ca70bbc4e7"
+      },
+      {
+        "phase": "policy",
+        "object": "public.pilot_fixture_rows.ue_v2_insert",
+        "sqlSha256": "de58527620db39dbc44f565edb0132b39e1bafffd466942a4fd4603efb878022"
       },
       {
         "phase": "policy",
@@ -117795,8 +117847,28 @@
       },
       {
         "phase": "inline-check",
+        "object": "pilot_fixture_rows.pilot_fixture_rows_organization_check",
+        "sqlSha256": "2f1f6baa18fe8bf18982d0152cc12d74134f5f9c5989c017c00b9e09abbe7252"
+      },
+      {
+        "phase": "inline-check",
+        "object": "pilot_fixture_rows.pilot_fixture_rows_type_check",
+        "sqlSha256": "7734f87d33e2cfa012349566a8bed3e265db32a3b367f7064adca2fd690cba8a"
+      },
+      {
+        "phase": "inline-check",
+        "object": "satisfaction_surveys.satisfaction_surveys_anonymous_unlinked_check",
+        "sqlSha256": "54699030cb93c180f793b94fc52d4794bd47c5d946b61efed4275437e10bad1f"
+      },
+      {
+        "phase": "inline-check",
         "object": "scim_configurations.scim_configurations_deprovision_check",
         "sqlSha256": "38608689fc0149501e6f82332f540aa5aaa569535ab2ddde8cbb2ddb9b9d6867"
+      },
+      {
+        "phase": "inline-check",
+        "object": "scim_configurations.scim_configurations_token_hash_check",
+        "sqlSha256": "637ff219a8ba8026639b283a328cc406942a7855b1e4cd849a26947820f2bf9e"
       },
       {
         "phase": "inline-check",
@@ -117847,6 +117919,11 @@
         "phase": "inline-check",
         "object": "signature_documents.signature_documents_provider_ack_ck",
         "sqlSha256": "cfe334c5b956c8e40381c4f275ddcd4b056710074d526aefcf6cba087b8d9d19"
+      },
+      {
+        "phase": "inline-check",
+        "object": "sso_providers.sso_providers_provider_type_check",
+        "sqlSha256": "4dd930165c0d9e46966ad2576e167733522d77e171d167022320fe2f33ca1ade"
       },
       {
         "phase": "isolated-owner-handoff",
@@ -127753,6 +127830,12 @@
       },
       {
         "phase": "reset-function-acl",
+        "object": "ue_satisfaction_anonymize_response()",
+        "sqlSha256": "b61217024970f99b05c544c062b1286c193d493f96b0dd45ec9542d319f1db6c",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "reset-function-acl",
         "object": "ue_signature_documents_ack_guard()",
         "sqlSha256": "a2816221af52ce4ab662f6a383edeb39f237290221596262ee2d509f66b674e3",
         "role": "ue_v2_owner"
@@ -130358,6 +130441,18 @@
         "object": "public.FUNCTION ue_reward_guard_nomination()",
         "sqlSha256": "243b81030f1260ae7b7115ef453bbcc8a472c5c930c699c95edbd3e9ddce94fa",
         "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_satisfaction_anonymize_response()",
+        "sqlSha256": "4b52faf13236e4e1295beaad4617c3958d5a815f53fa8ea24da031ef143a1c31",
+        "role": "nzila_auth_org_authority_reader"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.FUNCTION ue_satisfaction_anonymize_response()",
+        "sqlSha256": "08b2b6dd5e00121ebbed416e45c24222214bb425ef39ea67453530731db0c950",
+        "role": "nzila_auth_org_authority_reader"
       },
       {
         "phase": "target-acl",
@@ -138659,6 +138754,24 @@
       },
       {
         "phase": "target-acl",
+        "object": "public.COLUMN satisfaction_survey_responded.organization_id",
+        "sqlSha256": "e887f7a17138d90466f5c8e4337e78b5599a8f62c2b909846ffdba3ea02835c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN satisfaction_survey_responded.claim_id",
+        "sqlSha256": "3ac7d229d7823278e43a0199c38d56e47eb80f88c2a44859449dca343a1314ae",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
+        "object": "public.COLUMN satisfaction_survey_responded.member_id",
+        "sqlSha256": "e1697d8f2517dafd3bf0cd44bf2c4cb59773bfaad427e0b68fc4d6b2e3fc070b",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "target-acl",
         "object": "public.TABLE satisfaction_surveys",
         "sqlSha256": "96d23b4bc5ff0e13ae71e6d85840e5a2bbbd6e58444e3625a6641e99bfb85de1",
         "role": "ue_v2_owner"
@@ -145486,7 +145599,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "0100e0310bd3b42de1e67a08f8c98fef580ce413206cc3cffa7a1d54c4efa31c",
+  "managedGeometryArtifactSha256": "a8ac80ffa6368831b93270bac7d99f4e03d08c23e52936693f17dd8cfe52a5f2",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",
