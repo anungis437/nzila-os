@@ -127,7 +127,12 @@ describe.skipIf(!DATABASE_URL)('immutable member history across all database ing
         VALUES($1,$2,$3,'status_change','membership',$4,'Unverified legacy admission',false,true,now(),now())`,
           [LEGACY, UUID_MEMBER, ORG, date],
         ),
-      ).rejects.toThrow(/MEMBER_HISTORY_SESSION_BINDING_REQUIRED/)
+        // An omitted identity takes the model's fail-safe default (legacy_unresolved) and is refused as unresolved.
+      ).rejects.toThrow(/MEMBER_HISTORY_LEGACY_IDENTITY_UNRESOLVED/)
+      expect((await operator.query(`SELECT pg_get_expr(d.adbin,d.adrelid) AS expression FROM pg_attribute a
+        LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+        WHERE a.attrelid='public.member_history_events'::regclass AND a.attname='identity_state' AND NOT a.attisdropped`)).rows[0].expression)
+        .toMatch(/^'legacy_unresolved'/)
       await expect(
         operator.query(
           `INSERT INTO member_history_events(id,user_id,organization_id,identity_state,event_type,event_category,event_date,event_title,is_public,visible_to_member,created_at,updated_at)

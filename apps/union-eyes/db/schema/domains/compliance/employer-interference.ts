@@ -17,8 +17,8 @@ export const dataClassificationPolicy = pgTable("data_classification_policy", {
   effectiveDate: timestamp("effective_date", { withTimezone: true }).notNull(),
   expiryDate: timestamp("expiry_date", { withTimezone: true }),
   enforceStrictSeparation: boolean("enforce_strict_separation").notNull().default(true), // No employer access to union data
-  allowBargainingUnitRoster: boolean("allow_bargaining_unit_roster"), // Employer can see who's in bargaining unit
-  allowGreivanceParticipation: boolean("allow_greivance_participation"), // Employer can participate in grievances (the Django column keeps its original spelling)
+  allowBargainingUnitRoster: boolean("allow_bargaining_unit_roster").notNull(), // Employer can see who's in bargaining unit
+  allowGreivanceParticipation: boolean("allow_greivance_participation").notNull(), // Employer can participate in grievances (the Django column keeps its original spelling)
   blockStrikePlans: boolean("block_strike_plans").notNull().default(true), // Employer never sees strike planning
   blockMembershipLists: boolean("block_membership_lists").notNull().default(true), // Employer can't access full member lists
   blockInternalDiscussions: boolean("block_internal_discussions").notNull().default(true), // Employer excluded from union discussions

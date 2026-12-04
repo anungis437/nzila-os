@@ -92,17 +92,18 @@ describe.skipIf(!URL)('converged schema behaviour', () => {
   it('stores a provider-assigned event id as the text it is', async () => {
     const id = `evt_${randomUUID().replace(/-/g, '').slice(0, 24)}`
     const provider = webhookEvents.provider.enumValues[0]
-    // Production storeEvent supplies status explicitly. Django's scalar client
-    // default is not a server default in this selected canonical source.
+    // Production storeEvent supplies status explicitly. Since the canonical constant-default contract (a729a77e2) the
+    // model's processing-state constant is also the server default; it is not a governed decision column.
     const status = canonical ? currentSelectedScalarDefault(source!, 'webhook_events', 'status', 'apps/union-eyes/backend/core/models.py') : 'received'
     if (status !== 'received') throw Error('CURRENT_WEBHOOK_RECEIVED_DEFAULT_CHANGED')
     if (canonical) {
-      const absentStatus = await client.query(`SELECT pg_get_expr(d.adbin,d.adrelid) AS expression
+      const statusDefault = await client.query(`SELECT pg_get_expr(d.adbin,d.adrelid) AS expression
         FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
         WHERE a.attrelid='public.webhook_events'::regclass AND a.attname='status' AND NOT a.attisdropped`)
-      expect(absentStatus.rows).toEqual([{ expression: null }])
-      await expect(db.insert(webhookEvents).values({ id: 'evt_' + randomUUID(), organizationId: org, provider,
-        eventType: 'member.updated', payload: {} })).rejects.toMatchObject({ cause: { code: '23502' } })
+      expect(statusDefault.rows).toEqual([{ expression: "'received'::character varying(63)" }])
+      const omitted = 'evt_' + randomUUID()
+      await db.insert(webhookEvents).values({ id: omitted, organizationId: org, provider, eventType: 'member.updated', payload: {} })
+      expect((await client.query('SELECT status FROM webhook_events WHERE id=$1', [omitted])).rows).toEqual([{ status: 'received' }])
     }
     await db.insert(webhookEvents).values({ id, organizationId: org, provider, eventType: 'member.updated', payload: { ok: true }, ...(canonical ? { status } : {}) })
     const [stored] = await db.select().from(webhookEvents).where(eq(webhookEvents.id, id))
