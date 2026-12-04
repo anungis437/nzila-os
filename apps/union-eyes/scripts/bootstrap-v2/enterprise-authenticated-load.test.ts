@@ -61,6 +61,24 @@ describe('primary workload parent identity', () => {
       expect(plan.people.every((person) => person.caseId !== person.foreignCaseId)).toBe(true)
     }
   })
+
+  it('assigns each steward a case of another member and admits only cases a principal is the member of', () => {
+    const claims = planEnterprisePrimaryClaims(dataset).cases
+    for (const seed of ['enterprise-load-20261203', 'enterprise-load-20261204']) {
+      const seeded = buildSyntheticDataset(seed, NATIONAL_PROFILE)
+      const seededClaims = planEnterprisePrimaryClaims(seeded).cases
+      const own = (userId: string) => seededClaims.filter((item) => item.memberId === userId).map((item) => item.claimId)
+      for (const person of planEnterprisePrincipals(seeded, 1000).people) {
+        if (person.persona === 'steward') {
+          expect(person.userId).not.toBe(person.representedMemberUserId)
+          expect(own(person.userId)).toEqual([])
+        }
+        if (person.persona === 'national_staff') continue
+        expect([...(person.allowedCaseIds ?? [])].sort()).toEqual(own(person.userId).filter((id) => id !== person.caseId).sort())
+      }
+    }
+    expect(claims.length).toBeGreaterThan(0)
+  })
 })
 
 describe('real route workload contracts', () => {

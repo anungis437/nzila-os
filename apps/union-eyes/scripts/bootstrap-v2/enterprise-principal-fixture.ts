@@ -42,6 +42,14 @@ export function planEnterprisePrincipals(dataset: SyntheticDataset, concurrency:
     branches.map((branch) => claims.filter((item) => item.organizationId === branch.id)),
   )
   const members = new Map(national.members.map((member) => [member.userId, member]))
+  // A principal may legitimately see every case in which they are the represented member.
+  const ownClaims = new Map<string, string[]>()
+  for (const item of claims) ownClaims.set(item.memberId, [...(ownClaims.get(item.memberId) ?? []), item.claimId])
+  // A steward represents someone else: never the member of the case they are assigned, and holding no case of their own.
+  const representatives = new Map<string, typeof national.members>()
+  for (const member of national.members)
+    if (!ownClaims.has(member.userId))
+      representatives.set(member.organizationId, [...(representatives.get(member.organizationId) ?? []), member])
   const used = new Set<string>(),
     people: EnterpriseLoadPerson[] = []
   for (const persona of ['member', 'steward', 'branch_admin'] as const) {
@@ -50,16 +58,24 @@ export function planEnterprisePrincipals(dataset: SyntheticDataset, concurrency:
         break
       const member = members.get(item.memberId)
       if (!member || used.has(member.userId)) continue
+      const actor =
+        persona === 'steward'
+          ? (representatives.get(item.organizationId) ?? []).find((candidate) => !used.has(candidate.userId))
+          : member
+      if (!actor) continue
       used.add(member.userId)
+      used.add(actor.userId)
+      const visible = (ownClaims.get(actor.userId) ?? []).filter((claimId) => claimId !== item.claimId)
       people.push({
-        userId: member.userId,
-        email: member.email,
+        userId: actor.userId,
+        email: actor.email,
         organizationId: item.organizationId,
         persona,
         caseId: item.claimId,
         representedMemberUserId: item.memberId,
         foreignCaseId: foreign.claimId,
         allowedDirectoryOrganizationIds: [],
+        ...(visible.length ? { allowedCaseIds: visible } : {}),
       })
     }
   }
