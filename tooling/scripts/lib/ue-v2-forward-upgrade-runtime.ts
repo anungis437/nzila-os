@@ -26,6 +26,7 @@ import {
   type UpgradeStatement,
 } from './ue-v2-forward-upgrade'
 import { parseSql } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
+import { forwardDataCompatibilityProbes, runForwardDataCompatibilityProbes, assertForwardDataCompatible } from './ue-v2-forward-data-preflight'
 
 export interface ForwardUpgradeBundle {
   version: 1
@@ -622,6 +623,10 @@ export async function executeForwardUpgrade(
   )
   const originalRows = await fingerprintRows(client, tables)
   const originalSequences = await fingerprintSequences(client)
+  // Every validating rule this bundle adds to an existing table is counted
+  // against the retained rows before any DDL; a non-zero count refuses here.
+  const dataCompatibility = await runForwardDataCompatibilityProbes(client, await forwardDataCompatibilityProbes(bundle), tables)
+  assertForwardDataCompatible(dataCompatibility)
   await client.query('RESET ROLE')
   const oldRoles = new Map(before.filter((o) => o.kind === 'role').map((o) => [o.id, o]))
   for (const role of bundle.target.filter((o) => o.kind === 'role')) {
@@ -762,6 +767,7 @@ export async function executeForwardUpgrade(
     originalDataDigest: forwardDigest(originalRows),
     sequences: originalSequences.length,
     sequenceDigest: forwardDigest(originalSequences),
+    dataCompatibility,
     statements: bundle.statements.length,
     planDigest: forwardDigest(bundle.statements),
     temporaryPrivilegesRemoved: true,
