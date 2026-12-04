@@ -515,6 +515,21 @@ export async function liftRecusal(
   await liftRecusalRow(exec, i.organizationId, i.recusalId, i.issuerUserId)
 }
 
+/** Whether the active recusal/lift rule would let `issuerUserId` lift this recusal now (advisory; liftRecusal decides again). */
+export async function canLiftRecusal(
+  exec: SqlExecutor,
+  deps: EnforcementDeps,
+  i: { organizationId: string; issuerUserId: string; principalUserId: string; resourceType: ResourceType; resourceId: string },
+): Promise<boolean> {
+  if (i.issuerUserId === i.principalUserId) return false
+  const { decision } = await evaluateIssuance(exec, deps, {
+    organizationId: i.organizationId, issuerUserId: i.issuerUserId, holderUserId: i.principalUserId,
+    domain: 'recusal', operation: 'lift',
+    request: { resource: { type: i.resourceType, id: i.resourceId, organizationId: i.organizationId } },
+  })
+  return decision.effect === 'allow'
+}
+
 // ── Case assignment ──────────────────────────────────────────────────────────
 
 export async function assignCase(

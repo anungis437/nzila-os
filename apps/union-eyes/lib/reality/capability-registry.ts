@@ -2326,6 +2326,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/governance/authority/mandates/[id]/accept/route.ts',
       'app/api/governance/authority/mandates/[id]/approval-request/route.ts',
       'app/api/governance/authority/mandates/[id]/state/route.ts',
+      'app/api/governance/authority/approvals/route.ts',
       'app/api/governance/authority/approvals/[id]/decisions/route.ts',
       'app/api/governance/authority/delegations/route.ts',
       'app/api/governance/authority/delegations/[id]/accept/route.ts',
@@ -2340,15 +2341,21 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'lib/governance/authority-route-schemas.ts',
       'lib/authority/store/lifecycle.ts',
       'lib/authority/store/steward-appointment.ts',
+      'lib/authority/store/governance-registry.ts',
+      'lib/governance/authority-client.ts',
+      'components/governance/authority-console.tsx',
+      'app/[locale]/dashboard/governance/authority/page.tsx',
     ],
     evidence: [
-      'db/__tests__/governance-authority-routes.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): no active rule issues nothing, two independent adopters, independent mandate approval, title-only executive and non-delegable action refused, delegation revoke, recused approver refused until lifted by another office, atomic succession, wrong tenant and affiliated-parent administrator refused',
+      'db/__tests__/governance-authority-routes.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): rule register readable by any active member and by no other organization, approval queue visible to its requester and named approvers with the kernel verdict and never to an unnamed member or another tenant, recusal register shows the reason only to its declarer and lists others only to an office that may lift them, no active rule issues nothing, two independent adopters, independent mandate approval, title-only executive and non-delegable action refused, delegation revoke, recused approver refused until lifted by another office, atomic succession, wrong tenant and affiliated-parent administrator refused',
       'db/__tests__/authority-kernel-lifecycle.pglite.test.ts; db/__tests__/authority-kernel-revocation.pglite.test.ts — issuance, delegation, recusal and revocation lifecycle against PGlite',
       'e2e/runtime/14-governed-authority-contexts.spec.ts — runtime journey specification; not executed against staging',
+      'components/governance/__tests__/authority-console.test.tsx — console over controlled HTTP transport: register display, approval decision read back, kernel refusal code shown without a success claim, unconfirmed write blocks further writes until reload, French, wrong organization refused; not served browser evidence',
     ],
     targetWave: 0,
     notes:
-      'HTTP routes only: no product screen issues rules, mandates, delegations or recusals yet. The steward route POST proposes an appointment that ' +
+      'The governance authority console (/dashboard/governance/authority) drives these routes and reads every write back; it decides nothing itself. ' +
+      'The steward route POST proposes an appointment that ' +
       'is effective only after the kernel governance:approve decision; GET remains the steward directory. Issuing authority is never the issued authority ' +
       'and with no active rule nothing is issued. No customer has adopted an instrument. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
@@ -2362,13 +2369,14 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/governance/trusteeships/[id]/end-request/route.ts',
       'app/api/governance/trusteeships/[id]/end/route.ts',
       'lib/authority/store/trusteeship.ts',
+      'components/governance/authority-console.tsx',
     ],
     evidence: [
       'db/__tests__/governance-trusteeship-routes.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): self-serving proposal and suspended approver refused, activation only on independent kernel approval pausing officer mandates in the same transaction, ending only on a second approval with each suspended mandate restored or revoked, database refusal of incomplete ending/rewrite/delete, wrong tenant refused',
     ],
     targetWave: 0,
     notes:
-      'Trusteeship scope itself grants no kernel power. HTTP routes only; no product screen. No customer has adopted a trusteeship instrument. ' +
+      'Trusteeship scope itself grants no kernel power. Proposed, activated and ended from the governance authority console. No customer has adopted a trusteeship instrument. ' +
       'Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {
@@ -2379,13 +2387,14 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/governance/instruments/[kind]/[key]/versions/route.ts',
       'app/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve/route.ts',
       'lib/authority/store/governance-instruments.ts',
+      'components/governance/authority-console.tsx',
     ],
     evidence: [
       'db/__tests__/governance-instrument-versions.postgres.test.ts — actual route handlers on a disposable native PostgreSQL (skipped without a database URL): append-only versions, kernel-only approval, revision never overwrites the approved version, revoked approver no longer counts, current version never moves backwards, wrong tenant refused',
     ],
     targetWave: 0,
     notes:
-      'Saving appends an unapproved version; the current version is the highest approved one. HTTP routes only; no product screen. The general ' +
+      'Saving appends an unapproved version; the current version is the highest approved one. Read, appended and put in force from the governance authority console. The general ' +
       'governance policy lifecycle routes remain NOT_IMPLEMENTED (UE-GOVERNANCE-POLICY-LIFECYCLE). Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {

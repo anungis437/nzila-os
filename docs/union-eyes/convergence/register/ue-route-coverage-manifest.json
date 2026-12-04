@@ -1,9 +1,9 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1155,
+  "routes": 1156,
   "mutating": 807,
-  "kernel": 116,
+  "kernel": 117,
   "byGuard": {
    "ADMIN_AUTH": 7,
    "CAPABILITY_TOKEN": 15,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 104,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 528,
+   "WITH_API": 529,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -8270,6 +8270,18 @@
    "audit": "ATOMIC_SERVICE"
   },
   {
+   "route": "governance/authority/approvals/route.ts",
+   "methods": [
+    "GET"
+   ],
+   "mutating": false,
+   "guard": "WITH_API",
+   "kernel": true,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "READ_ONLY"
+  },
+  {
    "route": "governance/authority/delegations/[id]/accept/route.ts",
    "methods": [
     "POST"
@@ -8369,6 +8381,7 @@
   {
    "route": "governance/authority/recusals/route.ts",
    "methods": [
+    "GET",
     "POST"
    ],
    "mutating": true,
@@ -8417,6 +8430,7 @@
   {
    "route": "governance/authority/rules/route.ts",
    "methods": [
+    "GET",
     "POST"
    ],
    "mutating": true,

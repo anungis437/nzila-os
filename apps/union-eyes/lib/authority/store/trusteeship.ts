@@ -68,6 +68,8 @@ export interface TrusteeshipView {
   endReason: string | null
   restoredMandateIds: string[]
   revokedMandateIds: string[]
+  /** The latest live (open or satisfied) end request of an active trusteeship, so the end can cite it. */
+  endRequest?: { id: string; status: string } | null
 }
 
 function view(r: Row, at: Date): TrusteeshipView {
@@ -96,7 +98,17 @@ export async function listTrusteeships(exec: SqlExecutor, deps: EnforcementDeps,
   if (!(await activeMember(exec, deps, i.organizationId, i.userId))) throw new AuthorityStoreError('DENIED', 'NOT_AN_ACTIVE_MEMBER')
   const rows = (await exec.query<Row>(`SELECT * FROM public.ue_governance_trusteeships WHERE organization_id = $1 ORDER BY proposed_at DESC LIMIT 100`, [i.organizationId])).rows
   const at = now(deps)
-  return rows.map((r) => view(r, at))
+  const ends = new Map(
+    (await exec.query<Row>(
+      `SELECT DISTINCT ON (subject_id) subject_id::text AS subject_id, id::text AS id, status FROM public.ue_authority_approval_requests
+        WHERE organization_id = $1 AND subject_type = $2 AND status IN ('open','satisfied') ORDER BY subject_id, created_at DESC, id`,
+      [i.organizationId, TRUSTEESHIP_END_SUBJECT],
+    )).rows.map((r) => [String(r.subject_id), { id: String(r.id), status: String(r.status) }]),
+  )
+  return rows.map((r) => {
+    const t = view(r, at)
+    return { ...t, endRequest: t.status === 'active' ? (ends.get(t.id) ?? null) : null }
+  })
 }
 
 async function loadForUpdate(exec: SqlExecutor, org: string, id: string): Promise<Row> {

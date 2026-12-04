@@ -40,6 +40,11 @@ export default async function GovernanceOverviewPage({ params }: { params: Promi
           {t('openOversight')}
         </Link>
       </p>
+      <p>
+        <Link href={`/${locale}/dashboard/governance/authority`} className="text-sm font-medium underline">
+          {french ? 'Ouvrir les pouvoirs de gouvernance' : 'Open governance authority'}
+        </Link>
+      </p>
     </div>
   );
 }

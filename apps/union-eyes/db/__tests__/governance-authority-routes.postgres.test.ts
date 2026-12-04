@@ -38,6 +38,7 @@ const routes: Routes | null = URL
       mandateAccept: (await import('@/app/api/governance/authority/mandates/[id]/accept/route')) as never,
       mandateState: (await import('@/app/api/governance/authority/mandates/[id]/state/route')) as never,
       decisions: (await import('@/app/api/governance/authority/approvals/[id]/decisions/route')) as never,
+      approvals: (await import('@/app/api/governance/authority/approvals/route')) as never,
       delegations: (await import('@/app/api/governance/authority/delegations/route')) as never,
       delegationAccept: (await import('@/app/api/governance/authority/delegations/[id]/accept/route')) as never,
       delegationRevoke: (await import('@/app/api/governance/authority/delegations/[id]/revoke/route')) as never,
@@ -143,10 +144,30 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     // The drafter can never vote for their own rule.
     const id = await ruleId('executive_office', 'issue')
     const req = await call('adoption', pres, { id, body: { sourceInstrument: 'Synthetic bylaw 1', namedApproverIds: [vp.id, treas.id] } })
+    // The register: every active member reads the organization's rules; another organization reads none of them.
+    const rulesRead = await call('rules', mem, { method: 'GET' })
+    expect(rulesRead.status).toBe(200)
+    const listed = (rulesRead.data as unknown as Array<{ id: string; status: string; adoptionRequestId: string | null }>).find((r) => r.id === id)
+    expect(listed).toMatchObject({ status: 'draft', adoptionRequestId: req.data.approvalRequestId })
+    expect((await call('rules', foreignPres, { method: 'GET' })).data as unknown as unknown[]).toEqual([])
+    // The approval queue: a named approver may decide; the requester sees it but may not; an unnamed member never sees it.
+    type Queued = { id: string; relation: string; canDecide: boolean; status: string; denialReasons: string[] }
+    const queue = async (actor: typeof vp) => (await call('approvals', actor, { method: 'GET' })).data as unknown as Queued[]
+    expect((await queue(vp)).find((q) => q.id === req.data.approvalRequestId)).toMatchObject({ relation: 'named_approver', canDecide: true, status: 'open' })
+    const asRequester = (await queue(pres)).find((q) => q.id === req.data.approvalRequestId)
+    expect(asRequester).toMatchObject({ relation: 'proposer', canDecide: false })
+    expect(asRequester!.denialReasons.length).toBeGreaterThan(0)
+    expect((await queue(mem)).some((q) => q.id === req.data.approvalRequestId)).toBe(false)
+    expect((await queue(foreignPres)).some((q) => q.id === req.data.approvalRequestId)).toBe(false)
+    expect((await thrown(call('approvals', { id: parentAdmin.id, organizationId: BRANCH }, { method: 'GET' })))?.code).toBe('FORBIDDEN')
     expect((await call('decisions', pres, { id: req.data.approvalRequestId, body: { decision: 'approved' } })).status).toBe(403)
     expect((await call('activate', vp, { id, body: { approvalRequestId: req.data.approvalRequestId } })).status).toBe(409)
     for (const voter of [vp, treas]) expect((await call('decisions', voter, { id: req.data.approvalRequestId, body: { decision: 'approved' } })).status).toBe(201)
+    // Satisfied: it leaves the approvers' queue and stays with its requester, ready to be applied.
+    expect((await queue(vp)).some((q) => q.id === req.data.approvalRequestId)).toBe(false)
+    expect((await queue(pres)).find((q) => q.id === req.data.approvalRequestId)).toMatchObject({ status: 'satisfied', canDecide: false })
     expect((await call('activate', vp, { id, body: { approvalRequestId: req.data.approvalRequestId } })).status).toBe(200)
+    expect(((await call('rules', mem, { method: 'GET' })).data as unknown as Array<{ id: string; status: string }>).find((r) => r.id === id)?.status).toBe('active')
     for (const [d, o] of [['executive_office', 'revoke'], ['delegation', 'issue'], ['delegation', 'revoke'], ['recusal', 'lift']]) await adopt(d, o)
   }, 120_000)
 
@@ -226,6 +247,13 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     const recusal = await call('recusals', vp, { body: { resourceType: 'approval_request', resourceId: appointment.approvalRequestId, reason: 'Synthetic conflict of interest' } })
     expect(recusal.status).toBe(201)
     expect((await call('decisions', vp, { id: appointment.approvalRequestId, body: { decision: 'approved' } })).code).toBe('RECUSED')
+    type Recusal = { id: string; reason: string | null; own: boolean; canLift: boolean }
+    const recusals = async (actor: typeof vp) => (await call('recusals', actor, { method: 'GET' })).data as unknown as Recusal[]
+    expect((await recusals(vp)).find((r) => r.id === recusal.data.recusalId)).toMatchObject({ own: true, canLift: false, reason: 'Synthetic conflict of interest' })
+    // Another office that may lift it sees it without the declarer's reason; a member who may not lift it never sees it.
+    expect((await recusals(pres)).find((r) => r.id === recusal.data.recusalId)).toMatchObject({ own: false, canLift: true, reason: null })
+    expect((await recusals(mem)).some((r) => r.id === recusal.data.recusalId)).toBe(false)
+    expect((await recusals(foreignPres)).some((r) => r.id === recusal.data.recusalId)).toBe(false)
     expect((await call('lift', vp, { id: recusal.data.recusalId })).status).toBe(403)
     expect((await call('lift', pres, { id: recusal.data.recusalId })).status).toBe(200)
     expect((await call('decisions', vp, { id: appointment.approvalRequestId, body: { decision: 'approved' } })).status).toBe(201)
