@@ -78,3 +78,12 @@ test('an existing column gains only the constant default its own target CREATE T
   const computed=after.map(o=>o.id==='public.sample_rows.state'?{...o,definition:{...o.definition,default:'gen_random_uuid()'}}:o)
   await assert.rejects(planCanonicalForwardUpgrade({before,after:computed,dump:table('DEFAULT gen_random_uuid() ')}),/STORED_SHAPE_CHANGED/)
 })
+test('a governed decision column loses a retained default that implied the decision; no other default is dropped',async()=>{
+  const dump='--\n-- Name: public; Type: SCHEMA; Schema: -; Owner: ue_v2_owner\n--\nCREATE SCHEMA public;\n'
+  const before=[...roles,relation('public.voter_eligibility'),column('public.voter_eligibility.is_eligible',{type:'boolean',default:'true'}),relation('public.sample_rows'),column('public.sample_rows.state',{default:"'draft'::text"})]
+  const after=[...roles,relation('public.voter_eligibility'),column('public.voter_eligibility.is_eligible',{type:'boolean'}),relation('public.sample_rows'),column('public.sample_rows.state',{default:"'draft'::text"})]
+  const plan=await planCanonicalForwardUpgrade({before,after,dump})
+  assert.deepEqual(plan.filter(s=>s.phase==='decision-default-retirement').map(s=>s.sql),['ALTER TABLE "public"."voter_eligibility" ALTER COLUMN "is_eligible" DROP DEFAULT'])
+  const dropped=after.map(o=>o.id==='public.sample_rows.state'?{...o,definition:{...o.definition,default:null}}:o)
+  await assert.rejects(planCanonicalForwardUpgrade({before,after:dropped,dump}),/STORED_SHAPE_CHANGED:public.sample_rows.state:default/)
+})

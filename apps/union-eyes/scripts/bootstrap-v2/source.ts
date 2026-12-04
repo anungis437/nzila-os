@@ -156,9 +156,26 @@ export function currentModelEnumTypes(
 
 const sqlText = (value: string) => `'${value.replaceAll("'", "''")}'`
 
+/**
+ * Columns that record a decision separate from creating the row: consent given, eligibility determined, verification
+ * passed, dues-deduction authorization, employer/union access permission, communication opt-in, public disclosure. Such a
+ * decision is never implied by omission, so neither the model nor the server carries a default for it and every writer
+ * must state it. A model default reintroduced on one of these columns is refused here rather than silently propagated.
+ */
+export const DECISION_COLUMNS_WITHOUT_DEFAULTS: ReadonlySet<string> = new Set([
+  'user_consents.status', 'user_consents.granted_at', 'voter_eligibility.is_eligible', 'member_certifications.verified',
+  'member_employment.checkoff_authorized', 'data_classification_policy.allow_bargaining_unit_roster',
+  'data_classification_policy.allow_greivance_participation', 'data_classification_registry.accessible_by_union',
+  'defensibility_packs.verification_status', 'communication_preferences.email_enabled',
+  'communication_preferences.newsletter_enabled', 'communication_preferences.push_enabled', 'award_history.visibility',
+  'case_studies.visibility', 'testimonials.visibility', 'knowledge_base_articles.visibility', 'arbitration_precedents.sharing_level',
+])
+
 /** A typed SQL literal equal to the model's constant default for this column, or null when no faithful literal exists. */
-export function currentModelConstantDefault(column: CurrentColumn): string | null {
+export function currentModelConstantDefault(column: CurrentColumn, table?: string): string | null {
   const constant = column.serverDefault
+  if (table && DECISION_COLUMNS_WITHOUT_DEFAULTS.has(`${table}.${column.name}`) && (constant || column.hasClientDefault))
+    throw new Error(`UE_V2_DECISION_COLUMN_DEFAULT_REFUSED:${table}.${column.name}`)
   if (!constant) return null
   const type = column.type
   const array = /\[\]$/.test(type)
@@ -198,7 +215,7 @@ export function currentModelServerDefaults(model: CurrentModel): string[] {
         ? 'gen_random_uuid()'
         : column.defaultKind === 'AUDIT_NOW' && column.type.startsWith('timestamp')
           ? 'CURRENT_TIMESTAMP'
-          : currentModelConstantDefault(column)
+          : currentModelConstantDefault(column, model.table)
     return expression
       ? [
           `ALTER TABLE public.${quote(model.table)} ALTER COLUMN ${quote(column.name)} SET DEFAULT ${expression};`,

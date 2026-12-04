@@ -350,9 +350,9 @@ export const communicationPreferences = pgTable('communication_preferences', {
   userId: varchar('user_id', { length: 255 }).notNull(), // Unique per user per org
   
   // Channel preferences
-  emailEnabled: boolean('email_enabled').default(true),
+  emailEnabled: boolean('email_enabled'),
   smsEnabled: boolean('sms_enabled').default(false), // Opt-in by default (CASL)
-  pushEnabled: boolean('push_enabled').default(true),
+  pushEnabled: boolean('push_enabled'),
   phoneEnabled: boolean('phone_enabled').default(false),
   mailEnabled: boolean('mail_enabled').default(false),
   

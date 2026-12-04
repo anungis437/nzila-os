@@ -2361,7 +2361,8 @@
     "author",
     "quote",
     "role",
-    "type"
+    "type",
+    "visibility"
    ],
    "table": "testimonials",
    "write_only": []

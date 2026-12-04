@@ -146,9 +146,9 @@
     "programmesSha256": "b33dd90c6c6121601aa557263fb2651827fc837e0afd05ffb0a088b3a15ce611",
     "sourceSha256": "7cc84620194a9b2a869ca12aed0b32253f7d955253a192ce324b6c6a3d3c03e2",
     "schemaTypesSha256": "a444f40327ae4f08dd5a33f9bfc3bd1b20aad5724967081eb2e9c7158ff0c8cb",
-    "physicalSourceSha256": "1cc81f9eae457114c2ba08888f64146f4e6fc6fb3887239737c3ffa52cfd0bac"
+    "physicalSourceSha256": "5cdfeec61f932477d5bf2c3da9ff547811f7de18f72262c6a7b2b42b6c99c8bb"
   },
-  "freshGeometryArtifactSha256": "7171c5c2960b8a0a3860214addcb9feb9fe13898e316a45c6b672be5b13391f1",
+  "freshGeometryArtifactSha256": "c780597dc29eff53697ccb7d68b10704466cccd7dde28a657b63f5826c3c7dc0",
   "predecessorGeometryArtifactSha256": "9628f2db1f176a8f73344d195e3d309ec4e4d25d2e53d7ec53dec38d9fba6c39",
   "geometryInputs": {
     "baseline": {
@@ -99846,6 +99846,84 @@
         "sqlSha256": "3cb790777f3ea3a5ec8a5dd3573dfd72fcb87b94ea4a6944a6b088fa0b2962f1"
       },
       {
+        "phase": "decision-default-retirement",
+        "object": "public.arbitration_precedents.sharing_level",
+        "sqlSha256": "9131ebf066c65984ff009a5aea26c8ce4aecfa331aaa60fc492a7fd25fd3cfd4",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.case_studies.visibility",
+        "sqlSha256": "0da8d9e13f746efedaddeffed57d3385b29cc196dc995828bbf2553043b34bfc",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.communication_preferences.email_enabled",
+        "sqlSha256": "bc3b3e0d22119175218c2c3fd6fea107beba4f3786d7b99dbf65852081a582da",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.communication_preferences.push_enabled",
+        "sqlSha256": "55d12b9c8152feec4858035c243a9ea69552da4cf8e906923f214d35293b8144",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.data_classification_policy.allow_bargaining_unit_roster",
+        "sqlSha256": "f35d4793856a25bb482263c8a5a2007866fa8116e835c3729b6fcdd81714286f",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.data_classification_policy.allow_greivance_participation",
+        "sqlSha256": "74d3695053b4553d290d5113466f93b8bd224d72e110fda0d34d7552db63d958",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.defensibility_packs.verification_status",
+        "sqlSha256": "66503991aec2c709150458d5e39a2490cc42c5bdca4d2e36c2236de31546fae8",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.member_certifications.verified",
+        "sqlSha256": "486bd6c2b2e75fb86e82808b5d3238b2aa2ea0de0d2a166352df9f1caf1b3d56",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.member_employment.checkoff_authorized",
+        "sqlSha256": "1e7fa8b1e82ba1524e5350280917116e67fcf654d12179d758219d054e8176c6",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.testimonials.visibility",
+        "sqlSha256": "63d1732bfff1e78214576dd9d1b8315ef09b72d66eb202b1437d24ee04a7b065",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.user_consents.granted_at",
+        "sqlSha256": "bd2ce8de0047f25a64ed495399253766432b87a77817c33fab108d7a876213df",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.user_consents.status",
+        "sqlSha256": "2181e25fbcbe6cfa7552d7d48d613cc562568a221cc18f809a330cd62c495d85",
+        "role": "ue_v2_owner"
+      },
+      {
+        "phase": "decision-default-retirement",
+        "object": "public.voter_eligibility.is_eligible",
+        "sqlSha256": "10e12284e0ed0e38a02bf125bd02e0342957507a89651aff87b9a0e3d3151b4a",
+        "role": "ue_v2_owner"
+      },
+      {
         "phase": "constant-default-addition",
         "object": "public.ab_test_assignments.assigned_at",
         "sqlSha256": "80ea6e0c8854fd3ad759090ca9bb4d447d1f1cb6666379e21575454a7b837d88",
@@ -100227,12 +100305,6 @@
         "phase": "constant-default-addition",
         "object": "public.award_history.status",
         "sqlSha256": "00c7e39cac43d8c89c144a94d44d24e72e93b530b32f2b459cb638e34034ec13",
-        "role": "ue_v2_owner"
-      },
-      {
-        "phase": "constant-default-addition",
-        "object": "public.award_history.visibility",
-        "sqlSha256": "61f254b64e3409f906e5c2ad3d1c0888f3c2d624dbacc2b829e8ad36fac9c1d2",
         "role": "ue_v2_owner"
       },
       {
@@ -100765,12 +100837,6 @@
       },
       {
         "phase": "constant-default-addition",
-        "object": "public.communication_preferences.newsletter_enabled",
-        "sqlSha256": "f3ea66f547dd39ffd87ebf6a7a42661e2eda39e7b666bebbd66b46833e600905",
-        "role": "ue_v2_owner"
-      },
-      {
-        "phase": "constant-default-addition",
         "object": "public.communication_preferences.strike_fund_updates",
         "sqlSha256": "66b965e850158175056db6fd02604b37d0e8adc1cf48fea978389aafd1945363",
         "role": "ue_v2_owner"
@@ -101067,12 +101133,6 @@
         "phase": "constant-default-addition",
         "object": "public.data_classification_registry.accessible_by_employer",
         "sqlSha256": "519bb1687f2e2ebc5ce4583801e619d25e467b3389c37e95348e264a416ca5d3",
-        "role": "ue_v2_owner"
-      },
-      {
-        "phase": "constant-default-addition",
-        "object": "public.data_classification_registry.accessible_by_union",
-        "sqlSha256": "417810f8a4b2384b0059899e53a9739ff8a98dfeb0e9762e6a53bf5d2e0680ba",
         "role": "ue_v2_owner"
       },
       {
@@ -102069,12 +102129,6 @@
         "phase": "constant-default-addition",
         "object": "public.knowledge_base_articles.view_count",
         "sqlSha256": "09bc9a17cd5fa0c53fa3d70d8243eb35e12445bbba23523a6fe8b0b429be1354",
-        "role": "ue_v2_owner"
-      },
-      {
-        "phase": "constant-default-addition",
-        "object": "public.knowledge_base_articles.visibility",
-        "sqlSha256": "d383ca09e5784b1c59cabf998f6cfdf93fd9926f22508efd8240c1fbea9239bb",
         "role": "ue_v2_owner"
       },
       {
@@ -149425,7 +149479,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "e62e1998b3e204f83178bed869087b109d36a9390ca38bea473f117e912f429d",
+  "managedGeometryArtifactSha256": "e6b7684686d35590314747fb891c975cae4269948a3376cfb32a0e528583ec38",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

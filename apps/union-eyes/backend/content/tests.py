@@ -654,12 +654,15 @@ class TestimonialsModelTest(TestCase):
             quote="Great platform",
             author="Jane Doe",
             role="President",
+            visibility="public",
             created_at=now,
         )
         self.assertIsNotNone(obj.id)
         self.assertEqual(obj.author, "Jane Doe")
         self.assertFalse(obj.featured)
         self.assertEqual(obj.visibility, "public")
+        # Publication is a decision the writer states; it is never implied by omission.
+        self.assertFalse(Testimonials._meta.get_field("visibility").has_default())
 
     def test_str(self):
         obj = create_valid(Testimonials,

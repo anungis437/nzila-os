@@ -25,6 +25,7 @@ import { canonicalCatalogContract } from '../../../apps/union-eyes/lib/operation
 import { retainedAuditTarget, retainedAuditRetirement } from './ue-v2-retained-audit-acl'
 import {preservingShapeSource,sourcePreservesChangedFacet,sourceAddedColumnStatement,sourceExistingColumnStatements,type PreservingShapeSource} from './ue-preserving-forward-shapes'
 import { INSTALLER_FUNCTION_OWNER_ROLES } from '../../../apps/union-eyes/scripts/bootstrap-v2/execution-roles'
+import { DECISION_COLUMNS_WITHOUT_DEFAULTS } from '../../../apps/union-eyes/scripts/bootstrap-v2/source'
 
 export interface UpgradeObject {
   kind: string
@@ -647,10 +648,25 @@ async function constantDefaultAdditions(before: UpgradeObject[], after: UpgradeO
   return added
 }
 
+/** Existing decision columns whose retained default implied a decision by omission: the target dump declares none, so
+ * the default is dropped (metadata only; writers must then state the decision). Only the governed decision set. */
+async function decisionDefaultRetirements(before: UpgradeObject[], after: UpgradeObject[], dump: string) {
+  const old = new Map(before.filter((o) => o.kind === 'column').map((o) => [o.id, o]))
+  const declared = await dumpDeclaredDefaults(dump)
+  const retired = new Set<string>()
+  for (const column of after.filter((o) => o.kind === 'column' && old.has(o.id))) {
+    const [schema, table, name] = column.id.split('.')
+    if (schema !== 'public' || !DECISION_COLUMNS_WITHOUT_DEFAULTS.has(`${table}.${name}`)) continue
+    if (old.get(column.id)!.definition.default === null || column.definition.default !== null || declared.has(column.id)) continue
+    retired.add(column.id)
+  }
+  return retired
+}
+
 export function assertStoredShapePreserved(before: UpgradeObject[], after: UpgradeObject[]) {
   assertStoredShape(before, after)
 }
-function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:PreservingShapeSource,initialized:ReadonlySet<string>=new Set(),constantDefaults:ReadonlyMap<string,string>=new Map()) {
+function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:PreservingShapeSource,initialized:ReadonlySet<string>=new Set(),constantDefaults:ReadonlyMap<string,string>=new Map(),retiredDefaults:ReadonlySet<string>=new Set()) {
   const target = new Map(after.map((o) => [key(o), o]))
   for (const o of before) {
     if (!['relation', 'column', 'sequence', 'enum'].includes(o.kind)) continue
@@ -675,7 +691,7 @@ function assertStoredShape(before:UpgradeObject[],after:UpgradeObject[],source?:
             : ['type', 'start', 'increment', 'minimum', 'maximum', 'cache', 'cycle', 'owned_by']
     for (const field of fields) {
       if(source&&sourcePreservesChangedFacet(source,o,next,field))continue
-      if(field==='default'&&o.kind==='column'&&constantDefaults.get(o.id)===next.definition.default)continue
+      if(field==='default'&&o.kind==='column'&&(constantDefaults.get(o.id)===next.definition.default||(retiredDefaults.has(o.id)&&next.definition.default===null)))continue
       assert.equal(
         upgradeDigest(o.definition[field]),
         upgradeDigest(next.definition[field]),
@@ -715,7 +731,8 @@ export async function planCanonicalForwardUpgrade(input: {
     if(statements)initialized.set(column.id,statements)
   }
   const constantDefaults=await constantDefaultAdditions(before,after,dump)
-  assertStoredShape(before,after,shapeSource,new Set(initialized.keys()),constantDefaults)
+  const retiredDefaults=await decisionDefaultRetirements(before,after,dump)
+  assertStoredShape(before,after,shapeSource,new Set(initialized.keys()),constantDefaults,retiredDefaults)
   const result: UpgradeStatement[] = []
   for (const retained of before.filter((object) => object.kind === 'retained_audit_acl')) {
     const next = target.get(key(retained))
@@ -725,6 +742,16 @@ export async function planCanonicalForwardUpgrade(input: {
   }
   const add = (phase: string, object: string, sql: string) => result.push({ phase, object, sql })
   result.push(...sourceExistingColumnStatements(shapeSource,before,after))
+  for (const id of retiredDefaults) {
+    const [schema, table, column] = id.split('.')
+    const relation = old.get(`relation|${schema}.${table}`)
+    result.push({
+      phase: 'decision-default-retirement',
+      object: id,
+      sql: `ALTER TABLE ${q(schema)}.${q(table)} ALTER COLUMN ${q(column)} DROP DEFAULT`,
+      role: String(relation?.definition.owner ?? 'ue_v2_owner'),
+    })
+  }
   for (const [id, expression] of constantDefaults) {
     const [schema, table, column] = id.split('.')
     const relation = old.get(`relation|${schema}.${table}`)

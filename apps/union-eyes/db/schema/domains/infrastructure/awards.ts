@@ -82,7 +82,7 @@ export const awardHistory = pgTable("award_history", {
   giverId: varchar("giver_id", { length: 255 }).notNull(),
   giverName: varchar("giver_name", { length: 255 }).notNull(),
   reason: text("reason"),
-  visibility: varchar("visibility", { length: 20 }).default('public'),
+  visibility: varchar("visibility", { length: 20 }),
   status: varchar("status", { length: 20 }).notNull().default('pending'),
   approvedBy: varchar("approved_by", { length: 255 }),
   approvedAt: timestamp("approved_at", { withTimezone: true }),

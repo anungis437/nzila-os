@@ -232,7 +232,7 @@ export const memberCertifications = pgTable("member_certifications", {
   renewalRequired: boolean("renewal_required").default(false),
   renewalDate: date("renewal_date"),
   renewalCourseId: uuid("renewal_course_id"),
-  verified: boolean("verified").default(true),
+  verified: boolean("verified"),
   verificationDate: date("verification_date"),
   verifiedBy: varchar("verified_by", { length: 255 }),
   certificateUrl: text("certificate_url"),

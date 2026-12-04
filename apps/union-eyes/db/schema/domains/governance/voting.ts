@@ -57,7 +57,7 @@ export const voterEligibility = pgTable("voter_eligibility", {
   id: uuid("id").primaryKey().defaultRandom(),
   sessionId: uuid("session_id").notNull().references(() => votingSessions.id, { onDelete: "cascade" }),
   memberId: uuid("member_id").notNull().references(() => organizationMembers.id, { onDelete: "cascade" }),
-  isEligible: boolean("is_eligible").default(true),
+  isEligible: boolean("is_eligible"),
   eligibilityReason: text("eligibility_reason"),
   votingWeight: decimal("voting_weight", { precision: 5, scale: 2 }).default("1.0"),
   canDelegate: boolean("can_delegate").default(false),

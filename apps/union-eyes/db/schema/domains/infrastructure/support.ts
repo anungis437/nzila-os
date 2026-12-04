@@ -291,7 +291,7 @@ export const knowledgeBaseArticles = pgTable(
     
     // Status
     status: varchar('status', { length: 50 }).notNull().default('draft'), // 'draft', 'published', 'archived'
-    visibility: varchar('visibility', { length: 50 }).notNull().default('public'), // 'public', 'internal', 'private'
+    visibility: varchar('visibility', { length: 50 }).notNull(), // 'public', 'internal', 'private'
     
     // Metrics
     viewCount: integer('view_count').default(0),

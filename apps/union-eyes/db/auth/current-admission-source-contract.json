@@ -146,7 +146,7 @@
     "programmesSha256": "b33dd90c6c6121601aa557263fb2651827fc837e0afd05ffb0a088b3a15ce611",
     "sourceSha256": "7cc84620194a9b2a869ca12aed0b32253f7d955253a192ce324b6c6a3d3c03e2",
     "schemaTypesSha256": "a444f40327ae4f08dd5a33f9bfc3bd1b20aad5724967081eb2e9c7158ff0c8cb",
-    "physicalSourceSha256": "1cc81f9eae457114c2ba08888f64146f4e6fc6fb3887239737c3ffa52cfd0bac"
+    "physicalSourceSha256": "5cdfeec61f932477d5bf2c3da9ff547811f7de18f72262c6a7b2b42b6c99c8bb"
   },
   "scope": {
     "tables": [
@@ -2432,14 +2432,6 @@
     },
     {
       "kind": "column_default",
-      "id": "public.arbitration_precedents.sharing_level",
-      "definition": {
-        "generated": "",
-        "expression": "'federation'::character varying"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.arbitration_precedents.updated_at",
       "definition": {
         "generated": "",
@@ -2908,14 +2900,6 @@
       "definition": {
         "generated": "",
         "expression": "CURRENT_TIMESTAMP"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.award_history.visibility",
-      "definition": {
-        "generated": "",
-        "expression": "'public'::character varying(20)"
       }
     },
     {
@@ -4684,14 +4668,6 @@
       "definition": {
         "generated": "",
         "expression": "now()"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.case_studies.visibility",
-      "definition": {
-        "generated": "",
-        "expression": "'public'::text"
       }
     },
     {
@@ -7600,14 +7576,6 @@
     },
     {
       "kind": "column_default",
-      "id": "public.communication_preferences.email_enabled",
-      "definition": {
-        "generated": "",
-        "expression": "true"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.communication_preferences.frequency",
       "definition": {
         "generated": "",
@@ -7664,26 +7632,10 @@
     },
     {
       "kind": "column_default",
-      "id": "public.communication_preferences.newsletter_enabled",
-      "definition": {
-        "generated": "",
-        "expression": "true"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.communication_preferences.phone_enabled",
       "definition": {
         "generated": "",
         "expression": "false"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.communication_preferences.push_enabled",
-      "definition": {
-        "generated": "",
-        "expression": "true"
       }
     },
     {
@@ -9344,22 +9296,6 @@
     },
     {
       "kind": "column_default",
-      "id": "public.data_classification_policy.allow_bargaining_unit_roster",
-      "definition": {
-        "generated": "",
-        "expression": "true"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.data_classification_policy.allow_greivance_participation",
-      "definition": {
-        "generated": "",
-        "expression": "true"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.data_classification_policy.block_internal_discussions",
       "definition": {
         "generated": "",
@@ -9420,14 +9356,6 @@
       "definition": {
         "generated": "",
         "expression": "false"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.data_classification_registry.accessible_by_union",
-      "definition": {
-        "generated": "",
-        "expression": "true"
       }
     },
     {
@@ -9996,14 +9924,6 @@
       "definition": {
         "generated": "",
         "expression": "0"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.defensibility_packs.verification_status",
-      "definition": {
-        "generated": "",
-        "expression": "'verified'::character varying"
       }
     },
     {
@@ -18128,14 +18048,6 @@
     },
     {
       "kind": "column_default",
-      "id": "public.knowledge_base_articles.visibility",
-      "definition": {
-        "generated": "",
-        "expression": "'public'::character varying(50)"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.knowledge_base.citation_count",
       "definition": {
         "generated": "",
@@ -19176,14 +19088,6 @@
     },
     {
       "kind": "column_default",
-      "id": "public.member_certifications.verified",
-      "definition": {
-        "generated": "",
-        "expression": "true"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.member_consents.id",
       "definition": {
         "generated": "",
@@ -19484,14 +19388,6 @@
       "definition": {
         "generated": "",
         "expression": "CURRENT_TIMESTAMP"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.member_employment.checkoff_authorized",
-      "definition": {
-        "generated": "",
-        "expression": "true"
       }
     },
     {
@@ -30624,14 +30520,6 @@
     },
     {
       "kind": "column_default",
-      "id": "public.testimonials.visibility",
-      "definition": {
-        "generated": "",
-        "expression": "'public'::text"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.ticket_comments.attachments",
       "definition": {
         "generated": "",
@@ -32688,26 +32576,10 @@
     },
     {
       "kind": "column_default",
-      "id": "public.user_consents.granted_at",
-      "definition": {
-        "generated": "",
-        "expression": "now()"
-      }
-    },
-    {
-      "kind": "column_default",
       "id": "public.user_consents.id",
       "definition": {
         "generated": "",
         "expression": "gen_random_uuid()"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.user_consents.status",
-      "definition": {
-        "generated": "",
-        "expression": "'granted'::character varying"
       }
     },
     {
@@ -33148,14 +33020,6 @@
       "definition": {
         "generated": "",
         "expression": "gen_random_uuid()"
-      }
-    },
-    {
-      "kind": "column_default",
-      "id": "public.voter_eligibility.is_eligible",
-      "definition": {
-        "generated": "",
-        "expression": "true"
       }
     },
     {
@@ -42515,7 +42379,7 @@
       "definition": {
         "acl": null,
         "type": "character varying(50)",
-        "default": "'federation'::character varying",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": "\"default\"",
@@ -45193,7 +45057,7 @@
       "definition": {
         "acl": null,
         "type": "character varying(20)",
-        "default": "'public'::character varying(20)",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": "\"default\"",
@@ -53591,7 +53455,7 @@
       "definition": {
         "acl": null,
         "type": "text",
-        "default": "'public'::text",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": "\"default\"",
@@ -67618,7 +67482,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": null,
@@ -67722,7 +67586,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": null,
@@ -67761,7 +67625,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": null,
@@ -75223,7 +75087,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": null,
@@ -75236,7 +75100,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": null,
@@ -75418,7 +75282,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": null,
@@ -78018,7 +77882,7 @@
       "definition": {
         "acl": null,
         "type": "character varying(20)",
-        "default": "'verified'::character varying",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": "\"default\"",
@@ -117798,7 +117662,7 @@
       "definition": {
         "acl": null,
         "type": "character varying(50)",
-        "default": "'public'::character varying(50)",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": "\"default\"",
@@ -122790,7 +122654,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": null,
@@ -124909,7 +124773,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": null,
@@ -176155,7 +176019,7 @@
       "definition": {
         "acl": null,
         "type": "text",
-        "default": "'public'::text",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": "\"default\"",
@@ -189025,7 +188889,7 @@
       "definition": {
         "acl": null,
         "type": "timestamp with time zone",
-        "default": "now()",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": null,
@@ -189116,7 +188980,7 @@
       "definition": {
         "acl": null,
         "type": "character varying(63)",
-        "default": "'granted'::character varying",
+        "default": null,
         "notnull": true,
         "identity": "",
         "collation": "\"default\"",
@@ -190364,7 +190228,7 @@
       "definition": {
         "acl": null,
         "type": "boolean",
-        "default": "true",
+        "default": null,
         "notnull": false,
         "identity": "",
         "collation": null,

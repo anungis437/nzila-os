@@ -304,8 +304,8 @@ class DataClassificationPolicy(BaseModel):
     effective_date = models.DateTimeField()
     expiry_date = models.DateTimeField(null=True, blank=True)
     enforce_strict_separation = models.BooleanField(default=True)
-    allow_bargaining_unit_roster = models.BooleanField(default=True)
-    allow_greivance_participation = models.BooleanField(default=True)
+    allow_bargaining_unit_roster = models.BooleanField()
+    allow_greivance_participation = models.BooleanField()
     block_strike_plans = models.BooleanField(default=True)
     block_membership_lists = models.BooleanField(default=True)
     block_internal_discussions = models.BooleanField(default=True)
@@ -323,7 +323,7 @@ class DataClassificationRegistry(BaseModel):
     data_type = models.TextField()
     classification_level = models.TextField()
     accessible_by_employer = models.BooleanField(default=False)
-    accessible_by_union = models.BooleanField(default=True)
+    accessible_by_union = models.BooleanField()
     requires_justification = models.BooleanField(default=False)
     data_description = models.TextField(null=True, blank=True)
     legal_basis = models.TextField(null=True, blank=True)
@@ -652,7 +652,7 @@ class UserConsents(BaseModel):
     )
     consent_version = models.TextField()
     expires_at = models.DateTimeField(null=True, blank=True)
-    granted_at = models.DateTimeField(default=timezone.now)
+    granted_at = models.DateTimeField()
     ip_address = models.TextField(null=True, blank=True)
     legal_basis = models.TextField()
     metadata = models.JSONField(null=True, blank=True)
@@ -668,7 +668,7 @@ class UserConsents(BaseModel):
         choices=[(value, value) for value in [
             'granted', 'denied', 'pending', 'revoked', 'expired', 'withdrawn',
         ]],
-        default='granted',
+        
     )
     user_agent = models.TextField(null=True, blank=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)

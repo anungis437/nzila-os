@@ -41,7 +41,7 @@ export const defensibilityPacks = pgTable("defensibility_packs", {
   stateTransitionHash: varchar("state_transition_hash", { length: 64 }).notNull(),
   
   // Verification status
-  verificationStatus: varchar("verification_status", { length: 20 }).notNull().default("verified"), // 'verified' | 'tampered' | 'unverified'
+  verificationStatus: varchar("verification_status", { length: 20 }).notNull(), // 'verified' | 'tampered' | 'unverified'
   lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
   verificationAttempts: integer("verification_attempts").default(0),
   

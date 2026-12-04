@@ -364,7 +364,7 @@ class DefensibilityPacks(BaseModel):
     timeline_hash = models.CharField(max_length=64)
     audit_hash = models.CharField(max_length=64)
     state_transition_hash = models.CharField(max_length=64)
-    verification_status = models.CharField(max_length=20, default='verified')
+    verification_status = models.CharField(max_length=20)
     last_verified_at = models.DateTimeField(null=True, blank=True)
     verification_attempts = models.IntegerField(default=0, null=True, blank=True)
     download_count = models.IntegerField(default=0, null=True, blank=True)

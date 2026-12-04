@@ -1038,7 +1038,7 @@ class CaseStudies(BaseModel):
     outcome = models.TextField()
     metrics = models.JSONField()
     testimonial = models.JSONField(null=True, blank=True)
-    visibility = models.TextField(default='public')
+    visibility = models.TextField()
     featured = models.BooleanField(default=False)
     published_at = models.DateTimeField(null=True, blank=True)
 
@@ -1061,7 +1061,7 @@ class Testimonials(BaseModel):
     organization_type = models.TextField(null=True, blank=True)
     photo = models.TextField(null=True, blank=True)
     featured = models.BooleanField(default=False)
-    visibility = models.TextField(default="public")
+    visibility = models.TextField()
     created_at = models.DateTimeField()
     approved_at = models.DateTimeField(null=True, blank=True)
 
