@@ -104,4 +104,16 @@ describe('NzilaAppShell', () => {
     )
     expect(screen.getByTestId('sidebar')).toBeDefined()
   })
+  it('provides one main landmark by default for existing module consumers', () => {
+    render(<NzilaAppShell moduleId="flow"><div>Module content</div></NzilaAppShell>)
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+  })
+
+  it('lets a module own the main landmark without nesting another around its navigation', () => {
+    render(<NzilaAppShell moduleId="union-eyes" contentLandmark="none"><nav aria-label="Module navigation" /><main data-testid="module-main">Casework</main></NzilaAppShell>)
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+    expect(screen.getByRole('main')).toBe(screen.getByTestId('module-main'))
+    expect(screen.getByTestId('module-main').parentElement?.tagName).toBe('DIV')
+  })
+
 })

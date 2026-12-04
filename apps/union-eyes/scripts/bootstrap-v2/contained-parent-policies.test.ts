@@ -68,7 +68,7 @@ describe('exact contained-parent policy admission', () => {
   })
 
   it('fails the actual catalog assessor when the mandatory source field or declared guard is absent', () => {
-    const payload = { ...structuredClone(historical.payload), currentFunctions: [], requiredContainedParentPolicies: [spec], requiredPhysicalTriggers: [] }
+    const payload = { ...structuredClone(historical.payload), currentFunctions: [], currentFunctionExecutionAttributes: [], requiredContainedParentPolicies: [spec], requiredPhysicalTriggers: [] }
     payload.entries.push({ table: 'child', classification: 'TENANT_RLS_REQUIRED', runtime: [], system: [] })
     const snapshots = {
       roles: ['union_eyes_runtime', 'union_eyes_system'].map(rolname => ({ rolname, rolsuper: false, rolbypassrls: false, rolcreatedb: false, rolcreaterole: false })),
@@ -89,7 +89,7 @@ describe('exact contained-parent policy admission', () => {
   })
 
   it('does not mistake a restrictive guard for an independent runtime access grant', () => {
-    const payload = { ...structuredClone(historical.payload), currentFunctions: [], requiredContainedParentPolicies: [spec], requiredPhysicalTriggers: [] }
+    const payload = { ...structuredClone(historical.payload), currentFunctions: [], currentFunctionExecutionAttributes: [], requiredContainedParentPolicies: [spec], requiredPhysicalTriggers: [] }
     payload.entries.push({ table: 'child', classification: 'TENANT_RLS_REQUIRED', runtime: ['UPDATE'], system: [] })
     const result = assessCatalogAdmission({ payload, digest: catalogContractDigest(payload) }, {
       roles: ['union_eyes_runtime', 'union_eyes_system'].map(rolname => ({ rolname, rolsuper: false, rolbypassrls: false, rolcreatedb: false, rolcreaterole: false })),

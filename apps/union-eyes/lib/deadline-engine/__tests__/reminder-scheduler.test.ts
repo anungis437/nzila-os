@@ -29,6 +29,8 @@ vi.mock('../organization-time-zone', () => ({
 vi.mock('../recipient-resolver', () => ({
   resolveGrievanceDeadlineRecipients: mocks.resolve,
 }));
+vi.mock('../reminder-recovery',()=>({lockReminderPlanAuditIn:vi.fn(async()=>undefined),frozenReminderPlansIn:vi.fn(async()=>[]),sameFrozenReminderPlan:vi.fn(()=>false)}));
+vi.mock('../recipient-authority',()=>({issueDeadlineReminderCapability:vi.fn(async()=> 'unit-minted-capability')}));
 vi.mock('../audit', () => ({
   writeDeadlineAuditEvent: mocks.audit,
 }));
@@ -46,10 +48,10 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 vi.mock('drizzle-orm', () => ({
-  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
+  sql:Object.assign((strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),{param:(value:unknown)=>value}),
 }));
 
-import { scheduleGrievanceDeadlineReminders } from '../reminder-scheduler';
+import { scheduleGrievanceDeadlineReminders, cancelGrievanceDeadlineReminders } from '../reminder-scheduler';
 
 const ORG = '00000000-0000-0000-0000-000000000010';
 const GRIEV = '00000000-0000-0000-0000-000000000020';
@@ -91,13 +93,13 @@ describe('reminder-scheduler', () => {
     });
     expect(result.scheduled).toEqual([]);
     expect(result.cancelledForReschedule).toEqual([]);
-    expect(mocks.txExecute).not.toHaveBeenCalled();
+    expect(mocks.txExecute).toHaveBeenCalledTimes(1);
     // one audit event with outcome=no_recipients
     expect(mocks.audit).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: 'deadline.created',
         metadata: expect.objectContaining({ outcome: 'no_recipients' }),
-      }),
+      }),expect.anything(),
     );
   });
 
@@ -140,7 +142,7 @@ describe('reminder-scheduler', () => {
     expect(mocks.txExecute).toHaveBeenCalledTimes(5);
     const firstInsertSql = mocks.txExecute.mock.calls[1]?.[0]?.strings.join(' ').replace(/\s+/g, ' ');
     expect(firstInsertSql).toContain(
-      "on conflict (source_deadline_id, recipient_email_hash, offset_days, reminder_kind) where status = 'pending'",
+      "on conflict (organization_id, source_table, source_deadline_id, recipient_email_hash, offset_days, reminder_kind) where status = 'pending'",
     );
     expect(firstInsertSql).not.toContain('on constraint deadline_reminders_pending_uidx');
 
@@ -342,5 +344,45 @@ describe('reminder-scheduler', () => {
       ).rejects.toThrow(/not a known IANA time zone/);
       expect(mocks.resolve).toHaveBeenCalledTimes(1);
     });
+  });
+  it('uses an explicit caller transaction for recipient reads, reminder writes and all audit events', async () => {
+    const { db } = await import('@/db');
+    mocks.resolve.mockResolvedValueOnce({ organizationId: ORG, recipients: [{ userId: 'u-1', role: 'grievor', email: 'a@example.test', locale: 'en' }], skipped: [] });
+    const execute = vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'r-atomic', scheduled_for: FUTURE_DUE, offset_days: 1, recipient_role: 'grievor', recipient_email_hash: 'hash' }]);
+    const tx = { execute } as unknown as import('@/lib/db/with-rls-context').RLSTx;
+    const result = await scheduleGrievanceDeadlineReminders({ sourceDeadlineId: DL, grievanceId: GRIEV, dueDate: FUTURE_DUE, reminderOffsetsInDays: [1] }, tx);
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(mocks.resolve).toHaveBeenCalledWith(expect.objectContaining({ grievanceId: GRIEV }), tx);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(result.scheduled).toHaveLength(1);
+    expect(mocks.audit).toHaveBeenCalledTimes(2);
+    for (const call of mocks.audit.mock.calls) expect(call[1]).toBe(tx);
+  });
+
+});
+
+describe('source lifecycle cancellation shares one transaction with all audit appends', () => {
+  it.each([
+    ['claim_deadlines', 'completed'], ['claim_deadlines', 'cancelled'],
+    ['grievance_deadlines', 'completed'], ['grievance_deadlines', 'cancelled'],
+  ] as const)('scopes %s/%s cancellation to its actual organization and retires both queued kinds', async (sourceTable, reason) => {
+    mocks.txExecute.mockResolvedValueOnce([{ id: 'cancelled-a' }, { id: 'cancelled-b' }]);
+    const tx = { execute: mocks.txExecute } as unknown as Parameters<typeof cancelGrievanceDeadlineReminders>[1];
+    const result = await cancelGrievanceDeadlineReminders({ sourceTable, sourceDeadlineId: DL, organizationId: ORG, reason,
+      actor: { type: 'user', id: 'actual-handler' }, correlationId: 'cancel-one-source' }, tx);
+    expect(result.cancelledIds).toEqual(['cancelled-a', 'cancelled-b']);
+    const query = mocks.txExecute.mock.calls[0][0];
+    expect(query.values).toContain(sourceTable); expect(query.values).toContain(ORG); expect(query.values).toContain(DL);
+    expect(query.strings.join(' ')).toContain("status IN('pending','claimed')");
+    expect(query.strings.join(' ')).not.toContain('reminder_kind=');
+    expect(query.strings.join(' ')).not.toContain('delivery_intent=');
+    expect(mocks.audit).toHaveBeenCalledTimes(3);
+    for (const [entry, executor] of mocks.audit.mock.calls) { expect(executor).toBe(tx); expect(entry).toMatchObject({ organizationId: ORG, sourceTable, sourceDeadlineId: DL }); }
+  });
+  it('propagates a mandatory audit failure to the caller transaction', async () => {
+    mocks.txExecute.mockResolvedValueOnce([{ id: 'cancelled-a' }]);
+    mocks.audit.mockRejectedValueOnce(new Error('controlled cancellation audit failure'));
+    await expect(cancelGrievanceDeadlineReminders({ sourceTable: 'claim_deadlines', sourceDeadlineId: DL,
+      organizationId: ORG, reason: 'completed' }, { execute: mocks.txExecute } as never)).rejects.toThrow('controlled cancellation audit failure');
   });
 });

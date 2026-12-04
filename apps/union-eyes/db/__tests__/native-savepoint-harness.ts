@@ -9,7 +9,7 @@
  *
  *   - `ambientDb` is the handle a service reads with: the open context's transaction, otherwise the runtime role with NO organization set;
  *   - the raw `execute` of a context's transaction, of the ambient handle, and of every transaction (or savepoint) opened on either, returns the rows as an array, as the application's postgres-js driver does (node-postgres returns { rows });
- *   - `recordAudit` stands in for persistAtomicAudit: what a committed context audited is kept in `audits`, what a rolled-back one audited is discarded,
+ *   - `recordAudit` persists the actual mandatory audit on the supplied transaction: what a committed context audited is kept in `audits`, what a rolled-back one audited is discarded,
  *     and `failNextAudit()` makes the next audit throw, to prove that a mutation and its audit commit or fail together.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -136,8 +136,8 @@ export const savepointHarness = {
     const [{ withCanonicalRequestScope }, { canonicalMembershipRole }] = await Promise.all([
       import('@/lib/auth/canonical-request-scope'), import('@/lib/auth/canonical-membership-role')])
     return withNativeCanonicalActor(userId, organizationId, (binding) => withCanonicalRequestScope(binding, {
-      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, binding.isSystemAdmin),
-      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: binding.isSystemAdmin,
+      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, (binding.isSystemAdmin === true)),
+      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: (binding.isSystemAdmin === true),
     }, work))
   },
 
@@ -201,5 +201,7 @@ export async function recordAudit(_tx: unknown, entry: AuditRecord): Promise<voi
   }
   const scope = scopes.getStore()
   if (!scope) throw new Error('an audit was written outside a transaction')
+  const { appendMandatoryAudit } = await import('@/lib/audit/mandatory-audit')
+  await appendMandatoryAudit(_tx as never, entry as never)
   scope.pending.push(entry)
 }

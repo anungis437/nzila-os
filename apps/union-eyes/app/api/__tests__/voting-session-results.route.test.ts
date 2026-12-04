@@ -56,7 +56,11 @@ describe('voting/sessions/[id]/results route', () => {
     );
 
     m.getVotingSessionById.mockImplementation(async () => ({ ...sessionFixture }));
-    m.calculateResults.mockResolvedValue({ winner: 'option_1', totalVotes: 100 });
+    m.calculateResults.mockResolvedValue({
+      winner: 'option_1',
+      totalVotes: 100,
+      options: [{ optionId: 'option_1', text: 'Yes', voteCount: 70, percentage: 70 }, { optionId: 'option_2', text: 'No', voteCount: 30, percentage: 30 }],
+    });
     m.getSessionStatistics.mockResolvedValue({ turnout: 0.68, eligibleVoters: 150 });
     m.calculateRankedChoiceResults.mockResolvedValue({ rounds: [{ round: 1, eliminated: 'option_3' }] });
   });
@@ -84,6 +88,8 @@ describe('voting/sessions/[id]/results route', () => {
     expect(payload.rankedChoiceResults).toBeNull();
     expect(payload.results).toMatchObject({ winner: 'option_1' });
     expect(payload.certification).toBe('NOT_CERTIFIED');
+    // A session with no adopted decision rule is never presumed decided by its leading option.
+    expect(payload.decision).toMatchObject({ outcome: 'no_adopted_rule', leadingOptionId: null });
   });
 
   it('withholds results while the session is not closed', async () => {

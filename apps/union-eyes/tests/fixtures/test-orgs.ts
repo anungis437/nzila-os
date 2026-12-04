@@ -23,6 +23,11 @@ export const UE_TEST_ORGS = {
     hierarchyPath: ['ue-qa-ux-sandbox'],
     hierarchyLevel: 0,
   },
+  proceduralRefusal: {
+    id: '55555555-5555-4555-8555-555555555555',
+    name: 'UE QA Isolated Procedural Refusal Local', slug: 'ue-qa-procedure-refusal',
+    organizationType: 'local' as const, hierarchyPath: ['ue-qa-procedure-refusal'], hierarchyLevel: 0,
+  },
   productionLike: {
     id: '44444444-4444-4444-8444-444444444444',
     name: 'UE Production Like Guardrail Org',

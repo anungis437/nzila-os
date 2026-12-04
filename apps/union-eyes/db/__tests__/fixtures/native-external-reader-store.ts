@@ -60,7 +60,7 @@ export async function nativeExternalReaderFixture(options: { qualificationLifeti
   const urls = requireOwnedNativeClone(), operator = new pg.Client({ connectionString: urls.operatorUrl })
   const runtimePool = new pg.Pool({ connectionString: urls.runtimeUrl, max: 4 }), ownerPool = new pg.Pool({ connectionString: urls.operatorUrl, max: 2 })
   const org = randomUUID(), representativeOrg = randomUUID(), caseId = randomUUID()
-  const who = { member: randomUUID(), actor: randomUUID(), chief: randomUUID(), drafter: randomUUID(), issuer: randomUUID(),
+  const who = { member: `external-native-member-${randomUUID()}`, actor: randomUUID(), chief: randomUUID(), drafter: randomUUID(), issuer: randomUUID(),
     adopterOne: randomUUID(), adopterTwo: randomUUID(), admin: randomUUID(), recipient: randomUUID(), stranger: randomUUID(),
     authorizerOne: randomUUID(), authorizerTwo: randomUUID(), authorizerThree: randomUUID() }
   const authorizers = [who.authorizerOne, who.authorizerTwo, who.authorizerThree], adopters = [who.adopterOne, who.adopterTwo]
@@ -87,12 +87,20 @@ export async function nativeExternalReaderFixture(options: { qualificationLifeti
       await seedMembership(db, user, actorOrg(user), role)
       await operator.query('UPDATE user_management.users SET email_verified=true,is_system_admin=$2 WHERE user_id=$1', [user, name === 'admin'])
     }
+    // A directory business UUID and a canonical TEXT principal are distinct.
+    // Consume the actual trusted fixture insert receipt and independently read it back.
+    const profile=(await operator.query<{id:string}>(`INSERT INTO public.organization_members(exempt_from_per_capita, organization_id,user_id,name,email,role,status)
+      VALUES(false, $1,$2,'Synthetic native external member','external-native-member@example.test','member','active') RETURNING id::text`,[org,who.member])).rows
+    assert.equal(profile.length,1)
+    const representedPersonId=profile[0].id
+    assert.notEqual(representedPersonId,who.member)
+    assert.deepEqual((await operator.query('SELECT id::text,user_id FROM public.organization_members WHERE organization_id=$1 AND user_id=$2',[org,who.member])).rows,[{id:representedPersonId,user_id:who.member}])
     // Business facts only; authority below uses the actual lifecycle, real
     // canonical source memberships and production opaque session/bearer binder.
     await operator.query(`INSERT INTO public.grievances(id,organization_id,created_by,grievant_id,represented_member_user_id,
       created_at,updated_at,has_legal_implications,is_arbitration_eligible,is_confidential,is_group_grievance,priority,status,grievance_number,title,type,description)
-      VALUES($1,$2,$3::text,$3::text::uuid,$3::text,now(),now(),false,false,false,false,'medium','filed',$4,'SYNTHETIC native external matter','individual','Synthetic local qualification only')`,
-    [caseId, org, who.member, 'EXT-NATIVE-' + caseId])
+      VALUES($1,$2,$3::text,$5::uuid,$3::text,now(),now(),false,false,false,false,'medium','filed',$4,'SYNTHETIC native external matter','individual','Synthetic local qualification only')`,
+    [caseId, org, who.member, 'EXT-NATIVE-' + caseId,representedPersonId])
     const session = async (user: string) => {
       let value = sessions.get(user)
       if (!value) { value = await createNativeCanonicalSession(user, actorOrg(user)); sessions.set(user, value) }
@@ -160,7 +168,7 @@ export async function nativeExternalReaderFixture(options: { qualificationLifeti
     await operator.query(`INSERT INTO public.representation_authorities(id,organization_id,matter_type,matter_id,represented_person_id,representative_user_id,
       representative_organization_id,scope,source,status,effective_at,expires_at,created_by,created_at,updated_at)
       VALUES($1,$2,'grievance',$3,$4,$5,$6,ARRAY['view','documents'],'SYNTHETIC existing native external appointment','active',$7,$8,$9,now(),now())`,
-    [authorityId, org, caseId, who.member, who.recipient, representativeOrg, effectiveAt, sourceExpires, who.actor])
+    [authorityId, org, caseId, representedPersonId, who.recipient, representativeOrg, effectiveAt, sourceExpires, who.actor])
     await operator.query(`INSERT INTO public.external_matter_access_grants(id,authority_id,organization_id,matter_type,matter_id,user_id,representative_organization_id,
       status,can_view,can_comment,can_upload_documents,can_view_documents,can_download_documents,granted_by,granted_at,expires_at,updated_at)
       VALUES($1,$2,$3,'grievance',$4,$5,$6,'active',true,false,false,true,true,$7,$8,$9,now())`,
@@ -171,7 +179,7 @@ export async function nativeExternalReaderFixture(options: { qualificationLifeti
     [documentGrantId, authorityId, matterGrantId, org, caseId, documentId, who.recipient, representativeOrg, who.actor, effectiveAt, sourceExpires])
     const binding = parseExternalReadQualification({ operation: EXTERNAL_READ_QUALIFICATION, qualificationId: randomUUID(), institutionalApprovalId: randomUUID(), organizationId: org,
       representativeUserId: who.recipient, representativeOrganizationId: representativeOrg, representedMemberUserId: who.member, issuerUserId: who.actor,
-      authority: { id: authorityId, representedPersonId: who.member, createdBy: who.actor, source: 'SYNTHETIC existing native external appointment',
+      authority: { id: authorityId, representedPersonId, createdBy: who.actor, source: 'SYNTHETIC existing native external appointment',
         scope: ['view', 'documents'], evidenceDocumentId: null, effectiveAt, expiresAt: sourceExpires },
       matter: { type: 'grievance', id: caseId, grantId: matterGrantId, grantedBy: who.actor, grantedAt: effectiveAt, expiresAt: sourceExpires,
         permissions: { view: true, viewDocuments: true, downloadDocuments: true } },
@@ -256,7 +264,7 @@ export async function nativeExternalReaderFixture(options: { qualificationLifeti
         try { return await work() } finally { await operator.query(`DROP TRIGGER ${quoted} ON public.audit_logs`) }
       } finally { await operator.query(`DROP FUNCTION public.${quoted}()`) }
     }
-    return { operator, ...who, org, representativeOrg, caseId, documentId, versionId, authorityId, matterGrantId, documentGrantId, binding,
+    return { operator, ...who, representedPersonId, org, representativeOrg, caseId, documentId, versionId, authorityId, matterGrantId, documentGrantId, binding,
       bytes, storageKey, checksum, authorizers, offices, officeRule, server, major, as, session, consent, qualify, read, readerContext,
       mutateMembership, changeRole, changeUserActive, revokeConsent, revokeOffice, shortenRecipientSession, count, withAuditFailure, close,
       resource: { organizationId: org, matterType: 'grievance', matterId: caseId, documentId } }

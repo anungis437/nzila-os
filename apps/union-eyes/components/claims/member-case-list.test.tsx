@@ -55,6 +55,24 @@ describe('MemberCaseList', () => {
       .toEqual(['N° de dossier', 'Type', 'Statut', 'Priorité', 'Soumis le', 'Voir le dossier'])
   })
 
+  it('names a wage and hour case from the catalog in English and French', () => {
+    const wage = { ...rows[0], claimId: 'claim-wage', claimNumber: 'UE-QA-WAGE', claimType: 'wage_dispute' }
+    render(
+      <NextIntlClientProvider locale="fr-CA" messages={frCA}>
+        <MemberCaseList data={[wage]} />
+      </NextIntlClientProvider>,
+    )
+    expect(screen.getAllByText('Salaire et heures').length).toBeGreaterThan(0)
+    expect(screen.queryByText('wage_dispute')).not.toBeInTheDocument()
+    cleanup()
+    render(
+      <NextIntlClientProvider locale="en-CA" messages={enCA}>
+        <MemberCaseList data={[wage]} />
+      </NextIntlClientProvider>,
+    )
+    expect(screen.getAllByText('Wage and hour').length).toBeGreaterThan(0)
+  })
+
   it('humanizes unknown values instead of printing raw identifiers', () => {
     renderList('en-CA')
     expect(screen.getAllByText('Some new type').length).toBeGreaterThan(0)
@@ -86,4 +104,11 @@ describe('claimsPage locale parity', () => {
       for (const value of Object.values(messages.claimsPage)) expect(String(value).trim()).not.toBe('')
     }
   })
+})
+
+it.each(['en-CA','fr-CA'] as const)('shows a truthful referral and a verified formal link in %s, never a triage link',locale=>{
+ const referred={...rows[0],status:'resolved',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-1',formalGrievanceStatus:'filed'}
+ render(<NextIntlClientProvider locale={locale} messages={locale==='en-CA'?enCA:frCA}><MemberCaseList data={[referred,{...referred,claimId:'triage-1',triageOnly:true}]} /></NextIntlClientProvider>)
+ expect(screen.getAllByText(locale==='en-CA'?'Formal grievance · Filed':'Grief formel · Déposé')).toHaveLength(2)
+ expect(screen.getAllByRole('link').filter(link=>link.getAttribute('href')===`/${locale}/dashboard/grievances/formal-1`)).toHaveLength(2)
 })

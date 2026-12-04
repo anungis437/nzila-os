@@ -18,6 +18,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { isOwnedRuntimeReadOnlyProbe } from './ue-route-source-flow'
 
 const ROOT = join(__dirname, '..', '..')
 const APPS_DIR = join(ROOT, 'apps')
@@ -157,7 +158,7 @@ describe('INV-06 — No raw DB access in application layer', () => {
     for (const file of appFiles) {
       if (isExempt(file)) continue
       const content = readFileSync(file, 'utf-8')
-      if (driverPattern.test(content)) {
+      if (driverPattern.test(content) && !isOwnedRuntimeReadOnlyProbe(ROOT,file,content)) {
         violations.push(relative(ROOT, file))
       }
     }

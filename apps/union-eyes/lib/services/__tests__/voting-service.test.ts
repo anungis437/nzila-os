@@ -261,7 +261,13 @@ describe('VotingService', () => {
 
     it('throws on error', async () => {
       mocks.mockInsertReturning.mockRejectedValue(new Error('constraint'));
-      await expect(createVotingSession({} as never)).rejects.toThrow('Failed to create');
+      await expect(createVotingSession(baseSession as never)).rejects.toThrow('Failed to create');
+    });
+
+    it('refuses an invalid title before any insert', async () => {
+      mocks.mockInsertReturning.mockClear();
+      await expect(createVotingSession({} as never)).rejects.not.toThrow('Failed to create');
+      expect(mocks.mockInsertReturning).not.toHaveBeenCalled();
     });
   });
 

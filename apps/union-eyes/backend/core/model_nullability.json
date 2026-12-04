@@ -840,16 +840,26 @@
    "organization_id"
   ],
   "claim_deadlines": [
+   "calculated_due_date",
    "completed_at",
    "completed_by",
    "completion_notes",
+   "confirmed_at",
+   "confirmed_by",
    "days_until_due",
    "deadline_rule_id",
    "escalated_at",
    "escalated_to",
    "last_alert_sent",
    "last_extension_date",
-   "last_extension_reason"
+   "last_extension_reason",
+   "override_at",
+   "override_by",
+   "override_due_date",
+   "override_reason",
+   "reminder_days",
+   "superseded_at",
+   "superseded_by"
   ],
   "claim_precedent_analysis": [
    "precedent_matches",
@@ -3189,10 +3199,13 @@
   "member_history_events": [
    "actor_id",
    "actor_name",
+   "correction_reason",
    "created_by",
    "event_data",
    "event_description",
-   "metadata"
+   "metadata",
+   "operation_id",
+   "supersedes_event_id"
   ],
   "member_leaves": [
    "actual_return_date",
@@ -3611,6 +3624,8 @@
    "exemption_approved_at",
    "exemption_approved_by",
    "exemption_reason",
+   "external_member_id",
+   "external_member_source",
    "hire_date",
    "joined_at",
    "location",
@@ -5031,6 +5046,17 @@
    "statistical_tests",
    "trend_strength",
    "visualization_data"
+  ],
+  "ue_member_identity_review_events": [
+   "note",
+   "selected_member_id"
+  ],
+  "ue_member_lifecycle_events": [
+   "effective_until",
+   "note"
+  ],
+  "ue_member_transfer_events": [
+   "note"
   ],
   "union_density": [
    "age_group",

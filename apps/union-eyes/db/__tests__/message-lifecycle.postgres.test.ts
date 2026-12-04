@@ -76,8 +76,8 @@ describe.skipIf(!URL)('conversation lifecycle, retention and read markers on the
   const count = async (query: string, params: unknown[] = []) => Number((await admin.query(query, params)).rows[0].n)
   const audits = (action: string, resourceId?: string) =>
     count(
-      `SELECT (SELECT count(*) FROM audit_security.audit_logs WHERE action = $1 AND organization_id = $2 AND ($3::text IS NULL OR resource_id::text = $3))
-            + (SELECT count(*) FROM public.audit_logs WHERE action = $1 AND organization_id = $2 AND ($3::text IS NULL OR resource_id = $3)) AS n`,
+      `SELECT count(*) AS n FROM public.audit_logs
+       WHERE action = $1 AND organization_id = $2 AND ($3::text IS NULL OR resource_id = $3)`,
       [action, ORG_A, resourceId ?? null],
     )
   const failAudit = (action: string) => admin.query(`INSERT INTO ue_msg_audit_faults(action) VALUES ($1) ON CONFLICT DO NOTHING`, [action])
@@ -129,16 +129,17 @@ describe.skipIf(!URL)('conversation lifecycle, retention and read markers on the
       await seedMembership(d, user, org, role)
       // The compatibility projection the legacy lineage read; canonical V2 reads user_management.organization_users (seeded above).
       await admin.query(
-        `INSERT INTO organization_members (id, created_at, updated_at, user_id, role, status, is_primary, organization_id, name, email) VALUES (gen_random_uuid(), now(), now(), $1, $2, 'active', false, $3, $1, $1 || '@example.test')`,
+        `INSERT INTO organization_members (exempt_from_per_capita, id, created_at, updated_at, user_id, role, status, is_primary, organization_id, name, email) VALUES (false, gen_random_uuid(), now(), now(), $1, $2, 'active', false, $3, $1, $1 || '@example.test')`,
         [user, role, org],
       )
     }
-    // Fault injection on both audit sinks of the disposable database, so rollback is proven against the real audit paths.
+    // Canonical audit faults target the actual current sink; no legacy audit table is fabricated.
+    expect((await admin.query("SELECT to_regclass('audit_security.audit_logs') AS legacy")).rows[0].legacy).toBeNull()
     await admin.query(`CREATE TABLE IF NOT EXISTS ue_msg_audit_faults (action text PRIMARY KEY)`)
     await admin.query(`GRANT SELECT ON ue_msg_audit_faults TO PUBLIC`)
     await admin.query(`CREATE OR REPLACE FUNCTION ue_msg_audit_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF EXISTS (SELECT 1 FROM ue_msg_audit_faults WHERE action = NEW.action) THEN RAISE EXCEPTION 'injected audit fault'; END IF; RETURN NEW; END $$`)
-    for (const table of ['audit_security.audit_logs', 'public.audit_logs']) {
+    for (const table of ['public.audit_logs']) {
       await admin.query(`DROP TRIGGER IF EXISTS ue_msg_audit_fault_trg ON ${table}`)
       await admin.query(`CREATE TRIGGER ue_msg_audit_fault_trg BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION ue_msg_audit_fault()`)
     }
@@ -148,7 +149,7 @@ describe.skipIf(!URL)('conversation lifecycle, retention and read markers on the
 
   afterAll(async () => {
     vi.unstubAllEnvs()
-    for (const table of ['audit_security.audit_logs', 'public.audit_logs']) await admin?.query(`DROP TRIGGER IF EXISTS ue_msg_audit_fault_trg ON ${table}`).catch(() => undefined)
+    for (const table of ['public.audit_logs']) await admin?.query(`DROP TRIGGER IF EXISTS ue_msg_audit_fault_trg ON ${table}`).catch(() => undefined)
     await pool?.end()
     await admin?.end()
   })
@@ -239,7 +240,7 @@ describe.skipIf(!URL)('conversation lifecycle, retention and read markers on the
       const ghost = actor(U.ghost)
       expect(await as(ghost, (tx) => access!.listThreads(tx, ghost))).toEqual([])
       expect(await as(ghost, (tx) => access!.findReadableThread(tx, ghost, id))).toBeNull()
-      await admin.query(`INSERT INTO organization_members (id, created_at, updated_at, user_id, role, status, is_primary, organization_id, name, email) VALUES (gen_random_uuid(), now(), now(), $1, 'steward', 'active', false, $2, $1, $1 || '@example.test')`, [U.ghost, ORG_B])
+      await admin.query(`INSERT INTO organization_members (exempt_from_per_capita, id, created_at, updated_at, user_id, role, status, is_primary, organization_id, name, email) VALUES (false, gen_random_uuid(), now(), now(), $1, 'steward', 'active', false, $2, $1, $1 || '@example.test')`, [U.ghost, ORG_B])
       expect(await as(ghost, (tx) => access!.findReadableThread(tx, ghost, id))).toBeNull()
     })
 
@@ -412,7 +413,7 @@ describe.skipIf(!URL)('conversation lifecycle, retention and read markers on the
       expect(await as(adminActor, (tx) => lifecycle!.setLegalHold(tx, adminActor, id, 'place', 'HOLD-REF-9921'))).toEqual({ kind: 'forbidden' })
       await as(member, (tx) => lifecycle!.changeThreadLifecycle(tx, member, id, 'close'))
       await as(member, (tx) => lifecycle!.changeThreadLifecycle(tx, member, id, 'archive'))
-      const audit = JSON.stringify((await admin.query(`SELECT row_to_json(a) AS r FROM audit_security.audit_logs a WHERE organization_id = $1`, [ORG_A])).rows)
+      const audit = JSON.stringify((await admin.query(`SELECT row_to_json(a) AS r FROM public.audit_logs a WHERE organization_id = $1`, [ORG_A])).rows)
       expect(audit).not.toMatch(/PRIVATE-BODY-TEXT|PRIVATE-SUBJECT|HOLD-REF-9921|POLICY-REF-1|AUTH-REF-1|dues file/)
       for (const action of ['messages.message.create', 'messages.thread.read', 'messages.thread.close', 'messages.thread.archive']) {
         expect(await audits(action), action).toBeGreaterThan(0)

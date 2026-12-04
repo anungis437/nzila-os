@@ -19,8 +19,20 @@ describe('CUPE pilot readiness source audit', () => {
     const source = readWorkspaceFile('components', 'claims', 'new-claim-form.tsx');
     const uploaderSource = readWorkspaceFile('components', 'file-upload.tsx');
 
-    expect(source).toContain('fetch(`/api/cases/${claimId}/evidence`');
-    expect(uploaderSource).toContain('fetch(`/api/cases/${claimId}/evidence`');
+    const client = readWorkspaceFile('lib', 'documents', 'case-submission-client.ts');
+    for (const caller of [source, uploaderSource]) {
+      expect(caller).toContain("import { uploadCaseSubmission } from '@/lib/documents/case-submission-client'");
+      expect(caller).toMatch(/await uploadCaseSubmission\(file, claimId(?:,|\))/);
+      expect(caller).not.toContain('/api/upload');
+    }
+    // Staging and acceptance share the selected case and the server-issued intake; callers cannot invent evidence metadata.
+    expect(client).toContain("form.append('caseId', caseId)");
+    expect(client).toContain("fetchImpl('/api/documents/intakes', { method: 'POST'");
+    expect(client).toContain("fetchImpl(`/api/cases/${caseId}/evidence`, { method: 'POST'");
+    expect(client).toContain('JSON.stringify({ intakeId: intake.data.data.intakeId })');
+    expect(client).toContain('CaseSubmissionIntakeAnswer.safeParse(stagedBody)');
+    expect(client).toContain('CaseSubmissionAnswer.safeParse(acceptedBody)');
+    expect(uploaderSource).toContain('`/api/cases/${claimId}/evidence?fileUrl=${encodeURIComponent(attachment.url)}`');
     expect(uploaderSource).toContain('method: \'DELETE\'');
     expect(uploaderSource).not.toContain('/api/upload');
   });

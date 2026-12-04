@@ -8,6 +8,12 @@ on:
       - 'tooling/contract-tests/**'
       - '.github/workflows/ue-full-regression.yml'
   workflow_dispatch:
+    inputs:
+      repository_checks_only:
+        description: Run the five required repository checks only; no deployment
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +24,7 @@ concurrency:
 
 jobs:
   whole-app:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.repository_checks_only }}
     name: UE Whole Application Test Suite
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -100,6 +107,7 @@ jobs:
           retention-days: 30
 
   financial-remittance:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.repository_checks_only }}
     name: UE Financial Remittance Regression
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -120,6 +128,7 @@ jobs:
         run: pnpm --filter financial-service typecheck
 
   contracts:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.repository_checks_only }}
     name: UE Whole Contract Test Suite
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -180,5 +189,98 @@ jobs:
         with:
           name: ue-whole-contracts-${{ github.event.pull_request.head.sha || github.sha }}
           path: artifacts/ue-contract-regression/
+          if-no-files-found: warn
+          retention-days: 30
+
+  repository-five:
+    name: Five Required Repository Checks
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.repository_checks_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      TURBO_CONCURRENCY: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-monorepo
+
+      - name: Run every required command and retain its actual result
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import datetime, hashlib, json, os, shutil, subprocess, sys, time
+          root = Path.cwd()
+          output = root / 'artifacts/repository-five'
+          output.mkdir(parents=True, exist_ok=True)
+          head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if head != os.environ['SOURCE_SHA']:
+              raise SystemExit('Exact workflow source SHA is required')
+          checks = [
+              ('lint', ['pnpm', 'lint']),
+              ('typecheck', ['pnpm', 'typecheck']),
+              ('test-fast', ['pnpm', 'test:fast', '--maxWorkers=2', '--reporter=default', '--reporter=json', '--outputFile=artifacts/repository-five/fast-results.json']),
+              ('validate-docs', ['pnpm', 'validate:docs']),
+              ('governance-audit', ['pnpm', 'governance:audit']),
+          ]
+          generated = [
+              'reports/doc-consistency.json', 'reports/doc-consistency.md',
+              'reports/ownership-registry.json', 'docs/ops/ownership-registry.md',
+              'reports/documentation-index.json', 'docs/documentation-index.md',
+              'docs/ops/release-governance/release-governance-audit.md',
+              'reports/release-governance-audit.json', 'reports/release-secret-audit.json',
+              'reports/repo-excellence-audit.json', 'reports/repo-excellence-audit.md',
+          ]
+          receipt = {'kind': 'FIVE_REQUIRED_REPOSITORY_CHECKS', 'sourceSha': head,
+                     'runId': os.environ['GITHUB_RUN_ID'], 'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+                     'checks': [], 'finished': False, 'allPassed': False,
+                     'evidenceClass': 'REPOSITORY_CHECKS_ONLY',
+                     'limitation': 'This does not qualify native database, browser, provider, staging or production behavior.'}
+          def save():
+              (output / 'receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
+          save()
+          for name, command in checks:
+              row = {'name': name, 'command': command, 'status': 'RUNNING',
+                     'startedAt': datetime.datetime.now(datetime.timezone.utc).isoformat()}
+              receipt['checks'].append(row)
+              save()
+              started = time.monotonic()
+              log = output / (name + '.log')
+              with log.open('w') as stream:
+                  result = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT)
+              row.update(exitCode=result.returncode, status='PASSED' if result.returncode == 0 else 'FAILED',
+                         elapsedSeconds=round(time.monotonic() - started, 3), log=log.name,
+                         logSha256=hashlib.sha256(log.read_bytes()).hexdigest())
+              save()
+              print(f'{name}: exit {result.returncode}', flush=True)
+          for name in generated:
+              source = root / name
+              if source.is_file():
+                  target = output / 'generated' / name
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  shutil.copy2(source, target)
+          changed = subprocess.check_output(['git', 'diff', '--name-only', 'HEAD'], text=True).splitlines()
+          receipt['unexpectedSourceChanges'] = [name for name in changed if name not in generated]
+          receipt['finished'] = True
+          receipt['finishedAt'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          receipt['allPassed'] = (len(receipt['checks']) == 5 and
+                                  all(row['exitCode'] == 0 for row in receipt['checks']) and
+                                  not receipt['unexpectedSourceChanges'])
+          save()
+          raise SystemExit(0 if receipt['allPassed'] else 1)
+          PYTHON
+
+      - name: Retain exact-SHA repository check logs and generated reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repository-five-${{ github.sha }}
+          path: artifacts/repository-five/
           if-no-files-found: warn
           retention-days: 30

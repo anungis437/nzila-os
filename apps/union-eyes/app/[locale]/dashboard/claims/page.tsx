@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { requireUser } from '@/lib/api-auth-guard';
 import { ClaimsConsole } from '@/components/claims/claims-console';
-import { getDashboardExperience } from '@/lib/dashboard/role-experience';
+import { caseSurfaceForRoles } from '@/lib/cases/case-role-access';
 
 type PageProps = {
   params: Promise<{ locale: string }>;
@@ -28,7 +28,7 @@ export default async function ClaimsPage() {
     redirect('/login');
   }
 
-  // Claims are accessible to all authenticated users (members see own, stewards+ see org-wide)
-  const view = user.roles.some((role) => getDashboardExperience(role) !== 'member') ? 'staff' : 'member';
+  const view = caseSurfaceForRoles(user.roles);
+  if (!view) redirect('/dashboard');
   return <ClaimsConsole view={view} />;
 }

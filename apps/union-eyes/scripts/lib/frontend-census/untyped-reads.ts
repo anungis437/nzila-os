@@ -107,3 +107,26 @@ export function keysOfShape(shape: Shape, into: Set<string> = new Set()): Set<st
   }
   return into
 }
+
+/** Only modules whose values can run carry a response reader to a requesting screen.
+ * Type-only imports/exports are erased by TypeScript and cannot supply a row. */
+export function runtimeModuleSpecifiersOf(source: ts.SourceFile): ts.StringLiteralLike[] {
+  return source.statements.flatMap(statement => {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return []
+    const specifier = statement.moduleSpecifier
+    if (!specifier || !ts.isStringLiteralLike(specifier)) return []
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause
+      if (clause?.isTypeOnly) return []
+      const bindings = clause?.namedBindings
+      if (clause && !clause.name && bindings && ts.isNamedImports(bindings)
+        && bindings.elements.length > 0 && bindings.elements.every(element => element.isTypeOnly)) return []
+    } else {
+      if (statement.isTypeOnly) return []
+      const clause = statement.exportClause
+      if (clause && ts.isNamedExports(clause) && clause.elements.length > 0
+        && clause.elements.every(element => element.isTypeOnly)) return []
+    }
+    return [specifier]
+  })
+}

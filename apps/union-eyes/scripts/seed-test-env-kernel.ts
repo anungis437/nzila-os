@@ -1,3 +1,4 @@
+import { isOwnedRuntimeDatabasePath } from '../../../tooling/scripts/lib/ue-runtime-canonical-auth.mjs'
 /** Owned disposable fixtures: real bearer-bound governance, never role/GUC impersonation. */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
@@ -35,6 +36,13 @@ const sourceInstrument =
   'SYNTHETIC OWNED QA FIXTURE: canonical base case governance; not an institutional resolution'
 const issuer = UE_TEST_USERS.executivePrimary
 const approvers = [UE_TEST_USERS.governanceApprover, UE_TEST_USERS.financePreparer] as const
+type FixtureAuthorityPerson = { readonly userId: string; readonly orgId: string }
+type FixtureAuthorityParty = { readonly issuer: FixtureAuthorityPerson; readonly approvers: readonly [FixtureAuthorityPerson,FixtureAuthorityPerson] }
+const primaryAuthorityParty: FixtureAuthorityParty = { issuer, approvers }
+const procedureAuthorityParty: FixtureAuthorityParty = {
+  issuer: UE_TEST_USERS.procedureIssuer,
+  approvers: [UE_TEST_USERS.procedureApproverOne, UE_TEST_USERS.procedureApproverTwo],
+}
 const deps = { memberships: activeMembershipSource }
 const fixtureCaseIds = [
   UE_TEST_CASES.primarySubmitted.claimId,
@@ -89,7 +97,7 @@ function admitQaActor(context: QaAuthorityContext, userId: string) {
     !sessionToken ||
     target.hostname !== '127.0.0.1' ||
     target.username !== 'ue_runtime_web' ||
-    target.pathname !== '/ue_runtime'
+    !isOwnedRuntimeDatabasePath(target.pathname)
   )
     throw new Error('Bounded active runtime fixture required')
   return { fixture, sessionToken }
@@ -129,7 +137,9 @@ async function ensureRule(
   context: QaAuthorityContext,
   domain: IssuanceDomain,
   operation: IssuanceOperation,
+  party: FixtureAuthorityParty = primaryAuthorityParty,
 ): Promise<number> {
+  const { issuer, approvers } = party
   const template = DEFAULT_ISSUANCE_TEMPLATES.find(
     (rule) => rule.domain === domain && rule.operation === operation,
   )
@@ -194,10 +204,12 @@ async function ensureRule(
 async function ensureSupervision(
   operator: pg.Client,
   context: QaAuthorityContext,
-  holder: typeof UE_TEST_USERS.chiefStewardPrimary | typeof UE_TEST_USERS.supervisorPrimary,
+  holder: FixtureAuthorityPerson,
   powers: readonly string[],
   caseIds: readonly string[],
+  party: FixtureAuthorityParty = primaryAuthorityParty,
 ): Promise<number> {
+  const { issuer, approvers } = party
   const existing = (
     await operator.query(
       `SELECT id::text,scope,powers FROM public.ue_authority_mandates WHERE organization_id=$1 AND principal_user_id=$2 AND kind='supervisory' AND status='active' AND revoked_at IS NULL AND effective_at<=clock_timestamp() AND expires_at>clock_timestamp()`,
@@ -266,7 +278,7 @@ export async function ensureQaCaseSupervision(
     process.env.QA_TEST_ENV !== 'true' ||
     url.hostname !== '127.0.0.1' ||
     url.username !== 'uev2admin' ||
-    url.pathname !== '/ue_runtime' ||
+    !isOwnedRuntimeDatabasePath(url.pathname) ||
     !caseIds.length
   )
     throw new Error('Owned fixture operator and exact cases required')
@@ -358,5 +370,44 @@ export async function seedQaCaseAssignments(
   } finally {
     await operator.end()
   }
+  changed += await seedQaProceduralRefusalAssignment(operatorUrl, context)
   return changed
+}
+
+/** Initial trusted fixture facts are separate from this real, approved and accepted case assignment. */
+async function seedQaProceduralRefusalAssignment(operatorUrl: string, context: QaAuthorityContext): Promise<number> {
+  const target = new URL(operatorUrl)
+  if (process.env.QA_TEST_ENV !== 'true' || process.env.UE_CANONICAL_BOOTSTRAP_V2 !== '1' ||
+      target.hostname !== '127.0.0.1' || target.username !== 'uev2admin' || !isOwnedRuntimeDatabasePath(target.pathname))
+    throw new Error('Owned isolated canonical fixture operator required')
+  const fixture = UE_TEST_CASES.proceduralRefusal
+  const party = procedureAuthorityParty
+  const operator = new pg.Client({ connectionString: operatorUrl })
+  await operator.connect()
+  try {
+    const rows = (await operator.query('SELECT member_id FROM public.claims WHERE organization_id=$1 AND claim_id=$2',
+      [fixture.organizationId, fixture.claimId])).rows
+    if (rows.length !== 1 || rows[0].member_id !== UE_TEST_USERS.procedureMember.userId || party.issuer.orgId !== fixture.organizationId)
+      throw new Error('Exact isolated represented member fixture case required')
+    let changed = 0
+    for (const domain of ['supervisory','case_assignment'] as const)
+      changed += await ensureRule(operator, context, domain, 'issue', party)
+    changed += await ensureSupervision(operator, context, UE_TEST_USERS.procedureApproverTwo, ['assign'], [fixture.claimId], party)
+    const live = (await operator.query(`SELECT principal_user_id,origin,granted_by FROM public.ue_authority_resource_relationships
+      WHERE organization_id=$1 AND resource_type='case' AND resource_id=$2 AND relation='assignee' AND status='active' AND revoked_at IS NULL`,
+      [fixture.organizationId,fixture.claimId])).rows
+    if (live.length) {
+      if (live.length !== 1 || live[0].origin !== 'explicit' || live[0].granted_by !== UE_TEST_USERS.procedureApproverTwo.userId ||
+          live[0].principal_user_id !== UE_TEST_USERS.procedureHandler.userId)
+        throw new Error('Existing isolated assignment lacks exact governed fixture provenance')
+    } else {
+      await runQaAuthorityActor(context, UE_TEST_USERS.procedureApproverTwo.userId, tx => assignCase(tx, deps, {
+        organizationId: fixture.organizationId, issuerUserId: UE_TEST_USERS.procedureApproverTwo.userId,
+        caseId: fixture.claimId, assigneeUserId: UE_TEST_USERS.procedureHandler.userId,
+        effectiveAt: new Date(Date.now()-1000), expiresAt: new Date(Date.now()+24*60*60*1000),
+      }))
+      changed++
+    }
+    return changed
+  } finally { await operator.end() }
 }

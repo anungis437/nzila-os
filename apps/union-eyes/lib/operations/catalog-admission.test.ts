@@ -4,11 +4,12 @@ import type { SQL } from 'drizzle-orm'
 import contract from './catalog-authority-contract.json'
 import { admissionQueries, catalogContractDigest } from './catalog-admission-core.mjs'
 import { createHash } from 'node:crypto'
-import { canonicalAdmissionQueries, canonicalAdmissionQueriesForMajor } from './canonical-catalog-admission'
+import { canonicalAdmissionQueries, canonicalAdmissionQueriesForMajor, CANONICAL_AUTH_QUERIES, canonicalAuthMembershipQuery } from './canonical-catalog-admission'
+import {CATALOG_INSTALLED_PROFILE_QUERY,CATALOG_INSTALLED_TARGET_QUERY} from '../../db/auth/catalog-installed-profile-source'
 import { compileCatalogSnapshot } from './catalog-admission-batch'
 
-const mocks = vi.hoisted(() => ({ execute: vi.fn() }))
-vi.mock('@nzila/db', () => ({ db: { execute: mocks.execute } }))
+const mocks = vi.hoisted(() => ({ execute: vi.fn(), transaction: vi.fn(), role: vi.fn(), jit: vi.fn() }))
+vi.mock('@nzila/db', () => ({ db: { execute: mocks.execute, transaction: mocks.transaction } }))
 
 type Row = Record<string, unknown>
 const dialect = new PgDialect()
@@ -17,9 +18,9 @@ const canonicalStatements = [...legacyStatements, ...canonicalAdmissionQueries]
 const pg15Statements = [...legacyStatements,...canonicalAdmissionQueriesForMajor(15)]
 const plans = [legacyStatements, canonicalStatements,pg15Statements]
 const versionQuery = "SELECT pg_catalog.current_setting('server_version_num') AS server_version_num"
-// These tests isolate overlapping catalog transport. A deliberately declared
-// empty function source fixture avoids endorsing the historical raw grants.
-const fixturePayload = {...contract.payload,currentFunctions:[],requiredContainedParentPolicies:[],requiredPhysicalTriggers:[]}
+// These tests isolate overlapping catalogue transport. The legacy fixture declares no functions.
+// Canonical fixtures lack an actual installed-purpose proof and must deny; they never manufacture one.
+const fixturePayload = {...contract.payload,currentFunctions:[], currentFunctionExecutionAttributes: [],requiredContainedParentPolicies:[],requiredPhysicalTriggers:[]}
 const fixtureContract = {payload:fixturePayload,digest:catalogContractDigest(fixturePayload)}
 
 function deferred() {
@@ -47,13 +48,19 @@ describe('catalog admission while inspections overlap', () => {
 
   beforeEach(() => {
     vi.resetModules()
-    vi.doMock('@nzila/db', () => ({ db: { execute: mocks.execute } }))
+    vi.doMock('@nzila/db', () => ({ db: { execute: mocks.execute, transaction: mocks.transaction } }))
     vi.doMock('./catalog-authority-contract.json',()=>({default:fixtureContract}))
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     vi.stubEnv('UE_ENVIRONMENT', 'catalog-admission-unit')
     vi.stubEnv('DATABASE_URL', 'postgresql://catalog-unit.invalid/first')
     vi.stubEnv('GITHUB_SHA', 'catalog-admission-unit')
     mocks.execute.mockReset()
+    mocks.transaction.mockReset(); mocks.role.mockReset(); mocks.jit.mockReset()
+    mocks.role.mockResolvedValue([])
+    mocks.jit.mockResolvedValue([])
+    mocks.transaction.mockImplementation(async work => work({ execute: async (query: SQL) =>
+      dialect.sqlToQuery(query).sql === 'SET LOCAL ROLE union_eyes_runtime' ? mocks.role()
+        : dialect.sqlToQuery(query).sql === 'SET LOCAL jit=off' ? mocks.jit() : mocks.execute(query) }))
     snapshot = safeSnapshot()
     statements = []
     serverVersion = '160012'
@@ -117,13 +124,40 @@ describe('catalog admission while inspections overlap', () => {
   it('probes the actual major then reads all canonical checks in one fresh catalog statement', async () => {
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
     const { evaluateCatalogAdmission } = await import('./catalog-admission')
-    const batched = await evaluateCatalogAdmission()
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')
     expect(mocks.execute).toHaveBeenCalledTimes(2)
     expect(statements).toEqual([versionQuery,...canonicalStatements])
     statements = []
-    const serial = await evaluateCatalogAdmission(async statement => read(statement))
-    expect([...statements].sort()).toEqual([versionQuery,...canonicalStatements].sort())
-    expect(batched).toEqual(serial)
+    await expect(evaluateCatalogAdmission(async statement => read(statement))).rejects.toThrow('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')
+    expect(statements).toEqual([versionQuery,...legacyStatements,CANONICAL_AUTH_QUERIES.roles,canonicalAuthMembershipQuery(16),CATALOG_INSTALLED_PROFILE_QUERY,CATALOG_INSTALLED_TARGET_QUERY])
+  })
+
+  it('uses the identical default snapshot programme on a caller-owned executor without entering the default pool',async()=>{
+    const {evaluateCatalogAdmission,evaluateCatalogAdmissionSnapshot}=await import('./catalog-admission')
+    const calls:string[]=[]
+    const explicit=await evaluateCatalogAdmissionSnapshot(async statement=>{calls.push(statement);return readBatch(statement)})
+    expect(calls).toEqual([compileCatalogSnapshot(legacyStatements)])
+    expect(mocks.execute).not.toHaveBeenCalled();expect(mocks.transaction).not.toHaveBeenCalled()
+    statements=[]
+    expect(await evaluateCatalogAdmission()).toEqual(explicit)
+  })
+
+  it('refuses a malformed caller-owned snapshot without falling back to per-query reads or the pool',async()=>{
+    const {evaluateCatalogAdmissionSnapshot}=await import('./catalog-admission')
+    const calls:string[]=[]
+    await expect(evaluateCatalogAdmissionSnapshot(async statement=>{calls.push(statement);return []})).rejects.toThrow('Catalog snapshot result count differs')
+    expect(calls).toEqual([compileCatalogSnapshot(legacyStatements)])
+    expect(mocks.execute).not.toHaveBeenCalled();expect(mocks.transaction).not.toHaveBeenCalled()
+  })
+
+  it('retains the captured default mode/environment when executor setup overlaps an environment change',async()=>{
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','0');vi.stubEnv('UE_ENVIRONMENT','captured-environment')
+    const {evaluateCatalogAdmission}=await import('./catalog-admission')
+    const pending=evaluateCatalogAdmission()
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1');vi.stubEnv('UE_ENVIRONMENT','later-environment')
+    const report=await pending
+    expect(report.environment).toBe('captured-environment');expect(report.ok).toBe(true)
+    expect(statements).toEqual(legacyStatements)
   })
 
   it('rejects a malformed default snapshot and inspects afresh after that failure', async () => {
@@ -138,7 +172,7 @@ describe('catalog admission while inspections overlap', () => {
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1')
     serverVersion='150019'
     const { evaluateCatalogAdmission } = await import('./catalog-admission')
-    await evaluateCatalogAdmission()
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')
     expect(statements).toEqual([versionQuery,...pg15Statements])
     const membership=pg15Statements.find(statement=>statement.includes(' AS inherit_option'))!
     expect(membership).toContain('member.rolinherit AS inherit_option')
@@ -242,14 +276,13 @@ describe('catalog admission while inspections overlap', () => {
       const second = evaluateCatalogAdmission()
       await held.entered.promise
       held.gate.resolve()
-      const [oldContext, newContext] = await Promise.all([first, second])
+      const [oldResult,newResult]=await Promise.allSettled([first,second])
+      if(oldResult.status!=='fulfilled')throw oldResult.reason
+      const oldContext=oldResult.value
       expect(oldContext.ok).toBe(true)
       expect(oldContext.environment).toBe('catalog-admission-unit')
-      if (changed === 'environment') expect(newContext.environment).toBe('second-catalog-environment')
-      if (changed === 'canonical mode') {
-        expect(newContext.ok).toBe(false)
-        expect(newContext.violations).toContain('nzila_auth_gateway: unsafe or missing canonical role/schema authority')
-      } else expect(newContext.ok).toBe(true)
+      if(changed==='canonical mode'){expect(newResult.status).toBe('rejected');if(newResult.status==='rejected')expect(newResult.reason.message).toBe('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')}
+      else{if(newResult.status!=='fulfilled')throw newResult.reason;expect(newResult.value.ok).toBe(true);if(changed==='environment')expect(newResult.value.environment).toBe('second-catalog-environment')}
       expect(held.starts()).toBe(2)
     })
   }
@@ -270,4 +303,38 @@ describe('catalog admission while inspections overlap', () => {
     expect(rejected.ok).toBe(false)
     expect(rejected.violations).toContain('catalog contract digest is invalid')
   })
+  it('enters the declared runtime role inside read-only transactions for canonical version and snapshot reads', async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1')
+    const {evaluateCatalogAdmission}=await import('./catalog-admission')
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('UE_INSTALLED_SOURCE_LIVE_PROOF_REQUIRED')
+    expect(mocks.transaction).toHaveBeenCalledTimes(2)
+    expect(mocks.role).toHaveBeenCalledTimes(2)
+    expect(mocks.jit).toHaveBeenCalledTimes(2)
+    expect(mocks.transaction.mock.calls.every(call=>call[1]?.accessMode==='read only')).toBe(true)
+    expect(mocks.execute).toHaveBeenCalledTimes(2)
+    expect(mocks.role.mock.invocationCallOrder[0]).toBeLessThan(mocks.jit.mock.invocationCallOrder[0])
+    expect(mocks.jit.mock.invocationCallOrder[0]).toBeLessThan(mocks.execute.mock.invocationCallOrder[0])
+  })
+  it('fails closed before any catalogue query if the login cannot enter its runtime role',async()=>{
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1');mocks.role.mockRejectedValue(new Error('controlled SET-role denial'))
+    const {evaluateCatalogAdmission}=await import('./catalog-admission')
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('controlled SET-role denial')
+    expect(mocks.execute).not.toHaveBeenCalled();expect(mocks.transaction).toHaveBeenCalledTimes(1)
+  })
+  it('fails closed before catalogue reads when its local JIT control is refused', async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
+    mocks.jit.mockRejectedValue(new Error('controlled local JIT setting refusal'))
+    const { evaluateCatalogAdmission } = await import('./catalog-admission')
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('controlled local JIT setting refusal')
+    expect(mocks.execute).not.toHaveBeenCalled()
+    expect(mocks.transaction).toHaveBeenCalledTimes(1)
+  })
+  it('does not fall back to an unscoped query after a canonical transaction fails',async()=>{
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1');mocks.transaction.mockRejectedValue(new Error('controlled transaction refusal'))
+    const {evaluateCatalogAdmission}=await import('./catalog-admission')
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('controlled transaction refusal')
+    await expect(evaluateCatalogAdmission()).rejects.toThrow('controlled transaction refusal')
+    expect(mocks.execute).not.toHaveBeenCalled();expect(mocks.transaction).toHaveBeenCalledTimes(2)
+  })
+
 })

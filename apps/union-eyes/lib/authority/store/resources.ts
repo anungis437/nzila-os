@@ -10,7 +10,8 @@
  * Source coverage (see docs/union-eyes/convergence for the full matrix):
  *   case          public.grievances, else public.claims (creator, represented member, classification) + ue_authority_resource_relationships
  *                 (governed assignments) + ue_authority_workaid_matters (counsel control)
- *   document      public.documents + public.document_links (grievance links only)
+ *   document      public.documents + public.document_links (every link that names a case of the tenant, resolved to the model
+ *                 that holds the identifier; a document on several cases needs authority on each of them)
  *   financial     public.payments (amount, currency) + ue_authority_financial_steps
  *   review        ue_authority_reviews
  *   workaid       ue_authority_workaid_matters (union-side references only)
@@ -18,6 +19,8 @@
  * No authoritative source exists for: case unit/territory, case respondents,
  * member financial records keyed to a principal, or WorkAid counsel content.
  */
+import { loadDocumentCaseTargets } from '@/lib/documents/case-document-target'
+import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source'
 import { createHash } from 'node:crypto'
 import { requireBaseFinancialAuthority } from '@/lib/finance/base-release-boundary'
 import type {
@@ -34,7 +37,12 @@ import type {
 } from '../ontology'
 import { ACTIVE_CASE_RESPONDENT_SQL, validInstant } from '../common'
 import { DEFAULT_DOCUMENT_CLASS_POLICY, type DocumentClassPolicy } from '../document-class'
-import { isPrincipalId, isUuid, parsePgTextArray, type SqlExecutor } from './executor'
+import { AuthorityStoreError, isPrincipalId, isUuid, parsePgTextArray, type SqlExecutor } from './executor'
+import { activeMembershipSource } from './active-membership-source'
+import { currentStateContextEnabled } from '@/lib/auth/canonical-bootstrap'
+import {readFormalPersonIdentity} from './formal-person-source'
+import type { MembershipSource } from './facts'
+import { resolveFormalRepresentedIdentity, type DirectoryPersonIdentity } from '../represented-member-identity'
 
 type Row = Record<string, unknown>
 
@@ -70,7 +78,7 @@ export function decimalToMinor(value: unknown): number {
 
 // ── Case ─────────────────────────────────────────────────────────────────────
 
-export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Date, policy: DocumentClassPolicy = DEFAULT_DOCUMENT_CLASS_POLICY): Promise<LoadedResource | null> {
+export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Date, policy: DocumentClassPolicy = DEFAULT_DOCUMENT_CLASS_POLICY, identityMemberships: MembershipSource = activeMembershipSource): Promise<LoadedResource | null> {
   const org = req.resource.organizationId
   if (!isUuid(org) || !isUuid(req.resource.id)) return null
   if (!validInstant(now)) throw new Error('invalid case evaluation clock')
@@ -86,7 +94,7 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
   const scope = scopes[0]
   const grievance = (await exec.query<Row>(
     `SELECT id::text AS id,organization_id::text AS organization_id,created_by,
-            grievant_id::text AS legacy_represented_member_id,represented_member_user_id,created_at,
+            grievant_id::text AS legacy_represented_member_id,represented_member_user_id,source_system,external_case_id,created_at,
             COALESCE(is_confidential,false) AS is_confidential,COALESCE(has_legal_implications,false) AS has_legal_implications
        FROM public.grievances WHERE organization_id=$1::uuid AND id=$2::uuid`, [org, req.resource.id],
   )).rows[0]
@@ -97,10 +105,43 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
   )).rows[0]
   if (!grievance && !claim) return null
   if (grievance) {
-    const represented = grievance.represented_member_user_id
-    const legacy = grievance.legacy_represented_member_id
-    if (represented != null && legacy != null && represented !== legacy) throw new Error('contradictory grievance represented member')
-    grievance.represented_member_id = represented ?? legacy
+    const represented = grievance.represented_member_user_id == null ? null : String(grievance.represented_member_user_id)
+    const legacy = grievance.legacy_represented_member_id == null ? null : String(grievance.legacy_represented_member_id)
+    if (currentStateContextEnabled()) {
+      try{
+        const resolution=await readFormalPersonIdentity(exec,org,req.resource.id)
+        grievance.represented_member_id=resolution.principalUserId
+        grievance.represented_person_identity={state:resolution.basis==='unresolved'?'review_required':'resolved',basis:resolution.basis,reason:resolution.reason}
+      }catch(error){
+        if(!(error instanceof AuthorityStoreError)||error.code!=='DENIED')throw error
+        // A read-less actor receives no represented-person fact. The unchanged kernel
+        // must still evaluate its independent creator, assignment and mandate sources.
+        grievance.represented_member_id=null
+        grievance.represented_person_identity={state:'not_disclosed',basis:'unresolved',reason:null}
+      }
+    } else if (represented !== null && legacy === null) {
+      // An explicit recorded canonical reference is an identity fact. The unchanged kernel's current
+      // canonical membership/lifecycle check still decides whether this request may exercise it.
+      const valid=isPrincipalId(represented)
+      grievance.represented_member_id = valid?represented:null
+      grievance.represented_person_identity = valid?{ state: 'resolved', basis: 'explicit_canonical', reason: null }
+        :{state:'review_required',basis:'unresolved',reason:'person_identity_requires_review'}
+    } else {
+      const candidate = represented ?? legacy
+      const linked = (await exec.query<{id:string;organization_id:string;user_id:string;status:string;deleted_at:unknown|null}>(
+        `SELECT id::text,organization_id::text,user_id,status,deleted_at FROM public.organization_members
+          WHERE organization_id=$1::uuid AND (user_id=$2 OR id=$3::uuid)`,[org,candidate,legacy])).rows
+      const directoryRows:DirectoryPersonIdentity[]=linked.map(r=>({id:r.id,organizationId:r.organization_id,userId:r.user_id,status:r.status,deletedAt:r.deleted_at}))
+      const memberships = candidate && isPrincipalId(candidate) ? await identityMemberships(exec,org,[candidate]) : []
+      const resolution=resolveFormalRepresentedIdentity({organizationId:org,canonicalUserId:represented,legacyGrievantId:legacy,
+        importBusinessProvenance:grievance.source_system!=null||grievance.external_case_id!=null,directoryRows,canonicalMemberships:memberships})
+      // Person ambiguity suppresses only the derived subject relationship. A separately governed
+      // staff relationship or the immutable creator is still evaluated by the unchanged kernel.
+      // Typed-parent/mirror ambiguity below remains a hard refusal for the whole resource.
+      grievance.represented_member_id = resolution.principalUserId
+      grievance.represented_person_identity = { state: resolution.basis === 'unresolved' ? 'review_required' : 'resolved',
+        basis: resolution.basis, reason: resolution.basis==='unresolved'?'person_identity_requires_review':resolution.reason }
+    }
   }
   let row: Row
   if (scope) {
@@ -111,6 +152,11 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
       if (!claim) throw new Error('canonical claim parent is missing')
       row = claim
       if (grievance) {
+        const original = (await exec.query<{ metadata: Record<string, unknown> | null }>(
+          'SELECT metadata FROM public.claims WHERE organization_id=$1::uuid AND claim_id=$2::uuid', [org, req.resource.id],
+        )).rows[0]
+        if (original?.metadata?.escalatedGrievanceId !== req.resource.id || original.metadata.escalationKernelIdentity !== req.resource.id)
+          throw new Error('same-id formal continuation has no coherent original-record provenance')
         const recordedAt = scope.mirror_recorded_at == null ? null : toDate(scope.mirror_recorded_at)
         if (String(scope.grievance_mirror_id) !== req.resource.id || !recordedAt || recordedAt.getTime() > now.getTime()
           || !isPrincipalId(scope.mirror_recorded_by) || grievance.represented_member_user_id !== claim.represented_member_id) {
@@ -158,11 +204,26 @@ export async function loadCase(exec: SqlExecutor, req: AuthorityRequest, now: Da
     confidential: row.is_confidential === true,
     counselControlled: counsel,
     adverseUserIds: [...new Set(respondents.map(party => String(party.respondent_user_id)))],
+    ...(row === grievance ? { representedPersonIdentity: grievance?.represented_person_identity as CaseFacts['representedPersonIdentity'] } : {}),
+  }
+  if (req.action === 'case:submit_own_evidence') {
+    // This fact never comes from a request/role/metadata label. A formalized primary
+    // phase cannot accept another original submission under its shared case identity.
+    facts.primarySubmissionOpen = false
+    if (claim && !grievance) {
+      const current = (await exec.query<{ status: string; closed_at: unknown; resolution_outcome: string | null; metadata: Record<string, unknown> | null }>(
+        'SELECT status::text AS status,closed_at,resolution_outcome,metadata FROM public.claims WHERE organization_id=$1::uuid AND claim_id=$2::uuid',
+        [org, req.resource.id],
+      )).rows[0]
+      facts.primarySubmissionOpen = !!current && current.closed_at == null && current.resolution_outcome !== 'escalated_to_grievance'
+        && !current.metadata?.escalatedGrievanceId && !current.metadata?.escalationKernelIdentity
+        && ['submitted', 'under_review', 'assigned', 'investigation', 'pending_documentation'].includes(current.status)
+    }
   }
   if (req.action === 'case:read_own_submission' && isUuid(req.documentId)) {
     const doc = await loadDocument(exec, org, req.documentId, policy)
     facts.requestedDocumentIsPrincipalsOwnSubmission =
-      !!doc && !doc.privileged && doc.uploadedBy === req.principalUserId && doc.caseIds.length === 1 && doc.caseIds[0] === facts.id
+      !!doc && !doc.privileged && doc.uploadedBy === req.principalUserId && doc.caseIds.includes(facts.id)
   }
 
   const relationships: ResourceRelationship[] = []
@@ -218,7 +279,7 @@ export interface DocumentFacts {
   thirdPartySensitive: boolean
   /** documents.privacy_label; null when absent. Anything unrecognised is treated as the union's working file. */
   label: string | null
-  /** Grievance ids this document is linked to. Exactly one is required to derive access. */
+  /** Every case this document is attached to (sorted, distinct). Access requires authority on each of them. */
   caseIds: string[]
 }
 
@@ -240,14 +301,11 @@ export async function loadDocument(
     )
   ).rows[0]
   if (!doc) return null
-  // Only grievance links are authoritative. A bare 'case' link may refer to the legacy claims model.
-  const links = (
-    await exec.query<Row>(
-      `SELECT DISTINCT linked_entity_id::text AS id FROM public.document_links
-        WHERE document_id = $1::uuid AND linked_entity_type::text = 'grievance'`,
-      [documentId],
-    )
-  ).rows
+  const targets = await loadDocumentCaseTargets(exec, organizationId, documentId)
+  const submission = targets.some(target => target.kind === 'claim') ? await loadCaseSubmissionSource(exec, organizationId, documentId) : null
+  // An admitted submission keeps the one case it was admitted to; a second case on it is a provenance contradiction.
+  if (submission && (targets.length !== 1 || submission.caseId !== targets[0].id || submission.principalUserId !== doc.uploaded_by))
+    throw new Error('The admitted document creator or typed primary source changed')
   return {
     id: String(doc.id),
     organizationId: String(doc.organization_id),
@@ -256,7 +314,7 @@ export async function loadDocument(
     containsLegalPrivilege: doc.contains_legal_privilege === true,
     thirdPartySensitive: doc.third_party_sensitive === true,
     label: doc.privacy_label ? String(doc.privacy_label) : null,
-    caseIds: links.map((l) => String(l.id)),
+    caseIds: targets.map(target => target.id),
   }
 }
 

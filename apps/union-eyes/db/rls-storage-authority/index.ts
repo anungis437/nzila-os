@@ -1,3 +1,4 @@
+import {externalPacketDeclarationEntries} from './external-packet'
 /**
  * db/rls-storage-authority/index.ts
  *
@@ -28,9 +29,13 @@ import { frameworkDedicatedEntries } from './framework-dedicated'
 import { gate0ResidualEntries } from './gate0-residual'
 import { governanceEntries } from './governance'
 import { healthSafetyEntries } from './health-safety'
+import { healthSafetyWorkflowEntries } from './health-safety-workflows'
+import { institutionExitEntries } from './institution-exit'
 import { integrationsWorkersEntries } from './integrations-workers'
+import { operationalControlsEntries } from './operational-controls'
 import { organizationsMembershipEntries } from './organizations-membership'
 import { referenceLatentEntries } from './reference-latent'
+import { tenantExitEntries } from './tenant-exit'
 
 export * from './types'
 
@@ -48,7 +53,12 @@ export const storageAuthorityManifest: StorageAuthorityEntry[] = [
   ...gate0ResidualEntries,
   ...governanceEntries,
   ...healthSafetyEntries,
+  ...healthSafetyWorkflowEntries,
+  ...externalPacketDeclarationEntries,
+  ...institutionExitEntries,
   ...integrationsWorkersEntries,
+  ...operationalControlsEntries,
   ...organizationsMembershipEntries,
   ...referenceLatentEntries,
+  ...tenantExitEntries,
 ]

@@ -220,6 +220,8 @@ const nextConfig: NextConfig = {
   serverExternalPackages: [
     // Native/binary
     '@tensorflow/tfjs-node',
+    // Its Node loader locates libpg-query.wasm beside the installed package.
+    'libpg-query',
     '@mapbox/node-pre-gyp',
     // Database drivers (net, dns, fs, tls)
     'pg',
@@ -287,6 +289,11 @@ const nextConfig: NextConfig = {
   ],
 
   experimental: {
+    // Release each compiler between phases and avoid duplicate string/buffer caches.
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
+    // Bound route-data and static-page workers on developer and CI machines.
+    cpus: 2,
     // Optimize package imports
     optimizePackageImports: [
       '@radix-ui/react-accordion',
@@ -371,7 +378,11 @@ const nextConfig: NextConfig = {
   },
   
   // Webpack optimizations
-  webpack: (config, { isServer }) => {
+  webpack: (config, { isServer, dev }) => {
+    // Production compilers run once per isolated build. Retaining their large
+    // filesystem packs duplicates compiled sources in memory and on disk.
+    if (!dev) config.cache = false;
+
     // swagger-ui-react imports `immutable` with a default import, but immutable v5
     // ESM build has no default export. Force CJS build for webpack compatibility.
     // swagger-client / swagger-ui-react also import `js-yaml` with a default import,

@@ -40,6 +40,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 describe('primary-handler case pack download', () => {
+  it.each(['en-CA', 'fr-CA'])('keeps the native export label independent of format options in %s', async locale => {
+    language.locale = locale
+    const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
+    render(<CaseEvidenceExport {...props} />)
+    const label = locale === 'fr-CA' ? 'Format d’exportation' : 'Export format'
+    const select = screen.getByLabelText(label, { exact: true })
+    if (!(select instanceof HTMLSelectElement)) throw new Error('Native export format required')
+    expect(select.labels).toHaveLength(1)
+    expect(select.labels?.[0]?.textContent?.trim()).toBe(label)
+    await userEvent.selectOptions(select, 'json')
+    expect(select.labels?.[0]?.textContent?.trim()).toBe(label)
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(downloads).toHaveLength(0)
+  })
+
   it('requests no export without a user action and hides the control when the server capability is absent', () => {
     const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher)
     const view = render(<CaseEvidenceExport {...props} />)

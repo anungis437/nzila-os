@@ -21,9 +21,12 @@ import { standardErrorResponse, standardSuccessResponse, ErrorCode } from '@/lib
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limiter';
 import { enforceAISafety } from '@nzila/policies';
 import { operationAuditResponse } from '@/lib/audit/operation-audit';
+import { ApiError } from '@/lib/api/errors';
 
-// The helper reads the grievance in the organization's own context and ends that transaction before the provider is called, so the route does not set
-// `rlsOrgContext`. The entitlement is checked by the wrapper.
+// The helper decides the grievance on the authority kernel's case read decision for this caller before reading it (a denied, revoked or absent case
+// is answered 404 with no provider call); the steward floor and the entitlement are additional gates. Its text reaches the model only inside the
+// escaped retrieved_records block. The helper reads the grievance in the organization's own context and ends that transaction before the provider
+// is called, so the route does not set `rlsOrgContext`. The entitlement is checked by the wrapper.
 export const POST = withApi(
   {
     auth: { minRole: 'steward' },
@@ -60,6 +63,8 @@ export const POST = withApi(
       });
       return standardSuccessResponse(result);
     } catch (error) {
+      // A case the kernel does not release to this caller (or that does not exist) is answered as not found by the wrapper.
+      if (error instanceof ApiError) throw error;
       const refused = operationAuditResponse(error);
       if (refused) return standardErrorResponse(ErrorCode.CONFLICT, refused.body.error.message);
       return standardErrorResponse(ErrorCode.INTERNAL_ERROR, 'Grievance triage failed.');

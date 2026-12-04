@@ -206,9 +206,16 @@ describe.skipIf(!combinedOperatorUrl)('authority kernel on the combined deployed
     expect(await financeSourceReadiness(adapt(admin))).toEqual({ ready: true, missingColumns: [] })
     // The pre-existing row has no amount or payer; the currency is only the declared column default (platform 0018).
     expect((await admin.query(`SELECT amount, currency, member_id FROM payments WHERE id = $1`, [PAYMENT])).rows[0]).toEqual({ amount: null, currency: 'CAD', member_id: null })
-    // Integrity: a negative amount and a malformed currency are refused by the database.
-    await expect(admin.query(`UPDATE payments SET amount = -1 WHERE id = $1`, [PAYMENT])).rejects.toThrow(/payments_amount_non_negative/)
-    await expect(admin.query(`UPDATE payments SET currency = 'cad' WHERE id = $1`, [PAYMENT])).rejects.toThrow(/payments_currency_iso_shape/)
+    // Base-release finance scope is fail-closed access only. Administrator-only
+    // payment validation belongs to the excluded finance implementation and is
+    // not inferred from these boundary checks.
+    const retained = (await admin.query('SELECT md5(to_jsonb(p)::text) AS hash FROM payments p WHERE id=$1', [PAYMENT])).rows
+    for (const role of ['union_eyes_runtime', 'union_eyes_system']) {
+      expect((await admin.query("SELECT has_table_privilege($1,'public.payments','SELECT,INSERT,UPDATE,DELETE') AS allowed", [role])).rows[0].allowed, role).toBe(false)
+    }
+    await expect(asUser(U.treasurer, t => t.query('SELECT id FROM payments WHERE id=$1', [PAYMENT]))).rejects.toMatchObject({ code: '42501' })
+    await expect(asUser(U.treasurer, t => t.query('UPDATE payments SET amount=1 WHERE id=$1', [PAYMENT]))).rejects.toMatchObject({ code: '42501' })
+    expect((await admin.query('SELECT md5(to_jsonb(p)::text) AS hash FROM payments p WHERE id=$1', [PAYMENT])).rows).toEqual(retained)
     // Retained financial records never activate financial persistence in the base release.
     await expect(
       asUser(U.treasurer, (t) => recordFinancialStep(t, { memberships: activeMembershipSource }, { organizationId: ORG, actorUserId: U.treasurer, paymentId: PAYMENT, step: 'registered', accountId: newUuid(), requiredApprovals: 1 })),

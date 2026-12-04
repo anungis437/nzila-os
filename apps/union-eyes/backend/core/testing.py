@@ -48,8 +48,18 @@ def database_foreign_keys(model):
     """{column: (referenced model, referenced field)} for the single-column foreign keys the table really has."""
     table = model._meta.db_table
     if table not in _foreign_keys:
+        # Django's introspection reports every column of a composite (tenant-scoped) key as if it were a key of its own,
+        # which would make an organization column "reference" its own table; only genuinely single-column keys count.
         with connection.cursor() as cursor:
-            relations = connection.introspection.get_relations(cursor, table)
+            cursor.execute(
+                """SELECT a.attname, fa.attname, ft.relname FROM pg_catalog.pg_constraint k
+                     JOIN pg_catalog.pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+                     JOIN pg_catalog.pg_attribute fa ON fa.attrelid = k.confrelid AND fa.attnum = k.confkey[1]
+                     JOIN pg_catalog.pg_class ft ON ft.oid = k.confrelid
+                    WHERE k.conrelid = %s::regclass AND k.contype = 'f' AND cardinality(k.conkey) = 1""",
+                [table],
+            )
+            relations = {column: (target_column, target_table) for column, target_column, target_table in cursor.fetchall()}
         by_table = _models_by_table()
         found = {}
         for column, (target_column, target_table) in relations.items():
@@ -179,3 +189,19 @@ def create_valid(model, _depth=0, **given):
             continue
         _ensure_parent(target[0], target[1], value, _depth)
     return model.objects.create(**given, **values)
+
+
+def assert_canonical_write_refused(case, code, write):
+    """The canonical database refuses a raw Django write to a table only its command boundary may write.
+
+    ``write`` runs in its own savepoint; the refusal must name ``code`` exactly, and nothing it attempted remains. Deferred
+    guards (constraint triggers checked at commit) are evaluated inside the savepoint, as a real commit would.
+    """
+    from django.db import DatabaseError, connection, transaction
+
+    with case.assertRaises(DatabaseError) as refused:
+        with transaction.atomic():
+            write()
+            with connection.cursor() as cursor:
+                cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+    case.assertIn(code, str(refused.exception))

@@ -136,6 +136,8 @@ export function syntheticNextEnvironment(
     // Production provisions this from Key Vault (bicep nar-signing-secret); the owned runtime generates its own, so case
     // intake can seal its NAR decision proof. Without it every intake answers 500 "Missing NAR signing secret".
     NAR_SIGNING_SECRET: randomBytes(48).toString('hex'),
+    // Deadline and correspondence queues seal their durable intents before any database or provider work.
+    EVIDENCE_SEAL_KEY: randomBytes(48).toString('hex'),
     NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
     AUTH_URL: `http://127.0.0.1:${port}`,
     AUTH_TRUST_HOST: 'true',
@@ -573,7 +575,7 @@ export async function runNextAcceptance() {
     result.resourceProfile = resources
     result.diskAdmission = nextDiskAdmission(availableDiskBytes(), 'ADMISSION')
     assert.ok((result.diskAdmission as { allowed: boolean }).allowed, 'Owned Next job requires at least 2 GiB free disk before admission')
-    fixture = await openNativeRuntimeFixture(plan, { auth: true })
+    fixture = await openNativeRuntimeFixture(plan, { auth: true, installation: 'APPLY_V2' })
     const port = await unusedPort()
     mkdirSync(app, { recursive: true })
     for (const relative of ['apps/union-eyes', 'packages', 'tooling']) {
@@ -632,6 +634,7 @@ export async function runNextAcceptance() {
       env.AUTH_MFA_ENCRYPTION_KEY,
       env.VOTING_SECRET,
       env.NAR_SIGNING_SECRET,
+      env.EVIDENCE_SEAL_KEY,
       env.CRON_SECRET,
       httpFixture.password,
       httpFixture.mfaSecret,

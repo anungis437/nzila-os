@@ -23,7 +23,6 @@ vi.mock('@/lib/cases/case-authorization', async (original) => ({
   findReadableCase: m.findReadableCase,
 }))
 vi.mock('@/db/schema', () => ({ claims: {} }))
-vi.mock('@/lib/api/crud-factory', () => ({ crudRoutes: () => ({ PATCH: vi.fn(), DELETE: vi.fn() }) }))
 // The route handler runs directly; authentication is supplied by the mocked platform session above.
 vi.mock('@/lib/api/with-api', () => ({ withApi: (_options: unknown, handler: unknown) => handler }))
 vi.mock('@/lib/db/with-rls-context', () => ({
@@ -46,6 +45,10 @@ let pg: PGlite
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(fs.readFileSync(new URL('../../../../db/queries/__tests__/fixtures/canonical-claim-write.sql', import.meta.url), 'utf8'))
+  // Empty real-model projections let the current continuation query execute without inventing a mirror.
+  // Governed positive continuation is qualified in the native primary/formal cohort.
+  await pg.exec(`CREATE TABLE case_authority_scopes(organization_id uuid,case_id uuid,claim_id uuid,grievance_id uuid,grievance_mirror_id uuid,mirror_recorded_at timestamptz);
+    CREATE TABLE grievances(id uuid,organization_id uuid,status text DEFAULT 'draft')`)
   await pg.exec('CREATE TABLE organization_members (user_id text, organization_id uuid, name text, email text, phone text)')
   // The member-identity gate on anonymous claims (lib/cases/claim-identity.ts) reads the live case relationships.
   await pg.exec(`CREATE TABLE ue_authority_resource_relationships (organization_id uuid, principal_user_id text, resource_type text, resource_id uuid,

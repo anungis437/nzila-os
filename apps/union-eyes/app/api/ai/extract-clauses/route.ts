@@ -12,6 +12,9 @@ import { withApi } from '@/lib/api/framework';
 import { checkRateLimit, RATE_LIMITS, createRateLimitHeaders } from '@/lib/rate-limiter';
 import { checkEntitlement } from '@/lib/services/entitlements';
 import { operationAuditResponse } from '@/lib/audit/operation-audit';
+import { ApiError } from '@/lib/api/errors';
+import { withRLSContext } from '@/lib/db/with-rls-context';
+import { requireAgreementSourceAdministratorIn } from '@/lib/services/cba-source-document';
 
 import {
   ErrorCode,
@@ -21,8 +24,10 @@ import { guardAiFeature } from '@/lib/ai/ai-feature-guard';
 import { AI_FEATURES } from '@/lib/services/feature-flags';
 import { enforceAISafety } from '@nzila/policies';
 
-// Extraction stores clauses on an agreement and rewrites its text, so it is a steward-level action on the caller's own
-// organization; the organization is never taken from the body.
+// Extraction stores clauses on an agreement and rewrites its text. Every target agreement is therefore decided first on the existing agreement
+// administration authority (requireAgreementSourceAdministratorIn: the caller's live tenant membership, reloaded from the database, and the agreement
+// in the caller's organization) before anything is read or sent to a provider; a session role title alone is not the decision. The steward floor
+// stays as an additional gate. The organization is never taken from the body.
 const aiExtractClausesSchema = z.object({
   pdfUrl: z.string().url('Invalid URL').max(2048),
   cbaId: z.guid('Invalid cbaId'),
@@ -92,6 +97,13 @@ export const POST = withApi(
         );
       }
 
+      const targets = batch && cbas.length > 0 ? cbas.map((cba) => cba.id) : [cbaId];
+      await withRLSContext({ organizationId }, async (tx) => {
+        for (const agreementId of new Set(targets)) {
+          await requireAgreementSourceAdministratorIn(tx, { organizationId, userId }, agreementId);
+        }
+      });
+
       // Batch extraction
       if (batch && cbas.length > 0) {
         const results = await batchExtractClauses(cbas, {
@@ -130,6 +142,7 @@ export const POST = withApi(
         errors: result.errors,
       });
     } catch (error) {
+      if (error instanceof ApiError) throw error;
       const refused = operationAuditResponse(error);
       if (refused) return standardErrorResponse(ErrorCode.CONFLICT, refused.body.error.message);
       return standardErrorResponse(

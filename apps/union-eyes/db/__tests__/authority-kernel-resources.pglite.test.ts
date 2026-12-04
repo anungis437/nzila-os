@@ -167,6 +167,7 @@ describe('classified document access: the case file, the member\'s own submissio
     internal: newUuid(), publicInternal: newUuid(), restricted: newUuid(), thirdParty: newUuid(), medical: newUuid(), ownPriv: newUuid(), privileged: newUuid(),
     privOwn: newUuid(), privInternal: newUuid(), orphan: newUuid(), two: newUuid(), bare: newUuid(), foreign: newUuid(),
     unlabelled: newUuid(), outsider: newUuid(), lroUpload: newUuid(), memberPii: newUuid(),
+    caseAlias: newUuid(), bothAliases: newUuid(), foreignLink: newUuid(),
   }
   const SCOPED = 'user_scoped_lro' // secondary_lro holding an explicit kernel read_internal grant
   const REVIEWER = 'user_reviewer_noscope' // reviewer without the scope: the label alone is not enough
@@ -201,11 +202,16 @@ describe('classified document access: the case file, the member\'s own submissio
       await ins(D.unlabelled, U.officer, 'not_a_known_label')
       await ins(D.outsider, U.member2, 'team_confidential')
       await ins(D.lroUpload, SCOPED, 'team_confidential')
-      const link = (doc: string, type: string, c: string) => db.query(`INSERT INTO public.document_links (document_id, linked_entity_type, linked_entity_id) VALUES ($1,$2,$3)`, [doc, type, c])
+      for (const d of [D.caseAlias, D.bothAliases, D.foreignLink]) await ins(d, U.member, 'team_confidential')
+      const link = (doc: string, type: string, c: string, org = ORG) => db.query(`INSERT INTO public.document_links (organization_id, document_id, linked_entity_type, linked_entity_id) VALUES ($1,$2,$3,$4)`, [org, doc, type, c])
       for (const d of [D.internal, D.publicInternal, D.restricted, D.thirdParty, D.medical, D.memberPii, DOC_OWN, D.ownPriv, D.privileged, D.unlabelled, D.outsider, D.lroUpload]) await link(d, 'grievance', CASE)
       for (const d of [D.privOwn, D.privInternal]) await link(d, 'grievance', CASE_PRIV)
       await link(D.two, 'grievance', CASE); await link(D.two, 'grievance', CASE_PRIV)
-      await link(D.bare, 'case', CASE)
+      // A retained spelling still needs a real authoritative case record.
+      await link(D.bare, 'case', newUuid())
+      await link(D.caseAlias, 'case', CASE)
+      await link(D.bothAliases, 'case', CASE); await link(D.bothAliases, 'grievance', CASE)
+      await link(D.foreignLink, 'case', CASE, ORG_B)
       const collab = (user: string, role: string, notes: boolean) => db.query(
         `INSERT INTO public.grievance_case_access_assignments (organization_id, grievance_id, user_id, granted_by, access_role, can_edit_case_notes) VALUES ($1,$2,$3,$4,$5::case_access_role,$6)`, [ORG, CASE, user, U.chief, role, notes])
       await collab(SCOPED, 'secondary_lro', true)
@@ -305,10 +311,31 @@ describe('classified document access: the case file, the member\'s own submissio
     expect((await read(SCOPED, D.privInternal)).effect).toBe('allow') // privileged access AND an explicit internal-file grant
   })
 
-  it('a document with no authoritative case link, two links, or only a bare case link has no basis for access', async () => {
+  it('a link spelling names the case the identifier holds: a claim spelling of a grievance id and two spellings of one id are that one case', async () => {
+    for (const doc of [D.caseAlias, D.bothAliases]) {
+      expect((await read(U.member, doc)).effect, doc).toBe('allow')
+      for (const who of [U.member2, U.stranger, U.president]) expect((await read(who, doc)).effect, `${who} ${doc}`).toBe('deny')
+    }
+  })
+
+  it('a document on two cases is read only with authority on each of them, never through whichever case admits', async () => {
+    expect((await read(U.member, D.two)).effect).toBe('allow') // the uploader's own submission on both of their cases
+    expect((await read(OWNER, D.internal)).effect).toBe('allow') // the primary owner reads the first case's file
+    const one = await read(OWNER, D.two) // ... but holds no privileged grant on the second, privileged case
+    expect(one.effect).toBe('deny')
+    expect(codes(one)).not.toContain('FACTS_CONTRADICTORY')
+    for (const who of [U.member2, U.stranger]) expect((await read(who, D.two)).effect, who).toBe('deny')
+  })
+
+  it('a foreign-organization link cannot supply authority for a document in this organization', async () => {
+    const denied = await read(U.member, D.foreignLink)
+    expect(denied.effect).toBe('deny')
+    expect(codes(denied)).toContain('NO_SOURCE_OF_AUTHORITY')
+  })
+
+  it('an unlinked document and a case link naming no case of the tenant remain denied with their distinct reasons', async () => {
     expect(codes(await read(U.member, D.orphan))).toContain('NO_SOURCE_OF_AUTHORITY')
-    expect(codes(await read(U.member, D.two))).toContain('NO_SOURCE_OF_AUTHORITY')
-    expect(codes(await read(U.member, D.bare))).toContain('NO_SOURCE_OF_AUTHORITY')
+    expect(codes(await read(U.member, D.bare))).toContain('FACTS_CONTRADICTORY')
   })
 
   it('a document in another organization is not found, and a malformed id fails closed', async () => {

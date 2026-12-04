@@ -17,6 +17,7 @@ on:
       - 'tooling/scripts/ue-runtime-up.mjs'
       - 'tooling/scripts/lib/ue-disposable-container-ownership*.mjs'
       - 'tooling/scripts/lib/ue-runtime-restart-handoff*.mjs'
+      - 'tooling/scripts/lib/ue-runtime-canonical-auth*.mjs'
       - '.github/workflows/ue-http-runtime.yml'
   workflow_dispatch:
 
@@ -125,7 +126,7 @@ jobs:
   synthetic-browser-runtime:
     name: Production-build HTTP, cross-tenant and restart QA
     runs-on: ubuntu-24.04 # pinned: ubuntu-latest moved to 26.04, where Playwright Chromium and setup-python 3.11.14 are unavailable
-    timeout-minutes: 90
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@v5
         with:
@@ -173,10 +174,10 @@ jobs:
           test -z "$(docker ps -aq --filter name='^/ue-runtime-redis$')"
 
       - name: Execute real production build, all QA journeys and restart persistence
-        timeout-minutes: 65
+        timeout-minutes: 80  # all QA journeys, authority cohorts and the restart check; measured >65 min on hosted runners
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: node tooling/scripts/ue-runtime-up.mjs all --prod --fresh --rebuild --redis
+        run: TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json node --import tsx tooling/scripts/ue-runtime-up.mjs all --canonical-current --postgres-version 16 --prod --fresh --rebuild --redis
 
       - name: Validate distinct Playwright phase reports (synthetic QA, NOT real login)
         shell: bash
@@ -191,6 +192,9 @@ jobs:
             'restart-pre-case',
             'restart-pre-mandates',
             'restart-persistence',
+            'authority-http',
+            'authority-review-browser',
+            'authority-session',
           ]
           const observations = []
           for (const name of phases) {
@@ -203,6 +207,10 @@ jobs:
             const skipped = Number(r.stats?.skipped ?? 0)
             if (expected < 1 || unexpected !== 0 || flaky !== 0) {
               throw new Error(JSON.stringify({ name, expected, unexpected, flaky, skipped }))
+            }
+            const authorityExpected = { 'authority-http': 7, 'authority-review-browser': 8, 'authority-session': 1 }[name]
+            if (authorityExpected !== undefined && (expected !== authorityExpected || skipped !== 0)) {
+              throw new Error(JSON.stringify({ name, expected, authorityExpected, skipped }))
             }
             observations.push({ phase: name, expected, unexpected, flaky, skipped })
           }
@@ -229,6 +237,9 @@ jobs:
             .ue-runtime/playwright-restart-pre-case.json
             .ue-runtime/playwright-restart-pre-mandates.json
             .ue-runtime/playwright-restart-persistence.json
+            .ue-runtime/playwright-authority-http.json
+            .ue-runtime/playwright-authority-review-browser.json
+            .ue-runtime/playwright-authority-session.json
             artifacts/ue-http-runtime/receipt.json
             apps/union-eyes/test-results/runtime/**/error-context.md
             apps/union-eyes/test-results/runtime/**/test-failed-*.png

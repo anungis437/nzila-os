@@ -35,7 +35,7 @@ from auth_core.models import (
     UserSessions,
     UserUuidMapping,
 )
-from core.testing import create_valid
+from core.testing import create_valid, assert_canonical_write_refused
 
 
 class OrganizationsModelTest(TestCase):
@@ -396,9 +396,11 @@ class MemberConsentsModelTest(TestCase):
 
 
 class MemberHistoryEventsModelTest(TestCase):
+    # Member history is written only by the canonical member-history command, which resolves the member's identity; a
+    # raw Django write naming an unresolved identity is refused by the database.
     def test_create(self):
         now = timezone.now()
-        obj = create_valid(MemberHistoryEvents,
+        assert_canonical_write_refused(self, "MEMBER_HISTORY_LEGACY_IDENTITY_UNRESOLVED", lambda: create_valid(MemberHistoryEvents,
             user_id=uuid.uuid4(),
             organization_id=uuid.uuid4(),
             event_type="status_change",
@@ -406,24 +408,10 @@ class MemberHistoryEventsModelTest(TestCase):
             event_date=now,
             event_title="Member activated",
             created_at=now,
-        )
-        self.assertIsNotNone(obj.id)
-        self.assertEqual(obj.event_type, "status_change")
-        self.assertEqual(obj.event_title, "Member activated")
+        ))
 
     def test_str(self):
-        now = timezone.now()
-        obj = create_valid(MemberHistoryEvents,
-            user_id=uuid.uuid4(),
-            organization_id=uuid.uuid4(),
-            event_type="join",
-            event_category="membership",
-            event_date=now,
-            event_title="Joined",
-            created_at=now,
-        )
-        self.assertIsInstance(str(obj), str)
-
+        self.assertIsInstance(str(MemberHistoryEvents(event_type="join", event_title="Joined")), str)
 
 class OrganizationMembersModelTest(TestCase):
     def test_create(self):

@@ -31,7 +31,15 @@ describe.each(['breach', 'dsar', 'provincial'])('privacy/%s route misbinding con
     expect(source).not.toMatch(/crudRoutes\(/);
   });
 
-  if (name !== 'dsar') {
+  if (name === 'breach') {
+    it('binds bounded privacy incidents to administrator authority and dedicated incident storage',()=>{
+      expect(source).toMatch(/minRole:\s*['"]president['"]/);
+      expect(source).toContain('createOperationalIncident');
+      expect(source).toMatch(/kind:\s*['"]privacy['"]/);
+      expect(source).toContain('withRLSContext');
+    });
+  }
+  if (name === 'provincial') {
     it('fails closed with NOT_IMPLEMENTED for every method', () => {
       expect(source).toMatch(/ApiError\.notImplemented\(MESSAGE\)/);
       expect(source).toMatch(/export const GET/);

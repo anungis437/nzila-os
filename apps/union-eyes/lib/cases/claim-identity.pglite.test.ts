@@ -46,6 +46,14 @@ beforeAll(async () => {
       user_id text NOT NULL, organization_id uuid NOT NULL, name text, email text, phone text
     );
   `)
+  // Projection-only fixture: use the actual source table declarations required
+  // by the detail projection, without claiming full schema or RLS qualification.
+  const plan = JSON.parse(fs.readFileSync(new URL('../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json', import.meta.url), 'utf8')) as { statements: { sql: string }[] }
+  for (const name of ['case_authority_scopes', 'grievances']) {
+    const declarations = plan.statements.filter(statement => statement.sql.startsWith(`CREATE TABLE "${name}" (`))
+    if (declarations.length !== 1) throw new Error(`Exactly one current source declaration required for ${name}`)
+    await pg.exec(declarations[0].sql)
+  }
   db = drizzle(pg)
   await pg.query(`INSERT INTO organization_members VALUES ($1,$2,'Maria Lopez','maria@example.test','555-0100')`, [member, org])
   for (const [claimId, anonymous] of [[anonymousId, true], [namedId, false]] as const) {

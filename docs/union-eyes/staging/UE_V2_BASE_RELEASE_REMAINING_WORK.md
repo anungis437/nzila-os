@@ -1,5 +1,52 @@
 # Union Eyes V2 base-release remaining work
 
+## December 1 repair snapshot and qualification boundary
+
+This document describes the repair batch in the revision that contains it. The release ledger and PR checks bind qualification results to each exact commit; a source snapshot does not grant staging acceptance. The application serving in staging remains the older source identified in the read-only observation below. Production deployment and Phase 3B remain excluded.
+
+The packet access repair restricts raw snapshots to the actual recipient/assembler with current case authority, gives other authorized staff a fixed metadata projection, and gives lifecycle verification non-content integrity facts. A separate pure packet encoder preserves JavaScript JSON numbers, strings and hashes, including fractional values; the existing external-purpose integer restriction is unchanged. Prior focused execution passed **84 PGlite assertions and 13 native PostgreSQL 16 assertions**, without skips, including 531 number vectors inside each engine's assertions. Those results retain their exact source and dependency scope; they do not replace final-candidate workflow execution.
+
+The combined application repairs synchronize authentication with organization readiness, preserve form state through identity settlement, route executive self-filing through permitted case surfaces, correct native select labels, and handle missing membership/role through the existing request path. The prior actual UI component run passed **70 assertions**. The supported runtime collection retains 414 general plus 16 dedicated authority invocations; 20 unsupported old device invocations are explicitly reconciled. Original supported identities remain required. The independent base scope below is not replaced by this runtime collection.
+
+The follow-up fixes concrete CI setup causes: its owned APT settings sort after the hosted runner's `zz-retries`, with all six effective bounds still verified; real APT reproduced the old failure and passed the correction while continuing to reject a later conflicting override. Synthetic rule adoption uses executive-capacity approvers, and mandate issuer, holder and approver remain distinct. The administrator performs procedural-rule adoption only. The hash-locked Python collector explicitly selects Linux x64 instead of inferring its platform from the workstation. Lazy native fixture setup runs within the existing setup hook; the table assertions, per-table timeout and complete SYSTEM census remain intact. No product authority policy was relaxed.
+
+The security dependency updates address the new high/critical `websocket-driver`, `ws` and `tar` advisories. The isolated frozen install preserves the retained dependency environment; its proposed audit reports zero high and zero critical findings without waivers. `tar` 8's Node 22 requirement matches the existing pinned production image. Two moderate and one low advisory remain recorded within their existing policy scope. Dependency installation and source checks do not prove delivered application behavior.
+
+Fresh source reconstruction passed **all seven original checks** with owned cleanup. All **26,805 catalogue rows, 275 functions, permissions and five native source assets** remain exact across this follow-up. The independently re-authored recipe is byte-identical; all **8,182 ordered migration statements, 24,916 before objects, 26,806 target objects and 26 catalogue queries** remain exact. The overlay changes only three source-plan hashes and the recomputed expected fresh-receipt digest. All **173 named read identities, SQL hashes and order** remain exact, and the final source-plan self-check passed. These are source-only proofs. The preceding packet delta added seven functions, three policies and six private-reader column grants; its 268 pre-existing functions remained exact. Historical native observations and failures are retained.
+
+The historical V46 five-command qualification passed across three recorded invocations, including **44,182 passed and 716 skipped fast-suite assertions**. Its native result was **419/420 runtime identities, 81/81 SYSTEM identities and nine epoch controls**, and terminal CI recorded **116 successes, 12 failures, 11 skips and one neutral context**. V47's local full native attempt stopped before business matrices because the container platform did not match its offline wheels; source restoration passed. Later component/source proofs do not relabel either run. The prior **13.68-second p99 against the unchanged 1.5-second limit** remains an open performance result; added endpoint timings are diagnostic only.
+
+The persona scope remains **35 stakeholder families: 26 required and 9 deferred**, **39 stored roles: 34 required boundaries and 5 deprecated/excluded values**, 16 lifecycle stages, four operating models and six variants. Seven navigation profiles are one subset. The original 276 acceptance cases across 15 groups and 24 additional base lifecycle/operations checks retain their recorded scopes; overlapping cohorts are not summed. All 135 wider enterprise assertions remain unqualified. Finance/dues persistence and Financial Officer 2.1 remain excluded; sensitive finance boundaries must fail closed.
+
+## Evidence required for base-release acceptance
+
+The ledger records which of these eight gates has actually passed on the exact candidate. Source remediation, prepared callers and partial results do not close a gate.
+
+| Area | Required proof |
+| --- | --- |
+| Repository and CI admission | All five prescribed repository commands and required exact-source CI, with declared skips and coverage limits. Resolve measured performance failures without relaxing limits. Founder-controlled approval checks remain explicit; no independent reviewer is invented. |
+| Full native workflow and installation | All 420 runtime and 81 SYSTEM identities, nine epoch controls and the separate 405-case native suite, plus fresh/restricted installation, export/restore, preserving managed upgrade and default-pool admission. Reconcile business data, audit and sequences; retain historical owner/ACL witnesses separately. |
+| Same-build application acceptance | Exact candidate source and dependencies served against its owned fixture; genuine password/MFA, paired tenant refusals, English/French desktop/mobile, accessibility and restart persistence across every original cohort and the additional 24 checks. |
+| Base workflows and persona access | Intake, automatic workload/expertise/capacity assignment, cases/grievances, staff deadline creation and management, member-started conversations/staff replies, in-app privacy, governance and all required role boundaries. Preserve adopted-source, mandate, consent, audit and lifecycle requirements. |
+| Document providers | Real intake, malware scan, storage, version, authorized download/disclosure, failure and recovery proofs, scoped to the exact candidate and tenant. |
+| Correspondence and invitations | Approved in-app letter sending, fresh onboarding and deadline delivery/recovery, including controlled recipient receipt after qualification. Stored/provider-accepted receipts alone do not prove delivery. Attachment emailing remains withheld until supported. |
+| Operational evidence | Monitoring, backup/audit-seal/queue/provider freshness, failure/recovery and alert readback. The historical staging base-operations HTTP 500 still lacks an established inner cause. |
+| Staging decision and preserving recovery | After normal admission, bind actual main-contained source/image and CHG-2026-0114 technical records; perform preserving rehearsal/apply and all required same-image staging journeys. Reconcile actual results to the ledger. Production deployment remains excluded. |
+
+## December 1 read-only staging boundary
+
+The later read-only observation still found source `6a60c95c9de17e9343e0414bb51766afbc190054` and image `sha256:2bf18216fda45d71395b6396ec65b3974745f5446696d378f6ea6d37fe2e67ef`. Health/version returned HTTP 200 and six reported checks were `ok`; catalogue authority retained `applicationReady:false`. Failed base-operations monitor logs showed HTTP 500 without an established inner application cause. Provider-reference names and historical job success do not prove current delivery or candidate acceptance. The existing staging-only founder authorization remains valid; exact source/image/window bindings and technical gates must be reconciled before protected execution. No staging or production resource changed in these observations.
+
+## Historical November 30 observation
+
+A read-only staging observation on November 30, 2026, reported application source `6a60c95c9de17e9343e0414bb51766afbc190054` and image `sha256:2bf18216fda45d71395b6396ec65b3974745f5446696d378f6ea6d37fe2e67ef`. The existing deployment returned HTTP 200 from health and version endpoints; its six reported health checks were `ok`. This is an observation of the older deployed application. This observation is not a qualification receipt for the engineering candidate. No staging or production mutation was performed for that observation.
+
+The historical November 30 repository run passed four required commands and failed the test command. Failed and unexecuted cases remain recorded; later engineering or component results do not rewrite that run. The original accepted staging evidence and dated November 23 trail remain historical below.
+
+## Historical accepted scope and November 23 execution trail
+
+The following material is preserved as historical evidence. Its dated serving-source, implementation-limit and pending-work descriptions do not override the December 1 source/evidence boundary above.
+
 The accepted staging record proves the named casework and access journeys on application `241006d302c14567e541d619675fbead3ec3f258`. It is not a statement that every capability in the application is implemented, or that production readiness has been signed off. This review uses repository snapshot `7753084d79c9db310bc483b87ade0de76415cd7e`, whose Union Eyes application tree is unchanged from that accepted source.
 
 Some earlier defect remediation removed misleading controls or changed false success into an honest unavailable response. Those changes repaired the false behavior while leaving the capability unavailable. A source-remediation count is not a count of implemented features.
@@ -98,14 +145,12 @@ The seven provisioned personas, scoped case/intake filing and assignment, member
 
 The local-check repair and its exact command outcomes are recorded in [the evidence](evidence/ue-v2-execution-20261113/security-boundary/local-check-repair-7753084d.json). It changes the development environment, not the product feature set.
 
-## Missing functionality within the deadline area
+## Deadline implementation and qualification boundaries
 
-| Item | What exists | What remains absent |
+| Area | Current source boundary | Evidence still required |
 | --- | --- | --- |
-| Automatic legal filing-date calculation | Staff enter an explicit due date in the organization time zone. | The accepted case workflow does not calculate a legal deadline from a filing/incident date, jurisdiction, agreement rule or holiday calendar. |
-| Intake-case reminder emails | Staff can create, reschedule, complete and cancel intake deadlines; members have authorized read-only access. | The scheduler currently runs only for `grievance_deadlines`; intake `claim_deadlines` return `remindersAvailable:false`. |
-
-These limits were disclosed by the staging contract. They were not implemented by the local-check repair. Formal-grievance reminders are a separate implemented and tested path.
+| Source-based procedural dates | [The governed workflow](../../../apps/union-eyes/lib/procedural-rules/case-workflow.ts) selects adopted rule/source versions, recorded triggers and applicable calendar facts, and calculates primary/formal dates or records reviewable exceptions. Staff-entered manual dates remain a separate path. There is no universal inferred legal deadline or automatic institutional adoption. | Final-source real caller/HTTP/UI proof, genuine admitted source editions and actual institutional applicability where required; preserve confirmed dates, missing-fact refusals and review/reopening. |
+| Primary and formal reminder scheduling | [Case deadline commands](../../../apps/union-eyes/lib/cases/case-deadlines.ts) schedule both `claim_deadlines` and `grievance_deadlines`; [the worker](../../../apps/union-eyes/lib/deadline-engine/reminder-worker.ts) resolves the corresponding source. The old intake `remindersAvailable:false` limitation does not describe this candidate. | Full current-source worker, revalidation, recovery and terminal audit proof, then configured provider and authorized recipient receipt. Disabled-mail native mechanics do not prove an email was sent. |
 
 ## Verification and operational work still unfinished
 
@@ -116,7 +161,7 @@ These limits were disclosed by the staging contract. They were not implemented b
 | Physical mobile/browser targets | Real browser journeys and visual review at 390 px and 1440 px in English/French passed. | Physical-device and additional browser-engine certification is not in the accepted evidence. |
 | Authenticated casework performance | The unchanged canonical public profile passed at p95 354.1058007 ms against 500 ms. | Latency/load qualification for the authenticated casework APIs is not established by that public profile. |
 | Full-traffic failover | Restored-copy/native qualification and zero-traffic fault/recovered revision checks passed; the serving revision stayed at 100%. | A full-traffic failover exercise was not performed. |
-| Continuous backup/audit status | One-time restore, migration retention, native audit-chain and evidence-seal verification passed. | The pilot operational-health backup-freshness and daily audit-seal probes still return unknown; continuous dashboard measurement is not implemented there. |
+| Continuous backup/audit status | Historical restore and audit evidence remains bounded. The current [base monitor](../../../apps/union-eyes/app/api/cron/base-operations-monitor/route.ts) invokes ARM backup/job measurements and daily audit-seal, dependency, queue and mail probes. | Final configured monitor execution, scheduled continuity and external alert/readback proof remain required. Separate pilot-status unknown probes are not evidence that these base measurements are unimplemented. |
 | Formal programme reconciliation | The scoped base contract has 17 required passes. | The global SaaS readiness ledger and 777-defect formal closure process remain held; scoped staging acceptance did not close them. No second independent founder/reviewer is required for this engineering work. |
 
 ## Other unavailable surfaces adjacent to the base areas
@@ -152,7 +197,7 @@ The deployment backend lock was left unchanged; it targets CPython 3.11 on Linux
 
 ## Sources checked
 
-- [Case deadline service](../../../apps/union-eyes/lib/cases/case-deadlines.ts), including the formal-only scheduler and `remindersAvailable` decision; [deadline controls](../../../apps/union-eyes/components/claims/case-deadlines.tsx).
+- [Case deadline service](../../../apps/union-eyes/lib/cases/case-deadlines.ts), including primary/formal scheduling and source-authorized changes; [deadline controls](../../../apps/union-eyes/components/claims/case-deadlines.tsx).
 - [Invitation creation](../../../apps/union-eyes/app/api/auth/invite/create/route.ts), [acceptance](../../../apps/union-eyes/app/api/auth/invite/accept/route.ts) and [invitation service](../../../packages/platform-auth/src/invites/service.ts).
 - [Seven-persona receipt](evidence/ue-v2-execution-20261113/security-boundary/actual-seven-personas-and-restoration-241006d3.json), [six base journeys](evidence/ue-v2-execution-20261113/security-boundary/actual-base-six-reconciled-241006d3.json) and [worker proof with reserved-recipient boundary](evidence/ue-v2-execution-20261113/security-boundary/actual-worker-six-and-retirement-241006d3.json).
 - [Actual browser visual review](evidence/ue-v2-execution-20261113/security-boundary/actual-bilingual-mobile-core-visual-review-241006d3.json) and [bounded recovery](evidence/ue-v2-execution-20261113/security-boundary/actual-recovery-241006d3.json).

@@ -9,7 +9,7 @@
  * database and never touches existing data. This is not a staging isolation pass.
  */
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { newUuid, ORG, installAuthoritySchema, seedCast, U, type Db } from './authority-kernel-harness'
 import { daysAhead, kit, minutesAgo } from './authority-kernel-testkit'
 import { canonicalAuditContentHash } from '../../lib/audit/canonical-audit-chain'
@@ -51,7 +51,11 @@ describe.skipIf(!URL)('authority storage on real PostgreSQL', () => {
     runAuthorityTransaction(c as unknown as SqlExecutor, { organizationId: ORG, userId: user }, fn)
   const n = async (sql: string, params: unknown[] = []) => Number((await setup.query(sql, params)).rows[0].n)
 
+  // This suite installs its own legacy-shaped authority schema in a database it creates, not the surrounding project's current
+  // application clone, so the canonical audit chain-head companion does not exist there. Its assertions remain unchanged.
+  afterAll(() => vi.unstubAllEnvs())
   beforeAll(async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
     await admin.query(`CREATE DATABASE ${dbName}`)

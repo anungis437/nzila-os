@@ -75,8 +75,9 @@ describe('shared current external source registration', () => {
   })
 
   it('compiles fixed column-only grants, three prerequisites and the exact live-office BOOL without broadening generic auth', async () => {
-    const { plan } = await fixture()
-    const projection = await currentSecurityProjection(plan, { postgresMajor: 15 })
+    // Whole-source receipts bind the published plan and PG16 constructor.
+    // Locally reordered creation fixtures exercise the add-only planner above.
+    const projection = await currentSecurityProjection(oldPlan as unknown as V2Plan, { postgresMajor: 16 })
     expect(projection.functions.filter(fn => fn.owner === EXTERNAL_READ_OWNER)).toHaveLength(EXTERNAL_READ_FUNCTIONS.length)
     expect(projection.tableGrants.filter(grant => grant.role === EXTERNAL_READ_OWNER)).toEqual([])
     const expected = EXTERNAL_READ_COLUMN_GRANTS.flatMap(grant => [

@@ -103,7 +103,7 @@ export const caseStudies = pgTable(
       organization?: string;
       photo?: string;
     }>(),
-    visibility: text('visibility').notNull().default('public'), // 'public' | 'authenticated'
+    visibility: text('visibility').notNull(), // 'public' | 'authenticated'
     featured: boolean('featured').notNull().default(false),
     publishedAt: timestamp('published_at'),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -132,7 +132,7 @@ export const testimonials = pgTable(
     organizationType: text('organization_type'),
     photo: text('photo'),
     featured: boolean('featured').notNull().default(false),
-    visibility: text('visibility').notNull().default('public'),
+    visibility: text('visibility').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
   },

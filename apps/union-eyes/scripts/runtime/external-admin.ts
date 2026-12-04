@@ -3,8 +3,7 @@
  *
  * Under V2 a representative reads a matter only through ue_external_resource_read_v1, which requires the legacy authority and
  * matter grant AND the represented member's own recorded consent AND an institutional qualification of that exact payload,
- * approved by three office holders who hold the external-read power. There is NO HTTP surface for any of this (finding R-41),
- * so this script performs the real chain directly, every step through the shipped kernel or database function in the canonical
+ * approved by three office holders who hold the external-read power. This bounded fixture performs the real chain directly, every step through the shipped kernel or database function in the canonical
  * session of the person who performs it:
  *
  *   seed            adopt the office rule, issue three external-read offices, scope the matter to a chief steward who assigns
@@ -16,8 +15,9 @@
  *
  * A qualified legacy authority or grant is immutable under V2, so access ends through the reader's own revocation and terms.
  *
- * The represented member, the office holders and the stewards are SYNTHETIC people with fixed UUID principals created here
- * (the reader binds the represented member to the matter's grievant UUID, which the text-id QA people cannot satisfy). The
+ * The represented member has a canonical TEXT principal linked through an actual same-tenant directory profile.
+ * The directory business UUID is consumed from RETURNING and is never treated as a login identity. Other fixed synthetic
+ * office principals remain controlled fixture identities. The
  * representative is the ordinary QA external counsel who signs in over HTTP. Nothing here is a counsel/WorkAid assertion or
  * evidence that access can be granted through the product.
  *
@@ -52,14 +52,15 @@ import {
   parseExternalReadQualification,
 } from '@/lib/external-resource-read/qualification'
 
-export const EXTERNAL_MATTER_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01'
+// v1 matter/receipts remain historical. The new producer proves distinct directory and text identities.
+export const EXTERNAL_MATTER_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee02'
 const MATTER_TITLE = 'Synthetic external-collaboration matter'
 const fixtureMarker = 'owned synthetic external representative READ only; issuance is not qualified'
 const SOURCE = `SYNTHETIC runtime external-read fixture: ${fixtureMarker}`
 const OFFICE_POWERS = ['approve', `${EXTERNAL_READ_POWER}:high:3`]
 const person = (n: number) => `e0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const who = {
-  member: person(1),
+  member: 'external-fixture:represented-member:v2',
   steward: person(2),
   chief: person(3),
   drafter: person(4),
@@ -149,7 +150,7 @@ async function main(): Promise<void> {
         await operator.query(
           `INSERT INTO user_management.users (user_id,email,is_active,lifecycle_state,is_system_admin,email_verified)
            VALUES ($1,$2,true,'active',false,true) ON CONFLICT (user_id) DO NOTHING`,
-          [userId, `external-fixture-${userId}@example.invalid`],
+          [userId, `external-fixture-${createHash('sha256').update(userId).digest('hex').slice(0,24)}@example.invalid`],
         )
         await operator.query(
           `INSERT INTO user_management.organization_users (organization_id,user_id,role,is_active) VALUES ($1,$2,$3,true)
@@ -157,19 +158,32 @@ async function main(): Promise<void> {
           [org, userId, role],
         )
       }
+      // Trusted fixture setup preserves existing directory facts and consumes the
+      // actual server-owned row identity. Never retarget an old profile/case.
+      let directory = await one('SELECT id::text,user_id,status,deleted_at FROM public.organization_members WHERE organization_id=$1 AND user_id=$2',[org,who.member])
+      if (!directory.length) {
+        const made=await operator.query<{id:string}>(`INSERT INTO public.organization_members(organization_id,user_id,name,email,role,status,exempt_from_per_capita)
+          VALUES($1,$2,'Synthetic external fixture represented member','external-member-v2@example.invalid','member','active',false) RETURNING id::text`,[org,who.member])
+        assert.equal(made.rows.length,1,'Exact new fixture directory receipt required')
+        directory=await one('SELECT id::text,user_id,status,deleted_at FROM public.organization_members WHERE organization_id=$1 AND user_id=$2',[org,who.member])
+        assert.equal(directory[0]?.id,made.rows[0].id,'Directory receipt must independently read back')
+      }
+      assert.equal(directory.length,1,'Ambiguous fixture directory requires review')
+      assert.ok(directory[0].user_id===who.member&&directory[0].status==='active'&&directory[0].deleted_at===null,'Existing fixture directory provenance differs')
+      const representedPersonId:string=directory[0].id
       const prior = await one(
         'SELECT organization_id,grievant_id::text AS grievant,represented_member_user_id,title FROM public.grievances WHERE id=$1',
         [EXTERNAL_MATTER_ID],
       )
-      if (prior.some((row) => row.organization_id !== org || row.grievant !== who.member || row.represented_member_user_id !== who.member || row.title !== MATTER_TITLE))
+      if (prior.some((row) => row.organization_id !== org || row.grievant !== representedPersonId || row.represented_member_user_id !== who.member || row.title !== MATTER_TITLE))
         throw new Error('Existing external fixture matter provenance differs')
       if (!prior.length)
         await operator.query(
           `INSERT INTO public.grievances (id,organization_id,grievance_number,type,title,description,status,priority,filed_date,created_at,updated_at,
              grievant_id,represented_member_user_id,created_by,has_legal_implications,is_arbitration_eligible,is_confidential,is_group_grievance)
-           VALUES ($1,$2,'QA-EXT-0001','individual',$3,'PRIVATE internal description that must not reach representative','filed','medium',
-             now(),now(),now(),$4::uuid,$4,$4,false,false,false,false)`,
-          [EXTERNAL_MATTER_ID, org, MATTER_TITLE, who.member],
+           VALUES ($1,$2,'QA-EXT-0002','individual',$3,'PRIVATE internal description that must not reach representative','filed','medium',
+             now(),now(),now(),$5::uuid,$4::text,$4::text,false,false,false,false)`,
+          [EXTERNAL_MATTER_ID, org, MATTER_TITLE, who.member,representedPersonId],
         )
 
       // Institution: the rules this chain needs, adopted by a drafter and two independent adopters, reused once active.
@@ -263,7 +277,7 @@ async function main(): Promise<void> {
         `INSERT INTO public.representation_authorities (id,organization_id,matter_type,matter_id,represented_person_id,representative_user_id,
            representative_organization_id,scope,source,status,effective_at,expires_at,created_by,created_at,updated_at)
          VALUES ($1,$2,'grievance',$3,$4::uuid,$5,$6,ARRAY['view'],$7,'active',$8,$9,$10,now(),now())`,
-        [authorityId, org, EXTERNAL_MATTER_ID, who.member, representative.userId, representative.orgId, SOURCE, effectiveAt, authorityExpires, who.steward],
+        [authorityId, org, EXTERNAL_MATTER_ID, representedPersonId, representative.userId, representative.orgId, SOURCE, effectiveAt, authorityExpires, who.steward],
       )
       await operator.query(
         `INSERT INTO public.external_matter_access_grants (id,authority_id,organization_id,matter_type,matter_id,user_id,representative_organization_id,
@@ -277,7 +291,7 @@ async function main(): Promise<void> {
         operation: EXTERNAL_READ_QUALIFICATION, qualificationId: randomUUID(), institutionalApprovalId: randomUUID(), organizationId: org,
         representativeUserId: representative.userId, representativeOrganizationId: representative.orgId,
         representedMemberUserId: who.member, issuerUserId: who.steward,
-        authority: { id: authorityId, representedPersonId: who.member, createdBy: who.steward, source: SOURCE, scope: ['view'],
+        authority: { id: authorityId, representedPersonId, createdBy: who.steward, source: SOURCE, scope: ['view'],
           evidenceDocumentId: null, effectiveAt, expiresAt: authorityExpires },
         matter: { type: 'grievance', id: EXTERNAL_MATTER_ID, grantId, grantedBy: who.steward, grantedAt: effectiveAt, expiresAt: grantExpires,
           permissions: { view: true, viewDocuments: false, downloadDocuments: false } },

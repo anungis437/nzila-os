@@ -6,6 +6,7 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import pg from 'pg'
 import postgres from 'postgres'
+import { nativePostgres16Image } from '../../apps/union-eyes/scripts/bootstrap-v2/native-postgres-image'
 const root = path.resolve(__dirname, '../..')
 const base = path.join(root, 'apps/union-eyes/scripts/bootstrap-v2')
 const { inspectCatalog, catalogDigest, verifyCurrentModels } = require(
@@ -19,6 +20,7 @@ const {
   MANAGED_PG16_LOGIN_TARGETS,
 } = require('./lib/ue-managed-pg16-catalog.mjs')
 const { sqlFromGuardedDump } = require('./lib/ue-guarded-postgres-dump.mjs')
+const { qualifyManagedReadAdmission } = require('./lib/ue-managed-read-admission.mjs')
 const hash = (x: string | Buffer) => createHash('sha256').update(x).digest('hex')
 const exportIndex = process.argv.indexOf('--export')
 const requestedExportDir = exportIndex >= 0 ? process.argv[exportIndex + 1] : undefined
@@ -78,8 +80,7 @@ assert.equal(
   referenceReport.catalogDigest,
   'EXPORT_CATALOG_BINDING_MISMATCH',
 )
-const image =
-  'pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337'
+const image = nativePostgres16Image()
 assert.equal(referenceReport.image, image, 'EXPORT_DATABASE_IMAGE_MISMATCH')
 const name = 'ue-managed-role-qualification-' + randomUUID()
 const db = 'ue_v2_clean_managed_role_qualification'
@@ -115,8 +116,6 @@ async function main() {
     '--rm',
     '--pull',
     'never',
-    '--platform',
-    'linux/amd64',
     '--name',
     name,
     '--label',
@@ -335,17 +334,13 @@ async function main() {
       const priorCanonical = process.env.UE_CANONICAL_BOOTSTRAP_V2
       try {
         process.env.UE_CANONICAL_BOOTSTRAP_V2 = '1'
-        const { evaluateCatalogAdmission } = require(
+        const { evaluateCatalogAdmissionSnapshot } = require(
           path.join(root, 'apps/union-eyes/lib/operations/catalog-admission.ts'),
         )
-        const admission = await evaluateCatalogAdmission(
-          async (statement: string) => (await connection.query(statement)).rows,
-        )
-        assert.equal(
-          admission.ok,
-          true,
-          'PACKAGED_CATALOG_ADMISSION:' + JSON.stringify(admission.violations),
-        )
+        // The installed proof includes both backend and transaction identity.
+        // Keep the real credential/initial-role connection and its full snapshot
+        // inside one caller-owned read-only repeatable-read transaction.
+        await qualifyManagedReadAdmission(connection, evaluateCatalogAdmissionSnapshot)
       } finally {
         if (priorCanonical === undefined) delete process.env.UE_CANONICAL_BOOTSTRAP_V2
         else process.env.UE_CANONICAL_BOOTSTRAP_V2 = priorCanonical
@@ -406,6 +401,10 @@ async function main() {
     reusedOrdinaryAuthCredentialRejected: true,
     initialRoleConnectionOptionsPassedBothDrivers: true,
     packagedCatalogAdmissionPassed: true,
+    packagedCatalogAdmissionReadOnlyRepeatableRead: true,
+    admissionTransactionSourceDigest: hash(
+      fs.readFileSync(path.join(__dirname, 'lib/ue-managed-read-admission.mjs')),
+    ),
     qualifierSourceDigest: hash(fs.readFileSync(__filename)),
     profileSourceDigest: hash(
       fs.readFileSync(path.join(__dirname, 'lib/ue-managed-pg16-catalog.mjs')),

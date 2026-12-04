@@ -5,8 +5,8 @@
  *   - Trust (lib/trust/system-metrics.ts): the audit count is the organization's own, read in its context (audit_logs is a tenant table; with no
  *     organization set the runtime role counts nothing), the row-level-security share and the immutability protection are measured from the catalogs
  *     as the runtime role sees them, not asserted.
- *   - Census false positives, proved rather than argued: platform_services (the operations page) and feature_flags (the AI assistant page) are
- *     reference tables with no row-level security; the runtime role reads them with no organization set, so they need no context.
+ *   - The platform service source is absent from canonical installation and is unavailable to every role. Feature flags remain a
+ *     shared reference read. Neither path may infer permission from a tenant's unrelated data.
  *
  * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
  */
@@ -109,6 +109,12 @@ describe.skipIf(!URL)('small page reads on the combined schema, as the real role
       ).rows.map((row: { name: string }) => row.name)
       expect(existing).toEqual(['audit_logs', 'claim_updates', 'grievance_transitions'])
 
+      // A named guard that rejects only a subset must not certify the whole
+      // table. This controlled counterexample fails the former name heuristic.
+      await admin.query(`CREATE FUNCTION partial_history_guard_${tag}() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF false THEN RAISE EXCEPTION 'conditional history protection'; END IF; RETURN OLD; END $$`)
+      await admin.query(`CREATE TRIGGER partial_history_immutable_${tag} BEFORE UPDATE OR DELETE ON claim_updates
+        FOR EACH ROW EXECUTE FUNCTION partial_history_guard_${tag}()`)
       const none = await trust!.getImmutabilityMetrics(ORG_A)
       expect(none).toMatchObject({ status: 'error', verification: false, triggersActive: false, tablesProtected: [], violationAttempts: null })
       expect(none.description).toBe('0 of 3 history tables have enabled triggers that refuse both updates and deletes')
@@ -151,14 +157,13 @@ describe.skipIf(!URL)('small page reads on the combined schema, as the real role
 
   describe('census findings that need no organization', () => {
     it('refuses the platform services read in canonical mode: the table has no current source authority, and no role may read it', async () => {
-      await admin.query(`INSERT INTO platform_services (service_name, status) VALUES ($1, 'healthy'), ($2, 'down') ON CONFLICT (service_name) DO UPDATE SET status = EXCLUDED.status`, [`web-${tag}`, `queue-${tag}`])
+      expect((await admin.query("SELECT to_regclass('public.platform_services') AS relation")).rows[0].relation).toBeNull()
 
       // The operations page shows a thrown read as a failure, never as an empty or healthy service list.
       await expect(platformServices!.loadPlatformServices()).rejects.toMatchObject({ code: 'PLATFORM_SERVICES_UNAVAILABLE' })
       for (const role of [RUNTIME_ROLE, SYSTEM_ROLE]) {
-        const refused = await savepointHarness.context(role, null, null, (tx) => tx.execute(sql`SELECT 1 FROM platform_services`))
-          .then(() => '', (error: { message?: string; cause?: { message?: string } }) => `${error.message} ${error.cause?.message ?? ''}`)
-        expect(refused).toMatch(/permission denied for table platform_services/)
+        await expect(savepointHarness.context(role, null, null, (tx) => tx.execute(sql`SELECT 1 FROM platform_services`)))
+          .rejects.toMatchObject({ cause: { code: '42P01' } })
       }
     })
 

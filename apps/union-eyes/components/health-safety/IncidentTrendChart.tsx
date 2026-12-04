@@ -13,6 +13,7 @@
 "use client";
 
 import * as React from "react";
+import { IncidentScopeNotice } from "./IncidentCaseContext";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle } from "lucide-react";
@@ -60,13 +61,13 @@ function toTrendPoint(value: unknown): TrendData {
   };
 }
 
-async function readTrend(period: string): Promise<TrendData[]> {
-  const response = await fetch(`/api/health-safety/incidents/trends?period=${period}`);
+async function readTrend(period: string, organizationId: string): Promise<TrendData[]> {
+  const response = await fetch(`/api/health-safety/incidents/trends?period=${period}`, { headers: { "x-ue-expected-organization": organizationId } });
   if (!response.ok) throw new Error(await readApiError(response, `The incident trends could not be loaded (status ${response.status}).`));
   // withApi wraps the route's array as { success, data: [...] }.
   const body: unknown = await response.json();
-  if (!isRecord(body) || !Array.isArray(body.data)) throw new ApiShapeError("no list");
-  return body.data.map(toTrendPoint);
+  if (!isRecord(body) || !isRecord(body.data) || body.data.scope !== "current_restricted_case_authority" || !Array.isArray(body.data.points)) throw new ApiShapeError("no scoped list");
+  return body.data.points.map(toTrendPoint);
 }
 
 export function IncidentTrendChart({
@@ -81,7 +82,7 @@ export function IncidentTrendChart({
 
   React.useEffect(() => {
     let current = true;
-    readTrend(period).then(
+    readTrend(period, organizationId).then(
       (data) => {
         if (current) setLoaded({ key, outcome: { kind: "ready", data } });
       },
@@ -93,7 +94,7 @@ export function IncidentTrendChart({
     return () => {
       current = false;
     };
-  }, [key, period]);
+  }, [key, period, organizationId]);
 
   const outcome = loaded?.key === key ? loaded.outcome : null;
 
@@ -123,13 +124,14 @@ export function IncidentTrendChart({
   if (data.length === 0) {
     return (
       <div className="h-[300px] w-full flex items-center justify-center">
-        <p className="text-muted-foreground">No incidents were recorded in this period</p>
+        <p className="text-muted-foreground">No accessible case-linked incidents were recorded in this period</p>
       </div>
     );
   }
 
   return (
     <div className="h-[300px] w-full">
+      <IncidentScopeNotice/>
       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
         {chartType === "line" ? (
           <LineChart data={data} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>

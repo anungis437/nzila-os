@@ -23,12 +23,9 @@ describe.skipIf(!enabled)('automatic assignment concurrency on native PostgreSQL
     if (!raw || !['127.0.0.1','localhost'].includes(new URL(raw).hostname)) throw new Error('A disposable local owner URL is required')
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     owner = new pg.Client({ connectionString: raw }); await owner.connect()
-    const fixture: Db = { exec: text => owner.query(text), query: (text, params) => owner.query(text, params) }
+    const fixture: Db = { exec: text => owner.query(text), query: async <T>(text: string, params?: unknown[]) => ({ rows: (await owner.query(text, params)).rows as T[] }) }
     await installAuthoritySchema(fixture); await seedCast(fixture)
-    await owner.query(`CREATE TABLE public.organization_members(organization_id uuid,user_id text,role text,status text DEFAULT 'active',deleted_at timestamptz);
-      GRANT SELECT ON public.organization_members TO union_eyes_runtime;
-      GRANT UPDATE ON public.claims TO union_eyes_runtime;
-      SELECT ue_create_direct_org_rls_policy('organization_members'); SET ROLE union_eyes_runtime;`)
+    await owner.query('SET ROLE union_eyes_runtime')
     k = kit(fixture)
     await k.adoptDefaultRules(ORG, (domain, operation) => ['case_assignment','supervisory'].includes(domain) && ['issue','revoke'].includes(operation))
     peerA = new pg.Client({ connectionString: raw }); peerB = new pg.Client({ connectionString: raw })
@@ -39,7 +36,7 @@ describe.skipIf(!enabled)('automatic assignment concurrency on native PostgreSQL
     people = [newUuid(), newUuid()].sort(); cases = [newUuid(), newUuid()]
     await k.asAdmin(async () => {
       await owner.query('UPDATE stewards SET active=false')
-      const fixture: Db = { exec: text => owner.query(text), query: (text, params) => owner.query(text, params) }
+      const fixture: Db = { exec: text => owner.query(text), query: async <T>(text: string, params?: unknown[]) => ({ rows: (await owner.query(text, params)).rows as T[] }) }
       for (const id of people) {
         await seedMembership(fixture, id, ORG, 'steward')
         await owner.query("INSERT INTO organization_members(organization_id,user_id,role) VALUES($1,$2,'steward')", [ORG,id])

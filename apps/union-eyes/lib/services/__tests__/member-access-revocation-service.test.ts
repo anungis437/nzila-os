@@ -292,6 +292,34 @@ describe('reactivateMemberAccess — atomic, fail-closed reactivation', () => {
     m.membersUpdateWhere.mockResolvedValue(undefined);
     m.authReturning.mockResolvedValue([{ organizationUserId: 'org-user-1' }]);
     m.localReturning.mockResolvedValue([{ id: 'membership-1' }]);
+    m.caseAccessSelectWhere.mockResolvedValue([]);
+    m.tenantBindingRefused.on = false;
+    m.tenantContexts.length = 0;
+  });
+
+  it('refuses to revive dormant authority: live mandates, delegations or case assignments from before block reinstatement', async () => {
+    m.caseAccessSelectWhere.mockResolvedValue([{}, {}])
+    const { reactivateMemberAccess } = await loadService();
+
+    const result = await reactivateMemberAccess(reactivateBaseInput);
+
+    expect(result).toMatchObject({ success: false, authMembershipReenabled: false, localStatusUpdated: false, dormantAuthority: 2 });
+    expect(result.errors).toEqual(['dormant_authority_requires_disposition: 2']);
+    expect(m.withAuthContext).not.toHaveBeenCalled();
+    expect(m.tenantContexts).toEqual([{ organizationId: reactivateBaseInput.organizationId }]);
+    expect(m.audit).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ action: 'member.access.reactivate', details: expect.objectContaining({ dormantAuthority: 2 }) }), 'failure');
+  });
+
+  it('refuses reinstatement when dormant authority cannot be counted', async () => {
+    m.tenantBindingRefused.on = true;
+    const { reactivateMemberAccess } = await loadService();
+
+    const result = await reactivateMemberAccess(reactivateBaseInput);
+
+    expect(result.success).toBe(false);
+    expect(result.dormantAuthority).toBeNull();
+    expect(result.errors[0]).toMatch(/^dormant_authority_not_measured/);
+    expect(m.withAuthContext).not.toHaveBeenCalled();
   });
 
   it('re-enables authOrganizationUsers and restores local status when both writes succeed in the same transaction', async () => {
@@ -318,13 +346,13 @@ describe('reactivateMemberAccess — atomic, fail-closed reactivation', () => {
     expect(m.revokeAllUserSessions).not.toHaveBeenCalled();
   });
 
-  it('does not touch grievanceCaseAccessAssignments on reactivation — revoked access stays revoked', async () => {
+  it('never restores case access on reactivation — revoked access stays revoked; it is only counted, in the tenant transaction', async () => {
     const { reactivateMemberAccess } = await loadService();
 
     await reactivateMemberAccess(reactivateBaseInput);
 
-    expect(m.caseAccessSelectWhere).not.toHaveBeenCalled();
     expect(m.caseAccessUpdateWhere).not.toHaveBeenCalled();
+    expect(m.tenantContexts).toEqual([{ organizationId: reactivateBaseInput.organizationId }]);
   });
 
   it('the auth-membership write succeeding does NOT grant partial authority when the local write then throws — both flags stay false', async () => {

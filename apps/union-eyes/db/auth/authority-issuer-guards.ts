@@ -1,11 +1,16 @@
 /** Actual issuing authority is independent of possessing or copying an active issuance-rule id. */
 import { ROLE_CAPACITIES } from '../../lib/authority/capacity'
+import { HOLDER_CAPACITIES } from '../../lib/authority/issuance'
+import { PLATFORM_ORGANIZATION_ID, PLATFORM_ORGANIZATION_ROLE_CAPACITIES, PLATFORM_CAPABILITIES } from '../../lib/authority/platform-organization'
 import { ACTIVE_CASE_RESPONDENT_SQL, ACTIVE_RECUSAL_SQL } from '../../lib/authority/common'
 import { INCOMPATIBLE_DUTIES } from '../../lib/authority/policies/finance'
 import type { PhysicalGuardContract } from './physical-guard-catalog'
 
 const quote=(value:string)=>`'${value.replaceAll("'","''")}'`
-const caps=(role:string)=>`CASE lower(${role}) ${Object.entries(ROLE_CAPACITIES).map(([name,values])=>`WHEN ${quote(name)} THEN ARRAY[${values.map(quote).join(',')}]::text[]`).join(' ')} ELSE '{}'::text[] END`
+const roleCaps=(role:string,mapping:Readonly<Record<string,readonly string[]>>)=>`CASE lower(${role}) ${Object.entries(mapping).map(([name,values])=>`WHEN ${quote(name)} THEN ARRAY[${values.map(quote).join(',')}]::text[]`).join(' ')} ELSE '{}'::text[] END`
+// The platform organization's executive/officer appointments confer nothing in a customer organization.
+const caps=(role:string)=>`CASE WHEN NEW.organization_id=${quote(PLATFORM_ORGANIZATION_ID)}::uuid THEN ${roleCaps(role,PLATFORM_ORGANIZATION_ROLE_CAPACITIES)} ELSE ${roleCaps(role,ROLE_CAPACITIES)} END`
+const holderCaps=`CASE dom ${Object.entries(HOLDER_CAPACITIES).map(([domain,values])=>`WHEN ${quote(domain)} THEN ARRAY[${values.map(quote).join(',')}]::text[]`).join(' ')} ELSE '{}'::text[] END`
 const scopeBounds=(alias:string)=>`(${alias}.kind<>'supervisory' OR (
     jsonb_array_length(COALESCE(${alias}.scope->'unitIds','[]'))+jsonb_array_length(COALESCE(${alias}.scope->'territoryIds','[]'))+jsonb_array_length(COALESCE(${alias}.scope->'resourceIds','[]'))>0
     AND NOT(${alias}.powers && ARRAY['read_privileged','disclose_to_member','export_sealed_evidence','close','case:disclose_to_member','case:export_sealed_evidence','case:close'])))
@@ -54,6 +59,8 @@ BEGIN
     IF confers THEN issuer:=NEW.granted_by; END IF;holder:=NEW.principal_user_id;dom:=NEW.kind;req_id:=NEW.approval_request_id;
     IF reactivates AND (NOT public.ue_authority_scope_valid(NEW.scope) OR array_position(NEW.powers,NULL) IS NOT NULL OR EXISTS(SELECT FROM unnest(NEW.powers) power WHERE power='' OR power<>btrim(power))) THEN RAISE EXCEPTION 'INSTRUMENT_INVALID: malformed mandate scope' USING ERRCODE='42501'; END IF;
   ELSE IF confers THEN issuer:=NEW.delegator_user_id; END IF;holder:=NEW.delegate_user_id;dom:='delegation';req_id:=NEW.approval_request_id; END IF;
+  IF (dom='platform_staff') IS DISTINCT FROM (NEW.organization_id=${quote(PLATFORM_ORGANIZATION_ID)}::uuid) THEN
+    RAISE EXCEPTION 'ISSUER_AUTHORITY_REQUIRED: platform scope and authority domain differ' USING ERRCODE='42501'; END IF;
   IF issuer IS NULL OR issuer IS DISTINCT FROM NULLIF(current_setting('app.current_user_id',true),'') OR (issuer=holder AND op<>'revoke')
     THEN RAISE EXCEPTION 'ISSUER_AUTHORITY_REQUIRED: authenticated independent issuer required' USING ERRCODE='42501'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('ue.case-mail.principal:'||person,0))
@@ -79,10 +86,13 @@ BEGIN
   IF r.issuer_mandate_kind IS NOT NULL AND NOT EXISTS(SELECT FROM public.ue_authority_mandates m
     WHERE m.principal_user_id=issuer AND m.kind=r.issuer_mandate_kind AND r.issuer_mandate_power=ANY(m.powers) AND ${liveMandate('m')}) THEN
     RAISE EXCEPTION 'ISSUER_AUTHORITY_REQUIRED: required issuing mandate is not live and accepted' USING ERRCODE='42501'; END IF;
-  holder_allowed:=CASE dom WHEN 'case_assignment' THEN ARRAY['steward','chief_steward','officer'] WHEN 'supervisory' THEN ARRAY['chief_steward','officer','executive']
-    WHEN 'executive_office' THEN ARRAY['executive'] WHEN 'governance_review' THEN ARRAY['member'] WHEN 'financial' THEN ARRAY['financial_officer','executive','trustee','auditor']
-    WHEN 'emergency_access' THEN ARRAY['steward','chief_steward','officer','executive','financial_officer'] WHEN 'delegation' THEN ARRAY['officer','executive'] ELSE '{}'::text[] END;
+  holder_allowed:=${holderCaps};
   IF reactivates AND NOT (holder_caps && holder_allowed) THEN RAISE EXCEPTION 'ISSUER_AUTHORITY_REQUIRED: holder capacity is not eligible' USING ERRCODE='42501'; END IF;
+  IF dom='platform_staff' THEN
+    IF reactivates AND (cardinality(NEW.powers)=0 OR array_position(NEW.powers,NULL) IS NOT NULL
+      OR NOT(NEW.powers<@ARRAY[${PLATFORM_CAPABILITIES.map(quote).join(',')}]::text[])) THEN
+      RAISE EXCEPTION 'ISSUER_AUTHORITY_REQUIRED: platform mandate powers exceed the canonical capability ceiling' USING ERRCODE='42501'; END IF;
+  END IF;
   IF confers AND r.required_independent_approvals>0 THEN
     SELECT count(DISTINCT d.authority_line_user_id) INTO live_votes FROM public.ue_authority_approval_decisions d
       WHERE d.organization_id=NEW.organization_id AND d.approval_request_id=NEW.approval_request_id AND d.decision='approved'

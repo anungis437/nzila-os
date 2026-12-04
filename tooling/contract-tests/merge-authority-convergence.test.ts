@@ -21,6 +21,7 @@ import {
   AUTHORITATIVE_JOB_LIMIT_MS,
   convergeRequiredChecks,
   githubFetch,
+  isRetryableReadError,
   maxReconciliationAttempts,
   republishFrozenHead,
   requiredContextNames,
@@ -742,6 +743,97 @@ describe('phase 2 required-context convergence', () => {
         maxAttempts: 3,
       }),
     ).rejects.toThrow(/\(401\)/)
+  })
+
+  it.each(['UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN'])(
+    'retries only the known %s transport cause inside the existing read budget', (code) => {
+      const transport = Object.assign(new Error('transport unavailable'), { code })
+      expect(isRetryableReadError(new TypeError('fetch failed', { cause: transport }))).toBe(true)
+      expect(isRetryableReadError({ code })).toBe(false)
+    },
+  )
+
+  it('a socket failure discards partial head observations before a successful frozen-head reread', async () => {
+    const clock = fakeClock()
+    const github = createClient({
+      runs: {
+        'ci.yml': [run(180, CURRENT, 'completed', 'success')],
+        'secret-scan.yml': [run(181, CURRENT, 'completed', 'success')],
+      },
+      jobs: (id) => id === 181 ? secretJobs('completed', 'success') : allCiJobs('completed', 'success'),
+    })
+    const readJobs = github.listRunJobs.bind(github)
+    let failures = 1
+    github.listRunJobs = async (id) => {
+      if (id === 180 && failures-- > 0)
+        throw new TypeError('fetch failed', { cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }) })
+      return readJobs(id)
+    }
+    const result = await convergeRequiredChecks({
+      headSha: CURRENT, diffPaths: ALL_APPLICABLE_DIFF, github, now: clock.now,
+      sleep: async (ms) => {
+        expect(github.posted).toEqual([])
+        await clock.sleep(ms)
+      },
+      intervalMs: 1_000, maxDurationMs: 10_000, maxAttempts: 3,
+    })
+    expect(clock.sleeps).toEqual([1_000])
+    expect(result.attempts).toBe(2)
+    expectSixteenTerminal(result.checks, CURRENT)
+    expect(result.checks.every((check) => check.conclusion === 'success')).toBe(true)
+    expect(github.calls.filter((call) => call.op === 'listWorkflowRuns' && call.file === 'secret-scan.yml')).toHaveLength(2)
+    expect(github.calls.some((call) => call.op === 'dispatch')).toBe(false)
+  })
+
+  it('persistent transport failure ends at the existing timeout without manufacturing any context', async () => {
+    const clock = fakeClock()
+    const github = createClient({ runs: {}, jobs: () => [] })
+    let reads = 0
+    github.listWorkflowRuns = async () => {
+      reads += 1
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) })
+    }
+    let failure: unknown
+    try {
+      await convergeRequiredChecks({ headSha: CURRENT, diffPaths: ALL_APPLICABLE_DIFF, github,
+        now: clock.now, sleep: clock.sleep, intervalMs: 1_000, maxDurationMs: 2_000, maxAttempts: 3 })
+    } catch (error) { failure = error }
+    expect(failure).toBeInstanceOf(RequiredContextsTimeoutError)
+    expect((failure as RequiredContextsTimeoutError).missing).toEqual(requiredContextNames())
+    expect(reads).toBe(3)
+    expect(clock.sleeps).toEqual([1_000, 1_000])
+    expect(github.posted).toEqual([])
+    expect(github.calls.some((call) => call.op === 'dispatch')).toBe(false)
+  })
+
+  it.each([
+    new TypeError('unknown type failure'),
+    Object.assign(new Error('cancelled', { cause: Object.assign(new Error('socket'), { code: 'UND_ERR_SOCKET' }) }), { name: 'AbortError' }),
+    Object.assign(new Error('unauthorized', { cause: Object.assign(new Error('socket'), { code: 'UND_ERR_SOCKET' }) }), { status: 401 }),
+    new TypeError('fetch failed', { cause: Object.assign(new Error('forbidden'), { status: 403 }) }),
+    new Error('listing runs failed (403): forbidden', { cause: Object.assign(new Error('socket'), { code: 'UND_ERR_SOCKET' }) }),
+  ])('unknown, abort and authentication errors fail immediately: %s', async (failure) => {
+    const github = createClient({ runs: {}, jobs: () => [] })
+    let reads = 0
+    github.listWorkflowRuns = async () => { reads += 1; throw failure }
+    await expect(convergeRequiredChecks({ headSha: CURRENT, diffPaths: ALL_APPLICABLE_DIFF, github,
+      now: () => 0, sleep: async () => { throw new Error('non-retryable read must not sleep') },
+      intervalMs: 1_000, maxDurationMs: 60_000, maxAttempts: 3 })).rejects.toBe(failure)
+    expect(reads).toBe(1)
+    expect(github.posted).toEqual([])
+    expect(github.calls.some((call) => call.op === 'dispatch')).toBe(false)
+  })
+
+  it('cause inspection is cycle-safe and refuses chains beyond the fixed inspection bound', () => {
+    const cycle = Object.assign(new Error('cycle'), { cause: undefined as Error | undefined })
+    cycle.cause = cycle
+    expect(isRetryableReadError(cycle)).toBe(false)
+    const known = Object.assign(new Error('socket', { cause: cycle }), { code: 'UND_ERR_SOCKET' })
+    cycle.cause = known
+    expect(isRetryableReadError(known)).toBe(true)
+    let deep: Error = Object.assign(new Error('socket'), { code: 'UND_ERR_SOCKET' })
+    for (let depth = 0; depth < 16; depth += 1) deep = new Error('wrapper', { cause: deep })
+    expect(isRetryableReadError(deep)).toBe(false)
   })
 
   it('redteam attack-5: cancelling the pull_request publisher leaves a production re-entry for that SHA', async () => {

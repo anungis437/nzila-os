@@ -17,8 +17,8 @@ export const dataClassificationPolicy = pgTable("data_classification_policy", {
   effectiveDate: timestamp("effective_date", { withTimezone: true }).notNull(),
   expiryDate: timestamp("expiry_date", { withTimezone: true }),
   enforceStrictSeparation: boolean("enforce_strict_separation").notNull().default(true), // No employer access to union data
-  allowBargainingUnitRoster: boolean("allow_bargaining_unit_roster").default(true), // Employer can see who's in bargaining unit
-  allowGreivanceParticipation: boolean("allow_greivance_participation").default(true), // Employer can participate in grievances (the Django column keeps its original spelling)
+  allowBargainingUnitRoster: boolean("allow_bargaining_unit_roster"), // Employer can see who's in bargaining unit
+  allowGreivanceParticipation: boolean("allow_greivance_participation"), // Employer can participate in grievances (the Django column keeps its original spelling)
   blockStrikePlans: boolean("block_strike_plans").notNull().default(true), // Employer never sees strike planning
   blockMembershipLists: boolean("block_membership_lists").notNull().default(true), // Employer can't access full member lists
   blockInternalDiscussions: boolean("block_internal_discussions").notNull().default(true), // Employer excluded from union discussions
@@ -35,7 +35,7 @@ export const dataClassificationRegistry = pgTable("data_classification_registry"
   dataType: text("data_type").notNull(), // "strike_plan", "membership_list", "grievance", "collective_agreement", "wage_data"
   classificationLevel: text("classification_level").notNull(), // "union_only", "shared", "employer_accessible"
   accessibleByEmployer: boolean("accessible_by_employer").notNull().default(false),
-  accessibleByUnion: boolean("accessible_by_union").notNull().default(true),
+  accessibleByUnion: boolean("accessible_by_union").notNull(),
   requiresJustification: boolean("requires_justification").default(false), // Require justification for employer access requests
   dataDescription: text("data_description"),
   legalBasis: text("legal_basis"), // Legal basis for classification (Labour Relations Act section)

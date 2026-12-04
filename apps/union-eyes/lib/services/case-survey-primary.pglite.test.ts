@@ -3,12 +3,10 @@ import {drizzle} from 'drizzle-orm/pglite'
 import type {PGlite} from '@electric-sql/pglite'
 import {afterAll,beforeAll,describe,expect,it,vi} from 'vitest'
 import {caseDomainFixture} from '@/db/__tests__/case-primary-domain-testkit'
-import {compileAuthorityMembershipReaderSql} from '@/lib/authority/store/platform-identity'
 import {resolveCaseSurveyPrimary} from './case-survey-primary'
 let f:Awaited<ReturnType<typeof caseDomainFixture>>
 beforeAll(async()=>{
  vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2','1');f=await caseDomainFixture()
- await f.db.exec(compileAuthorityMembershipReaderSql())
  await f.db.exec('ALTER TABLE public.claims ADD COLUMN assigned_to text')
  await f.seed(()=>f.db.query("UPDATE public.claims SET status='resolved',assigned_to='stale-legacy-person' WHERE claim_id=$1",[f.caseId]))
 },60000)

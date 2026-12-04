@@ -1805,7 +1805,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
               "line": 180,
-              "testTitle": "the decided principal must be the transaction\u2019s authenticated principal (a revoked holder cannot be impersonated by a live one)"
+              "testTitle": "the decided principal must be the transaction’s authenticated principal (a revoked holder cannot be impersonated by a live one)"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
@@ -1820,7 +1820,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
               "line": 351,
-              "testTitle": "a delegation dies with the delegator\u2019s identity under the v2 reader too, but the DELEGATOR\u2019s own session state is irrelevant"
+              "testTitle": "a delegation dies with the delegator’s identity under the v2 reader too, but the DELEGATOR’s own session state is irrelevant"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
@@ -1892,7 +1892,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
               "line": 180,
-              "testTitle": "the decided principal must be the transaction\u2019s authenticated principal (a revoked holder cannot be impersonated by a live one)"
+              "testTitle": "the decided principal must be the transaction’s authenticated principal (a revoked holder cannot be impersonated by a live one)"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
@@ -3066,7 +3066,7 @@
       "id": "C10",
       "action": "Senior representative supervision",
       "state": "CURRENT_STEP_1_CANDIDATE_UNQUALIFIED",
-      "evidenceSummary": "Selected mandate and assignment boundaries have proof; SR01\u2013SR22 are not all certified.",
+      "evidenceSummary": "Selected mandate and assignment boundaries have proof; SR01–SR22 are not all certified.",
       "remaining": "Positive permitted review/escalation/exception/delegation actions for enabled pilot scope.",
       "canonicalAuthority": {
         "identity": "Verified internal principal",
@@ -3480,7 +3480,7 @@
       ],
       "historicalActionObservation": {
         "state": "PARTIAL_STAGED",
-        "evidenceSummary": "Selected mandate and assignment boundaries have proof; SR01\u2013SR22 are not all certified.",
+        "evidenceSummary": "Selected mandate and assignment boundaries have proof; SR01–SR22 are not all certified.",
         "remaining": "Positive permitted review/escalation/exception/delegation actions for enabled pilot scope."
       },
       "currentStep1Qualification": "Source/disposable proof for final integrated bytes remains pending; historical staging observations retain their original application/environment scope.",
@@ -3575,7 +3575,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
               "line": 374,
-              "testTitle": "succession ends the outgoing holder\u2019s office and delegations and installs the successor atomically"
+              "testTitle": "succession ends the outgoing holder’s office and delegations and installs the successor atomically"
             },
             {
               "path": "apps/union-eyes/lib/deadline-engine/__tests__/assignment-sync.test.ts",
@@ -3601,12 +3601,12 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
               "line": 55,
-              "testTitle": "a database bypass is refused: no rule, a draft rule, or another domain\u2019s rule"
+              "testTitle": "a database bypass is refused: no rule, a draft rule, or another domain’s rule"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
               "line": 100,
-              "testTitle": "an activator cannot name approvers who did not approve, nor activate on another rule\u2019s approval"
+              "testTitle": "an activator cannot name approvers who did not approve, nor activate on another rule’s approval"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
@@ -3621,7 +3621,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
               "line": 168,
-              "testTitle": "office installation needs independent approval and the holder\u2019s acceptance"
+              "testTitle": "office installation needs independent approval and the holder’s acceptance"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
@@ -3647,12 +3647,12 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
               "line": 55,
-              "testTitle": "a database bypass is refused: no rule, a draft rule, or another domain\u2019s rule"
+              "testTitle": "a database bypass is refused: no rule, a draft rule, or another domain’s rule"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
               "line": 100,
-              "testTitle": "an activator cannot name approvers who did not approve, nor activate on another rule\u2019s approval"
+              "testTitle": "an activator cannot name approvers who did not approve, nor activate on another rule’s approval"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-lifecycle.pglite.test.ts",
@@ -4520,7 +4520,12 @@
       },
       "currentStep1Qualification": "Source/disposable proof for final integrated bytes remains pending; historical staging observations retain their original application/environment scope.",
       "step1Evidence": null,
-      "apiMethodsSource": "Code inspection of the current candidate: each route file and exported method verified to exist (Step 1 integration)."
+      "apiMethodsSource": "Code inspection of the current candidate: each route file and exported method verified to exist (Step 1 integration).",
+      "documentFamilyRemediation": {
+        "state": "SOURCE_REPAIR_QUALIFICATION_PENDING",
+        "evidence": "docs/union-eyes/staging/evidence/ue-v2-forward-upgrade-20261122/document-family-remediation-20261123.json",
+        "stagingAcceptance": false
+      }
     },
     {
       "id": "C14",
@@ -4804,7 +4809,8 @@
         "canonicalDecisionCoverage.scopeApplicability:UE-INST-ARBITRATION-PRECEDENT-LIBRARY-AUDIENCE-AND-PUBLICATION",
         "canonicalDecisionCoverage.scopeApplicability:UE-INST-AUDIT-HISTORY-READERS",
         "canonicalDecisionCoverage.scopeApplicability:UE-INST-KNOWLEDGE-PUBLICATION",
-        "canonicalDecisionCoverage.scopeApplicability:UE-INST-ORGANIZATION-SHARING-SETTINGS-AUTHORITY"
+        "canonicalDecisionCoverage.scopeApplicability:UE-INST-ORGANIZATION-SHARING-SETTINGS-AUTHORITY",
+        "registryCapabilities:UE-TENANT-EXIT-SELECTED-CASE-EXPORT"
       ],
       "historicalActionObservation": {
         "state": "BROWSER_PDF_IMPLEMENTED_LOCAL_PROOF_STAGING_PENDING",
@@ -4881,7 +4887,7 @@
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
               "line": 125,
-              "testTitle": "allows a linked document under the kernel\u2019s case:process_ocr, and only with a live case relationship"
+              "testTitle": "allows a linked document under the kernel’s case:process_ocr, and only with a live case relationship"
             },
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
@@ -4922,7 +4928,7 @@
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
               "line": 88,
-              "testTitle": "denies a document\u2019s own uploader until the institution adopts a member policy"
+              "testTitle": "denies a document’s own uploader until the institution adopts a member policy"
             },
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
@@ -4947,7 +4953,7 @@
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
               "line": 156,
-              "testTitle": "does not reveal another organization\u2019s document, and refuses a malformed identifier"
+              "testTitle": "does not reveal another organization’s document, and refuses a malformed identifier"
             },
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
@@ -4957,7 +4963,7 @@
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
               "line": 182,
-              "testTitle": "refuses to extract from bytes that are not the version\u2019s recorded content"
+              "testTitle": "refuses to extract from bytes that are not the version’s recorded content"
             }
           ],
           "state": "NOT_EXECUTED_AT_FINAL_INTEGRATED_CANDIDATE",
@@ -4968,7 +4974,7 @@
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
               "line": 156,
-              "testTitle": "does not reveal another organization\u2019s document, and refuses a malformed identifier"
+              "testTitle": "does not reveal another organization’s document, and refuses a malformed identifier"
             },
             {
               "path": "apps/union-eyes/app/api/documents/[id]/ocr/route.canonical.pglite.test.ts",
@@ -5088,7 +5094,12 @@
         "remaining": "Qualify actual extraction, exact document-version binding, resource authority, stale edits, self-review refusal, saved publication/audit outcomes and rendered English/French/mobile behavior on the deployed follow-up."
       },
       "currentStep1Qualification": "Source/disposable proof for final integrated bytes remains pending; historical staging observations retain their original application/environment scope.",
-      "step1Evidence": null
+      "step1Evidence": null,
+      "documentFamilyRemediation": {
+        "state": "SOURCE_REPAIR_QUALIFICATION_PENDING",
+        "evidence": "docs/union-eyes/staging/evidence/ue-v2-forward-upgrade-20261122/document-family-remediation-20261123.json",
+        "stagingAcceptance": false
+      }
     },
     {
       "id": "C16",
@@ -5493,7 +5504,7 @@
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/hub-page.test.tsx",
               "line": 68,
-              "testTitle": "shows the figures the loader returned, read for the caller\u2019s own organization"
+              "testTitle": "shows the figures the loader returned, read for the caller’s own organization"
             },
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/hub-page.test.tsx",
@@ -5518,7 +5529,7 @@
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/list-pages.test.tsx",
               "line": 191,
-              "testTitle": "shows \u2014 for an audience nothing counted and for every delivery counter the row does not record, never 0"
+              "testTitle": "shows — for an audience nothing counted and for every delivery counter the row does not record, never 0"
             },
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/list-pages.test.tsx",
@@ -5574,7 +5585,7 @@
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/list-pages.test.tsx",
               "line": 150,
-              "testTitle": "shows the error and \"\u2014\" in place of the figures when the route refuses"
+              "testTitle": "shows the error and \"—\" in place of the figures when the route refuses"
             }
           ],
           "state": "NOT_EXECUTED_AT_FINAL_INTEGRATED_CANDIDATE",
@@ -5585,7 +5596,7 @@
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/hub-page.test.tsx",
               "line": 68,
-              "testTitle": "shows the figures the loader returned, read for the caller\u2019s own organization"
+              "testTitle": "shows the figures the loader returned, read for the caller’s own organization"
             },
             {
               "path": "apps/union-eyes/app/[locale]/dashboard/communications/__tests__/hub-page.test.tsx",
@@ -5833,7 +5844,7 @@
             {
               "path": "apps/union-eyes/e2e/runtime/07-dashboard-stats-scope.spec.ts",
               "line": 64,
-              "testTitle": "another tenant and a platform identity see none of the primary organization\u2019s cases"
+              "testTitle": "another tenant and a platform identity see none of the primary organization’s cases"
             },
             {
               "path": "apps/union-eyes/e2e/runtime/07-dashboard-stats-scope.spec.ts",
@@ -5859,7 +5870,7 @@
             {
               "path": "apps/union-eyes/e2e/runtime/07-dashboard-stats-scope.spec.ts",
               "line": 64,
-              "testTitle": "another tenant and a platform identity see none of the primary organization\u2019s cases"
+              "testTitle": "another tenant and a platform identity see none of the primary organization’s cases"
             },
             {
               "path": "apps/union-eyes/e2e/runtime/07-dashboard-stats-scope.spec.ts",
@@ -5925,7 +5936,15 @@
         "remaining": "Accurate scoped counts, freshness, authorized drill-down and inaccessible-source states."
       },
       "currentStep1Qualification": "Source/disposable proof for final integrated bytes remains pending; historical staging observations retain their original application/environment scope.",
-      "step1Evidence": null
+      "step1Evidence": null,
+      "acceptedDrilldownScope": {
+        "requirement": "Truthful scoped aggregates and authorized drill-down where exposed",
+        "employerDrilldownExposed": false,
+        "newEmployerPageRequired": false,
+        "canonicalSource": "UE_V2_BASE_PRODUCT_SCOPE_RECONCILIATION.json historicalPilotScope.included[8]",
+        "sourceControl": "apps/union-eyes/app/[locale]/dashboard/leadership/page.test.tsx",
+        "independentMetricReadback": "PENDING_CURRENT_SOURCE_EXECUTION"
+      }
     },
     {
       "id": "C19",
@@ -6648,7 +6667,9 @@
         "commercialCommitmentMatrix.rows:PC08",
         "commercialCommitmentMatrix.rows:PC14",
         "commercialCommitmentMatrix.rows:PC16",
-        "canonicalDecisionCoverage.scopeApplicability:UE-INST-MEMBER-LOCATION-PROCESSING"
+        "canonicalDecisionCoverage.scopeApplicability:UE-INST-MEMBER-LOCATION-PROCESSING",
+        "registryCapabilities:UE-INSTITUTION-EXIT-METADATA-PROTOCOL",
+        "registryCapabilities:UE-TENANT-EXIT-SELECTED-CASE-EXPORT"
       ],
       "historicalActionObservation": {
         "state": "ACTUAL_SOURCE41_ACCOUNT_PROFILE_PASS_NEW_CANDIDATE_REQUALIFICATION_PENDING",
@@ -7091,7 +7112,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
               "line": 180,
-              "testTitle": "the decided principal must be the transaction\u2019s authenticated principal (a revoked holder cannot be impersonated by a live one)"
+              "testTitle": "the decided principal must be the transaction’s authenticated principal (a revoked holder cannot be impersonated by a live one)"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
@@ -7106,7 +7127,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
               "line": 351,
-              "testTitle": "a delegation dies with the delegator\u2019s identity under the v2 reader too, but the DELEGATOR\u2019s own session state is irrelevant"
+              "testTitle": "a delegation dies with the delegator’s identity under the v2 reader too, but the DELEGATOR’s own session state is irrelevant"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
@@ -7143,7 +7164,7 @@
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
               "line": 180,
-              "testTitle": "the decided principal must be the transaction\u2019s authenticated principal (a revoked holder cannot be impersonated by a live one)"
+              "testTitle": "the decided principal must be the transaction’s authenticated principal (a revoked holder cannot be impersonated by a live one)"
             },
             {
               "path": "apps/union-eyes/db/__tests__/authority-kernel-revocation.pglite.test.ts",
@@ -7633,7 +7654,9 @@
         "canonicalDecisionCoverage.scopeApplicability:DEC-PD-0C2-06",
         "canonicalDecisionCoverage.scopeApplicability:DEC-PD-0C2-10",
         "canonicalDecisionCoverage.scopeApplicability:PDR-0C2-REPRESENTATIVE-V1",
-        "canonicalDecisionCoverage.scopeApplicability:PDR-0C2-STEWARD-V1"
+        "canonicalDecisionCoverage.scopeApplicability:PDR-0C2-STEWARD-V1",
+        "registryCapabilities:UE-INSTITUTION-EXIT-METADATA-PROTOCOL",
+        "registryCapabilities:UE-TENANT-EXIT-SELECTED-CASE-EXPORT"
       ],
       "historicalActionObservation": {
         "state": "PARTIAL_STAGED_AND_LOCAL",
@@ -7643,7 +7666,12 @@
       "currentStep1Qualification": "Source/disposable proof for final integrated bytes remains pending; historical staging observations retain their original application/environment scope.",
       "step1Evidence": null,
       "apiMethodsSource": "Code inspection of the current candidate: each route file and exported method verified to exist (Step 1 integration).",
-      "apiMethodsNote": "Cross-cutting failure, concurrency and recovery coverage across the other actions; it has no route of its own."
+      "apiMethodsNote": "Cross-cutting failure, concurrency and recovery coverage across the other actions; it has no route of its own.",
+      "documentFamilyRemediation": {
+        "state": "SOURCE_REPAIR_QUALIFICATION_PENDING",
+        "evidence": "docs/union-eyes/staging/evidence/ue-v2-forward-upgrade-20261122/document-family-remediation-20261123.json",
+        "stagingAcceptance": false
+      }
     }
   ],
   "operations": [
@@ -9699,7 +9727,8 @@
         "stakeholderLifecycle.stages:L14",
         "stakeholderLifecycle.stages:L16",
         "commercialCommitmentMatrix.rows:PC06",
-        "commercialCommitmentMatrix.rows:PC17"
+        "commercialCommitmentMatrix.rows:PC17",
+        "registryCapabilities:UE-INSTITUTION-EXIT-METADATA-PROTOCOL"
       ],
       "qualificationContract": {
         "productRequirement": "Registry and status consistency",
@@ -10129,7 +10158,7 @@
     "scopeInput": "docs/union-eyes/staging/UE_V2_BASE_PRODUCT_SCOPE_RECONCILIATION.json",
     "semanticReview": "docs/union-eyes/staging/UE_V2_BASE_PRODUCT_SCOPE_SEMANTIC_REVIEW_20261117.json",
     "executionBoundary": {
-      "currentMandate": "2026-11-17 owner execution mandate, sections1\u20132,5\u201310: engineering remediation and qualification within Step1; no staging/production promotion, no Step2 and no live data mutation.",
+      "currentMandate": "2026-11-17 owner execution mandate, sections1–2,5–10: engineering remediation and qualification within Step1; no staging/production promotion, no Step2 and no live data mutation.",
       "precedence": "The older scopeFreeze sentence that postponed technical completeness is superseded by the same scope branch semantic review step1ExecutionContinuation and the current explicit execution mandate. Historical owner decisions and adoption states remain unchanged.",
       "step1": [
         "Source discovery and permanent remediation",
@@ -10147,7 +10176,7 @@
     },
     "inventoryCounts": {
       "historicalCapabilities": 111,
-      "registryCapabilities": 143,
+      "registryCapabilities": 145,
       "historicalPersonaIdentifiers": 182,
       "reconstructedPersonaContracts": 177,
       "baseFamilies": 37,
@@ -11064,7 +11093,7 @@
     ],
     "requiredRequirementDenominators": {
       "historicalCapabilities": 69,
-      "registryCapabilities": 57,
+      "registryCapabilities": 59,
       "historicalPersonaIdentifiers": 103,
       "reconstructedPersonaContracts": 119,
       "authorityActionIndex": 20,
@@ -11072,26 +11101,38 @@
     },
     "orphanRequiredRequirements": [],
     "allRequiredScopeNodeDenominators": {
-      "authorityActionIndex": 20,
       "baseFamilies": 35,
-      "canonicalDecisionCoverage.scopeApplicability": 74,
-      "commercialCommitmentMatrix.rows": 15,
       "historicalCapabilities": 69,
+      "registryCapabilities": 59,
       "historicalPersonaIdentifiers": 103,
-      "historicalPilotScope.excluded": 1,
-      "historicalPilotScope.included": 13,
-      "historicalStoryIndex": 62,
-      "operatingModelScope.crossCuttingVariants": 6,
-      "operatingModelScope.presets": 4,
       "reconstructedPersonaContracts": 119,
-      "registryCapabilities": 57,
+      "historicalPilotScope.included": 13,
+      "historicalPilotScope.excluded": 1,
+      "historicalStoryIndex": 62,
+      "authorityActionIndex": 20,
       "stakeholderCensus.roleValues": 34,
       "stakeholderCensus.stakeholderFamilies": 26,
-      "stakeholderLifecycle.stages": 16
+      "operatingModelScope.presets": 4,
+      "operatingModelScope.crossCuttingVariants": 6,
+      "stakeholderLifecycle.stages": 16,
+      "commercialCommitmentMatrix.rows": 15,
+      "canonicalDecisionCoverage.scopeApplicability": 74
     },
-    "allRequiredScopeNodes": 654,
+    "allRequiredScopeNodes": 656,
     "orphanRequiredScopeNodes": [],
-    "scopeJoinInterpretation": "Every REQUIRED scope node (including nested pilot, role, stakeholder, protocol variant, lifecycle and commercial crosscut) joins to existing C/O productRequirementIds and source/test candidates. Joins do not claim execution, institutional adoption, live acceptance or positive implementation completion."
+    "scopeJoinInterpretation": "Every REQUIRED scope node (including nested pilot, role, stakeholder, protocol variant, lifecycle and commercial crosscut) joins to existing C/O productRequirementIds and source/test candidates. Joins do not claim execution, institutional adoption, live acceptance or positive implementation completion.",
+    "introducedScopeNodesAfter654": {
+      "baselineRequiredScopeNodes": 654,
+      "registryIds": [
+        "UE-INSTITUTION-EXIT-METADATA-PROTOCOL",
+        "UE-TENANT-EXIT-SELECTED-CASE-EXPORT"
+      ],
+      "newRequiredScopeNodeCount": 656,
+      "existingBaseActionCount": 37,
+      "enterpriseRequirementCountUnchanged": 135,
+      "qualificationInferred": false,
+      "institutionalAuthorityGranted": false
+    }
   },
   "step1EngineeringContinuation": {
     "status": "IN_PROGRESS",
@@ -11664,7 +11705,7 @@
     },
     "latestOwnerStagingExecutionDirection": {
       "recordedDate": "2026-11-22",
-      "instruction": "Keep going from Claude\u2019s merged work. Fix staging startup without deleting live data, finish the persona and base-release checks, and reconcile the release ledger. Keep finance out of scope and do not deploy to production.",
+      "instruction": "Keep going from Claude’s merged work. Fix staging startup without deleting live data, finish the persona and base-release checks, and reconcile the release ledger. Keep finance out of scope and do not deploy to production.",
       "scope": "Qualified staging engineering, real controlled persona/base checks and ledger reconciliation under CHG-2026-0114. Prior Step2 holds do not create a staging engineering prohibition; customer/institutional adoption and production remain held.",
       "liveDataResetAuthorized": false,
       "productionAuthorized": false
@@ -12189,7 +12230,7 @@
           },
           "latestOwnerStagingExecutionDirection": {
             "recordedDate": "2026-11-22",
-            "instruction": "Keep going from Claude\u2019s merged work. Fix staging startup without deleting live data, finish the persona and base-release checks, and reconcile the release ledger. Keep finance out of scope and do not deploy to production.",
+            "instruction": "Keep going from Claude’s merged work. Fix staging startup without deleting live data, finish the persona and base-release checks, and reconcile the release ledger. Keep finance out of scope and do not deploy to production.",
             "scope": "Qualified staging engineering, real controlled persona/base checks and ledger reconciliation under CHG-2026-0114. Prior Step2 holds do not create a staging engineering prohibition; customer/institutional adoption and production remain held.",
             "liveDataResetAuthorized": false,
             "productionAuthorized": false
@@ -12479,5 +12520,17 @@
     "evidence": "evidence/ue-v2-forward-upgrade-20261122/operator-binding-6a60c95c.json"
   },
   "latestObservedCandidateDeltaScope": "ENGINEERING_AND_NORMAL_APPLICATION_ADMISSION_ONLY_CURRENT_SOURCE_RUNTIME_PENDING",
-  "scopedStagingDecisionSourceSha": "241006d302c14567e541d619675fbead3ec3f258"
+  "scopedStagingDecisionSourceSha": "241006d302c14567e541d619675fbead3ec3f258",
+  "currentDocumentFamilyRemediation": {
+    "state": "SOURCE_REPAIR_QUALIFICATION_PENDING",
+    "evidence": "docs/union-eyes/staging/evidence/ue-v2-forward-upgrade-20261122/document-family-remediation-20261123.json",
+    "candidateSourceSha": null,
+    "priorQualifiedApplicationSourceSha": "e508c801f5e1f929dfaff2c33b55862f57785485",
+    "priorBindingPullRequest": 1308,
+    "priorBindingDisposition": "DRAFT_HELD_FOR_CONFIRMED_DOCUMENT_FAMILY",
+    "actualStagingAcceptance": false,
+    "nativeSecondIncrementProof": "PENDING_CLEAN_CURRENT_EXPORT",
+    "originalStagingUpgradeRunId": 45238707739,
+    "originalDatabaseReceiptRelabeled": false
+  }
 }

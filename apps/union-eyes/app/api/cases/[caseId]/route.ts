@@ -1,3 +1,4 @@
+import { claimFormalContinuationSql } from '@/lib/cases/formal-continuation'
 import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 /**
  * Case detail route — GET returns case with member contact info.
@@ -6,12 +7,14 @@ import { CASE_HANDLER_ROLES } from '@/lib/cases/case-role-access';
 import { withApi } from '@/lib/api/with-api';
 import { ApiError } from '@/lib/api/errors';
 import { sql } from 'drizzle-orm';
-import { claims } from '@/db/schema';
+import { claims, claimPriorityEnum } from '@/db/schema/claims-schema';
 import { and, eq } from 'drizzle-orm';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { getCaseActor, findReadableCase, redactCaseRow } from '@/lib/cases/case-authorization';
 import { claimIdentitySelect } from '@/lib/cases/claim-identity';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { z } from 'zod';
+import { loadProcedureParentIn } from '@/lib/procedural-rules/case-source';
 
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +66,7 @@ export const GET = withApi(
              c.legal_costs       AS "legalCosts",
              c.court_costs       AS "courtCosts",
              c.resolution_outcome AS "resolutionOutcome",
+             ${claimFormalContinuationSql()},
              c.resolved_at       AS "resolvedAt",
              c.progress,
              ${claimIdentitySelect(actor, true)}
@@ -77,17 +81,19 @@ export const GET = withApi(
     });
     if (!found?.row) throw ApiError.notFound('Case not found');
     // The member sees the case they filed, not the handlers' internal assessment of it.
-    return redactCaseRow(found.row, found.visibility);
+    return redactCaseRow(found.row, found.visibility, actor.userId);
   },
 );
 
-// Allowed fields for PATCH — status transitions are enforced separately via FSM.
-const ALLOWED_PATCH_FIELDS: Record<string, keyof typeof claims.$inferInsert> = {
-  priority: 'priority',
-  description: 'description',
-  desiredOutcome: 'desiredOutcome',
-  location: 'location',
-};
+// The canonical handler is also exported by the legacy /claims/[id] alias. Unknown
+// fields must be refused together with the entire payload, never silently discarded.
+const caseFieldPatch = z.object({
+  priority: z.enum(claimPriorityEnum.enumValues).optional(),
+  description: z.string().trim().min(1).max(50_000).optional(),
+  desiredOutcome: z.string().trim().min(1).max(10_000).optional(),
+  location: z.string().trim().min(1).max(1_000).optional(),
+}).strict().refine((value) => Object.keys(value).length > 0, 'At least one case field is required');
+const publicCaseId = z.string().uuid();
 
 export const PATCH = withApi(
   {
@@ -99,32 +105,19 @@ export const PATCH = withApi(
     },
   },
   async ({ body: parsedBody, params }) => {
-    const id = params.caseId;
-    const body = (parsedBody ?? {}) as Record<string, unknown>;
-
+    // Both route parameter names are server-owned, and identify only the public claim UUID.
+    const id = publicCaseId.safeParse(params.caseId ?? params.id);
+    if (!id.success) throw ApiError.badRequest('A public case UUID is required');
+    const fields = caseFieldPatch.safeParse(parsedBody);
+    if (!fields.success) throw ApiError.badRequest('Only priority, description, desiredOutcome and location may be changed here');
     const actor = await getCaseActor();
-    // Assignment and status updates must use the audited, validated endpoints.
-    // The workbench already uses those endpoints; generic PATCH cannot bypass them.
-    if ('assignedTo' in body || 'status' in body) {
-      throw ApiError.badRequest('Use the case assignment or transition endpoint for this change');
-    }
-
-    // Build update object from allowed fields only
-    const updates: Record<string, unknown> = {};
-    for (const [key, col] of Object.entries(ALLOWED_PATCH_FIELDS)) {
-      if (key in body && body[key] !== undefined) {
-        updates[col] = body[key];
-      }
-    }
-    if (Object.keys(updates).length === 0) {
-      throw ApiError.badRequest('No valid fields to update');
-    }
-    // Always bump updatedAt
-    updates.updatedAt = new Date();
+    const updates = { ...fields.data, updatedAt: new Date() };
 
     const claimId = await withRLSContext(async (tx) => {
-      const claim = await findReadableCase(tx, actor, id, true, 'case:transition');
+      const claim = await findReadableCase(tx, actor, id.data, true, 'case:transition');
       if (!claim) throw ApiError.notFound('Case');
+      const parent = await loadProcedureParentIn(tx, actor.organizationId, claim.claimId, 'claim', true);
+      if (parent.governedFormalMirror) throw ApiError.conflict('This primary phase continues in a formal grievance and is retained as recorded.');
       await tx.update(claims).set(updates).where(and(eq(claims.claimId, claim.claimId), eq(claims.organizationId, actor.organizationId)));
       await persistAtomicAudit(tx, {
         organizationId: actor.organizationId,

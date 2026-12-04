@@ -69,7 +69,7 @@ class ArbitrationPrecedents(BaseModel):
     redacted_document_url = models.CharField(max_length=500, null=True, blank=True)
     redacted_document_path = models.CharField(max_length=500, null=True, blank=True)
     has_redacted_version = models.BooleanField(default=False, null=True, blank=True)
-    sharing_level = models.CharField(max_length=50, default='federation')
+    sharing_level = models.CharField(max_length=50)
     shared_with_org_ids = ArrayField(models.UUIDField(), null=True, blank=True)
     sector = models.CharField(max_length=100, null=True, blank=True)
     province = models.CharField(max_length=2, null=True, blank=True)

@@ -1,47 +1,28 @@
-/**
- * db:restore-drill — Execute and evidence a database restore/rollback drill.
- *
- * This script exercises the actual restore path documented in the DR plan:
- *   1. Enumerate available backup sources (PITR window, pg_dump snapshots)
- *   2. Test pg_dump snapshot integrity (parse headers, validate checksum)
- *   3. Attempt restore to a scratch database (--execute mode)
- *   4. Run post-restore health checks (table count, migration state, data spot-check)
- *   5. Capture timing metrics (RTO validation)
- *   6. Write drill evidence to reports/db/restore-drill-YYYY-MM.json
- *
- * Modes:
- *   --dry-run     List backup sources and validate structure (no actual restore)
- *   --execute     Perform actual pg_restore to scratch DB and measure timing
- *   --evidence    Generate evidence record only (for CI without DB access)
- *
- * Usage:
- *   pnpm exec tsx scripts/db/restore-drill.ts                        # dry-run (default)
- *   pnpm exec tsx scripts/db/restore-drill.ts --execute              # full drill
- *   pnpm exec tsx scripts/db/restore-drill.ts --execute --scratch-db nzila_drill
- *   pnpm exec tsx scripts/db/restore-drill.ts --evidence             # evidence-only (CI)
- *
- * Evidence output:
- *   reports/db/restore-drill-YYYY-MM.json         (structured drill record)
- *
- * Exit codes:
- *   0 = drill completed successfully
- *   1 = drill failed — DR gap detected
+/** Recovery source preflight or an explicitly requested migration rehearsal.
+ * --evidence records source/document checks without database/child validation.
+ * --rehearse-migrations runs legacy SQL only on a NEW local disposable database.
+ * --execute is refused: SQL replay never restores backed-up application data.
+ * No mode here measures service RTO/RPO or closes recovery maturity.
  */
 
-import * as child_process from 'node:child_process'
+import { createRequire } from 'node:module'
+import { runRestoreCommand as exec, restoreCommandAvailable as commandAvailable } from './restore-command'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as crypto from 'node:crypto'
+import { assertDisposableRestoreTarget } from '../../tooling/scripts/restore-union-eyes-snapshot.mjs'
 
 const ROOT = path.resolve(__dirname, '..', '..')
-const REPORTS_DIR = path.join(ROOT, 'reports', 'db')
+const REPORTS_DIR = path.resolve(parseArg('--output-dir') ?? path.join(ROOT, 'reports', 'db'))
 const DOCTOR_BASELINE_PATH = path.join(ROOT, 'ops', 'db', 'baselines', 'db-doctor-baseline.json')
-const MIGRATION_SAFETY_BASELINE_PATH = path.join(ROOT, 'ops', 'db', 'baselines', 'migration-safety-baseline.json')
-const MIGRATION_DIRS = [
-  'migrations',
-  'migrations/platform',
-  'apps/union-eyes/db/migrations',
-]
+const MIGRATION_SAFETY_BASELINE_PATH = path.join(
+  ROOT,
+  'ops',
+  'db',
+  'baselines',
+  'migration-safety-baseline.json',
+)
+const MIGRATION_DIRS = ['migrations', 'migrations/platform', 'apps/union-eyes/db/migrations']
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -56,6 +37,7 @@ interface BackupSource {
   type: 'pitr' | 'pg_dump' | 'blob_snapshot'
   location: string
   exists: boolean
+  verification: 'UNVERIFIED' | 'LOCAL_FILE_PRESENT' | 'METADATA_REFERENCE_ONLY'
   sizeMB?: number
   lastModified?: string
   checksum?: string
@@ -64,13 +46,17 @@ interface BackupSource {
 interface DrillEvidence {
   drillId: string
   timestamp: string
-  mode: 'dry-run' | 'execute' | 'evidence'
+  mode: 'dry-run' | 'migration-rehearsal' | 'evidence'
+  evidenceClass: 'SOURCE_PREFLIGHT' | 'MIGRATION_REHEARSAL' | 'DOCUMENTATION_ONLY'
+  restoreExecuted: false
+  rpoActual: null
   environment: string
   backupSources: BackupSource[]
   checks: DrillCheck[]
   timing: {
     totalDurationMs: number
-    restoreDurationMs: number | null
+    restoreDurationMs: null
+    migrationRehearsalDurationMs: number | null
     healthCheckDurationMs: number
   }
   overallStatus: 'pass' | 'fail'
@@ -102,35 +88,11 @@ function hasFlag(name: string): boolean {
   return process.argv.includes(name)
 }
 
-function commandAvailable(cmd: string): boolean {
-  const resolver = process.platform === 'win32' ? 'where' : 'which'
-  try {
-    child_process.execSync(`${resolver} ${cmd}`, { stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
-}
-
 function quoteIdentifier(value: string): string {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value)) {
     throw new Error(`Invalid identifier: ${value}`)
   }
   return `"${value}"`
-}
-
-function exec(
-  cmd: string,
-  timeout = 30_000,
-  env: NodeJS.ProcessEnv = process.env,
-): { stdout: string; ok: boolean; durationMs: number } {
-  const start = Date.now()
-  try {
-    const stdout = child_process.execSync(cmd, { encoding: 'utf8', timeout, env }).trim()
-    return { stdout, ok: true, durationMs: Date.now() - start }
-  } catch {
-    return { stdout: '', ok: false, durationMs: Date.now() - start }
-  }
 }
 
 function hashFile(filePath: string): string {
@@ -153,10 +115,18 @@ function countMigrations(): number {
 
 // ── Mode Detection ────────────────────────────────────────────────────────────
 
-const executeMode = hasFlag('--execute')
+if (hasFlag('--execute')) {
+  console.error(
+    'This legacy command replays migrations; it cannot execute or attest a backup restore. Use --rehearse-migrations for a new local disposable migration rehearsal. Actual restore requires the existing qualified snapshot restore and verification tools.',
+  )
+  process.exit(2)
+}
+const executeMode = hasFlag('--rehearse-migrations')
 const evidenceOnly = hasFlag('--evidence')
-const mode = executeMode ? 'execute' : evidenceOnly ? 'evidence' : 'dry-run'
-const scratchDb = parseArg('--scratch-db') ?? 'nzila_drill'
+const mode = executeMode ? 'migration-rehearsal' : evidenceOnly ? 'evidence' : 'dry-run'
+const scratchDb =
+  parseArg('--scratch-db') ??
+  `ue_migration_rehearsal_${process.pid}_${crypto.randomBytes(4).toString('hex')}`
 const dbConfig: DbConfig = {
   host: parseArg('--db-host') ?? process.env.DR_DB_HOST ?? 'localhost',
   port: Number.parseInt(parseArg('--db-port') ?? process.env.DR_DB_PORT ?? '5433', 10),
@@ -167,8 +137,27 @@ const dbConfig: DbConfig = {
 const readyUrl = parseArg('--ready-url') ?? process.env.DR_READY_URL
 const dbEnv = dbConfig.password ? { ...process.env, PGPASSWORD: dbConfig.password } : process.env
 
-function psql(database: string, command: string): string {
-  return `psql -h ${dbConfig.host} -p ${dbConfig.port} -U ${dbConfig.user} -d ${database} ${command}`
+function psql(database: string, args: string[]): [string, ...string[]] {
+  return [
+    'psql',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-h',
+    dbConfig.host,
+    '-p',
+    String(dbConfig.port),
+    '-U',
+    dbConfig.user,
+    '-d',
+    database,
+    ...args,
+  ]
+}
+
+if (executeMode) {
+  if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(dbConfig.host))
+    throw new Error('Migration rehearsal requires a local disposable server')
+  assertDisposableRestoreTarget(scratchDb, process.env)
 }
 
 // ── Checks ────────────────────────────────────────────────────────────────────
@@ -176,9 +165,9 @@ function psql(database: string, command: string): string {
 const checks: DrillCheck[] = []
 const backupSources: BackupSource[] = []
 const drillStart = Date.now()
-let restoreDurationMs: number | null = null
+let migrationRehearsalDurationMs: number | null = null
 
-console.log(`\n── Database Restore Drill ──────────────────────────────`)
+console.log(`\n── Recovery Source Preflight / Migration Rehearsal ──────`)
 console.log(`  Mode: ${mode}`)
 if (executeMode) console.log(`  Scratch DB: ${scratchDb}`)
 console.log('')
@@ -191,18 +180,18 @@ function checkBackupSources(): void {
   backupSources.push({
     type: 'pitr',
     location: 'Azure PostgreSQL Flexible Server — Point-in-Time Recovery',
-    exists: true, // Always available if the server is running
+    verification: 'UNVERIFIED',
+    exists: false, // Availability is unverified until queried; never assume a provider backup exists.
     lastModified: 'continuous',
   })
 
   // Local pg_dump snapshots
-  const backupDirs = [
-    path.join(ROOT, 'ops', 'backups'),
-    path.join(ROOT, 'reports', 'db'),
-  ]
+  const backupDirs = [path.join(ROOT, 'ops', 'backups'), path.join(ROOT, 'reports', 'db')]
   for (const dir of backupDirs) {
     if (!fs.existsSync(dir)) continue
-    const dumps = fs.readdirSync(dir).filter((f) => f.endsWith('.sql') || f.endsWith('.dump') || f.endsWith('.sql.gz'))
+    const dumps = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.sql') || f.endsWith('.dump') || f.endsWith('.sql.gz'))
     for (const dump of dumps) {
       const full = path.join(dir, dump)
       const stat = fs.statSync(full)
@@ -210,7 +199,8 @@ function checkBackupSources(): void {
         type: 'pg_dump',
         location: path.relative(ROOT, full),
         exists: true,
-        sizeMB: Math.round(stat.size / 1024 / 1024 * 100) / 100,
+        verification: 'LOCAL_FILE_PRESENT',
+        sizeMB: Math.round((stat.size / 1024 / 1024) * 100) / 100,
         lastModified: stat.mtime.toISOString(),
         checksum: hashFile(full),
       })
@@ -221,14 +211,17 @@ function checkBackupSources(): void {
   const blobRef = path.join(ROOT, 'ops', 'evidence', 'blob-backup-manifest.json')
   backupSources.push({
     type: 'blob_snapshot',
-    location: 'nzilacanadastore/backups (Azure Blob)',
+    location: 'Blob backup manifest reference (storage and restore not verified)',
+    verification: 'METADATA_REFERENCE_ONLY',
     exists: fs.existsSync(blobRef),
   })
 
   checks.push({
     check: 'backup-sources',
-    status: backupSources.length >= 1 ? 'pass' : 'fail',
-    message: `Found ${backupSources.length} backup source(s): ${backupSources.filter((b) => b.exists).length} available`,
+    status: backupSources.some((source) => source.type === 'pg_dump' && source.exists)
+      ? 'pass'
+      : 'skip',
+    message: `Catalogued ${backupSources.length} source references; local files present: ${backupSources.filter((source) => source.type === 'pg_dump' && source.exists).length}. Provider availability and restore usability are unverified.`,
   })
 }
 
@@ -240,14 +233,18 @@ function checkMigrationIntegrity(): void {
     checks.push({ check: 'migration-files', status: 'fail', message: 'No migration files found' })
     return
   }
-  checks.push({ check: 'migration-files', status: 'pass', message: `${count} migration files across ${MIGRATION_DIRS.length} directories` })
+  checks.push({
+    check: 'migration-files',
+    status: 'pass',
+    message: `${count} migration files across ${MIGRATION_DIRS.length} directories`,
+  })
 }
 
 // Check 3: pg_isready / DB connectivity
 function checkDbConnectivity(): void {
   console.log('  Checking database connectivity...')
   const { ok, durationMs } = exec(
-    `pg_isready -h ${dbConfig.host} -p ${dbConfig.port} -U ${dbConfig.user} 2>&1`,
+    ['pg_isready', '-h', dbConfig.host, '-p', String(dbConfig.port), '-U', dbConfig.user],
     30_000,
     dbEnv,
   )
@@ -261,18 +258,22 @@ function checkDbConnectivity(): void {
   })
 }
 
-// Check 4: Scratch DB restore (execute mode only)
+// Check 4: Migration rehearsal only; this never reads a backup archive.
 function checkRestore(): void {
   if (!executeMode) {
-    checks.push({ check: 'restore-execute', status: 'skip', message: `Skipped — use --execute for live restore drill` })
+    checks.push({
+      check: 'migration-rehearsal',
+      status: 'skip',
+      message: `No migration rehearsal requested; no backup restore is performed by this command`,
+    })
     return
   }
 
   if (!commandAvailable('psql')) {
     checks.push({
-      check: 'restore-execute',
+      check: 'migration-rehearsal',
       status: 'fail',
-      message: 'psql command not found in PATH; cannot execute live restore drill',
+      message: 'psql command not found in PATH; cannot execute migration rehearsal',
     })
     return
   }
@@ -280,88 +281,118 @@ function checkRestore(): void {
   const safeScratchDb = quoteIdentifier(scratchDb)
   console.log(`  Creating scratch database ${scratchDb} on ${dbConfig.host}:${dbConfig.port}...`)
 
-  exec(psql(dbConfig.adminDatabase, `-c "DROP DATABASE IF EXISTS ${safeScratchDb};"`), 30_000, dbEnv)
   const { ok: createOk } = exec(
-    psql(dbConfig.adminDatabase, `-c "CREATE DATABASE ${safeScratchDb};"`),
+    psql(dbConfig.adminDatabase, ['-c', `CREATE DATABASE ${safeScratchDb}`]),
     30_000,
     dbEnv,
   )
   if (!createOk) {
     checks.push({
-      check: 'restore-execute',
+      check: 'migration-rehearsal',
       status: 'fail',
       message: `Failed to create scratch database ${scratchDb}`,
     })
     return
   }
 
-  // Run migrations against scratch DB
-  console.log(`  Running migrations on scratch DB...`)
-  const restoreStart = Date.now()
-  const migrationFiles = MIGRATION_DIRS.flatMap((dir) => {
-    const absDir = path.join(ROOT, dir)
-    if (!fs.existsSync(absDir)) return []
-    return fs.readdirSync(absDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort()
-      .map((f) => path.join(absDir, f))
-  })
-  if (migrationFiles.length > 0) {
-    let failedCount = 0
-    for (const migrationFile of migrationFiles) {
-      const { ok } = exec(psql(scratchDb, `-f "${migrationFile}"`), 60_000, dbEnv)
-      if (!ok) failedCount++
+  // Only a database successfully created by this run may be cleaned up.
+  try {
+    // Run migrations against scratch DB
+    console.log(`  Running migrations on scratch DB...`)
+    const rehearsalStart = Date.now()
+    const migrationFiles = MIGRATION_DIRS.flatMap((dir) => {
+      const absDir = path.join(ROOT, dir)
+      if (!fs.existsSync(absDir)) return []
+      return fs
+        .readdirSync(absDir)
+        .filter((f) => f.endsWith('.sql'))
+        .sort()
+        .map((f) => path.join(absDir, f))
+    })
+    if (migrationFiles.length > 0) {
+      let failedCount = 0
+      for (const migrationFile of migrationFiles) {
+        const { ok } = exec(psql(scratchDb, ['-f', migrationFile]), 60_000, dbEnv)
+        if (!ok) {
+          failedCount++
+          break
+        }
+      }
+      migrationRehearsalDurationMs = Date.now() - rehearsalStart
+      checks.push({
+        check: 'migration-rehearsal',
+        status: failedCount === 0 ? 'pass' : 'fail',
+        message:
+          failedCount === 0
+            ? `Migrations applied successfully to ${scratchDb} (${migrationFiles.length} files)`
+            : `${failedCount}/${migrationFiles.length} migrations failed`,
+        durationMs: migrationRehearsalDurationMs,
+      })
+    } else {
+      checks.push({
+        check: 'migration-rehearsal',
+        status: 'fail',
+        message: 'No migration files found for replay',
+      })
     }
-    restoreDurationMs = Date.now() - restoreStart
-    checks.push({
-      check: 'restore-execute',
-      status: failedCount === 0 ? 'pass' : 'fail',
-      message: failedCount === 0
-        ? `Migrations applied successfully to ${scratchDb} (${migrationFiles.length} files)`
-        : `${failedCount}/${migrationFiles.length} migrations failed`,
-      durationMs: restoreDurationMs,
-    })
-  } else {
-    checks.push({ check: 'restore-execute', status: 'fail', message: 'No migration files found for replay' })
-  }
 
-  // Post-restore: table count check
-  const { stdout: tableCount, ok: tableOk } = exec(
-    psql(
-      scratchDb,
-      `-t -c "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';"`,
-    ),
-    30_000,
-    dbEnv,
-  )
-  if (tableOk) {
-    const tableCountValue = Number.parseInt(tableCount.trim(), 10)
-    checks.push({
-      check: 'restore-table-count',
-      status: tableCountValue > 0 ? 'pass' : 'fail',
-      message: `${tableCount.trim()} tables in restored database`,
-    })
-  }
+    // Post-rehearsal schema check, not backed-up data reconciliation
+    const { stdout: tableCount, ok: tableOk } = exec(
+      psql(scratchDb, [
+        '-t',
+        '-c',
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public';",
+      ]),
+      30_000,
+      dbEnv,
+    )
+    if (tableOk) {
+      const tableCountValue = Number.parseInt(tableCount.trim(), 10)
+      checks.push({
+        check: 'migration-rehearsal-table-count',
+        status: tableCountValue > 0 ? 'pass' : 'fail',
+        message: `${tableCount.trim()} tables after migration rehearsal; no backed-up data restored`,
+      })
+    } else
+      checks.push({
+        check: 'migration-rehearsal-table-count',
+        status: 'fail',
+        message: 'Rehearsal schema could not be measured',
+      })
 
-  if (readyUrl) {
-    const { ok, durationMs } = exec(`curl -fsS "${readyUrl}"`, 20_000)
-    checks.push({
-      check: 'ready-endpoint',
-      status: ok ? 'pass' : 'fail',
-      message: ok ? `Ready endpoint reachable: ${readyUrl}` : `Ready endpoint check failed: ${readyUrl}`,
-      durationMs,
-    })
-  } else {
-    checks.push({
-      check: 'ready-endpoint',
-      status: 'skip',
-      message: 'Skipped — set DR_READY_URL or pass --ready-url to validate app readiness',
-    })
-  }
+    if (readyUrl) {
+      const { ok, durationMs } = exec(['curl', '-fsS', readyUrl], 20_000)
+      checks.push({
+        check: 'ready-endpoint',
+        status: ok ? 'pass' : 'fail',
+        message: ok
+          ? `Ready endpoint reachable: ${readyUrl}`
+          : `Ready endpoint check failed: ${readyUrl}`,
+        durationMs,
+      })
+    } else {
+      checks.push({
+        check: 'ready-endpoint',
+        status: 'skip',
+        message: 'Skipped — set DR_READY_URL or pass --ready-url to validate app readiness',
+      })
+    }
 
-  // Cleanup
-  console.log(`  Cleaning up scratch database...`)
-  exec(psql(dbConfig.adminDatabase, `-c "DROP DATABASE IF EXISTS ${safeScratchDb};"`), 30_000, dbEnv)
+    // Cleanup
+  } finally {
+    console.log(`  Cleaning up the database created by this rehearsal...`)
+    const cleanup = exec(
+      psql(dbConfig.adminDatabase, ['-c', `DROP DATABASE ${safeScratchDb}`]),
+      30_000,
+      dbEnv,
+    )
+    if (!cleanup.ok)
+      checks.push({
+        check: 'migration-rehearsal-cleanup',
+        status: 'fail',
+        message: 'Owned rehearsal database cleanup failed',
+      })
+  }
 }
 
 // Check 5: DR doc completeness
@@ -369,7 +400,11 @@ function checkDrDocs(): void {
   console.log('  Checking DR documentation...')
   const drPlan = path.join(ROOT, 'docs', 'ops', 'disaster-recovery.md')
   if (!fs.existsSync(drPlan)) {
-    checks.push({ check: 'dr-documentation', status: 'fail', message: 'Missing docs/ops/disaster-recovery.md' })
+    checks.push({
+      check: 'dr-documentation',
+      status: 'fail',
+      message: 'Missing docs/ops/disaster-recovery.md',
+    })
     return
   }
   const content = fs.readFileSync(drPlan, 'utf8')
@@ -379,24 +414,26 @@ function checkDrDocs(): void {
   checks.push({
     check: 'dr-documentation',
     status: hasRTO && hasRPO && hasRestore ? 'pass' : 'fail',
-    message: hasRTO && hasRPO && hasRestore
-      ? 'DR plan present with RTO, RPO, and restore procedures'
-      : `DR plan incomplete: RTO=${hasRTO}, RPO=${hasRPO}, restore=${hasRestore}`,
+    message:
+      hasRTO && hasRPO && hasRestore
+        ? 'DR plan present with RTO, RPO, and restore procedures'
+        : `DR plan incomplete: RTO=${hasRTO}, RPO=${hasRPO}, restore=${hasRestore}`,
   })
 }
 
 // Check 6: Doctor and migration safety pass
 function checkDoctorAndSafety(): void {
-  const doctorBaselineArg = fs.existsSync(DOCTOR_BASELINE_PATH)
-    ? ` --baseline "${DOCTOR_BASELINE_PATH}"`
-    : ''
-  const migrationSafetyBaselineArg = fs.existsSync(MIGRATION_SAFETY_BASELINE_PATH)
-    ? ` --baseline "${MIGRATION_SAFETY_BASELINE_PATH}"`
-    : ''
+  const doctorBaselineArgs = fs.existsSync(DOCTOR_BASELINE_PATH)
+    ? ['--baseline', DOCTOR_BASELINE_PATH]
+    : []
+  const migrationSafetyBaselineArgs = fs.existsSync(MIGRATION_SAFETY_BASELINE_PATH)
+    ? ['--baseline', MIGRATION_SAFETY_BASELINE_PATH]
+    : []
+  const tsxCli = createRequire(path.join(ROOT, 'package.json')).resolve('tsx/cli')
 
   console.log('  Running db:doctor...')
   const { ok: doctorOk, durationMs: doctorMs } = exec(
-    `npx tsx scripts/db/doctor.ts${doctorBaselineArg}`,
+    [process.execPath, tsxCli, path.join(ROOT, 'scripts/db/doctor.ts'), ...doctorBaselineArgs],
     60_000,
     dbEnv,
   )
@@ -404,14 +441,14 @@ function checkDoctorAndSafety(): void {
     check: 'db-doctor',
     status: doctorOk ? 'pass' : 'fail',
     message: doctorOk
-      ? `db:doctor passed${doctorBaselineArg ? ' (baseline-aware)' : ''}`
+      ? `db:doctor passed${doctorBaselineArgs.length ? ' (baseline-aware)' : ''}`
       : 'db:doctor failed',
     durationMs: doctorMs,
   })
 
   console.log('  Running migration-safety...')
   const { ok: safetyOk, durationMs: safetyMs } = exec(
-    `npx tsx scripts/db/migration-safety.ts --review-ok${migrationSafetyBaselineArg}`,
+    [process.execPath, tsxCli, path.join(ROOT, 'scripts/db/migration-safety.ts'), '--review-ok', ...migrationSafetyBaselineArgs],
     60_000,
     dbEnv,
   )
@@ -419,7 +456,7 @@ function checkDoctorAndSafety(): void {
     check: 'migration-safety',
     status: safetyOk ? 'pass' : 'fail',
     message: safetyOk
-      ? `migration-safety passed${migrationSafetyBaselineArg ? ' (baseline-aware)' : ''}`
+      ? `migration-safety passed${migrationSafetyBaselineArgs.length ? ' (baseline-aware)' : ''}`
       : 'migration-safety failed',
     durationMs: safetyMs,
   })
@@ -429,13 +466,15 @@ function checkDoctorAndSafety(): void {
 
 checkBackupSources()
 checkMigrationIntegrity()
-checkDbConnectivity()
+if (!evidenceOnly) checkDbConnectivity()
 checkRestore()
 checkDrDocs()
-checkDoctorAndSafety()
+if (!evidenceOnly) checkDoctorAndSafety()
 
 const totalDurationMs = Date.now() - drillStart
-const healthCheckDurationMs = checks.reduce((sum, c) => sum + (c.durationMs ?? 0), 0)
+const healthCheckDurationMs = checks
+  .filter((c) => c.check !== 'migration-rehearsal')
+  .reduce((sum, c) => sum + (c.durationMs ?? 0), 0)
 const failCount = checks.filter((c) => c.status === 'fail').length
 const overallStatus = failCount > 0 ? 'fail' : 'pass'
 
@@ -448,19 +487,17 @@ for (const c of checks) {
   console.log(`  ${icon}  [${c.check}] ${c.message}${timing}`)
 }
 
-const rtoActual = restoreDurationMs !== null
-  ? `${Math.round(restoreDurationMs / 1000)}s`
-  : null
+const rtoActual = null // A migration replay is not a measured service recovery.
 
 console.log('')
 if (failCount > 0) {
   console.log(`✗ DRILL FAILED — ${failCount} issue(s) detected`)
 } else {
-  console.log(`✓ Drill passed — ${checks.length} checks, ${mode} mode`)
+  console.log(
+    `✓ Source/rehearsal checks passed — ${checks.length} checks, ${mode}; backup recovery remains unmeasured`,
+  )
 }
-if (rtoActual) {
-  console.log(`  Restore timing: ${rtoActual} (target: < 4 hours)`)
-}
+console.log('  Backup restore, service RTO and RPO: unmeasured')
 
 // ── Write Evidence ────────────────────────────────────────────────────────────
 
@@ -471,12 +508,21 @@ const evidence: DrillEvidence = {
   drillId,
   timestamp: now.toISOString(),
   mode,
+  evidenceClass:
+    mode === 'migration-rehearsal'
+      ? 'MIGRATION_REHEARSAL'
+      : mode === 'evidence'
+        ? 'DOCUMENTATION_ONLY'
+        : 'SOURCE_PREFLIGHT',
+  restoreExecuted: false,
+  rpoActual: null,
   environment: process.env.ENVIRONMENT ?? 'local',
   backupSources,
   checks,
   timing: {
     totalDurationMs,
-    restoreDurationMs,
+    restoreDurationMs: null,
+    migrationRehearsalDurationMs,
     healthCheckDurationMs,
   },
   overallStatus,
@@ -493,27 +539,5 @@ const reportPath = path.join(REPORTS_DIR, `restore-drill-${now.toISOString().sli
 fs.writeFileSync(reportPath, JSON.stringify(evidence, null, 2), 'utf8')
 console.log(`\n  Evidence: reports/db/restore-drill-${now.toISOString().slice(0, 7)}.json`)
 
-// ── Auto-update maturity.json on successful live execute ──────────────────────
-
-if (mode === 'execute' && failCount === 0 && rtoActual) {
-  const maturityPath = path.join(ROOT, 'apps', 'union-eyes', 'maturity.json')
-  try {
-    const maturity = JSON.parse(fs.readFileSync(maturityPath, 'utf8'))
-    if (maturity.maturity_gaps?.backup_restore) {
-      maturity.backup_restore = 'complete'
-      maturity.maturity_gaps.backup_restore.status = 'closed'
-      maturity.maturity_gaps.backup_restore.blocker =
-        `Live staging drill completed ${now.toISOString().slice(0, 10)}. ` +
-        `Measured RTO: ${rtoActual}. Evidence: ${path.relative(ROOT, reportPath)}`
-      maturity.maturity_gaps.backup_restore.severity = 'none'
-      maturity.maturity_gaps.backup_restore.rtoActual = rtoActual
-      maturity.maturity_gaps.backup_restore.drillDate = now.toISOString().slice(0, 10)
-      fs.writeFileSync(maturityPath, JSON.stringify(maturity, null, 2) + '\n', 'utf8')
-      console.log(`  Maturity updated: backup_restore → complete (RTO: ${rtoActual})`)
-    }
-  } catch {
-    console.warn('  WARN: Could not update apps/union-eyes/maturity.json — update manually.')
-  }
-}
-
+// Source preflight/migration rehearsal never closes backup or recovery maturity.
 process.exit(failCount > 0 ? 1 : 0)

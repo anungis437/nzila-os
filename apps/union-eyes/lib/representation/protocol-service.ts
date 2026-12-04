@@ -4,7 +4,12 @@
 // Server-side service for reading / writing the per-org representation
 // protocol from `org_configurations`.
 //
-// Storage key:  category = "grievance", key = "representation_protocol"
+// Storage: append-only versions in ue_governance_instrument_versions (kind
+// "representation_protocol", key "default", platform 0093). Saving appends a
+// version and never overwrites the approved one; the approved version stays in
+// force until a newer version is approved. A historical configuration in
+// org_configurations (category "grievance", key "representation_protocol")
+// is still honoured until the first version is approved.
 // ============================================================================
 
 import { db } from "@/db/db";
@@ -12,6 +17,15 @@ import { eq, and } from "drizzle-orm";
 import { orgConfigurations } from "@/db/schema";
 import { withRLSContext, type RLSTx } from "@/lib/db/with-rls-context";
 import { persistAtomicAudit } from "@/lib/audit/atomic-audit";
+import { kernelDeps, drizzleExecutor } from "@/lib/authority/store/route-adapter";
+import { AuthorityStoreError } from "@/lib/authority/store/executor";
+import {
+  appendInstrumentVersion,
+  approveInstrumentVersion,
+  readInstrumentHistory,
+  type InstrumentHistory,
+  type InstrumentVersionView,
+} from "@/lib/authority/store/governance-instruments";
 import {
   type RepresentationProtocol,
   type ProtocolResolution,
@@ -20,6 +34,24 @@ import {
 
 const CONFIG_CATEGORY = "grievance";
 const CONFIG_KEY = "representation_protocol";
+const INSTRUMENT = { kind: "representation_protocol" as const, key: "default" };
+
+/** A stored version as the protocol value it records: its content plus the provenance the version row holds. */
+function versionValue(v: InstrumentVersionView): RepresentationProtocol {
+  const content = (v.content ?? {}) as RepresentationProtocol;
+  return {
+    ...content,
+    approval: {
+      configuredBy: v.authoredBy,
+      configuredAt: v.authoredAt,
+      ...(v.approvedBy && v.approvedAt ? { approvedBy: v.approvedBy, approvedAt: v.approvedAt } : {}),
+    },
+  };
+}
+
+async function readProtocolHistory(organizationId: string): Promise<InstrumentHistory> {
+  return readInstrumentHistory(drizzleExecutor(db as unknown as RLSTx), { organizationId, ...INSTRUMENT });
+}
 
 export class RepresentationProtocolNotExecutableError extends Error {
   readonly code = "REPRESENTATION_PROTOCOL_NOT_EXECUTABLE";
@@ -57,7 +89,29 @@ async function readProtocolValueForUpdate(tx: RLSTx, organizationId: string): Pr
 export async function resolveRepresentationProtocol(
   organizationId: string,
 ): Promise<ProtocolResolution> {
-  return resolveStoredProtocol(await readProtocolValue(organizationId));
+  const history = await readProtocolHistory(organizationId);
+  // The highest approved version is in force, whatever is pending after it.
+  if (history.current) return resolveStoredProtocol(versionValue(history.current));
+  const legacy = resolveStoredProtocol(await readProtocolValue(organizationId));
+  if (legacy.status === "approved") return legacy;
+  const latest = history.pending[history.pending.length - 1];
+  return latest ? resolveStoredProtocol(versionValue(latest)) : legacy;
+}
+
+export interface ProtocolVersionSummary {
+  current: { versionId: string; version: number; approvedBy: string | null; approvedAt: string | null } | null;
+  pending: { versionId: string; version: number; configuredBy: string; configuredAt: string }[];
+  versions: number;
+}
+
+/** The version history of the protocol: the version in force and the versions awaiting approval. */
+export async function representationProtocolVersions(organizationId: string): Promise<ProtocolVersionSummary> {
+  const h = await readProtocolHistory(organizationId);
+  return {
+    current: h.current ? { versionId: h.current.id, version: h.current.version, approvedBy: h.current.approvedBy, approvedAt: h.current.approvedAt } : null,
+    pending: h.pending.map((v) => ({ versionId: v.id, version: v.version, configuredBy: v.authoredBy, configuredAt: v.authoredAt })),
+    versions: h.versions.length,
+  };
 }
 
 /**
@@ -90,45 +144,29 @@ export async function getRepresentationProtocol(
 // ============================================================================
 
 /**
- * Save (upsert) the representation protocol for an organization.
+ * Save the representation protocol for an organization: APPENDS the next version, pending approval.
  *
- * Any save replaces the stored value and therefore clears prior approval: the new
- * configuration is `pending_approval` until a different administrator approves it.
+ * The approved version is never overwritten: it stays in force until a different administrator approves the new
+ * version. The version and its audit record commit together.
  */
 export async function saveRepresentationProtocol(
   organizationId: string,
   protocol: RepresentationProtocol,
   updatedBy: string,
-): Promise<void> {
-  const configured: RepresentationProtocol = {
-    ...protocol,
-    approval: { configuredBy: updatedBy, configuredAt: new Date().toISOString() },
-  };
-  // The new configuration and its audit record commit together.
-  await withRLSContext({ organizationId }, async (tx) => {
-    await tx
-      .insert(orgConfigurations)
-      .values({
-        organizationId,
-        category: CONFIG_CATEGORY,
-        key: CONFIG_KEY,
-        value: configured,
-        description: "Per-union representation protocol — defines who files and manages grievances.",
-        updatedBy,
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: [orgConfigurations.organizationId, orgConfigurations.category, orgConfigurations.key],
-        set: { value: configured, updatedBy, updatedAt: new Date() },
-      });
-    await persistAtomicAudit(tx, {
-      organizationId,
-      userId: updatedBy,
-      action: "representation_protocol.save",
-      resourceType: "org_configurations",
-      resourceId: CONFIG_KEY,
-      details: { primaryRepresentative: protocol.primaryRepresentative, status: "pending_approval" },
-    });
+): Promise<{ versionId: string; version: number }> {
+  const { approval: _ignored, ...content } = protocol;
+  return withRLSContext({ organizationId }, async (tx) => {
+    const appended = await appendInstrumentVersion(
+      drizzleExecutor(tx),
+      kernelDeps,
+      { organizationId, authorUserId: updatedBy, ...INSTRUMENT, content, approval: "independent_actor" },
+      (entry) => persistAtomicAudit(tx, {
+        ...entry,
+        action: "representation_protocol.save",
+        details: { ...entry.details, primaryRepresentative: protocol.primaryRepresentative, status: "pending_approval" },
+      }),
+    );
+    return { versionId: appended.versionId, version: appended.version };
   });
 }
 
@@ -177,6 +215,37 @@ export async function approveRepresentationProtocol(
 ): Promise<ProtocolApprovalResult> {
   // The stored value is locked while it is judged, so what is approved is exactly what the approver's decision was
   // made against; a save that lands in between waits and is then judged on its own.
+  const history = await readProtocolHistory(organizationId);
+  const pending = history.pending[history.pending.length - 1];
+  if (pending) {
+    try {
+      return await withRLSContext({ organizationId }, async (tx): Promise<ProtocolApprovalResult> => {
+        const approved = await approveInstrumentVersion(
+          drizzleExecutor(tx),
+          kernelDeps,
+          { organizationId, actorUserId: approverId, ...INSTRUMENT, versionId: pending.id, approval: "independent_actor" },
+          (entry) => persistAtomicAudit(tx, {
+            ...entry,
+            action: "representation_protocol.approve",
+            details: { ...entry.details, configuredBy: pending.authoredBy, primaryRepresentative: (pending.content as RepresentationProtocol)?.primaryRepresentative },
+          }),
+        );
+        return { ok: true, approvedAt: approved.approvedAt };
+      });
+    } catch (error) {
+      if (error instanceof AuthorityStoreError && /SELF_APPROVAL/.test(error.message)) {
+        return { ok: false, code: "SELF_APPROVAL_FORBIDDEN", message: "A protocol must be approved by someone other than its author." };
+      }
+      if (error instanceof AuthorityStoreError && (error.code === "ALREADY_TERMINAL" || /STALE/.test(error.message))) {
+        return { ok: false, code: "NOT_PENDING", message: "This protocol version is no longer awaiting approval." };
+      }
+      throw error;
+    }
+  }
+  if (history.current) {
+    return { ok: false, code: "NOT_PENDING", message: "The current protocol is already approved." };
+  }
+  // No version has been recorded yet: a historical configuration keeps its own approval path.
   return withRLSContext({ organizationId }, async (tx): Promise<ProtocolApprovalResult> => {
     const current = resolveStoredProtocol(await readProtocolValueForUpdate(tx, organizationId));
     if (current.status === "missing" || current.status === "invalid") {

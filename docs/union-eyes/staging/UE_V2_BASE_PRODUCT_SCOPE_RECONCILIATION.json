@@ -6041,6 +6041,42 @@
         "O01"
       ],
       "actionMappingBasis": "Explicit per-id bounded base slice / existing capability join"
+    },
+    {
+      "id": "UE-INSTITUTION-EXIT-METADATA-PROTOCOL",
+      "title": "Requester-private institution-exit metadata and recovery receipts; exit blocked",
+      "scope": "REQUIRED",
+      "reason": "Current bounded privacy/export foundation in the active engineering scope; this records scope without asserting qualification or extending institutional authority.",
+      "sourceState": "LIMITED",
+      "needsScopeResolution": false,
+      "securityBoundaryRetained": true,
+      "introducedAfterBaseline": true,
+      "currentSource": "apps/union-eyes/lib/reality/capability-registry.ts",
+      "scopeBoundary": "Requester-private intake, original metadata receipts, cancellation and recovery tracking only. Actual institution-wide export/deletion and institutional activation remain blocked.",
+      "baseActionIds": [
+        "C20",
+        "C22",
+        "O13"
+      ],
+      "actionMappingBasis": "Explicit per-id bounded base slice / existing capability join"
+    },
+    {
+      "id": "UE-TENANT-EXIT-SELECTED-CASE-EXPORT",
+      "title": "Requester-private selected-case export foundation; institution exit remains blocked",
+      "scope": "REQUIRED",
+      "reason": "Current bounded privacy/export foundation in the active engineering scope; this records scope without asserting qualification or extending institutional authority.",
+      "sourceState": "LIMITED",
+      "needsScopeResolution": false,
+      "securityBoundaryRetained": true,
+      "introducedAfterBaseline": true,
+      "currentSource": "apps/union-eyes/lib/reality/capability-registry.ts",
+      "scopeBoundary": "Bounded selected-case export with actual per-case authority, encrypted bytes, purpose-bound download and immutable acknowledgement. Wider institution export, full attachments and deletion remain unqualified.",
+      "baseActionIds": [
+        "C14",
+        "C20",
+        "C22"
+      ],
+      "actionMappingBasis": "Explicit per-id bounded base slice / existing capability join"
     }
   ],
   "historicalPersonaIdentifiers": [
@@ -16211,7 +16247,7 @@
       "DEFERRED": 36
     },
     "registry": {
-      "REQUIRED": 57,
+      "REQUIRED": 59,
       "DEFERRED": 56,
       "EXCLUDED": 30
     },
@@ -29970,7 +30006,7 @@
     ],
     "requiredRequirementDenominators": {
       "historicalCapabilities": 69,
-      "registryCapabilities": 57,
+      "registryCapabilities": 59,
       "historicalPersonaIdentifiers": 103,
       "reconstructedPersonaContracts": 119,
       "authorityActionIndex": 20,
@@ -30017,24 +30053,38 @@
       ]
     },
     "allRequiredScopeNodeDenominators": {
-      "authorityActionIndex": 20,
       "baseFamilies": 35,
-      "canonicalDecisionCoverage.scopeApplicability": 74,
-      "commercialCommitmentMatrix.rows": 15,
       "historicalCapabilities": 69,
+      "registryCapabilities": 59,
       "historicalPersonaIdentifiers": 103,
-      "historicalPilotScope.excluded": 1,
-      "historicalPilotScope.included": 13,
-      "historicalStoryIndex": 62,
-      "operatingModelScope.crossCuttingVariants": 6,
-      "operatingModelScope.presets": 4,
       "reconstructedPersonaContracts": 119,
-      "registryCapabilities": 57,
+      "historicalPilotScope.included": 13,
+      "historicalPilotScope.excluded": 1,
+      "historicalStoryIndex": 62,
+      "authorityActionIndex": 20,
       "stakeholderCensus.roleValues": 34,
       "stakeholderCensus.stakeholderFamilies": 26,
-      "stakeholderLifecycle.stages": 16
+      "operatingModelScope.presets": 4,
+      "operatingModelScope.crossCuttingVariants": 6,
+      "stakeholderLifecycle.stages": 16,
+      "commercialCommitmentMatrix.rows": 15,
+      "canonicalDecisionCoverage.scopeApplicability": 74
     },
-    "allRequiredScopeNodes": 654,
-    "allRequiredScopeNodesMapped": true
-  }
+    "allRequiredScopeNodes": 656,
+    "allRequiredScopeNodesMapped": true,
+    "introducedScopeNodesAfter654": {
+      "baselineRequiredScopeNodes": 654,
+      "registryIds": [
+        "UE-INSTITUTION-EXIT-METADATA-PROTOCOL",
+        "UE-TENANT-EXIT-SELECTED-CASE-EXPORT"
+      ],
+      "newRequiredScopeNodeCount": 656,
+      "existingBaseActionCount": 37,
+      "enterpriseRequirementCountUnchanged": 135,
+      "qualificationInferred": false,
+      "institutionalAuthorityGranted": false
+    }
+  },
+  "lastRegistryReconciledAt": "2026-11-30T18:29:51.573479+00:00",
+  "registryReconciliationBoundary": "Registry identity join only: original141baseline and frozen enterprise135denominator unchanged; source foundation is LIMITED, final candidate runtime unverified."
 }

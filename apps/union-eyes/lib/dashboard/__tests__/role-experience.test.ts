@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UserRole } from '../../auth/roles';
+import { UserRole, TENANT_LOCAL_ROLES } from '../../auth/roles';
 
 import {
   canAccessDashboardPath,
@@ -59,6 +59,29 @@ describe('lib/dashboard/role-experience', () => {
   });
 
   describe('canAccessDashboardPath', () => {
+    it.each(Object.values(UserRole))('keeps exact incident intake reachable for %s without opening clinical routes', role => {
+      const experience = getDashboardExperience(role);
+      for (const pilot of [false, true]) {
+        expect(canAccessDashboardPath('/dashboard/health-safety/incidents/new', experience, pilot, role)).toBe(true);
+        for (const path of ['/dashboard/health-safety', '/dashboard/health-safety/incidents', '/dashboard/health-safety/incidents/new/manage', '/dashboard/health-safety/incidents/11111111-1111-4111-8111-111111111111', '/dashboard/health-safety/hazards/new']) {
+          expect(canAccessDashboardPath(path, experience, pilot, role), path).toBe(false);
+        }
+      }
+    });
+
+    it('admits exact case links without admitting staff to the member case collection or creation routes', () => {
+      const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+      for (const experience of ['member', 'staff', 'executive', 'governance', 'admin'] as const) {
+        for (const pilot of [false, true]) {
+          expect(canAccessDashboardPath(`/dashboard/claims/${id}`, experience, pilot)).toBe(true);
+          expect(canAccessDashboardPath(`/dashboard/grievances/${id}`, experience, pilot)).toBe(true);
+        }
+      }
+      // Page admission never creates a relationship. The case API still decides disclosure.
+      for (const path of ['/dashboard/claims', '/dashboard/claims/new', '/dashboard/claims/not-a-uuid', `/dashboard/claims/${id}/manage`]) {
+        expect(canAccessDashboardPath(path, 'staff', false), path).toBe(false);
+      }
+    });
     it('exposes the prefix map', () => {
       expect(getAllowedPrefixesByExperience().member).toContain('/dashboard');
     });
@@ -87,6 +110,18 @@ describe('lib/dashboard/role-experience', () => {
   });
 
   describe('getVisibleNavigationForExperience', () => {
+    it.each(Object.values(UserRole))('admits %s to exact local case surfaces only, across both pilot modes', role => {
+      const expected = (TENANT_LOCAL_ROLES as readonly string[]).includes(role);
+      for (const pilot of [false, true]) {
+        for (const path of ['/dashboard/claims', '/dashboard/claims/new', '/dashboard/claims/workaid']) {
+          expect(canAccessDashboardPath(path, getDashboardExperience(role), pilot, role), path).toBe(expected);
+        }
+      }
+      for (const experience of ['staff', 'admin', 'executive'] as const) {
+        expect(canAccessDashboardPath('/dashboard/claims/not-a-uuid', experience, false, role)).toBe(false);
+        expect(canAccessDashboardPath('/dashboard/claims/33333333-3333-4333-8333-333333333333/manage', experience, false, role)).toBe(false);
+      }
+    });
     it('does not advertise Operations Continuity (pilot-excluded) to executives in or out of pilot mode', () => {
       for (const pilot of [false, true]) {
         const nav = getVisibleNavigationForExperience('executive', pilot);
@@ -188,9 +223,31 @@ describe('lib/dashboard/role-experience', () => {
       expect(getRoleLandingPath('clerk')).toBe('/dashboard/inbox');
       expect(getDualNavHomes('clerk').roleHomeHref).toBe('/dashboard/inbox');
       expect(hrefs).toContain('/dashboard/correspondence');
+      expect(hrefs).toContain('/dashboard/claims');
       for (const refused of ['/dashboard/workbench', '/dashboard/members', '/dashboard/clause-library']) {
         expect(hrefs).not.toContain(refused);
       }
+    });
+
+    it.each(['member', 'clerk', 'admin'])('keeps %s own cases discoverable without changing the workspace or granting staff access', role => {
+      const experience = getDashboardExperience(role);
+      const home = getRoleLandingPath(role);
+      for (const pilot of [false, true]) {
+        const items = getVisibleNavigationForExperience(experience, pilot, role);
+        const own = items.filter(item => item.href === '/dashboard/claims');
+        expect(own).toHaveLength(1);
+        expect(own[0].label).toBe('My Representation');
+        expect(canAccessDashboardPath(own[0].href, experience, pilot, role)).toBe(true);
+      }
+      expect(getRoleLandingPath(role)).toBe(home);
+      expect(getVisibleNavigationForExperience(experience, false, role).some(item => item.href === '/dashboard/workbench')).toBe(false);
+    });
+
+    it('adds no member case entry for a platform title and does not accumulate duplicates across renders', () => {
+      expect(getVisibleNavigationForExperience('admin', false, 'platform_lead').some(item => item.href === '/dashboard/claims')).toBe(false);
+      const first = getVisibleNavigationForExperience('staff', false, 'clerk');
+      expect(getVisibleNavigationForExperience('staff', false, 'clerk')).toEqual(first);
+      expect(getNavigationForExperience('staff').some(item => item.href === '/dashboard/claims')).toBe(false);
     });
 
     it.each(Object.values(UserRole))('offers correspondence for %s only when its local letter role permits it', role => {

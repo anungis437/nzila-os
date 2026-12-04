@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { CASE_SCOPE_FACTS_FIXTURE_SQL } from './case-scope-facts-fixture'
 /**
  * Shared harness for the authority-kernel database tests (PGlite and real PostgreSQL).
@@ -14,6 +15,8 @@ import { CASE_SCOPE_FACTS_FIXTURE_SQL } from './case-scope-facts-fixture'
  *   public.documents / document_links            db/schema/documents-schema.ts
  *   public.payments                              db/schema/domains/finance/payments.ts
  */
+import {auditLogs as legacyAtomicAuditLogs} from '../schema/domains/infrastructure/audit'
+import {ddl} from '../../lib/documents/test-support/pglite-document-database'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { authorityKernelEntries } from '../rls-storage-authority/authority-kernel'
@@ -58,8 +61,12 @@ const IDENTITY_FIXTURE_SQL = `
 const BUSINESS_FIXTURE_SQL = `
   CREATE TABLE public.grievances (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL, created_by text, grievant_id uuid, represented_member_user_id text,
-    created_at timestamptz NOT NULL DEFAULT now(), is_confidential boolean DEFAULT false, has_legal_implications boolean DEFAULT false,
-    union_rep_id uuid, status text NOT NULL DEFAULT 'draft');
+    created_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, closed_at timestamptz,
+    is_confidential boolean DEFAULT false, has_legal_implications boolean DEFAULT false,
+    union_rep_id uuid,cba_id uuid,employer_id uuid,source_system text,external_case_id text, status text NOT NULL DEFAULT 'draft');
+  CREATE TABLE public.organization_members (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid NOT NULL,user_id text NOT NULL,
+    name text,email text,phone text,role text DEFAULT 'member',status text DEFAULT 'active',deleted_at timestamptz);
   CREATE TABLE public.stewards (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), org_id uuid NOT NULL, user_id uuid NOT NULL,
     region varchar(255), specialization varchar(255), active boolean NOT NULL DEFAULT true,
@@ -73,7 +80,16 @@ const BUSINESS_FIXTURE_SQL = `
     attachments jsonb DEFAULT '[]', witnesses_present boolean DEFAULT false, witness_details text, filed_date timestamptz, assigned_at timestamptz,
     ai_score integer, ai_analysis jsonb, merit_confidence integer, precedent_match integer, complexity_score integer,
     claim_amount numeric DEFAULT 0, settlement_amount numeric DEFAULT 0, legal_costs numeric DEFAULT 0, court_costs numeric DEFAULT 0,
-    resolution_outcome text, resolved_at timestamptz, progress integer DEFAULT 0);
+    resolution_outcome text, resolved_at timestamptz,closed_at timestamptz, progress integer DEFAULT 0,metadata jsonb DEFAULT '{}');
+  ALTER TABLE claims ADD UNIQUE(organization_id,claim_id);
+  ALTER TABLE grievances ADD UNIQUE(organization_id,id);
+  CREATE TABLE claim_deadlines(id uuid PRIMARY KEY,claim_id uuid NOT NULL,organization_id uuid NOT NULL,FOREIGN KEY(organization_id,claim_id) REFERENCES claims(organization_id,claim_id));
+  CREATE TABLE grievance_deadlines(id uuid PRIMARY KEY,grievance_id uuid NOT NULL REFERENCES grievances(id));
+  CREATE TABLE deadline_reminders(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid NOT NULL,source_table text,source_deadline_id uuid,status text,cancelled_reason text,lease_owner text,lease_expires_at timestamptz,recipient_role text,recipient_user_id text);
+  -- Component-only task orchestration fixture. Actual0104 guards/upgrade/restricted roles are qualified in the native case-source suite.
+  CREATE TABLE deadline_reassignment_convergence(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),organization_id uuid NOT NULL,case_kind text NOT NULL DEFAULT 'grievance',grievance_id uuid,claim_id uuid,previous_assignee_id text,new_assignee_id text,status text NOT NULL DEFAULT 'pending',attempt_count integer NOT NULL DEFAULT 0,last_error text,correlation_id text NOT NULL,requested_at timestamptz DEFAULT now(),last_attempted_at timestamptz,converged_at timestamptz,updated_at timestamptz DEFAULT now(),
+    CHECK((case_kind='claim' AND claim_id IS NOT NULL AND grievance_id IS NULL) OR(case_kind='grievance' AND grievance_id IS NOT NULL AND claim_id IS NULL)),
+    FOREIGN KEY(organization_id,claim_id) REFERENCES claims(organization_id,claim_id),FOREIGN KEY(organization_id,grievance_id) REFERENCES grievances(organization_id,id));
   CREATE TYPE case_access_role AS ENUM ('secondary_lro','reviewer','read_only');
   CREATE TYPE case_access_status AS ENUM ('active','revoked','expired');
   CREATE TABLE public.grievance_case_access_assignments (
@@ -89,7 +105,7 @@ const BUSINESS_FIXTURE_SQL = `
     contains_medical_sensitive boolean DEFAULT false, medical_sensitive boolean DEFAULT false,
     disciplinary_sensitive boolean DEFAULT false, member_pii boolean DEFAULT false);
   CREATE TABLE public.document_links (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), document_id uuid NOT NULL, linked_entity_type text NOT NULL, linked_entity_id uuid NOT NULL);
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL, document_id uuid NOT NULL, linked_entity_type text NOT NULL, linked_entity_id uuid NOT NULL);
   CREATE TABLE public.payments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(), organization_id uuid NOT NULL, member_id varchar(255),
     amount numeric(19,2) NOT NULL, currency varchar(3) NOT NULL DEFAULT 'CAD');
@@ -112,9 +128,13 @@ const IDENTITY_GRANTS = `
 
 const GRANTS = `
   GRANT SELECT, INSERT, UPDATE, DELETE ON public.audit_logs TO union_eyes_runtime;
-  GRANT SELECT ON public.claims TO union_eyes_runtime;
+  GRANT SELECT,UPDATE ON public.claims TO union_eyes_runtime;
+  GRANT UPDATE ON public.grievances TO union_eyes_runtime;
   GRANT SELECT ON public.grievances, public.grievance_case_access_assignments, public.documents, public.document_links, public.payments TO union_eyes_runtime;
   GRANT SELECT,INSERT,UPDATE ON public.stewards TO union_eyes_runtime;
+  GRANT SELECT,INSERT ON public.deadline_reassignment_convergence TO union_eyes_runtime;
+  GRANT SELECT,UPDATE ON public.deadline_reminders TO union_eyes_runtime;
+  GRANT SELECT ON public.claim_deadlines,public.grievance_deadlines TO union_eyes_runtime;
 `
 
 export async function installAuthoritySchema(db: Db, options: { realAuditLogs?: boolean; canonicalIdentity?: boolean } = {}): Promise<void> {
@@ -128,7 +148,33 @@ export async function installAuthoritySchema(db: Db, options: { realAuditLogs?: 
   await db.exec(HELPER)
   // With canonicalIdentity the identity relations, roles and grants come from the real auth bootstrap instead.
   if (!options.canonicalIdentity) await db.exec(IDENTITY_FIXTURE_SQL)
-  await db.exec(BUSINESS_FIXTURE_SQL)
+  let businessFixtureSql = BUSINESS_FIXTURE_SQL
+  if (options.realAuditLogs) {
+    // `migrate core` also owns its real directory now. Reuse and inspect it;
+    // never shadow a Django relation with the component's reduced mirror.
+    const required = ['id', 'organization_id', 'user_id', 'status', 'deleted_at']
+    const columns = (await db.query<{ name: string; type: string }>(`
+      SELECT a.attname AS name,pg_catalog.format_type(a.atttypid,a.atttypmod) AS type
+      FROM pg_catalog.pg_attribute a
+      WHERE a.attrelid=pg_catalog.to_regclass('public.organization_members')
+        AND a.attnum>0 AND NOT a.attisdropped AND a.attname=ANY($1::text[])
+      ORDER BY a.attname`, [required])).rows
+    assert.deepEqual(columns.map(column => column.name).sort(), required.slice().sort(), 'Real Django directory fields required')
+    const types = new Map(columns.map(column => [column.name, column.type]))
+    assert.equal(types.get('id'), 'uuid')
+    assert.equal(types.get('organization_id'), 'uuid')
+    assert.equal(types.get('deleted_at'), 'timestamp with time zone')
+    for (const column of ['user_id', 'status'])
+      assert.match(types.get(column)!, /^(?:text|character varying(?:\(\d+\))?)$/)
+    const directoryMirror = businessFixtureSql.match(/  CREATE TABLE public\.organization_members \([\s\S]*?\);/g)
+    assert.equal(directoryMirror?.length, 1, 'One exact component directory mirror required')
+    businessFixtureSql = businessFixtureSql.replace(directoryMirror![0], '')
+  }
+  await db.exec(businessFixtureSql)
+  // persistAtomicAudit intentionally uses the legacy sink outside canonical mode; retain that real declaration too.
+  await db.exec('CREATE SCHEMA audit_security')
+  await db.exec(ddl(legacyAtomicAuditLogs).replace('CREATE TABLE \"audit_logs\"','CREATE TABLE audit_security.audit_logs'))
+  await db.exec(`ALTER TABLE audit_security.audit_logs ENABLE ROW LEVEL SECURITY;ALTER TABLE audit_security.audit_logs FORCE ROW LEVEL SECURITY;CREATE POLICY fixture_atomic_audit_tenant ON audit_security.audit_logs TO union_eyes_runtime USING(organization_id=NULLIF(current_setting('app.current_org_id',true),'')::uuid) WITH CHECK(organization_id=NULLIF(current_setting('app.current_org_id',true),'')::uuid);GRANT USAGE ON SCHEMA audit_security TO union_eyes_runtime;GRANT SELECT,INSERT ON audit_security.audit_logs TO union_eyes_runtime;`)
   await db.exec(CASE_SCOPE_FACTS_FIXTURE_SQL)
   if (!options.realAuditLogs) await db.exec(AUDIT_FIXTURE_SQL)
   await db.exec(PLATFORM_SQL)
@@ -142,13 +188,13 @@ export async function installAuthoritySchema(db: Db, options: { realAuditLogs?: 
   await db.exec(WORKAID_WORDING_SQL)
   await db.exec(WORKAID_WORDING_RLS_SQL)
   await db.exec(WORKAID_REFERRAL_SCOPE_SQL)
-  for (const t of ['bargaining_units','case_territories','case_authority_scopes','case_respondents','audit_logs', 'grievances', 'claims', 'grievance_case_access_assignments', 'documents', 'payments']) {
+  for (const t of ['organization_members','bargaining_units','case_territories','case_authority_scopes','case_respondents','audit_logs','deadline_reminders','deadline_reassignment_convergence','claim_deadlines', 'grievances', 'claims', 'grievance_case_access_assignments', 'documents', 'payments']) {
     await db.exec(`SELECT ue_create_direct_org_rls_policy('${t}')`)
   }
   await db.exec("SELECT ue_create_direct_org_rls_policy('stewards','org_id')")
   if (!options.canonicalIdentity) await db.exec(IDENTITY_GRANTS)
   await db.exec(GRANTS)
-  await db.exec('GRANT SELECT ON bargaining_units,case_territories,case_authority_scopes,case_respondents TO union_eyes_runtime')
+  await db.exec('GRANT SELECT ON organization_members,bargaining_units,case_territories,case_authority_scopes,case_respondents TO union_eyes_runtime')
   for (const e of authorityKernelEntries) {
     const privileges = e.requiredRuntimePrivileges
     if (privileges === 'TBD') throw new Error(`Unresolved fixture authority: ${e.table}`)

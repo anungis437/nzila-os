@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
 import { motion, AnimatePresence } from 'framer-motion';
-import { apiErrorMessage } from '@/lib/client/api-envelope';
+import { CASE_SUBMISSION_MIME_TYPES } from '@/lib/documents/case-submission-contract';
+import { uploadCaseSubmission } from '@/lib/documents/case-submission-client';
+import { requestAuthorizedDownload } from '@/lib/documents/document-repository-client';
+import { apiErrorMessageFor, failureText } from '@/lib/client/api-envelope';
 
 interface AttachmentMetadata {
   url: string;
@@ -15,6 +18,9 @@ interface AttachmentMetadata {
   fileType: string;
   uploadedAt: string;
   uploadedBy: string;
+  documentId?: string;
+  versionId?: string;
+  retained?: boolean;
 }
 
 interface FileUploadProps {
@@ -37,15 +43,24 @@ export function FileUpload({
   maxFiles = 10,
   disabled = false,
 }: FileUploadProps) {
-  const [attachments, setAttachments] = useState<AttachmentMetadata[]>(existingAttachments);
-  const [uploading, setUploading] = useState(false);
+  const [attachmentState, setAttachmentState] = useState({ caseId: claimId, input: existingAttachments, rows: existingAttachments });
+  const attachments = attachmentState.caseId === claimId && attachmentState.input === existingAttachments ? attachmentState.rows : existingAttachments;
+  const setAttachments = useCallback((update: (rows: AttachmentMetadata[]) => AttachmentMetadata[]) => {
+    setAttachmentState(previous => ({ caseId: claimId, input: existingAttachments, rows: update(previous.caseId === claimId && previous.input === existingAttachments ? previous.rows : existingAttachments) }));
+  }, [claimId, existingAttachments]);
+  const [uploadingCaseId, setUploadingCaseId] = useState<string | null>(null);
+  const uploading = uploadingCaseId === claimId;
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
-
+  const currentScope = useRef({ active: true });
+  const operations = useRef(new Set<AbortController>());
   useEffect(() => {
-    setAttachments(existingAttachments);
-  }, [existingAttachments]);
+    const scope = { active: true }; currentScope.current = scope;
+    const activeOperations = operations.current;
+    return () => { scope.active = false; for (const operation of activeOperations) operation.abort(); activeOperations.clear(); };
+  }, [claimId]);
+
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 Bytes';
@@ -75,29 +90,13 @@ export function FileUpload({
       return;
     }
 
-    setUploading(true);
+    setUploadingCaseId(claimId);
+    const scope = currentScope.current, operation = new AbortController(); operations.current.add(operation);
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const response = await fetch(`/api/cases/${claimId}/evidence`, {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = (await response.json().catch(() => null)) as { data?: { attachment?: AttachmentMetadata } } | null;
-
-      if (!response.ok) {
-        throw new Error(apiErrorMessage(data, 'Upload failed'));
-      }
-
-      // The route answers { success, data: { attachment }, timestamp }.
-      const newAttachment = data?.data?.attachment;
-      if (!newAttachment) {
-        throw new Error('Upload completed without attachment metadata');
-      }
-      setAttachments(prev => [...prev, newAttachment]);
+      const newAttachment = await uploadCaseSubmission(file, claimId, { signal: operation.signal });
+      if (!scope.active || scope !== currentScope.current) return;
+      setAttachments(prev => prev.some(attachment => attachment.url === newAttachment.url) ? prev : [...prev, newAttachment]);
       
       toast({
         title: 'Upload successful',
@@ -106,17 +105,37 @@ export function FileUpload({
 
       onUploadComplete?.(newAttachment);
     } catch (error) {
-toast({
+      if (!scope.active || scope !== currentScope.current || operation.signal.aborted) return;
+      toast({
         title: 'Upload failed',
-        description: error instanceof Error ? error.message : 'Failed to upload file',
+        description: failureText(error, 'Failed to upload file'),
         variant: 'destructive',
       });
     } finally {
-      setUploading(false);
+      operations.current.delete(operation);
+      if (scope.active && scope === currentScope.current && operations.current.size === 0) setUploadingCaseId(null);
     }
-  }, [attachments.length, maxFiles, claimId, toast, onUploadComplete]);
+  }, [attachments.length, maxFiles, claimId, toast, onUploadComplete, setAttachments]);
+
+  const handleView = async (attachment: AttachmentMetadata) => {
+    const scope = currentScope.current;
+    try {
+      const result = attachment.documentId ? await requestAuthorizedDownload(attachment.documentId) : { downloadUrl: attachment.url };
+      if (!scope.active || scope !== currentScope.current) return;
+      if (!result.downloadUrl) throw new Error('The file could not be opened.');
+      // A governed document opens only through the application's own audited, actor-bound byte route; never a storage address.
+      const target = new URL(result.downloadUrl, window.location.origin);
+      const governed = attachment.documentId
+        ? target.origin === window.location.origin && !target.username && !target.password
+          && target.pathname.startsWith(`/api/documents/${attachment.documentId}/`)
+        : target.protocol === 'https:';
+      if (!governed) throw new Error('The file link is unavailable.');
+      window.open(attachment.documentId ? `${target.pathname}${target.search}` : target.href, '_blank', 'noopener,noreferrer');
+    } catch (error) { if (scope.active && scope === currentScope.current) toast({ title: 'File unavailable', description: failureText(error, 'The file could not be opened.'), variant: 'destructive' }); }
+  };
 
   const handleDelete = async (attachment: AttachmentMetadata) => {
+    const scope = currentScope.current;
     try {
       const response = await fetch(
         `/api/cases/${claimId}/evidence?fileUrl=${encodeURIComponent(attachment.url)}`,
@@ -126,9 +145,10 @@ toast({
       const data = await response.json().catch(() => null);
 
       if (!response.ok) {
-        throw new Error(apiErrorMessage(data, 'Delete failed'));
+        throw new Error(apiErrorMessageFor(response.status, data, 'Delete failed'));
       }
 
+      if (!scope.active || scope !== currentScope.current) return;
       setAttachments(prev => prev.filter(a => a.url !== attachment.url));
       
       toast({
@@ -138,9 +158,10 @@ toast({
 
       onDeleteComplete?.(attachment.url);
     } catch (error) {
-toast({
+      if (!scope.active || scope !== currentScope.current) return;
+      toast({
         title: 'Delete failed',
-        description: error instanceof Error ? error.message : 'Failed to delete file',
+        description: failureText(error, 'Failed to delete file'),
         variant: 'destructive',
       });
     }
@@ -204,7 +225,7 @@ toast({
           className="hidden"
           onChange={handleFileInputChange}
           disabled={disabled || uploading}
-          accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+          accept={CASE_SUBMISSION_MIME_TYPES.join(',')}
           aria-label="Upload file"
         />
 
@@ -273,12 +294,12 @@ toast({
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => window.open(attachment.url, '_blank')}
+                        onClick={() => void handleView(attachment)}
                       >
                         View
                       </Button>
                       
-                      {!disabled && (
+                      {!disabled && !attachment.documentId && !attachment.retained && (
                         <Button
                           variant="ghost"
                           size="sm"

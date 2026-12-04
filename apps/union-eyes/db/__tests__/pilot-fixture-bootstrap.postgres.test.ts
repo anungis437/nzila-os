@@ -26,6 +26,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { installNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { seedDeclaredCanonicalActor } from './native-declared-actor'
+import { DIRECT_ORG_RLS_POLICY_HELPER_SQL } from './fixtures/direct-org-rls-helper'
+import { assertCurrentCensusPolicies, qualifyCurrentCensusContext, type CurrentCensusContext } from './fixtures/current-census-context'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 const state = vi.hoisted(() => ({
@@ -116,6 +118,7 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
   const previousFlag = process.env.UE_CANONICAL_BOOTSTRAP_V2
   let admin: pg.Client
   let pool: pg.Pool
+  let current: CurrentCensusContext | null = null
 
   const q = async (query: string, params: unknown[] = []) => (await admin.query(query, params)).rows as Array<Record<string, any>>
   const one = async (query: string, params: unknown[] = []) => (await q(query, params))[0]
@@ -191,8 +194,8 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
     q(`SELECT user_id, details FROM public.audit_logs WHERE organization_id = $1 AND action = $2 ORDER BY created_at`, [organizationId, action])
   const realMember = (organizationId: string, userId: string) =>
     admin.query(
-      `INSERT INTO organization_members (user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at)
-       VALUES ($1,$2,'member','active',false,'Real Person','real.person@example.org', now(), now(), now())`,
+      `INSERT INTO organization_members (exempt_from_per_capita, user_id, organization_id, role, status, is_primary, name, email, joined_at, created_at, updated_at)
+       VALUES (false, $1,$2,'member','active',false,'Real Person','real.person@example.org', now(), now(), now())`,
       [userId, organizationId],
     )
   const realGrievance = (organizationId: string, number: string) =>
@@ -216,9 +219,12 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
   }
 
   const sqlOf = (file: string) => readFileSync(resolve(__dirname, file), 'utf8').split('--> statement-breakpoint')
-  const applyAll = async (file: string) => {
-    for (const statement of sqlOf(file)) await admin.query(statement)
+  const applyAll = async (client: pg.Client, file: string) => {
+    for (const statement of sqlOf(file)) await client.query(statement)
   }
+  const tablePrivileges = async (role: Role) =>
+    (await q(`SELECT p.privilege FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p(privilege)
+      WHERE has_table_privilege($1, 'public.pilot_fixture_rows', p.privilege) ORDER BY p.privilege`, [role])).map((r) => r.privilege as string)
 
   beforeAll(async () => {
     process.env.UE_CANONICAL_BOOTSTRAP_V2 = '1'
@@ -228,14 +234,15 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
     state.pool = pool
     state.platformAdmins.add(STAFF)
 
-    await applyAll('../migrations-platform/0058_pilot_fixture_rows.sql')
-    await applyAll('../migrations-cache/0046_pilot_fixture_rows_rls_closure.sql')
-    // The grants are exactly what the catalog contract, generated from the manifest, derives for this table.
+    // The canonical current installer already created the ledger, its row security and its grants; raw historical migrations
+    // never run against it (they are proven on their own disposable database below). The grants must be exactly what the
+    // catalog contract, generated from the manifest, derives for this table.
     const contract = JSON.parse(readFileSync(resolve(__dirname, '../../lib/operations/catalog-authority-contract.json'), 'utf8'))
     const entry = contract.payload.entries.find((e: { table: string }) => e.table === 'pilot_fixture_rows')
-    await admin.query('REVOKE ALL ON public.pilot_fixture_rows FROM union_eyes_runtime, union_eyes_system')
-    await admin.query(`GRANT ${entry.runtime.join(', ')} ON public.pilot_fixture_rows TO union_eyes_runtime`)
-    await admin.query(`GRANT ${entry.system.join(', ')} ON public.pilot_fixture_rows TO union_eyes_system`)
+    expect(await tablePrivileges('union_eyes_runtime')).toEqual([...entry.runtime].sort())
+    expect(await tablePrivileges('union_eyes_system')).toEqual([...entry.system].sort())
+    // The exact current source context is qualified before this suite adds its own fault-injection function.
+    current = await qualifyCurrentCensusContext(admin, URL!)
     await admin.query(`CREATE OR REPLACE FUNCTION public.ue_f03a_bootstrap_fault() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected bootstrap fault'; END $$`)
   }, 180_000)
 
@@ -262,22 +269,35 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
   })
 
   describe('migrations 0058 and 0046', () => {
-    it('apply twice, roll back to nothing, and re-apply, all inside a transaction that is then discarded', async () => {
-      await admin.query('BEGIN')
+    it('apply twice, roll back to nothing, and re-apply on their own disposable database that holds the preceding shape', async () => {
+      const scratch = `pilot0058_${randomUUID().replace(/-/g, '').slice(0, 12)}`
+      await admin.query(`CREATE DATABASE ${scratch}`)
+      const target = new globalThis.URL(URL!)
+      target.pathname = `/${scratch}`
+      const db = new pg.Client({ connectionString: target.toString() })
+      await db.connect()
       try {
-        await applyAll('../migrations-platform/0058_pilot_fixture_rows.sql')
-        await applyAll('../migrations-cache/0046_pilot_fixture_rows_rls_closure.sql')
-        for (const file of ['../migrations-cache/0046_pilot_fixture_rows_rls_closure.rollback.sql', '../migrations-platform/0058_pilot_fixture_rows.rollback.sql']) {
-          for (const statement of sqlOf(file)) await admin.query(statement)
+        await db.query(DIRECT_ORG_RLS_POLICY_HELPER_SQL)
+        await db.query('CREATE TABLE public.organizations (id uuid PRIMARY KEY)')
+        const regclass = async () => (await db.query(`SELECT to_regclass('public.pilot_fixture_rows')::text AS t`)).rows[0].t
+        for (let pass = 0; pass < 2; pass += 1) {
+          await applyAll(db, '../migrations-platform/0058_pilot_fixture_rows.sql')
+          await applyAll(db, '../migrations-cache/0046_pilot_fixture_rows_rls_closure.sql')
         }
-        expect((await one(`SELECT to_regclass('public.pilot_fixture_rows') AS t`)).t).toBeNull()
-        await applyAll('../migrations-platform/0058_pilot_fixture_rows.sql')
-        await applyAll('../migrations-cache/0046_pilot_fixture_rows_rls_closure.sql')
-        expect((await one(`SELECT to_regclass('public.pilot_fixture_rows') AS t`)).t).toBe('pilot_fixture_rows')
+        for (const file of ['../migrations-cache/0046_pilot_fixture_rows_rls_closure.rollback.sql', '../migrations-platform/0058_pilot_fixture_rows.rollback.sql']) {
+          for (const statement of sqlOf(file)) await db.query(statement)
+        }
+        expect(await regclass()).toBeNull()
+        await applyAll(db, '../migrations-platform/0058_pilot_fixture_rows.sql')
+        await applyAll(db, '../migrations-cache/0046_pilot_fixture_rows_rls_closure.sql')
+        expect(await regclass()).toBe('pilot_fixture_rows')
+        expect((await db.query(`SELECT policyname, cmd FROM pg_policies WHERE tablename = 'pilot_fixture_rows' ORDER BY policyname`)).rows.map((p) => `${p.policyname}:${p.cmd}`)).toEqual([
+          'ue_org_isolation_delete:DELETE', 'ue_org_isolation_insert:INSERT', 'ue_org_isolation_select:SELECT', 'ue_system_full_access:ALL',
+        ])
       } finally {
-        await admin.query('ROLLBACK')
+        await db.end()
+        await admin.query(`DROP DATABASE IF EXISTS ${scratch} WITH (FORCE)`)
       }
-      expect((await one(`SELECT to_regclass('public.pilot_fixture_rows') AS t`)).t).toBe('pilot_fixture_rows')
     })
 
     it('hold identifiers only, force row security, and install no update policy', async () => {
@@ -285,14 +305,10 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
         'fixture_source', 'id', 'organization_id', 'resource_id', 'resource_type', 'seeded_at', 'seeded_by',
       ])
       expect((await one(`SELECT relforcerowsecurity AS forced FROM pg_class WHERE oid = 'public.pilot_fixture_rows'::regclass`)).forced).toBe(true)
-      const policies = await q(`SELECT policyname, cmd, permissive, roles::text AS roles FROM pg_policies WHERE tablename = 'pilot_fixture_rows' ORDER BY policyname`)
-      // The migration's own policies, and no UPDATE policy; canonical V2 adds only its RESTRICTIVE verified-business-session policy.
-      expect(policies.filter((p) => !String(p.policyname).startsWith('ue_v2_')).map((p) => `${p.policyname}:${p.cmd}`)).toEqual([
-        'ue_org_isolation_delete:DELETE', 'ue_org_isolation_insert:INSERT', 'ue_org_isolation_select:SELECT', 'ue_system_full_access:ALL',
-      ])
-      expect(policies.filter((p) => String(p.policyname).startsWith('ue_v2_')).map((p) => `${p.policyname}:${p.cmd}:${p.permissive}`)).toEqual([
-        'ue_v2_verified_business_session:ALL:RESTRICTIVE',
-      ])
+      // The complete selected current policies, exactly as the canonical source created them; none of them admits an update.
+      const policies = await assertCurrentCensusPolicies(admin, current!, ['pilot_fixture_rows'])
+      expect(policies.filter((p) => p.permissive && ['w', '*'].includes(p.command))).toEqual([])
+      expect(policies.filter((p) => !p.permissive).map((p) => `${p.name}:${p.command}`)).toEqual(['ue_v2_verified_business_session:*'])
     })
 
     it('reject a resource type that is not a fixture row, and an organization marker that names another organization', async () => {
@@ -317,7 +333,7 @@ describe.skipIf(!URL)('the CUPE pilot bootstrap on the combined schema, as the r
     })
 
     it('leave the system role unable to write a member or a grievance, so a seed cannot be a platform-role write', async () => {
-      expect(await deniedAs('union_eyes_system', `INSERT INTO public.organization_members (id, user_id, organization_id, role, status, is_primary, created_at, updated_at) VALUES (gen_random_uuid(), 'x', gen_random_uuid(), 'member', 'active', false, now(), now())`)).toBe(true)
+      expect(await deniedAs('union_eyes_system', `INSERT INTO public.organization_members (exempt_from_per_capita, id, user_id, organization_id, role, status, is_primary, created_at, updated_at) VALUES (false, gen_random_uuid(), 'x', gen_random_uuid(), 'member', 'active', false, now(), now())`)).toBe(true)
       expect(await deniedAs('union_eyes_system', `INSERT INTO public.grievances (id, created_at, updated_at) VALUES (gen_random_uuid(), now(), now())`)).toBe(true)
     })
   })

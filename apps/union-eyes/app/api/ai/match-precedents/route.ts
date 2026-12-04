@@ -24,6 +24,9 @@ import { guardAiFeature } from '@/lib/ai/ai-feature-guard';
 import { AI_FEATURES } from '@/lib/services/feature-flags';
 import { enforceAISafety } from '@nzila/policies';
 import { performAuditedOperation, operationAuditResponse } from '@/lib/audit/operation-audit';
+import { ApiError } from '@/lib/api/errors';
+import { requireContainedStorageAuthority } from '@/lib/reality/contained-storage';
+import { PRECEDENT_EMBEDDING, VectorSearchUnavailableError, vectorColumnReady } from '@/lib/ai/vector-readiness';
 
 const matchPrecedentsSchema = z.object({
   action: z.enum(['match', 'analyze', 'memorandum']).default('match'),
@@ -45,8 +48,12 @@ const matchPrecedentsSchema = z.object({
   }).prefault({}),
 });
 
-// The search and the candidate read run in the organization's own context inside the service; the provider calls run outside any transaction, so the route
-// does not set `rlsOrgContext`. The entitlement is checked here, not by the wrapper, to keep its answer (with the upgrade address) as it was.
+// The precedents are arbitration decisions. The canonical source contains that relation (no application role has authority over it,
+// lib/reality/contained-storage.ts), and arbitration_decisions.embedding is never a pgvector column, so there is no read authority and no search to
+// run: the route answers 501 NOT_IMPLEMENTED before any limit, entitlement, audit, database read or provider call, instead of a 500 or a result.
+// Where both ever hold, the search and the candidate read run in the organization's own context inside the service; the provider calls run outside
+// any transaction, so the route does not set `rlsOrgContext`. The entitlement is checked here, not by the wrapper, to keep its answer (with the
+// upgrade address) as it was.
 export const POST = withApi(
   {
     auth: { minRole: 'member' },
@@ -55,6 +62,8 @@ export const POST = withApi(
     openapi: { tags: ['AI'], summary: 'Match a claim to arbitration precedents (advisory)' },
   },
   async ({ user, userId, organizationId, body }) => {
+    requireContainedStorageAuthority('arbitration_decisions');
+
     // CRITICAL: Rate limit AI calls (expensive OpenAI API)
     const rateLimitResult = await checkRateLimit(
       `ai-completion:${userId}`,
@@ -88,6 +97,10 @@ export const POST = withApi(
     const blocked = await guardAiFeature(AI_FEATURES.AI_MATCH_PRECEDENTS, { userId: userId!, organizationId: organizationId! });
     if (blocked) return blocked;
     enforceAISafety({ origin: 'match-precedents', action: 'POST', organizationId, userId, userRole: user?.role ?? 'member', dataClass: 'grievance_legal' });
+
+    if (!(await vectorColumnReady(PRECEDENT_EMBEDDING))) {
+      return standardErrorResponse(ErrorCode.NOT_IMPLEMENTED, new VectorSearchUnavailableError(PRECEDENT_EMBEDDING).message);
+    }
 
     try {
       const { action, options } = body;
@@ -158,6 +171,10 @@ export const POST = withApi(
       }
       });
     } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (error instanceof VectorSearchUnavailableError) {
+        return standardErrorResponse(ErrorCode.NOT_IMPLEMENTED, error.message);
+      }
       const refused = operationAuditResponse(error);
       if (refused) return NextResponse.json(refused.body, { status: refused.status });
       return NextResponse.json(

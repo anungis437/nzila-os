@@ -420,12 +420,30 @@ function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/** List/read failures that must consume the remaining poll budget instead of aborting it. */
+const RETRYABLE_READ_TRANSPORT_CODES = new Set([
+  'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN',
+])
+
+/** Known list/read failures consume the existing budget; unread attempts prove nothing. */
 export function isRetryableReadError(error) {
-  const status = Number(error && error.status)
-  if (status === 502 || status === 504) return true
-  const message = error instanceof Error ? error.message : String(error)
-  return /\((502|504)\)/.test(message)
+  const seen = new Set()
+  let current = error
+  let retryable = false
+  for (let depth = 0; current instanceof Error; depth += 1) {
+    if (seen.has(current)) break
+    if (depth === 16) return false
+    seen.add(current)
+    if (current.name === 'AbortError') return false
+    const status = Number(current.status)
+    const message = current.message
+    // A definite HTTP refusal wins even when another cause has a transport code.
+    if ((status >= 400 && status <= 599 && status !== 502 && status !== 504)
+      || /\((401|403)\)/.test(message)) return false
+    if (status === 502 || status === 504 || /\((502|504)\)/.test(message)
+      || RETRYABLE_READ_TRANSPORT_CODES.has(current.code)) retryable = true
+    current = current.cause
+  }
+  return retryable
 }
 
 async function readFrozenHead(github, head, diffPaths) {
@@ -572,7 +590,7 @@ export async function convergeRequiredChecks({
 
     const ready = []
     if (!observed) {
-      // A 502/504 is not evidence. Do not publish from an unread head.
+      // A failed read is not evidence. Do not publish from an unread head.
     } else for (const context of CANONICAL_CONTEXTS) {
       if (posted.has(context.name)) continue
       if (classification.contexts[context.name] === 'NOT_APPLICABLE') {

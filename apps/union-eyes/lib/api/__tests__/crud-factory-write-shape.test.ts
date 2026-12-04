@@ -80,8 +80,38 @@ describe('crud-factory write shaping', () => {
     state.inserts.length = 0;
     state.sets.length = 0;
     state.transactions = 0;
+    vi.clearAllMocks();
     state.insertFault = null;
     state.auditFault = null;
+  });
+
+  describe('locked create source checks', () => {
+    it('checks the normalized, server-bound write inside its actual transaction before insertion', async () => {
+      const check = vi.fn(async (values: Readonly<Record<string, unknown>>, actor: Record<string, unknown>, tx: Record<string, unknown>) => {
+        expect(state.transactions).toBe(1);
+        expect(state.inserts).toHaveLength(0);
+        expect(values).toMatchObject({ organizationId: ORG, createdBy: 'user-1' });
+        expect(values.filedAt).toBeInstanceOf(Date);
+        expect(actor).toEqual({ organizationId: ORG, userId: 'user-1' });
+        expect(tx.insert).toBeTypeOf('function');
+        expect(Object.isFrozen(values)).toBe(true);
+        expect(Reflect.set(values, 'organizationId', 'foreign')).toBe(false);
+      });
+      const { create } = await routes({ lockedCreateCheck: check, beforeCreate: (values: Record<string, unknown>) => ({ ...values, organizationId: 'foreign', createdBy: 'forged' }) });
+      await create(ctx({ title: 'Recorded after source checks', filedAt: '2026-01-15T10:30:00Z' }));
+      expect(check).toHaveBeenCalledOnce();
+      expect(state.inserts[0]).toMatchObject({ organizationId: ORG, createdBy: 'user-1' });
+    });
+    it('propagates a source refusal before any business insert or successful audit', async () => {
+      const refused = Object.assign(new Error('Explicit current source decision required'), { code: 'CONFLICT' });
+      const check = vi.fn(async () => { throw refused; });
+      const { create } = await routes({ lockedCreateCheck: check });
+      await expect(create(ctx({ title: 'No authority default' }))).rejects.toBe(refused);
+      expect(state.transactions).toBe(1);
+      expect(state.inserts).toHaveLength(0);
+      const { persistAtomicAudit } = await import('@/lib/audit/atomic-audit');
+      expect(persistAtomicAudit).not.toHaveBeenCalled();
+    });
   });
 
   describe('naming the owner of a new row', () => {

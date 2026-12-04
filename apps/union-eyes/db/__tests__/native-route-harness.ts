@@ -136,8 +136,8 @@ export const harness = {
     const [{ withCanonicalRequestScope }, { canonicalMembershipRole }] = await Promise.all([
       import('@/lib/auth/canonical-request-scope'), import('@/lib/auth/canonical-membership-role')])
     return withNativeCanonicalActor(userId, organizationId, (binding) => withCanonicalRequestScope(binding, {
-      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, binding.isSystemAdmin),
-      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: binding.isSystemAdmin,
+      userId: binding.userId, organizationId: binding.organizationId, role: canonicalMembershipRole(binding.role, (binding.isSystemAdmin === true)),
+      email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: (binding.isSystemAdmin === true),
     }, () => callers.run({ userId }, work)))
   },
 
@@ -244,6 +244,8 @@ export async function roleInOrganization(userId: string, organizationId: string)
 }
 
 interface EmulatedConfig {
+  body?: import('zod').ZodType
+  bodyLimitBytes?: number
   auth?: { required?: boolean; minRole?: string; roles?: readonly string[]; cron?: boolean }
   rlsOrgContext?: boolean
   requireOrg?: boolean
@@ -274,6 +276,31 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         throw ApiError.forbidden()
       }
     }
+    // Mirror production's bounded clone read and schema validation. Legacy
+    // handlers retain their original request stream; ctx.body is never a caller URL bypass.
+    const request = ctx.request as Request | undefined
+    const type = request?.headers?.get('content-type')?.split(';')[0]?.trim().toLowerCase()
+    const json = !type || type === 'application/json' || type.endsWith('+json') || type.startsWith('text/')
+    if (config.body || (request && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method) && json)) {
+      const { readBoundedJson, RequestBodyTooLargeError } = await import('@/lib/api/bounded-json')
+      const { standardErrorResponse, ErrorCode } = await import('@/lib/api/standardized-responses')
+      let raw = ctx.body
+      try {
+        if (request) raw = await readBoundedJson(request.clone(), config.bodyLimitBytes ?? 2 * 1024 * 1024)
+      } catch (error) {
+        if (error instanceof RequestBodyTooLargeError)
+          return standardErrorResponse(ErrorCode.PAYLOAD_TOO_LARGE, 'Request body exceeds the allowed size')
+        if (config.body) return standardErrorResponse(ErrorCode.INVALID_FORMAT, 'Request body must be valid JSON')
+      }
+      if (config.body) {
+        const parsed = config.body.safeParse(raw)
+        if (!parsed.success) {
+          const fields = parsed.error.issues.map(issue => ({ path: issue.path.map(String).join('.'), message: issue.message }))
+          return standardErrorResponse(ErrorCode.VALIDATION_ERROR, fields[0]?.message ?? 'Validation failed', { fields })
+        }
+        ctx = { ...ctx, body: parsed.data }
+      } else ctx = { ...ctx, body: raw }
+    }
     // As lib/api/with-api.ts does in canonical mode (the mode of every native clone): an authenticated, organization-bound route runs in
     // the caller's tenant transaction unless it opts out (rlsOrgContext: false); requireOrg defaults to requiring authentication.
     const requireAuth = config.auth?.required !== false && !config.auth?.cron
@@ -296,7 +323,7 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         import('@/lib/auth/canonical-request-scope'), import('@/lib/auth/canonical-membership-role')])
       return withNativeCanonicalActor(userId, organizationId, async (binding) => {
         let role: ReturnType<typeof canonicalMembershipRole>
-        try { role = canonicalMembershipRole(binding.role, binding.isSystemAdmin) }
+        try { role = canonicalMembershipRole(binding.role, (binding.isSystemAdmin === true)) }
         catch {
           // Production's binder refuses an ordinary membership that carries an elevated platform role (ROLE_REQUIRED): no request scope.
           const { ApiError } = await import('@/lib/api/errors')
@@ -305,7 +332,7 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         return withCanonicalRequestScope(binding, {
         userId: binding.userId, organizationId: binding.organizationId,
         role,
-        email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: binding.isSystemAdmin,
+        email: `${binding.userId}@example.test`, firstName: null, lastName: null, isSystemAdmin: (binding.isSystemAdmin === true),
       }, () => callers.run({ userId }, handle))
       })
     }

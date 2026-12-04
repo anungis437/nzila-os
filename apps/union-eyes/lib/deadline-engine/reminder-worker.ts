@@ -1,471 +1,151 @@
-/**
- * Union Eyes Deadline Engine — reminder worker
- *
- * At-least-once delivery worker with lease/fence pattern (mirrors the
- * proven sage_notification_outbox worker in packages/sage-core).
- *
- * Contract:
- *  - Claims up to `maxBatch` pending reminders whose scheduled_for <= now,
- *    using FOR UPDATE SKIP LOCKED so multiple workers can run in parallel.
- *  - Also recovers claimed rows whose lease has expired (indicating a
- *    crashed prior worker) — these return to 'claimed' under the current
- *    worker with attempt_count preserved.
- *  - Attempts delivery, writes an immutable execution row, then transitions
- *    the reminder to sent | failed | dead_letter based on outcome and
- *    remaining attempts.
- *  - Emits `reminder.*` audit events for every state change.
- *  - Returns a structured WorkerRunResult (never a boolean, never a
- *    plain-text success message).
- */
-import { randomUUID } from 'node:crypto';
-import { sql } from 'drizzle-orm';
-import { db } from '@/db';
-import { logger } from '@/lib/logger';
-import { writeDeadlineAuditEvent } from './audit';
-import { deliverDeadlineReminderEmail } from './email-adapter';
-import { sweepPendingAssignmentConvergence } from './assignment-sync';
-import { isTerminalDeadlineStatus } from './deadline-semantics';
-import { isKnownTimeZone, shiftByCalendarDaysInZone } from './deadline-day';
-import type { WorkerRunResult } from './types';
-
+import {sqlIn} from '@/lib/db/sql-in'
+/** Durable deadline delivery: commit the claimed/frozen intent BEFORE external I/O. Each dispatch revalidates live
+ * source/recipient authority under its writer locks through provider callback and final settlement. Stable provider
+ * keys support bounded replay; uncertain outcomes outside that contract require reconciliation, never a fresh key. */
+import {AuthorityStoreError} from '@/lib/authority/store/executor'
+import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { withSystemContext,type RLSTx } from '@/lib/db/with-rls-context'
+import { correspondenceEmailKey } from '@/lib/correspondence/email-intent'
+import { writeDeadlineAuditEvent } from './audit'
+import { sweepPendingAssignmentConvergence } from './assignment-sync'
+import { buildDeadlineMail,submitDeadlineIntent,type FrozenDeadlineDeliveryOutcome } from './email-adapter'
+import { issueDeadlineReminderCapability,readDeadlineReminderContext } from './recipient-authority'
+import { DEADLINE_EMAIL_RETRY_WINDOW_MS,deadlineCapabilityHash,deadlineDeliveryRetryAllowed,sealDeadlineDeliveryIntent,verifyDeadlineDeliveryIntent,type DeadlineDeliveryIntent,type ReminderIntentRow } from './delivery-intent'
+import type { WorkerRunResult } from './types'
+interface ClaimedReminderRow extends ReminderIntentRow {
+  recipient_email:string;recipient_locale:string;message_subject:string;reminder_kind:string;offset_days:number;
+  scheduled_for:Date|string;timezone:string;attempt_count:number;max_attempts:number;delivery_intent:unknown;
+  status:string;lease_owner:string|null;lease_expires_at:Date|string|null
+}
 export interface RunReminderWorkerConfig {
-  workerInstance?: string;
-  maxBatch?: number;
-  leaseMs?: number;
-  claimUrlBuilder?: (row: ClaimedReminderRow, grievanceId: string | null) => string;
-  now?: () => Date;
+  workerInstance?:string;maxBatch?:number;leaseMs?:number;now?:()=>Date;
+  claimUrlBuilder?:(row:ClaimedReminderRow,caseId:string|null)=>string;
+  /** Server-owned transport seam. Production always uses documented Resend deduplication; no HTTP body selects it. */
+  delivery?:{submit:(intent:DeadlineDeliveryIntent)=>Promise<FrozenDeadlineDeliveryOutcome>;supportsIdempotency:boolean};
+  afterSubmission?:(intent:DeadlineDeliveryIntent,outcome:FrozenDeadlineDeliveryOutcome)=>Promise<void>;
 }
-
-interface ClaimedReminderRow {
-  id: string;
-  source_deadline_id: string;
-  organization_id: string;
-  recipient_user_id: string | null;
-  recipient_role: string;
-  recipient_email: string;
-  recipient_locale: string;
-  message_subject: string;
-  reminder_kind: string;
-  offset_days: number;
-  scheduled_for: string;
-  /** The zone the scheduler counted offset_days in (reminder-scheduler.ts); rows written before it recorded one read 'UTC'. */
-  timezone?: string | null;
-  attempt_count: number;
-  max_attempts: number;
-}
-
-interface DispatchRevalidation {
-  reminder_status: string;
-  deadline_status: string | null;
-  grievance_id: string | null;
-  current_union_rep_id: string | null;
-}
-
-const DEFAULTS = {
-  maxBatch: 25,
-  leaseMs: 60_000, // 60 seconds — must exceed dispatch time + provider timeout.
-};
-
-function isoDaysBetween(then: Date, now: Date): number {
-  const diffMs = then.getTime() - now.getTime();
-  return Math.round(diffMs / (24 * 60 * 60 * 1000));
-}
-
-export async function runDeadlineReminderWorker(
-  config: RunReminderWorkerConfig = {},
-): Promise<WorkerRunResult> {
-  const runId = randomUUID();
-  const workerInstance =
-    config.workerInstance ?? process.env.HOSTNAME ?? `deadline-worker-${runId.slice(0, 8)}`;
-  const clock = config.now ?? (() => new Date());
-  const startedAt = clock();
-  const nowIso = startedAt.toISOString();
-  const maxBatch = config.maxBatch ?? DEFAULTS.maxBatch;
-  const leaseMs = config.leaseMs ?? DEFAULTS.leaseMs;
-  const claimUrlBuilder =
-    config.claimUrlBuilder ??
-    ((row: ClaimedReminderRow, grievanceId: string | null) =>
-      `${process.env.NEXT_PUBLIC_APP_URL || 'https://unioneyes.app'}/dashboard/grievances/${grievanceId ?? row.source_deadline_id}`);
-
-  logger.info('deadline-engine.worker: run starting', {
-    runId,
-    workerInstance,
-    maxBatch,
-    leaseMs,
-    nowIso,
-  });
-
-  // Retry any assignment-reassignment handoffs that failed to fully
-  // converge in-request (see assignment-sync.ts). Never throws — a task
-  // that still fails here simply remains pending for the next run.
-  const convergenceSweep = await sweepPendingAssignmentConvergence({
-    type: 'worker',
-    id: workerInstance,
-  });
-  if (convergenceSweep.examined > 0) {
-    logger.info('deadline-engine.worker: convergence sweep complete', {
-      runId,
-      workerInstance,
-      ...convergenceSweep,
-    });
+const rows=async<T>(tx:RLSTx,statement:ReturnType<typeof sql>):Promise<T[]>=>{const result=await tx.execute(statement) as unknown;return Array.isArray(result)?result as T[]:(result as {rows?:T[]}).rows??[]}
+export async function runDeadlineReminderWorker(config:RunReminderWorkerConfig={}):Promise<WorkerRunResult> {
+  const runId=randomUUID(),worker=config.workerInstance??`deadline-worker-${runId.slice(0,8)}`,clock=config.now??(()=>new Date()),started=clock(),maxBatch=Math.min(25,Math.max(1,config.maxBatch??5)),leaseMs=config.leaseMs??60000
+  const key=correspondenceEmailKey(),delivery=config.delivery??{submit:submitDeadlineIntent,supportsIdempotency:true}
+  const counters={examined:0,claimed:0,sent:0,transientFailures:0,permanentFailures:0,deadLettered:0,leasesRecovered:0,cancelledSkipped:0}
+  const audit=(tx:RLSTx,row:Pick<ClaimedReminderRow,'id'|'source_table'|'source_deadline_id'|'organization_id'>,eventType:Parameters<typeof writeDeadlineAuditEvent>[0]['eventType'],metadata:Record<string,string|number|boolean|null>={})=>writeDeadlineAuditEvent({organizationId:row.organization_id,sourceTable:row.source_table as 'claim_deadlines'|'grievance_deadlines',sourceDeadlineId:row.source_deadline_id,reminderId:row.id,eventType,actorType:'worker',actorId:worker,correlationId:runId,metadata},tx)
+  const lockAudit=(tx:RLSTx,organizationId:string)=>tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`audit_logs:${organizationId}`},0))`)
+  async function execution(tx:RLSTx,row:ClaimedReminderRow,outcome:string,code:string|null,duration=0,providerId:string|null=null){
+    await tx.execute(sql`INSERT INTO deadline_reminder_executions(reminder_id,attempt_number,outcome,provider,provider_message_id,error_code,error_message,duration_ms,worker_instance,correlation_id)
+      VALUES(${row.id}::uuid,${row.attempt_count},${outcome},${providerId?'resend':null},${providerId},${code},${code},${duration},${worker},${runId})`)
   }
-
-  let examined = 0;
-  let claimed = 0;
-  let sent = 0;
-  let transientFailures = 0;
-  let permanentFailures = 0;
-  let deadLettered = 0;
-  let leasesRecovered = 0;
-  let cancelledSkipped = 0;
-
-  // 1. Recover expired leases first so they can be re-claimed by this run.
-  const recoveryResult = await db.execute(sql`
-    update deadline_reminders
-       set status = 'pending',
-           lease_owner = null,
-           lease_expires_at = null
-     where status = 'claimed'
-       and lease_expires_at <= ${nowIso}::timestamptz
-     returning id, organization_id, source_deadline_id
-  `);
-  const recovered = recoveryResult as unknown as Array<{
-    id: string;
-    organization_id: string;
-    source_deadline_id: string;
-  }>;
-  leasesRecovered = recovered.length;
-  for (const row of recovered) {
-    await writeDeadlineAuditEvent({
-      organizationId: row.organization_id,
-      sourceTable: 'grievance_deadlines',
-      sourceDeadlineId: row.source_deadline_id,
-      reminderId: row.id,
-      eventType: 'reminder.lease_recovered',
-      actorType: 'worker',
-      actorId: workerInstance,
-      correlationId: runId,
-      metadata: { recovered_at: nowIso },
-    });
+  async function stop(tx:RLSTx,row:ClaimedReminderRow,reason:string,review=false){
+    await execution(tx,row,review?'permanent_failure':'skipped_cancelled',reason)
+    await tx.execute(sql`UPDATE deadline_reminders SET status=${review?'failed':'cancelled'},cancelled_reason=${review?null:reason},last_error_code=${reason},last_error_message=${reason},lease_owner=NULL,lease_expires_at=NULL
+      WHERE id=${row.id}::uuid AND organization_id=${row.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${row.attempt_count}`)
+    await audit(tx,row,review?'reminder.failed_permanent':'reminder.superseded_at_dispatch',{reason,attempt_number:row.attempt_count,reconciliation_required:review})
+    if(review)counters.permanentFailures++;else counters.cancelledSkipped++
   }
-
-  // 2. Claim due reminders with FOR UPDATE SKIP LOCKED.
-  const leaseExpiresIso = new Date(startedAt.getTime() + leaseMs).toISOString();
-  const claimResult = await db.execute(sql`
-    with due as (
-      select id from deadline_reminders
-       where status = 'pending'
-         and scheduled_for <= ${nowIso}::timestamptz
-       order by scheduled_for asc, id asc
-       for update skip locked
-       limit ${maxBatch}
-    )
-    update deadline_reminders
-       set status = 'claimed',
-           lease_owner = ${workerInstance},
-           lease_expires_at = ${leaseExpiresIso}::timestamptz,
-           attempt_count = attempt_count + 1
-      from due
-     where deadline_reminders.id = due.id
-     returning
-       deadline_reminders.id,
-       deadline_reminders.source_deadline_id,
-       deadline_reminders.organization_id,
-       deadline_reminders.recipient_user_id,
-       deadline_reminders.recipient_role,
-       deadline_reminders.recipient_email,
-       deadline_reminders.recipient_locale,
-       deadline_reminders.message_subject,
-       deadline_reminders.reminder_kind,
-       deadline_reminders.offset_days,
-       deadline_reminders.scheduled_for,
-       deadline_reminders.timezone,
-       deadline_reminders.attempt_count,
-       deadline_reminders.max_attempts
-  `);
-  const claimedRows = claimResult as unknown as ClaimedReminderRow[];
-  examined = claimedRows.length;
-  claimed = claimedRows.length;
-
-  for (const row of claimedRows) {
-    await writeDeadlineAuditEvent({
-      organizationId: row.organization_id,
-      sourceTable: 'grievance_deadlines',
-      sourceDeadlineId: row.source_deadline_id,
-      reminderId: row.id,
-      eventType: 'reminder.claimed',
-      actorType: 'worker',
-      actorId: workerInstance,
-      correlationId: runId,
-      metadata: {
-        attempt_number: row.attempt_count,
-        max_attempts: row.max_attempts,
-      },
-    });
-  }
-
-  // 3. Dispatch each claimed reminder.
-  for (const row of claimedRows) {
-    const attemptNumber = row.attempt_count; // already incremented at claim
-
-    // Revalidate IMMEDIATELY before dispatch. A reminder can sit in
-    // 'claimed' for up to leaseMs while the source deadline is completed,
-    // cancelled, or the grievance is reassigned to someone else — none of
-    // which touch an already-claimed row (reschedule/cancel only ever
-    // touch status='pending'). Fail-closed: any ineligible condition
-    // suppresses delivery and records a durable, auditable outcome instead
-    // of silently returning.
-    const [revalidation] = (await db.execute(sql`
-      select
-        dr.status          as reminder_status,
-        gd.status          as deadline_status,
-        gd.grievance_id    as grievance_id,
-        g.union_rep_id     as current_union_rep_id
-        from deadline_reminders dr
-        left join grievance_deadlines gd on gd.id = dr.source_deadline_id
-        left join grievances g on g.id = gd.grievance_id
-       where dr.id = ${row.id}::uuid
-    `)) as unknown as DispatchRevalidation[];
-
-    const grievanceId = revalidation?.grievance_id ?? null;
-    const isStaleOfficer =
-      row.recipient_role === 'assigned_officer' &&
-      row.recipient_user_id !== null &&
-      row.recipient_user_id !== revalidation?.current_union_rep_id;
-    const isEligible =
-      !!revalidation &&
-      revalidation.reminder_status === 'claimed' &&
-      revalidation.deadline_status !== null &&
-      !isTerminalDeadlineStatus(revalidation.deadline_status) &&
-      !isStaleOfficer;
-
-    if (!isEligible) {
-      const supersededReason = !revalidation || revalidation.deadline_status === null
-        ? 'source_deadline_missing'
-        : revalidation.reminder_status !== 'claimed'
-          ? 'reminder_no_longer_claimed'
-          : isTerminalDeadlineStatus(revalidation.deadline_status)
-            ? `deadline_${revalidation.deadline_status}`
-            : 'recipient_reassigned';
-
-      await db.transaction(async (tx) => {
-        await tx.execute(sql`
-          insert into deadline_reminder_executions (
-            reminder_id, attempt_number, outcome, error_code, error_message,
-            duration_ms, worker_instance, correlation_id
-          ) values (
-            ${row.id}::uuid, ${attemptNumber}, 'skipped_cancelled',
-            ${supersededReason}, ${'Suppressed at dispatch: ' + supersededReason},
-            0, ${workerInstance}, ${runId}
-          )
-        `);
-        await tx.execute(sql`
-          update deadline_reminders
-             set status = 'cancelled',
-                 cancelled_reason = ${supersededReason},
-                 lease_owner = null,
-                 lease_expires_at = null
-           where id = ${row.id}::uuid
-        `);
-      });
-
-      cancelledSkipped++;
-      await writeDeadlineAuditEvent({
-        organizationId: row.organization_id,
-        sourceTable: 'grievance_deadlines',
-        sourceDeadlineId: row.source_deadline_id,
-        reminderId: row.id,
-        eventType: 'reminder.superseded_at_dispatch',
-        actorType: 'worker',
-        actorId: workerInstance,
-        correlationId: runId,
-        metadata: { attempt_number: attemptNumber, reason: supersededReason },
-      });
-      continue;
-    }
-
-    const attemptStart = Date.now();
-    // scheduled_for = dueDate - offset_days calendar days in the row's zone → the deadline falls offset_days calendar days
-    // after scheduled_for at the same local time (reminder-scheduler.ts computeScheduledFor).
-    const deadlineDate = shiftByCalendarDaysInZone(
-      new Date(row.scheduled_for),
-      row.offset_days,
-      isKnownTimeZone(row.timezone) ? row.timezone : 'UTC',
-    );
-    const daysToDeadline = isoDaysBetween(deadlineDate, clock());
-
-    const outcome = await deliverDeadlineReminderEmail({
-      recipientEmail: row.recipient_email,
-      recipientLocale: row.recipient_locale,
-      subject: row.message_subject,
-      correlationId: runId,
-      daysToDeadline,
-      deadlineKind: row.reminder_kind === 'overdue' ? 'past-due deadline' : 'deadline',
-      claimUrl: claimUrlBuilder(row, grievanceId),
-      organizationId: row.organization_id,
-    });
-
-    const durationMs = Date.now() - attemptStart;
-
-    if (outcome.kind === 'sent') {
-      // Persist execution + transition to sent.
-      await db.transaction(async (tx) => {
-        await tx.execute(sql`
-          insert into deadline_reminder_executions (
-            reminder_id, attempt_number, outcome, provider, provider_message_id,
-            duration_ms, worker_instance, correlation_id
-          ) values (
-            ${row.id}::uuid, ${attemptNumber}, 'sent',
-            ${outcome.provider}, ${outcome.providerMessageId},
-            ${durationMs}, ${workerInstance}, ${runId}
-          )
-        `);
-        await tx.execute(sql`
-          update deadline_reminders
-             set status = 'sent',
-                 sent_at = ${clock().toISOString()}::timestamptz,
-                 lease_owner = null,
-                 lease_expires_at = null,
-                 provider = ${outcome.provider},
-                 provider_message_id = ${outcome.providerMessageId},
-                 last_error_code = null,
-                 last_error_message = null
-           where id = ${row.id}::uuid
-        `);
-      });
-      sent++;
-      await writeDeadlineAuditEvent({
-        organizationId: row.organization_id,
-        sourceTable: 'grievance_deadlines',
-        sourceDeadlineId: row.source_deadline_id,
-        reminderId: row.id,
-        eventType: 'reminder.sent',
-        actorType: 'worker',
-        actorId: workerInstance,
-        correlationId: runId,
-        metadata: {
-          attempt_number: attemptNumber,
-          provider: outcome.provider,
-          provider_message_id: outcome.providerMessageId,
-          duration_ms: durationMs,
-        },
-      });
-      continue;
-    }
-
-    // Failure paths
-    const executionOutcome =
-      outcome.kind === 'transient_failure' ? 'transient_failure' : 'permanent_failure';
-    const errorCode =
-      outcome.kind === 'disabled'
-        ? 'email_disabled'
-        : outcome.code || (outcome.statusCode ? `http_${outcome.statusCode}` : 'unknown');
-    const errorMessage = outcome.kind === 'disabled' ? outcome.message : outcome.message;
-    const providerName = outcome.kind === 'disabled' ? null : outcome.provider;
-
-    const willRetry =
-      outcome.kind === 'transient_failure' && attemptNumber < row.max_attempts;
-
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`
-        insert into deadline_reminder_executions (
-          reminder_id, attempt_number, outcome, provider,
-          provider_status_code, error_code, error_message,
-          duration_ms, worker_instance, correlation_id
-        ) values (
-          ${row.id}::uuid, ${attemptNumber}, ${executionOutcome},
-          ${providerName},
-          ${outcome.kind === 'disabled' ? null : (outcome.statusCode ?? null)},
-          ${errorCode}, ${errorMessage},
-          ${durationMs}, ${workerInstance}, ${runId}
-        )
-      `);
-
-      if (willRetry) {
-        await tx.execute(sql`
-          update deadline_reminders
-             set status = 'pending',
-                 lease_owner = null,
-                 lease_expires_at = null,
-                 last_error_code = ${errorCode},
-                 last_error_message = ${errorMessage}
-           where id = ${row.id}::uuid
-        `);
-      } else {
-        // permanent OR out of attempts → dead letter
-        await tx.execute(sql`
-          update deadline_reminders
-             set status = 'dead_letter',
-                 dead_lettered_at = ${clock().toISOString()}::timestamptz,
-                 lease_owner = null,
-                 lease_expires_at = null,
-                 last_error_code = ${errorCode},
-                 last_error_message = ${errorMessage}
-           where id = ${row.id}::uuid
-        `);
+  await withSystemContext(()=>sweepPendingAssignmentConvergence({type:'worker',id:worker},{maxTasks:25}))
+  // Phase1 commits real claim/start and the exact provider envelope before any send. Recovery never invents another key.
+  const selected=await withSystemContext(async tx=>{
+    const dueOrganizations=await rows<{organization_id:string}>(tx,sql`SELECT organization_id FROM deadline_reminders WHERE (status='pending' AND scheduled_for<=clock_timestamp()) OR (status='claimed' AND lease_expires_at<=clock_timestamp()) GROUP BY organization_id ORDER BY min(coalesce(lease_expires_at,scheduled_for)),organization_id LIMIT 25`)
+    const organizations=dueOrganizations.map(row=>row.organization_id).sort()
+    if(!organizations.length)return []
+    // Canonical source writers append audit before retiring queue rows. Acquire those existing partition locks first,
+    // so this short claim-only transaction cannot hold a reminder row while waiting behind its writer's audit lock.
+    for(const organizationId of organizations)await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`audit_logs:${organizationId}`},0))`)
+    const recovered=await rows<ClaimedReminderRow>(tx,sql`WITH expired AS(SELECT id FROM deadline_reminders WHERE ${sqlIn(sql`organization_id`, organizations)} AND status='claimed' AND lease_expires_at<=clock_timestamp() ORDER BY lease_expires_at,id FOR UPDATE SKIP LOCKED LIMIT 200)
+      UPDATE deadline_reminders r SET status='pending',lease_owner=NULL,lease_expires_at=NULL FROM expired WHERE r.id=expired.id RETURNING r.*`)
+    counters.leasesRecovered=recovered.length;for(const row of recovered)await audit(tx,row,'reminder.lease_recovered')
+    const selected=await rows<ClaimedReminderRow>(tx,sql`WITH due AS(SELECT id FROM deadline_reminders WHERE ${sqlIn(sql`organization_id`, organizations)} AND status='pending' AND scheduled_for<=clock_timestamp() ORDER BY scheduled_for,id FOR UPDATE SKIP LOCKED LIMIT ${maxBatch})
+      UPDATE deadline_reminders r SET status='claimed',lease_owner=${worker},lease_expires_at=clock_timestamp()+(${leaseMs}::text||' milliseconds')::interval,attempt_count=attempt_count+1 FROM due WHERE r.id=due.id RETURNING r.*`)
+    counters.examined=selected.length;counters.claimed=selected.length;
+    for(const row of selected)await audit(tx,row,'reminder.claimed',{attempt_number:row.attempt_count,phase:'lease_committed'})
+    return selected
+  })
+  const claimed:ClaimedReminderRow[]=[]
+  // Claim-row locks are released before acquiring the verifier's principal/resource locks. Freeze is a separate
+  // committed phase so it cannot invert the source writers' lock order or lose its provider bytes after a crash.
+  for(const snapshot of selected){
+    // Legacy capability admission is planning only. Commit its case/source locks and exact audit receipt before
+    // any dispatch verifier acquires recipient-principal locks in the following transaction.
+    const admitted=await withSystemContext(async tx=>{
+      const [current]=await rows<ClaimedReminderRow>(tx,sql`SELECT * FROM deadline_reminders WHERE id=${snapshot.id}::uuid AND organization_id=${snapshot.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${snapshot.attempt_count}`)
+      if(!current)return false
+      if(current.authority_capability)return true
+      try{await issueDeadlineReminderCapability(tx,{reminderId:current.id});return true}catch(error){
+        if(!(error instanceof AuthorityStoreError)||error.code!=='DENIED')throw error
+        const [reread]=await rows<ClaimedReminderRow>(tx,sql`SELECT * FROM deadline_reminders WHERE id=${snapshot.id}::uuid AND organization_id=${snapshot.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${snapshot.attempt_count}`)
+        if(!reread)return false
+        if(reread.authority_capability)return true
+        await lockAudit(tx,snapshot.organization_id)
+        const [denied]=await rows<ClaimedReminderRow>(tx,sql`SELECT * FROM deadline_reminders WHERE id=${snapshot.id}::uuid AND organization_id=${snapshot.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${snapshot.attempt_count} FOR UPDATE`)
+        if(denied&&!denied.authority_capability)await stop(tx,denied,'DEADLINE_SOURCE_OR_RECIPIENT_REVOKED')
+        return false
       }
-    });
+    })
+    if(!admitted)continue
+    const frozen=await withSystemContext(async tx=>{
+      const [current]=await rows<ClaimedReminderRow>(tx,sql`SELECT * FROM deadline_reminders WHERE id=${snapshot.id}::uuid AND organization_id=${snapshot.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${snapshot.attempt_count}`)
+      const capability=current?.authority_capability
+      if(!capability)return null
+      const context=await readDeadlineReminderContext(tx,{reminderId:snapshot.id,capability})
+      await lockAudit(tx,snapshot.organization_id)
+      const [row]=await rows<ClaimedReminderRow>(tx,sql`SELECT * FROM deadline_reminders WHERE id=${snapshot.id}::uuid AND organization_id=${snapshot.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${snapshot.attempt_count} FOR UPDATE`)
+      if(!row)return null
 
-    if (outcome.kind === 'transient_failure') transientFailures++;
-    else permanentFailures++;
-
-    if (!willRetry) {
-      deadLettered++;
-      await writeDeadlineAuditEvent({
-        organizationId: row.organization_id,
-        sourceTable: 'grievance_deadlines',
-        sourceDeadlineId: row.source_deadline_id,
-        reminderId: row.id,
-        eventType: 'reminder.dead_lettered',
-        actorType: 'worker',
-        actorId: workerInstance,
-        correlationId: runId,
-        metadata: {
-          attempt_number: attemptNumber,
-          error_code: errorCode,
-          reason: outcome.kind,
-        },
-      });
-    } else {
-      await writeDeadlineAuditEvent({
-        organizationId: row.organization_id,
-        sourceTable: 'grievance_deadlines',
-        sourceDeadlineId: row.source_deadline_id,
-        reminderId: row.id,
-        eventType:
-          outcome.kind === 'transient_failure'
-            ? 'reminder.failed_transient'
-            : 'reminder.failed_permanent',
-        actorType: 'worker',
-        actorId: workerInstance,
-        correlationId: runId,
-        metadata: {
-          attempt_number: attemptNumber,
-          error_code: errorCode,
-          will_retry: willRetry,
-        },
-      });
-    }
+      if(!row.authority_capability){await stop(tx,row,'REMINDER_CAPABILITY_REQUIRED',true);return null}
+      if(!context.allowed||!context.recipientEmail||!context.caseId||!context.dueAt){await stop(tx,row,context.reason??'DEADLINE_AUTHORITY_REVOKED');return null}
+      if(!row.delivery_intent){
+        const [server]=await rows<{started_at:Date|string}>(tx,sql`SELECT date_trunc('milliseconds',clock_timestamp()) AS started_at`)
+        const first=new Date(server.started_at),due=new Date(context.dueAt)
+        const input={purpose:'deadline_reminder_email_v1' as const,version:1 as const,reminderId:row.id,organizationId:row.organization_id,sourceTable:row.source_table as 'claim_deadlines'|'grievance_deadlines',sourceDeadlineId:row.source_deadline_id,caseId:context.caseId,dueAt:due.toISOString(),
+          recipientUserId:row.recipient_user_id!,recipientRole:row.recipient_role,recipientEmailHash:row.recipient_email_hash,authorityCapabilityHash:deadlineCapabilityHash(row.authority_capability),createdAt:first.toISOString(),expiresAt:new Date(first.getTime()+DEADLINE_EMAIL_RETRY_WINDOW_MS).toISOString(),provider:'resend' as const,
+          mail:buildDeadlineMail({recipientEmail:context.recipientEmail,recipientLocale:context.recipientLocale??row.recipient_locale,subject:row.message_subject,correlationId:runId,daysToDeadline:Math.round((due.getTime()-first.getTime())/86400000),deadlineKind:'deadline',claimUrl:config.claimUrlBuilder?.(row,context.caseId)??`${process.env.NEXT_PUBLIC_APP_URL??'https://unioneyes.app'}/dashboard/${row.source_table==='claim_deadlines'?'claims':'grievances'}/${context.caseId}`,organizationId:row.organization_id})}
+        const intent=sealDeadlineDeliveryIntent(input,key)
+        await tx.execute(sql`UPDATE deadline_reminders SET first_dispatch_at=${first.toISOString()}::timestamptz,delivery_intent=${JSON.stringify(intent)}::jsonb
+          WHERE id=${row.id}::uuid AND organization_id=${row.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND first_dispatch_at IS NULL AND delivery_intent IS NULL`)
+        row.first_dispatch_at=first;row.delivery_intent=intent
+      }
+      let intent:DeadlineDeliveryIntent
+      try{intent=verifyDeadlineDeliveryIntent(row.delivery_intent,row,key)}catch{await stop(tx,row,'INVALID_FROZEN_DEADLINE_INTENT',true);return null}
+      if(row.attempt_count>row.max_attempts){await stop(tx,row,'ATTEMPT_LIMIT_RECONCILE',true);return null}
+      if(!deadlineDeliveryRetryAllowed(intent,clock())){await stop(tx,row,'PROVIDER_WINDOW_EXPIRED_RECONCILE',true);return null}
+      if(!delivery.supportsIdempotency&&row.attempt_count>1){await stop(tx,row,'NONDEDUPLICATING_PROVIDER_RECONCILE',true);return null}
+      await audit(tx,row,'reminder.claimed',{attempt_number:row.attempt_count,intent_hash:deadlineCapabilityHash(intent.seal)})
+      return row
+    })
+    if(frozen)claimed.push(frozen)
   }
-
-  const finishedAt = clock();
-  const result: WorkerRunResult = {
-    runId,
-    workerInstance,
-    correlationId: runId,
-    startedAt: startedAt.toISOString(),
-    finishedAt: finishedAt.toISOString(),
-    durationMs: finishedAt.getTime() - startedAt.getTime(),
-    examined,
-    claimed,
-    sent,
-    transientFailures,
-    permanentFailures,
-    deadLettered,
-    leasesRecovered,
-    cancelledSkipped,
-  };
-
-  logger.info('deadline-engine.worker: run finished', result);
-  return result;
+  // Phase2 holds the live verifier's resource/principal/source locks through the bounded provider callback AND outcome.
+  for(const snapshot of claimed){
+    await withSystemContext(async tx=>{
+      const context=await readDeadlineReminderContext(tx,{reminderId:snapshot.id,capability:snapshot.authority_capability!})
+      await lockAudit(tx,snapshot.organization_id)
+      const [row]=await rows<ClaimedReminderRow>(tx,sql`SELECT * FROM deadline_reminders WHERE id=${snapshot.id}::uuid AND organization_id=${snapshot.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${snapshot.attempt_count} FOR UPDATE`)
+      if(!row)return
+      if(!context.allowed||!context.recipientEmail){await stop(tx,row,context.reason??'DEADLINE_AUTHORITY_REVOKED');return}
+      let intent:DeadlineDeliveryIntent
+      try{intent=verifyDeadlineDeliveryIntent(row.delivery_intent,row,key)}catch{await stop(tx,row,'INVALID_FROZEN_DEADLINE_INTENT',true);return}
+      if(!deadlineDeliveryRetryAllowed(intent,clock())){await stop(tx,row,'PROVIDER_WINDOW_EXPIRED_RECONCILE',true);return}
+      if(intent.mail.to!==context.recipientEmail||intent.caseId!==context.caseId||intent.dueAt!==context.dueAt){await stop(tx,row,'RECIPIENT_OR_PARENT_CHANGED');return}
+      const began=Date.now();let outcome:FrozenDeadlineDeliveryOutcome
+      try{outcome=await delivery.submit(intent)}catch{outcome={kind:'uncertain',provider:'resend',code:'OUTCOME_UNKNOWN',message:'Provider acceptance could not be confirmed'}}
+      await config.afterSubmission?.(intent,outcome) // An actual crash here leaves the COMMITTED first-phase intent for safe recovery.
+      if(outcome.kind==='sent'){
+        await execution(tx,row,'sent',null,Date.now()-began,outcome.providerMessageId)
+        await tx.execute(sql`UPDATE deadline_reminders SET status='sent',sent_at=clock_timestamp(),provider='resend',provider_message_id=${outcome.providerMessageId},last_error_code=NULL,last_error_message=NULL,lease_owner=NULL,lease_expires_at=NULL
+          WHERE id=${row.id}::uuid AND organization_id=${row.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${row.attempt_count}`)
+        await audit(tx,row,'reminder.sent',{attempt_number:row.attempt_count,provider_message_id:outcome.providerMessageId});counters.sent++;return
+      }
+      const uncertain=outcome.kind==='uncertain',transient=outcome.kind==='transient_failure'||uncertain
+      const code=uncertain?'OUTCOME_UNKNOWN':outcome.kind==='disabled'?'EMAIL_DISABLED':outcome.code??'PROVIDER_REJECTED'
+      const retry=transient&&delivery.supportsIdempotency&&deadlineDeliveryRetryAllowed(intent,clock())&&row.attempt_count<row.max_attempts
+      await execution(tx,row,transient?'transient_failure':'permanent_failure',code,Date.now()-began)
+      const review=uncertain&&!retry
+      await tx.execute(sql`UPDATE deadline_reminders SET status=${retry?'pending':review?'failed':'dead_letter'},last_error_code=${review?'OUTCOME_UNKNOWN_RECONCILE':code},last_error_message=${review?'Provider acceptance requires reconciliation':code},lease_owner=NULL,lease_expires_at=NULL,dead_lettered_at=${!retry&&!review?sql`clock_timestamp()`:sql`NULL`}
+        WHERE id=${row.id}::uuid AND organization_id=${row.organization_id}::uuid AND status='claimed' AND lease_owner=${worker} AND attempt_count=${row.attempt_count}`)
+      await audit(tx,row,retry?'reminder.failed_transient':review?'reminder.failed_permanent':'reminder.dead_lettered',{attempt_number:row.attempt_count,reason:code,will_retry:retry,reconciliation_required:review})
+      if(transient)counters.transientFailures++;else counters.permanentFailures++;if(!retry&&!review)counters.deadLettered++
+    })
+  }
+  const finished=clock();return {runId,workerInstance:worker,correlationId:runId,startedAt:started.toISOString(),finishedAt:finished.toISOString(),durationMs:finished.getTime()-started.getTime(),...counters}
 }

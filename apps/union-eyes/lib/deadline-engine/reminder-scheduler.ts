@@ -1,3 +1,4 @@
+import {sqlIn} from '@/lib/db/sql-in'
 /**
  * Union Eyes Deadline Engine — reminder scheduler
  *
@@ -14,11 +15,16 @@
  *  - The scheduler emits `reminder.scheduled` / `reminder.cancelled_reschedule`
  *    audit events for every reminder row it touches — no silent side effects.
  */
+import { cancelRemindersForSourceIn, type CancelSourceRemindersInput } from './reminder-cancellation';
+import {frozenReminderPlansIn,sameFrozenReminderPlan,lockReminderPlanAuditIn} from './reminder-recovery';
+import {AuthorityStoreError} from '@/lib/authority/store/executor';
+import { issueDeadlineReminderCapability } from './recipient-authority';
 import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { logger } from '@/lib/logger';
-import { writeDeadlineAuditEvent } from './audit';
+import { writeDeadlineAuditEvent, type WriteAuditEventInput } from './audit';
+import type { RLSTx } from '@/lib/db/with-rls-context';
 import { resolveGrievanceDeadlineRecipients } from './recipient-resolver';
 import { isKnownTimeZone, shiftByCalendarDaysInZone } from './deadline-day';
 import { loadOrganizationTimeZone } from './organization-time-zone';
@@ -27,6 +33,8 @@ import type { DeadlineReminderKind, RecipientSnapshot } from './types';
 export interface ScheduleGrievanceRemindersInput {
   sourceDeadlineId: string;
   grievanceId: string;
+  sourceTable?: 'grievance_deadlines' | 'claim_deadlines';
+  organizationId?: string;
   dueDate: Date;
   reminderOffsetsInDays: number[];
   /**
@@ -71,12 +79,16 @@ function hashEmail(email: string): string {
 /**
  * Schedule reminders for a grievance deadline. Callers MUST invoke this
  * again if the deadline is rescheduled — this function will cancel the
- * old pending rows atomically.
+ * old pending rows atomically. Pass the existing case transaction to couple source, recipient reads, reminders and audit.
  */
 export async function scheduleGrievanceDeadlineReminders(
   input: ScheduleGrievanceRemindersInput,
+  existingTx?: RLSTx,
 ): Promise<ScheduleGrievanceRemindersResult> {
+  if (!existingTx) return db.transaction(tx => scheduleGrievanceDeadlineReminders(input, tx), { isolationLevel: 'serializable' });
+  const sourceTable = input.sourceTable ?? 'grievance_deadlines';
   const correlationId = input.correlationId ?? randomUUID();
+  const audit = (entry: WriteAuditEventInput) => existingTx ? writeDeadlineAuditEvent(entry, existingTx) : writeDeadlineAuditEvent(entry);
   const actor = input.actor ?? { type: 'system', id: null };
   const reminderKind: DeadlineReminderKind = input.reminderKind ?? 'upcoming';
 
@@ -87,23 +99,23 @@ export async function scheduleGrievanceDeadlineReminders(
     throw new Error(`deadline-engine.scheduler: timezone "${input.timezone}" is not a known IANA time zone`);
   }
 
-  // 1. Recipient resolution (outside the txn — read-only).
-  const resolution = await resolveGrievanceDeadlineRecipients({
-    sourceTable: 'grievance_deadlines',
-    sourceDeadlineId: input.sourceDeadlineId,
-    grievanceId: input.grievanceId,
-    correlationId,
-  });
+  // 1. Recipient resolution, using the caller transaction when supplied.
+  const recipientInput = { sourceTable, organizationId: input.organizationId, sourceDeadlineId: input.sourceDeadlineId, grievanceId: input.grievanceId, correlationId };
+  const resolution = existingTx ? await resolveGrievanceDeadlineRecipients(recipientInput, existingTx)
+    : await resolveGrievanceDeadlineRecipients(recipientInput);
 
+  await lockReminderPlanAuditIn(existingTx,resolution.organizationId);
   if (resolution.recipients.length === 0) {
+    await existingTx.execute(sql`UPDATE deadline_reminders SET status='cancelled',cancelled_reason='no_verified_recipients',lease_owner=NULL,lease_expires_at=NULL
+      WHERE organization_id=${resolution.organizationId}::uuid AND source_table=${sourceTable} AND source_deadline_id=${input.sourceDeadlineId}::uuid AND status IN('pending','claimed')`);
     logger.warn('deadline-engine.scheduler: no recipients resolved; nothing scheduled', {
       correlationId,
       sourceDeadlineId: input.sourceDeadlineId,
       grievanceId: input.grievanceId,
     });
-    await writeDeadlineAuditEvent({
+    await audit({
       organizationId: resolution.organizationId,
-      sourceTable: 'grievance_deadlines',
+      sourceTable,
       sourceDeadlineId: input.sourceDeadlineId,
       eventType: 'deadline.created',
       actorType: actor.type,
@@ -153,7 +165,11 @@ export async function scheduleGrievanceDeadlineReminders(
   const scheduled: ScheduleGrievanceRemindersResult['scheduled'] = [];
   const cancelledIds: string[] = [];
 
-  await db.transaction(async (tx) => {
+  const preservedForRecovery:string[]=[];
+  const writeReminders = async (tx: RLSTx) => {
+    const frozen=await frozenReminderPlansIn(tx,{organizationId:resolution.organizationId,sourceTable,sourceDeadlineId:input.sourceDeadlineId});
+    const retained=frozen.filter(old=>planned.some(p=>sameFrozenReminderPlan(old,p,reminderKind,timezone,hashEmail(p.recipient.email),input.dueDate)));
+    preservedForRecovery.push(...retained.map(row=>row.id));
     // Cancel prior pending rows for this deadline (rescheduling semantics).
     const cancelResult = await tx.execute(sql`
       update deadline_reminders
@@ -161,8 +177,9 @@ export async function scheduleGrievanceDeadlineReminders(
              cancelled_reason = 'rescheduled',
              lease_owner = null,
              lease_expires_at = null
-       where source_deadline_id = ${input.sourceDeadlineId}::uuid
-         and status = 'pending'
+       where source_deadline_id = ${input.sourceDeadlineId}::uuid AND source_table=${sourceTable} AND organization_id=${resolution.organizationId}::uuid
+         and status IN('pending','claimed') AND reminder_kind=${reminderKind}
+         AND NOT (${sqlIn(sql`id`, preservedForRecovery)})
        returning id
     `);
     for (const row of cancelResult as unknown as Array<{ id: string }>) {
@@ -170,6 +187,7 @@ export async function scheduleGrievanceDeadlineReminders(
     }
 
     for (const p of planned) {
+      if(retained.some(old=>sameFrozenReminderPlan(old,p,reminderKind,timezone,hashEmail(p.recipient.email),input.dueDate)))continue;
       const emailHash = hashEmail(p.recipient.email);
       const inserted = await tx.execute(sql`
         insert into deadline_reminders (
@@ -178,7 +196,7 @@ export async function scheduleGrievanceDeadlineReminders(
           recipient_user_id, recipient_role, recipient_email,
           recipient_email_hash, recipient_locale
         ) values (
-          'grievance_deadlines',
+          ${sourceTable},
           ${input.sourceDeadlineId}::uuid,
           ${resolution.organizationId}::uuid,
           ${p.offsetDays},
@@ -191,7 +209,7 @@ export async function scheduleGrievanceDeadlineReminders(
           ${emailHash},
           ${p.recipient.locale}
         )
-        on conflict (source_deadline_id, recipient_email_hash, offset_days, reminder_kind)
+        on conflict (organization_id, source_table, source_deadline_id, recipient_email_hash, offset_days, reminder_kind)
         where status = 'pending'
         do nothing
         returning id, scheduled_for, offset_days, recipient_role, recipient_email_hash
@@ -204,6 +222,15 @@ export async function scheduleGrievanceDeadlineReminders(
         recipient_role: string;
         recipient_email_hash: string;
       }>) {
+        try{await issueDeadlineReminderCapability(tx, { reminderId: row.id });}catch(error){
+          // Only a bounded no-write recipient refusal is skippable. ACL/store faults and a malformed written receipt abort.
+          if(!(error instanceof AuthorityStoreError)||error.code!=='DENIED')throw error;
+          await tx.execute(sql`UPDATE deadline_reminders SET status='cancelled',cancelled_reason='recipient_no_longer_eligible'
+            WHERE id=${row.id}::uuid AND organization_id=${resolution.organizationId}::uuid AND source_table=${sourceTable} AND authority_capability IS NULL AND status='pending'`);
+          resolution.skipped.push({role:p.recipient.role,reason:'Recipient no longer eligible at capability admission'});
+          await audit({organizationId:resolution.organizationId,sourceTable,sourceDeadlineId:input.sourceDeadlineId,reminderId:row.id,eventType:'reminder.cancelled_reschedule',actorType:actor.type,actorId:actor.id,correlationId,metadata:{reason:'recipient_no_longer_eligible',provider_called:false}});
+          continue;
+        }
         scheduled.push({
           id: row.id,
           scheduledFor:
@@ -216,14 +243,16 @@ export async function scheduleGrievanceDeadlineReminders(
         });
       }
     }
-  });
+  };
+  if (existingTx) await writeReminders(existingTx);
+  else await db.transaction(writeReminders);
 
   // 4. Audit events — one per cancellation, one per new schedule, plus
   //    a summary deadline.created / deadline.rescheduled event.
   for (const id of cancelledIds) {
-    await writeDeadlineAuditEvent({
+    await audit({
       organizationId: resolution.organizationId,
-      sourceTable: 'grievance_deadlines',
+      sourceTable,
       sourceDeadlineId: input.sourceDeadlineId,
       reminderId: id,
       eventType: 'reminder.cancelled_reschedule',
@@ -235,9 +264,9 @@ export async function scheduleGrievanceDeadlineReminders(
   }
 
   for (const s of scheduled) {
-    await writeDeadlineAuditEvent({
+    await audit({
       organizationId: resolution.organizationId,
-      sourceTable: 'grievance_deadlines',
+      sourceTable,
       sourceDeadlineId: input.sourceDeadlineId,
       reminderId: s.id,
       eventType: 'reminder.scheduled',
@@ -253,9 +282,9 @@ export async function scheduleGrievanceDeadlineReminders(
     });
   }
 
-  await writeDeadlineAuditEvent({
+  await audit({
     organizationId: resolution.organizationId,
-    sourceTable: 'grievance_deadlines',
+    sourceTable,
     sourceDeadlineId: input.sourceDeadlineId,
     eventType: cancelledIds.length > 0 ? 'deadline.rescheduled' : 'deadline.created',
     actorType: actor.type,
@@ -266,7 +295,7 @@ export async function scheduleGrievanceDeadlineReminders(
       timezone,
       reminder_kind: reminderKind,
       scheduled_count: scheduled.length,
-      cancelled_count: cancelledIds.length,
+      cancelled_count: cancelledIds.length,preserved_frozen_count:preservedForRecovery.length,
       skipped_in_past_count: skippedInPast.length,
       recipient_count: resolution.recipients.length,
     },
@@ -291,62 +320,11 @@ export async function scheduleGrievanceDeadlineReminders(
   };
 }
 
-/**
- * Cancel all pending reminders for a deadline (e.g. deadline completed or
- * withdrawn). Emits `deadline.completed` / `deadline.cancelled` events and
- * `reminder.cancelled_reschedule` for each row.
- */
-export async function cancelGrievanceDeadlineReminders(input: {
-  sourceDeadlineId: string;
-  organizationId: string;
-  reason: 'completed' | 'cancelled';
-  correlationId?: string;
-  actor?: { type: 'user' | 'system' | 'worker'; id: string | null };
-}): Promise<{ cancelledIds: string[]; correlationId: string }> {
-  const correlationId = input.correlationId ?? randomUUID();
-  const actor = input.actor ?? { type: 'system', id: null };
-
-  const cancelledIds: string[] = [];
-  await db.transaction(async (tx) => {
-    const cancelResult = await tx.execute(sql`
-      update deadline_reminders
-         set status = 'cancelled',
-             cancelled_reason = ${input.reason},
-             lease_owner = null,
-             lease_expires_at = null
-       where source_deadline_id = ${input.sourceDeadlineId}::uuid
-         and status = 'pending'
-       returning id
-    `);
-    for (const row of cancelResult as unknown as Array<{ id: string }>) {
-      cancelledIds.push(row.id);
-    }
-  });
-
-  for (const id of cancelledIds) {
-    await writeDeadlineAuditEvent({
-      organizationId: input.organizationId,
-      sourceTable: 'grievance_deadlines',
-      sourceDeadlineId: input.sourceDeadlineId,
-      reminderId: id,
-      eventType: 'reminder.cancelled_reschedule',
-      actorType: actor.type,
-      actorId: actor.id,
-      correlationId,
-      metadata: { reason: input.reason },
-    });
-  }
-
-  await writeDeadlineAuditEvent({
-    organizationId: input.organizationId,
-    sourceTable: 'grievance_deadlines',
-    sourceDeadlineId: input.sourceDeadlineId,
-    eventType: input.reason === 'completed' ? 'deadline.completed' : 'deadline.cancelled',
-    actorType: actor.type,
-    actorId: actor.id,
-    correlationId,
-    metadata: { cancelled_reminder_count: cancelledIds.length },
-  });
-
-  return { cancelledIds, correlationId };
+/** Compatibility export; source commands pass their transaction to keep state and audit coupled. */
+export async function cancelGrievanceDeadlineReminders(input: CancelSourceRemindersInput, existingTx?: RLSTx) {
+  if (!existingTx) return db.transaction(tx => cancelRemindersForSourceIn(tx, input));
+  return cancelRemindersForSourceIn(existingTx, input);
 }
+
+/** The generic name for both existing sources; retained grievance export keeps existing formal callers compatible. */
+export const scheduleCaseDeadlineReminders = scheduleGrievanceDeadlineReminders;

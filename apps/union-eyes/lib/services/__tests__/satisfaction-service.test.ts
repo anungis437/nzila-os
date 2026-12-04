@@ -225,6 +225,45 @@ describe('SatisfactionService', () => {
       wouldRecommend: true,
     };
 
+    it('holds an anonymous answer only as the database unlinked and re-keyed it, and audits neither survey nor claim', async () => {
+      const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', claimId: 'c-1' };
+      mocks.mockFindFirst.mockResolvedValue(survey);
+      const held = { ...survey, id: 's-anon', memberId: null, claimId: null, status: 'completed', isAnonymous: true };
+      mocks.mockUpdate.mockReturnValueOnce(chain([held]));
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      expect(await submitSatisfactionRatings('s-1', 'm-1', { ...ratings, isAnonymous: true }, 'org-1')).toEqual(held);
+      expect(mocks.mockAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+        action: 'satisfaction.survey.submit', userId: 'm-1', resourceId: null, details: { anonymous: true } }));
+    });
+
+    it('keeps a survey offered anonymously anonymous unless a named response is chosen', async () => {
+      const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', claimId: 'c-1', isAnonymous: true };
+      mocks.mockFindFirst.mockResolvedValue(survey);
+      mocks.mockUpdate.mockReturnValueOnce(chain([{ ...survey, id: 's-anon', memberId: null, claimId: null, status: 'completed' }]));
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      await submitSatisfactionRatings('s-1', 'm-1', ratings, 'org-1');
+      expect(mocks.mockAudit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ resourceId: null, details: { anonymous: true } }));
+    });
+
+    it('refuses an anonymous answer the database returns still linked, before any audit', async () => {
+      const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', claimId: 'c-1' };
+      mocks.mockFindFirst.mockResolvedValue(survey);
+      mocks.mockUpdate.mockReturnValueOnce(chain([{ ...survey, status: 'completed', isAnonymous: true }]));
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      await expect(submitSatisfactionRatings('s-1', 'm-1', { ...ratings, isAnonymous: true }, 'org-1'))
+        .rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
+      expect(mocks.mockAudit).not.toHaveBeenCalled();
+    });
+
+    it('accepts an explicitly chosen named response without promising anonymity', async () => {
+      const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', isAnonymous: true };
+      mocks.mockFindFirst.mockResolvedValue(survey);
+      mocks.mockUpdate.mockReturnValueOnce(chain([{ ...survey, isAnonymous: false, status: 'completed' }]));
+      const { submitSatisfactionRatings } = await import('../satisfaction-service');
+      expect((await submitSatisfactionRatings('s-1', 'm-1', { ...ratings, isAnonymous: false }, 'org-1')).isAnonymous).toBe(false);
+      expect(mocks.mockAudit).toHaveBeenCalled();
+    });
+
     it('submits ratings, calculates overall score, and audits on the same transaction without the ratings', async () => {
       const survey = { id: 's-1', memberId: 'm-1', status: 'pending', organizationId: 'org-1', claimId: 'c-1' };
       mocks.mockFindFirst.mockResolvedValue(survey);

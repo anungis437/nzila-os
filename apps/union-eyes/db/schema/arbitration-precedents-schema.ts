@@ -73,7 +73,7 @@ export const arbitrationPrecedents = pgTable("arbitration_precedents", {
   hasRedactedVersion: boolean("has_redacted_version").default(false),
   
   // Sharing controls
-  sharingLevel: varchar("sharing_level", { length: 50 }).notNull().default("federation"),
+  sharingLevel: varchar("sharing_level", { length: 50 }).notNull(),
   sharedWithOrgIds: uuid("shared_with_org_ids").array(),
   
   // Metadata

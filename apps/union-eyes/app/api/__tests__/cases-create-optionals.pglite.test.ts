@@ -11,6 +11,8 @@ vi.mock('@/lib/api/framework', () => ({
   withApi: (_options: unknown, handler: unknown) => handler,
   ApiError: { badRequest: (message: string) => new Error(message) },
 }));
+// Intake procedural recording has its own real SQL/audit coverage; this suite isolates route serialization.
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({recordIntakeProcedureReviewIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: mocks.scoped }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: mocks.audit }));
 vi.mock('@/lib/cases/case-authorization', () => ({
@@ -91,7 +93,7 @@ async function create(extra: Record<string, unknown>) {
   const created = await response.json();
   expect(mocks.capacity).toHaveBeenCalledWith(tx, { userId: 'synthetic-owner', organizationId: org }, 'handler');
   expect(mocks.audit).toHaveBeenCalledWith(tx, expect.objectContaining({ resourceId: created.data.claimId, userId: 'synthetic-owner', organizationId: org }));
-  return (await pg.query('SELECT location, desired_outcome, witness_details, claim_amount FROM claims WHERE claim_id=$1', [created.data.claimId])).rows[0];
+  return (await pg.query<{location:string|null;desired_outcome:string|null;witness_details:string|null;claim_amount:string}>('SELECT location, desired_outcome, witness_details, claim_amount FROM claims WHERE claim_id=$1', [created.data.claimId])).rows[0];
 }
 
 describe('case creation optional SQL values', () => {

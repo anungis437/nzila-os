@@ -1,6 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {deriveRuntimeCredentials,runtimeDatabaseUrl,planRuntimeLoginProvisioning,RUNTIME_LOGIN_BINDINGS} from './ue-runtime-canonical-auth.mjs'
+import {spawnSync} from 'node:child_process'
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {deriveRuntimeCredentials,runtimeDatabaseUrl,planRuntimeLoginProvisioning,RUNTIME_LOGIN_BINDINGS,LEGACY_RUNTIME_DATABASE,CANONICAL_RUNTIME_DATABASE,isOwnedRuntimeDatabasePath} from './ue-runtime-canonical-auth.mjs'
 
 const credentials=deriveRuntimeCredentials('a'.repeat(48))
 const safe={rolcanlogin:true,rolsuper:false,rolbypassrls:false,rolinherit:false,rolcreatedb:false,rolcreaterole:false}
@@ -34,4 +39,41 @@ test('new logins receive only exact source gateway edges on each supported major
     if(postgresMajor===15)assert.ok(sql.some(statement=>statement.includes('REVOKE ADMIN OPTION FOR')))
     else assert.ok(sql.some(statement=>statement.includes('WITH ADMIN FALSE, INHERIT FALSE, SET TRUE')))
   }
+})
+
+test('only the two exact owned runtime database namespaces are admitted',()=>{
+  assert.equal(LEGACY_RUNTIME_DATABASE,'ue_runtime');assert.equal(CANONICAL_RUNTIME_DATABASE,'ue_v2_clean_runtime')
+  for(const database of [LEGACY_RUNTIME_DATABASE,CANONICAL_RUNTIME_DATABASE]){
+    const url=new URL(runtimeDatabaseUrl({database,port:55516,credential:credentials.runtime}))
+    assert.equal(url.pathname,'/'+database);assert.equal(url.username,'ue_runtime_web');assert.ok(isOwnedRuntimeDatabasePath(url.pathname))
+  }
+  for(const path of ['/postgres','/ue_v2_clean_other','/ue_runtime_other','/UE_RUNTIME','/%75e_runtime','/ue_runtime/','/ue_v2_clean_runtime_extra'])assert.equal(isOwnedRuntimeDatabasePath(path),false,path)
+})
+
+
+test('canonical child processes retain the validated app config after changing cwd',()=>{
+  const root=fileURLToPath(new URL('../../../',import.meta.url))
+  const app=join(root,'apps','union-eyes')
+  const cli=new URL('../ue-runtime-up.mjs',import.meta.url).href
+  const temporary=mkdtempSync(join(tmpdir(),'ue-canonical-config-'))
+  try{
+    const probe=join(temporary,'config-probe.ts')
+    writeFileSync(probe,'const value: number = 1; if (value !== 1) throw new Error("probe failed");\n')
+    const childSource=`
+      import assert from 'node:assert/strict';
+      import {spawnSync} from 'node:child_process';
+      process.argv=[process.execPath,'config-import-probe','db','--canonical-current','--fresh'];
+      await import(${JSON.stringify(cli)});
+      assert.equal(process.env.TSX_TSCONFIG_PATH,${JSON.stringify(join(app,'tsconfig.json'))});
+      const child=spawnSync(process.execPath,['--import','tsx',${JSON.stringify(probe)}],{cwd:${JSON.stringify(app)},env:process.env,encoding:'utf8'});
+      assert.equal(child.status,0,child.stderr);
+    `
+    for(const config of ['apps/union-eyes/tsconfig.json',join(app,'tsconfig.json')]){
+      const result=spawnSync(process.execPath,['--input-type=module','--eval',childSource],{cwd:root,env:{...process.env,TSX_TSCONFIG_PATH:config},encoding:'utf8'})
+      assert.equal(result.status,0,result.stderr)
+    }
+    const rejected=spawnSync(process.execPath,['--input-type=module','--eval',childSource],{cwd:root,env:{...process.env,TSX_TSCONFIG_PATH:'apps/other/tsconfig.json'},encoding:'utf8'})
+    assert.notEqual(rejected.status,0)
+    assert.match(rejected.stderr,/UE_CANONICAL_QA_APP_TSCONFIG_REQUIRED/)
+  }finally{rmSync(temporary,{recursive:true,force:true})}
 })

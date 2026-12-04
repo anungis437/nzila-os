@@ -263,6 +263,10 @@ class DeadlineRules(BaseModel):
         verbose_name = "DeadlineRules"
 
 
+def default_procedure_reminder_days():
+    return [7, 3, 1]
+
+
 class ClaimDeadlines(BaseModel):
     """Canonical model for claim_deadlines table.
     Tracks individual deadline instances linked to claims."""
@@ -270,6 +274,18 @@ class ClaimDeadlines(BaseModel):
     claim_id = models.UUIDField()
     organization_id = models.UUIDField()
     deadline_rule_id = models.UUIDField(null=True, blank=True)
+    confirmation_status = models.CharField(max_length=32, default="LEGACY_RECORDED")
+    calculated_due_date = models.DateTimeField(null=True, blank=True)
+    calculation_provenance = models.JSONField(default=dict)
+    override_due_date = models.DateTimeField(null=True, blank=True)
+    override_reason = models.TextField(null=True, blank=True)
+    override_at = models.DateTimeField(null=True, blank=True)
+    override_by = models.TextField(null=True, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    confirmed_by = models.TextField(null=True, blank=True)
+    superseded_at = models.DateTimeField(null=True, blank=True)
+    superseded_by = models.TextField(null=True, blank=True)
+    reminder_days = ArrayField(models.IntegerField(), default=default_procedure_reminder_days, null=True, blank=True)
     deadline_name = models.CharField(max_length=255, blank=True)
     deadline_type = models.CharField(max_length=100, blank=True)
     event_date = models.DateTimeField()
@@ -295,6 +311,13 @@ class ClaimDeadlines(BaseModel):
     class Meta:
         db_table = "claim_deadlines"
         verbose_name = "ClaimDeadlines"
+        constraints = [
+            models.CheckConstraint(name='claim_deadlines_confirmation_ck', condition=models.expressions.RawSQL("confirmation_status IN ('LEGACY_RECORDED','SYSTEM_CALCULATED','HUMAN_CONFIRMED','OVERRIDDEN','SUPERSEDED')", (), output_field=models.BooleanField())),
+            models.CheckConstraint(name='claim_deadlines_calculated_ck', condition=models.expressions.RawSQL("confirmation_status <> 'SYSTEM_CALCULATED' OR (calculated_due_date IS NOT NULL AND jsonb_typeof(calculation_provenance) = 'object' AND calculation_provenance <> '{}'::jsonb)", (), output_field=models.BooleanField())),
+            models.CheckConstraint(name='claim_deadlines_confirmed_ck', condition=models.expressions.RawSQL("confirmation_status <> 'HUMAN_CONFIRMED' OR (confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND length(btrim(confirmed_by)) > 0)", (), output_field=models.BooleanField())),
+            models.CheckConstraint(name='claim_deadlines_override_ck', condition=models.expressions.RawSQL("confirmation_status <> 'OVERRIDDEN' OR (override_due_date IS NOT NULL AND override_at IS NOT NULL AND override_by IS NOT NULL AND length(btrim(override_by)) > 0 AND override_reason IS NOT NULL AND length(btrim(override_reason)) > 0 AND confirmed_at IS NOT NULL AND confirmed_by IS NOT NULL AND length(btrim(confirmed_by)) > 0)", (), output_field=models.BooleanField())),
+            models.CheckConstraint(name='claim_deadlines_superseded_ck', condition=models.expressions.RawSQL("(superseded_by IS NULL) = (superseded_at IS NULL) AND (confirmation_status <> 'SUPERSEDED' OR superseded_at IS NOT NULL)", (), output_field=models.BooleanField())),
+        ]
         indexes = [
             models.Index(fields=["organization_id"], name="idx_claim_deadlines_org"),
             models.Index(fields=["status"], name="idx_claim_deadlines_status"),
@@ -341,7 +364,7 @@ class DefensibilityPacks(BaseModel):
     timeline_hash = models.CharField(max_length=64)
     audit_hash = models.CharField(max_length=64)
     state_transition_hash = models.CharField(max_length=64)
-    verification_status = models.CharField(max_length=20, default='verified')
+    verification_status = models.CharField(max_length=20)
     last_verified_at = models.DateTimeField(null=True, blank=True)
     verification_attempts = models.IntegerField(default=0, null=True, blank=True)
     download_count = models.IntegerField(default=0, null=True, blank=True)
@@ -511,6 +534,12 @@ class Grievances(BaseModel):
         db_table = "grievances"
         verbose_name = "Grievances"
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(external_case_id__isnull=True) | models.Q(source_system__isnull=False),
+                name="grievances_external_case_names_source",
+            ),
+        ]
         indexes = [
             models.Index(fields=["organization_id"], name="idx_grievances_org"),
             models.Index(fields=["status"], name="idx_grievances_status"),

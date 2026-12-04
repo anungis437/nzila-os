@@ -58,8 +58,8 @@ describe('toIncidentRequest', () => {
   });
 
   it('sends only fields the incidents route stores: each is a column and a writable field of the route', () => {
-    const route = readFileSync('app/api/health-safety/incidents/route.ts', 'utf8');
-    const writable = [...(/writableFields: \[([^\]]*)\]/.exec(route)?.[1] ?? '').matchAll(/'([A-Za-z]+)'/g)].map((match) => match[1]);
+    const intake = readFileSync('lib/health-safety/incident-intake.ts', 'utf8');
+    const writable = [...(/const fields=\[([^\]]*)\]/.exec(intake)?.[1] ?? '').matchAll(/'([A-Za-z]+)'/g)].map((match) => match[1]);
     expect(writable.length).toBeGreaterThan(10);
     for (const key of Object.keys(toIncidentRequest(form()))) {
       expect(workplaceIncidents, key).toHaveProperty(key);

@@ -15,6 +15,10 @@ export interface ClaimRow {
   claimType: string | null;
   status: string;
   priority: string;
+  resolutionOutcome?: string | null;
+  formalGrievanceId?: string | null;
+  formalGrievanceStatus?: string | null;
+  formalResolvedAt?: Date | null;
   incidentDate: Date | null;
   createdAt: Date;
   /** Somebody holds the case. */
@@ -38,6 +42,10 @@ export function readClaimRow(value: unknown): ClaimRow {
     claimType: optionalString(row, 'claimType'),
     status: requiredString(row, 'status'),
     priority: requiredString(row, 'priority'),
+    resolutionOutcome: triageOnly ? null : optionalString(row, 'resolutionOutcome'),
+    formalGrievanceId: triageOnly || row.resolutionOutcome !== 'escalated_to_grievance' ? null : optionalString(row, 'formalGrievanceId'),
+    formalGrievanceStatus: triageOnly || row.resolutionOutcome !== 'escalated_to_grievance' ? null : optionalString(row, 'formalGrievanceStatus'),
+    formalResolvedAt: triageOnly || row.resolutionOutcome !== 'escalated_to_grievance' ? null : optionalDate(row, 'formalResolvedAt'),
     incidentDate: optionalDate(row, 'incidentDate'),
     createdAt: requiredDate(row, 'createdAt'),
     assigned: optionalString(row, 'assignedTo') !== null,

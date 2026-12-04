@@ -2,7 +2,7 @@
  * Documents Schema
  * Database schema for general document management with folder support
  */
-import { pgTable, text, integer, timestamp, uuid, boolean, jsonb, index, uniqueIndex, pgEnum, bigint, numeric, varchar } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, timestamp, uuid, boolean, jsonb, index, uniqueIndex, pgEnum, bigint, numeric, varchar, check } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { organizations } from '../schema-organizations';
 import { claims } from './claims-schema';
@@ -127,6 +127,8 @@ export const documents = pgTable('documents', {
   index('idx_documents_created').on(table.createdAt),
   index('idx_documents_deleted_at').on(table.deletedAt),
   uniqueIndex('ux_documents_org_source_external_document').on(table.organizationId, table.sourceSystem, table.externalDocumentId).where(sql`external_document_id IS NOT NULL`),
+  check('documents_org_id_mirrors_organization_id', sql`${table.orgId} IS NULL OR ${table.orgId} = ${table.organizationId}`),
+  check('documents_external_document_names_source', sql`${table.externalDocumentId} IS NULL OR ${table.sourceSystem} IS NOT NULL`),
   index('idx_documents_import_batch_id').on(table.importBatchId).where(sql`import_batch_id IS NOT NULL`),
 ]);
 
@@ -242,8 +244,26 @@ export const documentIntakes = pgTable('document_intakes', {
   matterType: text('matter_type'),
   matterId: uuid('matter_id'),
 }, (table) => [
+  check('document_intakes_operation_ck', sql`(${table.operation} IN ('create_document', 'append_version'))`),
+  check('document_intakes_status_ck', sql`(${table.status} IN ('open', 'accepted', 'expired', 'cancelled'))`),
+  check('document_intakes_object_state_ck', sql`(${table.objectState} IN ('present', 'attached', 'deletion_pending', 'deleted', 'deletion_failed'))`),
+  check('document_intakes_size_ck', sql`(${table.sizeBytes} > 0 AND ${table.sizeBytes} <= 52428800)`),
+  check('document_intakes_hash_ck', sql`(${table.contentHash} ~ '^[0-9a-f]{64}$')`),
+  check('document_intakes_ttl_ck', sql`(${table.expiresAt} > ${table.createdAt} AND ${table.expiresAt} <= ${table.createdAt} + interval '1 day')`),
+  check('document_intakes_target_ck', sql`((${table.operation} = 'append_version') = (${table.targetDocumentId} IS NOT NULL))`),
+  check('document_intakes_key_ck', sql`(${table.storageKey} LIKE 'documents/' || ${table.organizationId}::text || '/intake/' || ${table.id}::text || '/%')`),
+  check('document_intakes_open_ck', sql`(${table.status} <> 'open' OR (${table.objectState} = 'present' AND ${table.acceptedAt} IS NULL AND ${table.acceptedDocumentId} IS NULL AND ${table.acceptedVersionId} IS NULL AND ${table.cancelledAt} IS NULL AND ${table.expiredAt} IS NULL))`),
+  check('document_intakes_accepted_ck', sql`(${table.status} <> 'accepted' OR (${table.objectState} = 'attached' AND ${table.acceptedAt} IS NOT NULL AND ${table.acceptedDocumentId} IS NOT NULL AND ${table.acceptedVersionId} IS NOT NULL AND ${table.cancelledAt} IS NULL AND ${table.expiredAt} IS NULL))`),
+  check('document_intakes_cancelled_ck', sql`(${table.status} <> 'cancelled' OR (${table.cancelledAt} IS NOT NULL AND ${table.objectState} <> 'attached' AND ${table.acceptedAt} IS NULL AND ${table.acceptedVersionId} IS NULL))`),
+  check('document_intakes_expired_ck', sql`(${table.status} <> 'expired' OR (${table.expiredAt} IS NOT NULL AND ${table.objectState} <> 'attached' AND ${table.acceptedAt} IS NULL AND ${table.acceptedVersionId} IS NULL))`),
+  check('document_intakes_attached_ck', sql`(${table.objectState} <> 'attached' OR ${table.status} = 'accepted')`),
+  check('document_intakes_matter_ck', sql`((${table.matterType} IS NULL) = (${table.matterId} IS NULL))`),
+  check('document_intakes_member_submission_purpose_ck', sql`(${table.matterType} IS DISTINCT FROM 'primary_case_member_submission_v1' OR (${table.operation} = 'create_document' AND ${table.targetDocumentId} IS NULL AND ${table.matterId} IS NOT NULL))`),
   uniqueIndex('document_intakes_storage_key_uidx').on(table.storageKey),
   index('document_intakes_principal_idx').on(table.organizationId, table.principalUserId, table.status),
+  uniqueIndex('document_intakes_accepted_version_uidx').on(table.acceptedVersionId).where(sql`${table.acceptedVersionId} IS NOT NULL`),
+  index('document_intakes_reaper_idx').on(table.status, table.expiresAt).where(sql`${table.status} = 'open'`),
+  index('document_intakes_object_idx').on(table.objectState).where(sql`${table.objectState} IN ('present', 'deletion_pending', 'deletion_failed')`),
 ]);
 
 export type DocumentIntake = typeof documentIntakes.$inferSelect;
@@ -270,6 +290,14 @@ export const documentTranscriptRevisions = pgTable('document_transcript_revision
   changeNote: text('change_note'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
+  check('document_transcript_revisions_state_ck', sql`(${table.state} IN ('machine_extraction', 'human_draft', 'human_reviewed'))`),
+  check('document_transcript_revisions_no_ck', sql`(${table.revisionNo} >= 1 AND (${table.baseRevisionNo} IS NULL OR ${table.baseRevisionNo} = ${table.revisionNo} - 1))`),
+  check('document_transcript_revisions_hash_ck', sql`(${table.textHash} = encode(sha256(convert_to(${table.text}, 'UTF8')), 'hex') AND ${table.sourceContentHash} ~ '^[0-9a-f]{64}$')`),
+  check('document_transcript_revisions_class_ck', sql`(${table.classification} IN ('public_internal', 'team_confidential', 'lro_confidential', 'privileged', 'case_restricted', 'highly_sensitive'))`),
+  check('document_transcript_revisions_machine_ck', sql`(${table.state} <> 'machine_extraction' OR (${table.revisionNo} = 1 AND ${table.baseRevisionNo} IS NULL AND ${table.engine} IS NOT NULL AND ${table.engineVersion} IS NOT NULL AND ${table.confidence} IS NOT NULL AND ${table.reviewedBy} IS NULL AND ${table.reviewedAt} IS NULL))`),
+  check('document_transcript_revisions_human_ck', sql`(${table.state} = 'machine_extraction' OR (${table.revisionNo} >= 2 AND ${table.baseRevisionNo} IS NOT NULL AND ${table.engine} IS NULL AND ${table.confidence} IS NULL))`),
+  check('document_transcript_revisions_draft_ck', sql`(${table.state} <> 'human_draft' OR (${table.reviewedBy} IS NULL AND ${table.reviewedAt} IS NULL))`),
+  check('document_transcript_revisions_reviewed_ck', sql`(${table.state} <> 'human_reviewed' OR (${table.reviewedBy} IS NOT NULL AND ${table.reviewedAt} IS NOT NULL))`),
   uniqueIndex('document_transcript_revisions_rev_uidx').on(table.documentId, table.versionId, table.revisionNo),
   index('document_transcript_revisions_org_idx').on(table.organizationId, table.documentId),
 ]);
@@ -288,5 +316,6 @@ export const documentTranscriptPublications = pgTable('document_transcript_publi
   publishedAt: timestamp('published_at', { withTimezone: true }).defaultNow().notNull(),
   purpose: text('purpose').notNull(),
 }, (table) => [
+  check('document_transcript_publications_purpose_ck', sql`(length(btrim(${table.purpose})) > 0)`),
   uniqueIndex('document_transcript_publications_rev_uidx').on(table.documentId, table.versionId, table.revisionNo),
 ]);

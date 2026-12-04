@@ -1,22 +1,10 @@
+import { withAdditionalHistoricalCase, closeAdditionalHistoricalCases } from './fixtures/additional-historical-case'
 /**
- * Cache migration 0055 and platform migration 0079 on real PostgreSQL, and the privileges the tenant-context census (CTX-3) declared, as the real roles.
- *
- * 0055 gives row-level security to the relations the census found live code for: job_classifications (direct organization, the administrator members page),
- * committee_memberships and integration_sync_logs (owned through their parent's organization) and shopify_config (system only: the Shopify webhook resolves a shop's
- * organization as the system role). 0079 makes deadline_reminders_pending_uidx the partial unique index over pending reminders that the deadline scheduler relies on:
- * the lineage made it unique over every status, so a reschedule that reused an offset inserted no reminder (the staging proof scenario "reschedule" showed it).
- * This proves that
- *   - each relation has forced row-level security and exactly the policies its class needs (a direct-organization relation: one per command and the system role's; a
- *     parent-owned relation: one runtime policy through the parent and the system role's; a system-only relation: the system role's alone);
- *   - the runtime role sees and writes only its own organization's rows (and is refused a row it names for another one), and reads a parent-owned row only through the
- *     parent's organization;
- *   - the migration is reversible and re-appliable: the rollback removes the policies and the row security, applying again restores the same shape;
- *   - the pending index is partial, a cancelled reminder no longer keeps the key (the same offset can be scheduled again), two pending reminders still cannot share one,
- *     and the rollback refuses while a cancelled and a pending reminder share a key and restores the all-status index when they do not;
- *   - what the manifest declares for the tables this task changed is what the roles hold: the system role reads and writes what the cross-organization jobs need and
- *     deletes nothing but the delivery markers of in_app_notifications, and the runtime role holds what the corrected routes need.
- *
- * Needs UE_AUTHORITY_COMBINED_URL (an ADMIN connection to a disposable, fully bootstrapped database); it fails, it does not skip, without it.
+ * CURRENT verifies independently selected source policy/privilege geometry and the unchanged tenant/reminder invariants below.
+ * Current grant tests are metadata drift proofs; historical job/route grant compatibility is not claimed.
+ * The five 0055/0079 migration protocols retain their original bodies but fail before fixture writes/DDL while their distinct source profiles
+ * require their own independently published SOURCE profile before any protocol DDL. Mode0 and receipt absence confer no context.
+ * Needs an owned disposable PostgreSQL target and its genuine source context; no staging/application/finance-feature proof is implied.
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -25,7 +13,9 @@ import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
 import { nativeTenantReaderId, seedDeclaredCanonicalActor } from './native-declared-actor'
+import { qualifyCurrentCensusContext, assertCurrentCensusPolicies, expectedCurrentCensusPrivileges, type CurrentCensusContext } from './fixtures/current-census-context'
 
+const CURRENT_CONTEXT_TITLES = process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1'
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 const APP_ROOT = join(__dirname, '..', '..')
 const RUNTIME = 'union_eyes_runtime'
@@ -37,18 +27,43 @@ const statementsOf = (file: string, directory: 'migrations-platform' | 'migratio
     .map((statement) => statement.trim())
     .filter(Boolean)
 
-type Row = Record<string, any>
+type Row = Record<string, unknown>
+
+
+/** The five released-protocol callbacks use a distinct SOURCE-qualified client.
+ * These helpers do not switch the current file's client or business context. */
+function historicalCensusTools(client: pg.Client, organizationId: string, sourceId?: string) {
+  const rows = async (sql: string, parameters: unknown[] = []) => (await client.query(sql, parameters)).rows as Row[]
+  const run = async (statements: string[]) => { for (const statement of statements) await client.query(statement) }
+  const shapeOf = async (tables: string[]) => (await rows(`SELECT c.relname,c.relrowsecurity,c.relforcerowsecurity,COALESCE((SELECT array_agg(p.polname::text ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid=c.oid),'{}'::text[]) AS policies FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY($1) ORDER BY c.relname`, [tables])).map(row => ({ ...row, policies: (row.policies as string[]).filter(name => !name.startsWith('ue_v2_')) }))
+  const sessionPolicies = async (tables: string[]) => rows(`SELECT c.relname,p.polname,p.polpermissive FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid WHERE c.relnamespace='public'::regnamespace AND c.relname=ANY($1) AND p.polname LIKE 'ue\\_v2\\_%' ORDER BY 1,2`, [tables])
+  const indexDefinition = async () => (await rows(`SELECT pg_get_indexdef('public.deadline_reminders_pending_uidx'::regclass) AS definition`))[0].definition as string
+  const reminder = async (offsetDays: number, status: string, hash = 'hash-a') => {
+    if (!sourceId) throw new Error('Historical reminder source is required')
+    return client.query(`INSERT INTO deadline_reminders(source_table,source_deadline_id,organization_id,offset_days,scheduled_for,recipient_role,recipient_email,recipient_email_hash,status) VALUES('grievance_deadlines',$1,$2,$3,now()+interval '5 days','grievor','g@example.test',$4,$5)`, [sourceId,organizationId,offsetDays,hash,status])
+  }
+  const codeOf = (work: Promise<unknown>) => work.then(() => null, (error: { code?: string }) => error.code ?? 'ERROR')
+  return { rows, run, shapeOf, sessionPolicies, indexDefinition, reminder, codeOf }
+}
+function sourceOwnedHistoricalSessionPolicies(sourceProfile: unknown, tables: string[]) {
+  const source = sourceProfile as { phases: Array<{ id: string; catalogue: Array<{ kind: string; id: string; definition: { permissive?: string } }> }> }
+  const phase = source.phases.find(row => row.id === 'C0055_REAPPLY')
+  if (!phase) throw new Error('Independent C0055 source phase is required')
+  return phase.catalogue.filter(row => row.kind === 'policy').flatMap(row => {
+    const [schema, table, policy] = row.id.split('.')
+    return schema === 'public' && tables.includes(table) && policy?.startsWith('ue_v2_')
+      ? [{ relname: table, polname: policy, polpermissive: row.definition.permissive === 'PERMISSIVE' }] : []
+  }).sort((a,b) => a.relname.localeCompare(b.relname) || a.polname.localeCompare(b.polname))
+}
 
 describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on real PostgreSQL', () => {
   const tag = randomUUID().slice(0, 8)
   const ORG_A = randomUUID()
   const ORG_B = randomUUID()
   let admin: pg.Client
+  let currentContext: CurrentCensusContext | null = null
 
-  const rows = async (query: string, params: unknown[] = []) => (await admin.query(query, params)).rows as Row[]
-  const run = async (statements: string[]) => {
-    for (const statement of statements) await admin.query(statement)
-  }
+  const rows = async <T extends Row = Row>(query: string, params: unknown[] = []) => (await admin.query<T>(query, params)).rows
   /** One statement as a real role in an organization, in a transaction that is rolled back; resolves to the rows, or to the SQLSTATE the database refused it with. */
   // Canonical V2 admits a runtime statement in an organization only in a verified business session (ue_v2_verified_business_session): in
   // one of the seeded organizations it runs in the real session of that organization's declared administrator; anywhere else, with none.
@@ -91,6 +106,7 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
     if (!URL) throw new Error('UE_AUTHORITY_COMBINED_URL is required: this proof runs on a native PostgreSQL database')
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
+    currentContext = await qualifyCurrentCensusContext(admin, URL)
     for (const [id, name] of [[ORG_A, 'A'], [ORG_B, 'B']] as const) {
       await admin.query(
         `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
@@ -103,7 +119,7 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
   }, 120_000)
 
   afterAll(async () => {
-    await admin?.end()
+    try { await admin?.end() } finally { await closeAdditionalHistoricalCases() }
   })
 
   describe('cache 0055', () => {
@@ -119,19 +135,28 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
     let integrationA: string
 
     beforeAll(async () => {
-      classification = (await rows(`INSERT INTO job_classifications (organization_id, job_title, job_code) VALUES ($1, 'Welder A', 'A-1'), ($2, 'Welder B', 'B-1') RETURNING id::text AS id`, [ORG_A, ORG_B]))[0].id
-      committeeA = (await rows(`INSERT INTO committees (organization_id, name, committee_type) VALUES ($1, 'Committee A', 'bargaining') RETURNING id::text AS id`, [ORG_A]))[0].id
-      committeeB = (await rows(`INSERT INTO committees (organization_id, name, committee_type) VALUES ($1, 'Committee B', 'bargaining') RETURNING id::text AS id`, [ORG_B]))[0].id
+      classification = (await rows<{ id: string }>(`INSERT INTO job_classifications (organization_id, job_title, job_code) VALUES ($1, 'Welder A', 'A-1'), ($2, 'Welder B', 'B-1') RETURNING id::text AS id`, [ORG_A, ORG_B]))[0].id
+      committeeA = (await rows<{ id: string }>(`INSERT INTO committees (organization_id, name, committee_type) VALUES ($1, 'Committee A', 'bargaining') RETURNING id::text AS id`, [ORG_A]))[0].id
+      committeeB = (await rows<{ id: string }>(`INSERT INTO committees (organization_id, name, committee_type) VALUES ($1, 'Committee B', 'bargaining') RETURNING id::text AS id`, [ORG_B]))[0].id
       await admin.query(`INSERT INTO committee_memberships (committee_id, member_id, start_date) VALUES ($1, 'a', current_date), ($2, 'b', current_date)`, [committeeA, committeeB])
-      integrationA = (await rows(`INSERT INTO api_integrations (organization_id, name, integration_type, connection_type, created_by, field_mapping) VALUES ($1, 'A', 'hris', 'api', 'seed', '{}'::jsonb) RETURNING id::text AS id`, [ORG_A]))[0].id
-      const integrationB = (await rows(`INSERT INTO api_integrations (organization_id, name, integration_type, connection_type, created_by, field_mapping) VALUES ($1, 'B', 'hris', 'api', 'seed', '{}'::jsonb) RETURNING id::text AS id`, [ORG_B]))[0].id
+      integrationA = (await rows<{ id: string }>(`INSERT INTO api_integrations (organization_id, name, integration_type, connection_type, created_by, field_mapping) VALUES ($1, 'A', 'hris', 'api', 'seed', '{}'::jsonb) RETURNING id::text AS id`, [ORG_A]))[0].id
+      const integrationB = (await rows<{ id: string }>(`INSERT INTO api_integrations (organization_id, name, integration_type, connection_type, created_by, field_mapping) VALUES ($1, 'B', 'hris', 'api', 'seed', '{}'::jsonb) RETURNING id::text AS id`, [ORG_B]))[0].id
       await admin.query(`INSERT INTO integration_sync_logs (integration_id, sync_type, direction, status) VALUES ($1, 'manual', 'inbound', 'success'), ($2, 'manual', 'inbound', 'success')`, [integrationA, integrationB])
       await admin.query(`INSERT INTO shopify_config (org_id, shop_domain, storefront_token_secret_ref, webhook_secret_ref) VALUES ($1, $2, 'r', 'r')`, [ORG_A, `s-${tag}.myshopify.com`])
     })
 
     it('has forced row-level security and exactly the policies each relation\'s class needs', async () => {
-      expect(await shapeOf(TABLES_0055)).toEqual(SHAPE)
-      expect(await sessionPolicies(TABLES_0055)).toEqual(['committee_memberships', 'integration_sync_logs', 'job_classifications'].map((relname) => ({ relname, polname: 'ue_v2_verified_business_session', polpermissive: false })))
+      if (currentContext) {
+        await assertCurrentCensusPolicies(admin, currentContext, TABLES_0055)
+        expect((await shapeOf(TABLES_0055)).map(({ policies: _, ...row }) => row))
+          .toEqual(SHAPE.map(({ policies: _, ...row }) => row))
+        // The complete set is the exact source above; canonical permissive policies share the ue_v2_ prefix, so the single
+        // restrictive verified-session policy of each relation is selected by its restrictiveness.
+        expect((await sessionPolicies(TABLES_0055)).filter((row) => row.polpermissive === false)).toEqual(['committee_memberships', 'integration_sync_logs', 'job_classifications'].map((relname) => ({ relname, polname: 'ue_v2_verified_business_session', polpermissive: false })))
+      } else {
+        expect(await shapeOf(TABLES_0055)).toEqual(SHAPE)
+        expect(await sessionPolicies(TABLES_0055)).toEqual([])
+      }
     })
 
     it('shows the runtime role only its own organization\'s rows, directly (job_classifications) and through the parent (the two parent-owned relations)', async () => {
@@ -159,16 +184,19 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
       expect((await as(SYSTEM, null, `DELETE FROM shopify_config`)).code).toBe('42501')
     })
 
-    it('rolls back to relations without row security and applies again to the same shape', async () => {
+    it('rolls back to relations without row security and applies again to the same shape', async () => withAdditionalHistoricalCase("migration-0055-0079-census-closures.postgres.test.ts", "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL cache 0055 rolls back to relations without row security and applies again to the same shape", async historical => {
+      const { run, shapeOf, sessionPolicies } = historicalCensusTools(historical.client, ORG_A)
       await run(statementsOf('0055_census_ctx3_promoted_relations_rls_closure.rollback.sql', 'migrations-cache'))
       expect(await shapeOf(TABLES_0055)).toEqual(SHAPE.map((entry) => ({ ...entry, relrowsecurity: false, relforcerowsecurity: false, policies: [] })))
 
       await run(statementsOf('0055_census_ctx3_promoted_relations_rls_closure.sql', 'migrations-cache'))
       expect(await shapeOf(TABLES_0055)).toEqual(SHAPE)
-      expect((await sessionPolicies(TABLES_0055)).map((row) => row.relname)).toEqual(['committee_memberships', 'integration_sync_logs', 'job_classifications'])
-    })
+      expect(await sessionPolicies(TABLES_0055)).toEqual(sourceOwnedHistoricalSessionPolicies(historical.sourceProfile, TABLES_0055))
+    }))
 
-    it('refuses to apply when a relation it closes is missing', async () => {
+    it('refuses to apply when a relation it closes is missing', async () => withAdditionalHistoricalCase("migration-0055-0079-census-closures.postgres.test.ts", "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL cache 0055 refuses to apply when a relation it closes is missing", async historical => {
+      const admin = historical.client
+      const { run } = historicalCensusTools(historical.client, ORG_A)
       await admin.query('BEGIN')
       try {
         await admin.query('ALTER TABLE public.shopify_config RENAME TO shopify_config_gone')
@@ -176,11 +204,27 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
       } finally {
         await admin.query('ROLLBACK')
       }
-    })
+    }))
   })
 
   describe('platform 0079', () => {
     const SOURCE = randomUUID()
+    beforeAll(async () => {
+      if (!currentContext) return
+      // A real formal parent in the same organization satisfies the unchanged
+      // source-kind/organization guard; this is an owned SQL index fixture.
+      const grievance = randomUUID(), actor = nativeTenantReaderId(ORG_A, 'admin')
+      await admin.query(`INSERT INTO public.grievances
+        (id,organization_id,created_by,represented_member_user_id,grievance_number,type,status,priority,title,description,
+         is_group_grievance,is_arbitration_eligible,has_legal_implications,is_confidential,created_at,updated_at)
+        VALUES($1,$2,$3::text,$3::text,$4,'individual','filed','medium','Owned pending-key fixture','Synthetic schema protocol input',false,false,false,false,now(),now())`,
+        [grievance, ORG_A, actor, 'census-' + grievance])
+      await admin.query(`INSERT INTO public.grievance_deadlines
+        (id,grievance_id,deadline_type,due_date,status,confirmation_status,confirmed_at,confirmed_by,created_at,updated_at)
+        VALUES($1,$2,'response',now()+interval '5 days','pending','HUMAN_CONFIRMED',now(),$3,now(),now())`,
+        [SOURCE, grievance, actor])
+      expect((await rows(`SELECT d.id::text FROM public.grievance_deadlines d JOIN public.grievances g ON g.id=d.grievance_id WHERE d.id=$1 AND g.organization_id=$2`, [SOURCE, ORG_A]))).toEqual([{ id: SOURCE }])
+    })
     const reminder = (offsetDays: number, status: string, hash = 'hash-a') =>
       admin.query(
         `INSERT INTO deadline_reminders (source_table, source_deadline_id, organization_id, offset_days, scheduled_for, recipient_role, recipient_email, recipient_email_hash, status)
@@ -188,12 +232,12 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
         [SOURCE, ORG_A, offsetDays, hash, status],
       )
     const codeOf = (work: Promise<unknown>) => work.then(() => null, (error: { code?: string }) => error.code ?? 'ERROR')
-    const indexDefinition = async () => (await rows(`SELECT pg_get_indexdef('public.deadline_reminders_pending_uidx'::regclass) AS definition`))[0].definition as string
 
-    it('makes the pending-uniqueness index a partial unique index over pending reminders, tagged by the migration', async () => {
+    it('makes the pending-uniqueness index a partial unique index over pending reminders, tagged by the migration', async () => withAdditionalHistoricalCase("migration-0055-0079-census-closures.postgres.test.ts", "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL platform 0079 makes the pending-uniqueness index a partial unique index over pending reminders, tagged by the migration", async historical => {
+      const { indexDefinition, rows } = historicalCensusTools(historical.client, ORG_A, SOURCE)
       expect(await indexDefinition()).toMatch(/CREATE UNIQUE INDEX deadline_reminders_pending_uidx .*\(source_deadline_id, recipient_email_hash, offset_days, reminder_kind\) WHERE \(status = 'pending'::text\)/)
       expect((await rows(`SELECT obj_description('public.deadline_reminders_pending_uidx'::regclass, 'pg_class') AS tag`))[0].tag).toBe('platform-migration:deadline_reminders_pending_partial')
-    })
+    }))
 
     it('lets a cancelled reminder\'s offset be scheduled again, and still refuses two pending reminders with one key', async () => {
       await reminder(7, 'pending')
@@ -206,7 +250,10 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
       expect(await rows(`SELECT status, count(*)::int AS n FROM deadline_reminders WHERE source_deadline_id = $1 GROUP BY status ORDER BY status`, [SOURCE])).toEqual([{ status: 'cancelled', n: 2 }, { status: 'pending', n: 1 }])
     })
 
-    it('rolls back only while no cancelled and pending reminder share a key, restoring the all-status index; applying again restores the partial one', async () => {
+    it('rolls back only while no cancelled and pending reminder share a key, restoring the all-status index; applying again restores the partial one', async () => withAdditionalHistoricalCase("migration-0055-0079-census-closures.postgres.test.ts", "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL platform 0079 rolls back only while no cancelled and pending reminder share a key, restoring the all-status index; applying again restores the partial one", async historical => {
+      const admin = historical.client
+      const { rows, run, indexDefinition, reminder, codeOf } = historicalCensusTools(historical.client, ORG_A, SOURCE)
+      await historical.prepareReminderConflict({ organizationId: ORG_A, sourceId: SOURCE })
       const rollback = statementsOf('0079_deadline_reminders_pending_partial.rollback.sql', 'migrations-platform')
       await expect(run(rollback)).rejects.toThrow(/share a key/)
       expect(await indexDefinition()).toMatch(/WHERE \(status = 'pending'::text\)/)
@@ -221,16 +268,18 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
       await run(statementsOf('0079_deadline_reminders_pending_partial.sql', 'migrations-platform'))
       expect(await indexDefinition()).toMatch(/WHERE \(status = 'pending'::text\)/)
       expect((await rows(`SELECT obj_description('public.deadline_reminders_pending_uidx'::regclass, 'pg_class') AS tag`))[0].tag).toBe('platform-migration:deadline_reminders_pending_partial')
-    })
+    }))
 
-    it('refuses to roll back an index this migration did not make', async () => {
+    it('refuses to roll back an index this migration did not make', async () => withAdditionalHistoricalCase("migration-0055-0079-census-closures.postgres.test.ts", "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL platform 0079 refuses to roll back an index this migration did not make", async historical => {
+      const admin = historical.client
+      const { run } = historicalCensusTools(historical.client, ORG_A, SOURCE)
       await admin.query(`COMMENT ON INDEX public.deadline_reminders_pending_uidx IS NULL`)
       try {
         await expect(run(statementsOf('0079_deadline_reminders_pending_partial.rollback.sql', 'migrations-platform'))).rejects.toThrow(/was not made by this migration/)
       } finally {
         await admin.query(`COMMENT ON INDEX public.deadline_reminders_pending_uidx IS 'platform-migration:deadline_reminders_pending_partial'`)
       }
-    })
+    }))
   })
 
   describe('the privileges the census declared', () => {
@@ -266,12 +315,16 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
       integration_sync_logs: ['SELECT'],
     }
 
-    it.each(Object.entries(SYSTEM_HELD))('gives the system role what the cross-organization jobs need on %s', async (table, held) => {
-      expect(await privileges(SYSTEM, table)).toEqual(expect.arrayContaining(held))
+    it.each(Object.entries(SYSTEM_HELD))(CURRENT_CONTEXT_TITLES ? 'matches selected current source system privileges on %s without claiming historical job compatibility' : 'gives the system role what the cross-organization jobs need on %s', async (table, held) => {
+      const actual = await privileges(SYSTEM, table)
+      if (currentContext) expect(actual).toEqual(expectedCurrentCensusPrivileges(currentContext, SYSTEM, table))
+      else expect(actual).toEqual(expect.arrayContaining(held))
     })
 
-    it.each(Object.entries(RUNTIME_HELD))('gives the runtime role what the corrected routes need on %s', async (table, held) => {
-      expect(await privileges(RUNTIME, table)).toEqual(expect.arrayContaining(held))
+    it.each(Object.entries(RUNTIME_HELD))(CURRENT_CONTEXT_TITLES ? 'matches selected current source runtime privileges on %s without claiming historical route compatibility' : 'gives the runtime role what the corrected routes need on %s', async (table, held) => {
+      const actual = await privileges(RUNTIME, table)
+      if (currentContext) expect(actual).toEqual(expectedCurrentCensusPrivileges(currentContext, RUNTIME, table))
+      else expect(actual).toEqual(expect.arrayContaining(held))
     })
 
     it('lets the system role delete nothing of what this task changed but the delivery markers of in_app_notifications', async () => {

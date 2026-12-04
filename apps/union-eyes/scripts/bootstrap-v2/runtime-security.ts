@@ -33,13 +33,19 @@ import {
   guardedCaseReportComplete,
   assertGuardedCaseSeedRows,
   type GuardedCaseRuntimeResult,
+  openGuardedSessionHarness,
 } from './runtime-guarded-case-fixtures'
 import {
   isWorkflowRuntimeTable,
   prepareWorkflowRuntimeSecurity,
   workflowReportComplete,
   type WorkflowRuntimeQualification,
+  WORKFLOW_RUNTIME_TABLES,
+  type WorkflowRuntimeInput,
 } from './runtime-workflow-fixtures'
+import { SOURCE_FAMILY_RUNTIME_TABLES, isSourceFamilyRuntimeTable, isSourceFamilySystemTable,
+  sourceFamilyRuntimeReportComplete, sourceFamilySystemReportComplete, prepareSourceFamilyRuntimeFixtures,
+  type SourceFamilyRuntimeQualification } from './runtime-source-family-fixtures'
 import {
   assertRestrictedRuntimeTransaction,
   assertRuntimeQualificationActive,
@@ -70,6 +76,24 @@ interface ForeignKey {
   referenced: string
 }
 type Row = Record<string, unknown>
+
+/** Physical constraints are grouped before choosing a parent, never populated one column at a time. */
+function physicalForeignKeyGroups(keys: readonly ForeignKey[]): ForeignKey[][] {
+  const groups = new Map<string, ForeignKey[]>()
+  for (const key of keys) {
+    const identity = JSON.stringify([key.table,key.constraint,key.parent])
+    groups.set(identity,[...(groups.get(identity) ?? []),key])
+  }
+  return [...groups.values()]
+}
+function optionalForeignKeyAbsent(group: readonly ForeignKey[], row: Row, columns: readonly Column[], predicate: string | null | undefined): boolean {
+  return group.some(key => {
+    const column = columns.find(column => column.table === key.table && column.name === key.column)
+    assert(column,`UE_V2_PHYSICAL_FOREIGN_KEY_COLUMN_REQUIRED:${key.table}:${key.column}`)
+    return !column.notnull && (row[key.column] === null || (!(key.column in row) && !predicate?.includes(quote(key.column))))
+  })
+}
+
 const relation = (name: string) =>
   name.includes('.') ? name.split('.').map(quote).join('.') : `public.${quote(name)}`
 const failureText = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -83,6 +107,7 @@ export function runtimeActorClassReportComplete(
   if (GUARDED_CASE_RUNTIME_TABLES.some((table) => table === rule.table))
     return guardedCaseReportComplete(report)
   if (isWorkflowRuntimeTable(rule.table)) return workflowReportComplete(report)
+  if (isSourceFamilyRuntimeTable(rule.table)) return sourceFamilyRuntimeReportComplete(report)
   if (RUNTIME_COLUMN_PRIVILEGE_CONTRACTS[rule.table])
     return completeRuntimeColumnReport(
       report,
@@ -154,7 +179,7 @@ function value(column: Column, party: number, organizationId: string, userId: st
  * (db/auth/case-primary-domain-guards.ts CASE_IDENTITY_IMMUTABLE, db/auth/messaging-physical-guards.ts
  * message_reads_guard). Re-pointing them to another same-organization user must be refused.
  */
-const IDENTITY_IMMUTABLE_ATTRIBUTION: Readonly<Record<string, { columns: readonly string[]; refusal: RegExp }>> = {
+const IDENTITY_IMMUTABLE_ATTRIBUTION: Readonly<Record<string, { columns: readonly string[]; refusal: RegExp; sqlState?: string }>> = {
   grievances: {
     columns: ['created_by', 'grievant_id', 'represented_member_user_id'],
     refusal: /^CASE_IDENTITY_IMMUTABLE$/,
@@ -163,6 +188,35 @@ const IDENTITY_IMMUTABLE_ATTRIBUTION: Readonly<Record<string, { columns: readonl
     columns: ['user_id', 'thread_id', 'organization_id'],
     refusal: /^message_thread_reads: identity of a read marker is immutable$/,
   },
+  claim_deadlines: {
+    columns: ['claim_id', 'organization_id'],
+    refusal: /^CASE_DEADLINE_PARENT_IMMUTABLE$/,
+    sqlState: '23514',
+  },
+  procedural_rule_sets: {
+    columns: ['organization_id'],
+    refusal: /^procedural_rule_sets: identity and authorship cannot change$/,
+    sqlState: '23514',
+  },
+  procedural_holiday_calendars: {
+    columns: ['organization_id'],
+    refusal: /^procedural_holiday_calendars: identity and authorship cannot change$/,
+    sqlState: '23514',
+  },
+}
+
+/** This is one existing-parent mutation oracle, never a general SQLSTATE admission rule. */
+export function sourceImmutableParentRefused(table: string, column: string, error: unknown): boolean {
+  const source = IDENTITY_IMMUTABLE_ATTRIBUTION[table]
+  return Boolean(source?.columns.includes(column) && source.refusal.test(failureText(error)) &&
+    (source.sqlState === undefined || code(error) === source.sqlState))
+}
+
+/** Exact BEFORE INSERT parent/source proofs may refuse before the tenant policy. */
+export function sourceForeignParentInsertRefused(table: string, constraint: string, error: unknown): boolean {
+  if (table !== 'ue_ingestion_batch_manifests' || code(error) !== '23503') return false
+  return (constraint === 'ue_ingestion_batch_manifests_predecessor_fk' && failureText(error) === 'UE_INGESTION_PREDECESSOR_MISMATCH') ||
+    (constraint === 'ue_ingestion_batch_manifests_source_fk' && failureText(error) === 'UE_INGESTION_SOURCE_MANIFEST_MISMATCH')
 }
 
 /**
@@ -247,6 +301,8 @@ export async function* iterateRuntimeSecurityReports(
   `)
   ).rows
   const cache = new Map<string, [Row, Row]>()
+  let sourceFamilies: SourceFamilyRuntimeQualification | undefined
+  const workflowReports = new Map<string, ColumnTableReport>()
   let guardedResult: GuardedCaseRuntimeResult | undefined
   let guardedPending: Promise<GuardedCaseRuntimeResult> | undefined
   let preparingGuarded = false
@@ -362,14 +418,66 @@ export async function* iterateRuntimeSecurityReports(
       current_usage: 0,
     },
     contract_covered_orgs: { role: 'local', deactivated_at: null },
+    // Platform 0048 and 0058 integrity rules restored in the canonical schema: a provider is SAML or OIDC, and a pilot
+    // ledger row names only a fixture grievance, member or (self-naming) organization.
+    sso_providers: { provider_type: 'oidc' },
+    pilot_fixture_rows: { resource_type: 'grievance' },
     // Valid shapes under the tables' own CHECK constraints (no constraint is relaxed).
+    // Provisioning keys are the lower-cased identity, never an unrelated synthetic scalar.
+    scim_provisioned_users: { user_name: 'Fixture.Scim@example.invalid', user_name_key: 'fixture.scim@example.invalid' },
     triage_designations: {
       scope: 'messages',
       granted_at: new Date(Date.now() - 86400000).toISOString(),
       expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
     },
     organizing_form_template_versions: { source_digest: 'a'.repeat(64) },
+    // Import provenance (platform 0091): SHA-256 shaped digests and a consistent empty manifest.
+    // expected_case_ids must reach jsonb as an array: node-pg sends a JS array as a PostgreSQL array literal ('{}'), so the
+    // value carries its own JSON text for the raw seed path (toPostgres) and the stringified path (toJSON).
+    ue_ingestion_source_manifests: {
+      manifest_digest: 'a'.repeat(64),
+      expected_case_ids: { toPostgres: () => '[]', toJSON: () => [] },
+      expected_case_count: 0,
+      expected_document_count: 0,
+    },
+    ue_ingestion_batch_manifests: { record_digest: 'a'.repeat(64), mapping_digest: 'b'.repeat(64), record_count: 0 },
+    ue_ingestion_record_provenance: { record_fingerprint: 'c'.repeat(64) },
+    // Imported person identity (platform 0098): governed directory resolution and a quarantined unresolved member.
+    ue_ingestion_person_resolutions: { person_role: 'member', method: 'directory' },
+    ue_ingestion_quarantined_records: { person_role: 'member', reason_code: 'PERSON_UNRESOLVED', record_fingerprint: 'd'.repeat(64) },
     ue_authority_resource_relationships: { origin: 'explicit' },
+    // Procedural rules (platform 0090): values pinned to the tables' CHECK constraints.
+    procedural_rule_sources: { source_kind: 'statute', language: 'en', effective_from: '2026-01-01' },
+    procedural_rule_sets: {
+      rule_key: 'synthetic/standard',
+      version: 1,
+      origin: 'human_authored',
+      effective_from: '2026-01-01',
+      content_digest: 'a'.repeat(64),
+    },
+    procedural_holiday_calendars: {
+      calendar_key: 'synthetic/designated',
+      version: 1,
+      origin: 'human_authored',
+      coverage_from: '2027-01-01',
+      coverage_to: '2027-12-31',
+      days: ['2027-01-01'],
+      content_digest: 'a'.repeat(64),
+    },
+    procedural_rule_lifecycle_events: { subject_type: 'rule_set', to_status: 'draft' },
+    grievance_procedural_facts: { fact_kind: 'trigger' },
+    grievance_procedural_exceptions: { codes: ['missing_trigger'], evidence_digest: 'a'.repeat(64) },
+    // Representation workflows (platform 0091).
+    grievance_group_participants: { consent_form: 'written_signature', consented_at: '2027-03-01T15:00:00Z' },
+    grievance_representation_records: { record_kind: 'employer_initiated_filing', parent_record_id: null, actor_office: null },
+    // Handoff packets (platform 0097): the recipient differs from the assembler by CHECK.
+    grievance_handoff_packets: {
+      handoff_record_id: null,
+      recipient_user_id: 'ue-v2-synthetic-recipient',
+      packet_sha256: 'a'.repeat(64),
+      included_documents: 0,
+      withheld_documents: 0,
+    },
     // assign: no source staff, a target staff, through a triage designation.
     message_thread_assignments: {
       action: 'assign',
@@ -379,6 +487,32 @@ export async function* iterateRuntimeSecurityReports(
     },
     // close by a thread member: no hold, so no hold reference.
     message_thread_lifecycle: { action: 'close', acted_via: 'thread_member', reference: null },
+    // Durable inbound integration (platform 0090): SHA-256 shaped digests. The mapping version stays synthetic (party + 1), so
+    // each tenant's receipt pins a different version and re-pointing one at the other is a real, refused change.
+    ue_integration_mapping_versions: { rule_digest: 'd'.repeat(64) },
+    // Seeded receipts are settled as quarantined (a valid terminal shape), so a seeded quarantine resolution names a receipt
+    // its guard admits; the guard itself is not relaxed.
+    ue_integration_inbound_receipts: {
+      payload_digest: 'e'.repeat(64),
+      status: 'quarantined',
+      reason_code: 'UNLINKED_ENTITY_EXISTS',
+      finished_at: new Date(Date.now() - 86400000).toISOString(),
+    },
+    // Signed delivery (platform 0092): a managed secret reference shape, a SHA-256 digest, a recorded rejection.
+    ue_integration_source_credentials: { secret_ref: 'env://UE_INTEGRATION_SYNTHETIC' },
+    ue_integration_inbound_deliveries: { payload_digest: 'f'.repeat(64) },
+    ue_integration_quarantine_resolutions: { decision: 'rejected', reason: 'synthetic', target_case_id: null, identity_link_id: null },
+    // Governance instrument versions (platform 0093): the first, unapproved version of a synthetic policy.
+    ue_governance_instrument_versions: {
+      instrument_kind: 'policy', instrument_key: 'synthetic', version: 1, content_sha256: 'a'.repeat(64),
+      source_instrument: null, approved_by: null, approved_at: null,
+    },
+    // Trusteeships (platform 0099): a pending trusteeship whose period follows its effective date.
+    ue_governance_trusteeships: {
+      status: 'pending', scope: {}, effective_at: new Date(Date.now() - 86400000).toISOString(),
+      expires_at: new Date(Date.now() + 30 * 86400000).toISOString(), activated_at: null, activated_by: null,
+      ended_at: null, ended_by: null, restored_mandate_ids: null, revoked_mandate_ids: null,
+    },
   }
   for (const [name, overrides] of Object.entries(metadataOverrides))
     for (const row of proposed.get(name) ?? []) Object.assign(row, overrides)
@@ -391,6 +525,12 @@ export async function* iterateRuntimeSecurityReports(
       cache.set(name, rows)
       return rows
     }
+    if (isSourceFamilyRuntimeTable(name)) {
+      const pair = sourceFamilies?.seedRows[name]
+      assert(pair, `SOURCE_COMMAND_FAMILY_ROW_PAIR_REQUIRED:${name}`)
+      cache.set(name,pair)
+      return pair
+    }
     // Workflow-owned rows exist only as their workflows produce them; there is no synthetic parent.
     assert(!isWorkflowRuntimeTable(name), `SOURCE_WORKFLOW_ROWS_REQUIRED:${name}`)
     if (seedFailures.has(name))
@@ -400,17 +540,12 @@ export async function* iterateRuntimeSecurityReports(
     if (!rows) throw new Error(`UE_V2_SYNTHETIC_SOURCE_TABLE_REQUIRED:${name}`)
     if (chain.includes(name)) return rows
     const tableForeignKeys = foreignKeys.filter((fk) => fk.table === name)
-    for (const fk of tableForeignKeys) {
-      const column = columns.find((entry) => entry.table === name && entry.name === fk.column)!
+    for (const group of physicalForeignKeyGroups(tableForeignKeys)) {
       const rule = rules.find((entry) => entry.table === name)
-      if (
-        !column.notnull &&
-        !(fk.column in rows[0]) &&
-        !rule?.predicate?.includes(quote(fk.column))
-      )
-        continue
-      const parents = fk.parent === name ? rows : await seed(fk.parent, [...chain, name])
-      for (const party of [0, 1]) rows[party][fk.column] = parents[party][fk.referenced]
+      if (optionalForeignKeyAbsent(group,rows[0],columns,rule?.predicate)) continue
+      const first = group[0]
+      const parents = first.parent === name ? rows : await seed(first.parent, [...chain, name])
+      for (const party of [0, 1]) for (const fk of group) rows[party][fk.column] = parents[party][fk.referenced]
     }
     await seedClient.query('SAVEPOINT ue_v2_seed')
     try {
@@ -517,6 +652,10 @@ export async function* iterateRuntimeSecurityReports(
           ])
         await assertRestrictedRuntimeTransaction(client, role, disposableDatabase)
         const result = await operation()
+        // The real transaction would validate deferred workflow/audit guards at
+        // COMMIT. Validate before our deliberate rollback as well: an UPDATE
+        // that only survives until ROLLBACK is not an authorized positive.
+        await client.query('SET CONSTRAINTS ALL IMMEDIATE')
         assertRuntimeQualificationActive(control?.signal)
         return result
       } finally {
@@ -564,17 +703,12 @@ export async function* iterateRuntimeSecurityReports(
         assert(factory, `UE_V2_POSITIVE_INSERT_PARENT_SOURCE_REQUIRED:${name}`)
         const row = factory(party)
         const rule = rules.find((entry) => entry.table === name)
-        for (const fk of foreignKeys.filter((entry) => entry.table === name)) {
-          const column = columns.find((entry) => entry.table === name && entry.name === fk.column)!
-          if (
-            !column.notnull &&
-            !(fk.column in row) &&
-            !rule?.predicate?.includes(quote(fk.column))
-          )
-            continue
-          assert(fk.parent !== target, `UE_V2_POSITIVE_INSERT_TARGET_PARENT_CYCLE:${target}`)
-          const parent = await prepare(fk.parent, [...chain, name])
-          row[fk.column] = parent[fk.referenced]
+        for (const group of physicalForeignKeyGroups(foreignKeys.filter((entry) => entry.table === name))) {
+          if (optionalForeignKeyAbsent(group,row,columns,rule?.predicate)) continue
+          const first = group[0]
+          assert(first.parent !== target, `UE_V2_POSITIVE_INSERT_TARGET_PARENT_CYCLE:${target}`)
+          const parent = await prepare(first.parent, [...chain, name])
+          for (const fk of group) row[fk.column] = parent[fk.referenced]
         }
         if (name === target && !seedTarget) return row
         assert.notEqual(name, 'recognition_awards', 'OPERATOR_NOMINATION_SEED_FORBIDDEN')
@@ -688,11 +822,48 @@ export async function* iterateRuntimeSecurityReports(
         }),
       }
     })())
+  let sourceFamiliesPending:Promise<SourceFamilyRuntimeQualification>|undefined
+  const resolveSourceFamilies=()=>sourceFamiliesPending??=(async()=>{
+    assert(runtimeSessions&&plan.authExecution,'SOURCE_FAMILY_CANONICAL_SESSIONS_REQUIRED')
+    const guarded=await resolveGuarded()
+    const workflow=await resolveWorkflow()
+    // The pre-formal workflow witnesses are actual completed observations, never cached decisions.
+    for(const table of WORKFLOW_RUNTIME_TABLES)if(!workflowReports.has(table))
+      workflowReports.set(table,await workflow.qualifyTable(table))
+    assert([...workflowReports.values()].every(report=>report.status==='PASS'),
+      'SOURCE_FAMILY_PRIMARY_WORKFLOW_NOT_QUALIFIED')
+    await prepareColumnComponents()
+    await seedClient.query('BEGIN')
+    try { await seed('joint_hs_committees');await seedClient.query('SET CONSTRAINTS ALL IMMEDIATE');await seedClient.query('COMMIT') }
+    catch(error){await seedClient.query('ROLLBACK');throw error}
+    const input:WorkflowRuntimeInput={operator:seedClient,runtime:runtimeClient,system:systemClient,
+      sessions:runtimeSessions,plan,guarded}
+    const directory=openGuardedSessionHarness(input)
+    try {
+      assert(guarded.parties,'SOURCE_FAMILY_REAL_PARTIES_REQUIRED')
+      for(const party of guarded.parties){
+        const actors=[party.party.member,party.party.handler,party.party.officer,...party.party.executives,
+          party.party.classes[0],party.party.classes[1]]
+        for(const actor of new Map(actors.map(actor=>[actor.userId,actor])).values())
+          await directory.projectOwnDirectory(actor)
+      }
+    } finally {await directory.end()}
+    sourceFamilies=await prepareSourceFamilyRuntimeFixtures(input,systemContracts)
+    return sourceFamilies
+  })()
+  const sourceFamilyDependency=(table:string,seen=new Set<string>()):boolean=>{
+    if(isSourceFamilyRuntimeTable(table))return true
+    if(seen.has(table))return false;seen.add(table)
+    return foreignKeys.filter(key=>key.table===table&&key.parent!==table)
+      .some(key=>sourceFamilyDependency(key.parent,seen))
+  }
+  let sourceMatrixFailure:unknown
+  try {
   const orderedRelevant = systemContracts
     ? relevant
     : orderRuntimeReports(
         relevant,
-        GUARDED_CASE_RUNTIME_TABLES,
+        [...GUARDED_CASE_RUNTIME_TABLES,...SOURCE_FAMILY_RUNTIME_TABLES],
         Object.keys(RUNTIME_COLUMN_PRIVILEGE_CONTRACTS),
       )
   for (const rule of orderedRelevant) {
@@ -720,7 +891,8 @@ export async function* iterateRuntimeSecurityReports(
       // workflow fixture drives in real sessions; raw synthetic writes are refused, never substituted.
       if (isWorkflowRuntimeTable(rule.table)) {
         assertRuntimeQualificationActive(control?.signal)
-        const report = await (await resolveWorkflow()).qualifyTable(rule.table)
+        let report=workflowReports.get(rule.table)
+        if(!report){report=await (await resolveWorkflow()).qualifyTable(rule.table);workflowReports.set(rule.table,report)}
         assertRuntimeQualificationActive(control?.signal)
         if (report.status === 'PASS')
           assert(workflowReportComplete(report), `SOURCE_WORKFLOW_TABLE_PROOF_REQUIRED:${rule.table}`)
@@ -728,6 +900,16 @@ export async function* iterateRuntimeSecurityReports(
         yield report
         continue
       }
+      if ((!systemContracts&&isSourceFamilyRuntimeTable(rule.table)) ||
+          (systemContracts&&isSourceFamilySystemTable(rule.table))) {
+        const families=await resolveSourceFamilies()
+        const report=(systemContracts?families.systemReports:families.reports).get(rule.table)
+        assert(report,`SOURCE_FAMILY_EXACT_REPORT_REQUIRED:${rule.table}`)
+        if(report.status==='PASS')assert(systemContracts?sourceFamilySystemReportComplete(report):
+          sourceFamilyRuntimeReportComplete(report),`SOURCE_FAMILY_CLOSURE_REQUIRED:${rule.table}`)
+        reports.push(report);yield report;continue
+      }
+      if(sourceFamilyDependency(rule.table))await resolveSourceFamilies()
       if (rule.status !== 'COMPLETE') throw new Error('UE_V2_CURRENT_SECURITY_SOURCE_UNRESOLVED')
       if (systemContracts) {
         const contract = systemContracts.find((contract) => contract.table === rule.table)
@@ -1089,7 +1271,9 @@ export async function* iterateRuntimeSecurityReports(
             await assert.rejects(
               foreignParentUpdate,
               // RLS (42501) or the table's own physical guard (restrict_violation, 23001) may refuse first.
-              (error: unknown) => code(error) === '42501' || code(error) === '23001' || immutableIdentity.refusal.test(failureText(error)),
+              (error: unknown) => code(error) === '42501' ||
+                (immutableIdentity.sqlState === undefined && code(error) === '23001') ||
+                sourceImmutableParentRefused(rule.table, fk.column, error),
             )
           } else {
             await denied(foreignParentUpdate)
@@ -1113,8 +1297,7 @@ export async function* iterateRuntimeSecurityReports(
               cases.push(`SAME_ORG_OTHER_USER_OWN_PARENT_DENIED:${fk.column}`)
             } else if (immutable?.columns.includes(fk.column)) {
               await assert.rejects(updateParent, (error: unknown) =>
-                immutable.refusal.test(failureText(error)),
-              )
+                sourceImmutableParentRefused(rule.table, fk.column, error))
               cases.push(`IDENTITY_IMMUTABLE_ATTRIBUTION_REFUSED:${fk.column}`)
             } else {
               const result = await updateParent()
@@ -1511,7 +1694,8 @@ export async function* iterateRuntimeSecurityReports(
                     ),
                   ),
                 ),
-                (error: unknown) => refusedByPolicyOrGuard(rule.table, error),
+                (error: unknown) => refusedByPolicyOrGuard(rule.table, error) ||
+                  sourceForeignParentInsertRefused(rule.table, constraint, error),
               )
               cases.push(`${actorClass}:EXISTING_FOREIGN_PARENT_INSERT_DENIED:${constraint}`)
             }
@@ -1678,6 +1862,7 @@ export async function* iterateRuntimeSecurityReports(
       applicationActorMapping: 'NOT_PROVEN',
     },
     columnComponentProofs,
+    sourceCommandFixtureProvenance:sourceFamilies?.provenance,
     zeroSystemAuthorityQualification: {
       result: zeroSystemPassed ? 'PASS' : 'FAIL',
       denominator: ZERO_SYSTEM_MUTATION_TABLES.length,
@@ -1687,6 +1872,13 @@ export async function* iterateRuntimeSecurityReports(
     applicationActorMapping: 'NOT_PROVEN',
     insertAndAllActorClasses: 'NOT_PROVEN',
     wholeSecurityQualification: 'NOT_PROVEN',
+  }
+  } catch(error) {
+    sourceMatrixFailure=error;throw error
+  } finally {
+    try {if(sourceFamilies)await sourceFamilies.end()}
+    catch(cleanup){if(sourceMatrixFailure)throw new AggregateError([sourceMatrixFailure,cleanup],
+      'Runtime matrix and source-family connection cleanup failed',{cause:sourceMatrixFailure});throw cleanup}
   }
 }
 

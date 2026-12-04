@@ -45,6 +45,14 @@ export async function allocateOrganizationRecordNumber(
   now: Date = new Date(),
 ): Promise<string> {
   if (!UUID.test(organizationId)) throw new Error('A record number is issued only within an organization')
+  if (series === 'incident') {
+    // The metadata-only reader sees retained/unlinked old numbers while sensitive incident RLS remains closed.
+    const result = await tx.execute(sql`SELECT public.ue_hs_next_incident_number(${organizationId}::uuid) AS incident_number`)
+    const rows = (Array.isArray(result) ? result : (result as unknown as { rows: unknown[] }).rows) as Array<{ incident_number: unknown }>
+    const number = rows[0]?.incident_number
+    if (typeof number !== 'string' || !/^INC-[0-9]{4}-[0-9]{4,19}$/.test(number)) throw new Error('Incident number allocation did not return a real server-issued number')
+    return number
+  }
   const spec = RECORD_NUMBER_SERIES[series]
   const prefix = recordNumberPrefix(series, now)
   await tx.execute(

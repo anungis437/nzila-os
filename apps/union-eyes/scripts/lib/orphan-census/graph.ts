@@ -29,7 +29,12 @@ const SKIP_ANYWHERE = new Set(['node_modules', '.next', '.turbo', '.git', 'cover
 const SKIP_AT_ROOT = new Set(['reports', 'public', 'dist', 'build', 'out', 'backend', 'mobile', 'archive', 'backups'])
 const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']
 
-export const isTestFile = (file: string): boolean => /(?:^|\/)(?:__tests__|__mocks__|__fixtures__)\//.test(file) || /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/.test(file) || /\.d\.ts$/.test(file)
+// Match the compiler's declaration-file forms, including exact arbitrary-extension declarations.
+// A declaration has no runtime module to reach; lookalike runtime filenames remain source.
+const isDeclarationModule = (file: string): boolean => file.includes('.d.') &&
+  ts.createSourceFile(file, '', ts.ScriptTarget.Latest, false).isDeclarationFile
+
+export const isTestFile = (file: string): boolean => /(?:^|\/)(?:__tests__|__mocks__|__fixtures__)\//.test(file) || /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/.test(file) || isDeclarationModule(file)
 
 const walk = (root: string, dir: string, out: string[]): void => {
   for (const name of readdirSync(path.join(root, dir))) {

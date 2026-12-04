@@ -10,10 +10,13 @@ export interface ShellLayoutProps {
   moduleSidebar?: ReactNode;
   /** Hide the global nav (e.g. for auth pages). */
   hideNav?: boolean;
+  /** A module with its own main landmark supplies its content as a neutral container. */
+  contentLandmark?: 'main' | 'none';
 }
 
-export function ShellLayout({ children, moduleSidebar, hideNav }: ShellLayoutProps) {
+export function ShellLayout({ children, moduleSidebar, hideNav, contentLandmark = 'main' }: ShellLayoutProps) {
   const { user } = useShell();
+  const Content = contentLandmark === 'none' ? 'div' : 'main';
   const showNav = !hideNav && !!user;
 
   return (
@@ -24,7 +27,7 @@ export function ShellLayout({ children, moduleSidebar, hideNav }: ShellLayoutPro
           {moduleSidebar}
         </aside>
       )}
-      <main role="main" className="flex-1 overflow-y-auto">{children}</main>
+      <Content className="flex-1 overflow-y-auto">{children}</Content>
     </div>
   );
 }

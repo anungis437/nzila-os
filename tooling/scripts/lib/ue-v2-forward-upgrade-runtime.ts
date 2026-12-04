@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
+import type { ManagedForwardSourceContext, ManagedForwardExecutionContext, ManagedForwardInitialMetadataLease } from './union-eyes-current-admission-source'
 import { retainedAuditRetirement } from './ue-v2-retained-audit-acl'
+import { prepareClosedPendingReminderRetirements } from './ue-deadline-pending-index-retirement'
 import { canonicalCatalogObject } from '../../../apps/union-eyes/scripts/bootstrap-v2/catalog-normalization'
 import { qualifyManagedPg16Catalog } from './ue-managed-pg16-catalog.mjs'
 import {
@@ -16,9 +18,15 @@ import {
 } from '../../../apps/union-eyes/lib/operations/canonical-catalog-admission'
 import {
   canonicalFunctionOwnerHandoff,
+  managedCatalogMetadataReadStatement,
+  FORWARD_ISOLATED_PURPOSE_SOURCES,
+  isolatedForwardPurposeRoleSource,
+  canonicalFunctionReplacementRole,
   type UpgradeObject,
   type UpgradeStatement,
 } from './ue-v2-forward-upgrade'
+import { parseSql } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
+import { forwardDataCompatibilityProbes, countForwardDataViolations, assertForwardDataCompatible, type ForwardDataFinding, type ForwardDataProbe } from './ue-v2-forward-data-preflight'
 
 export interface ForwardUpgradeBundle {
   version: 1
@@ -65,6 +73,136 @@ export function assertCanonicalFunctionOwnerStatement(
   )
 }
 
+/** The additional SET authority is only for the exact existing function and
+ * its qualified owner/body, never arbitrary SQL under a private reader. */
+export async function assertCanonicalFunctionReplacementStatement(
+  statement: UpgradeStatement,
+  bundle: Pick<ForwardUpgradeBundle, 'before' | 'target'>,
+) {
+  assert.equal(statement.phase, 'function', 'UE_UPGRADE_FUNCTION_REPLACEMENT_PHASE_REFUSED')
+  const previous = bundle.before.find(
+    (object) => object.kind === 'function' && object.id === statement.object,
+  )
+  const target = bundle.target.find(
+    (object) => object.kind === 'function' && object.id === statement.object,
+  )
+  assert(previous && target, 'UE_UPGRADE_FUNCTION_REPLACEMENT_PREIMAGE_REQUIRED')
+  const role = canonicalFunctionReplacementRole(previous, target, bundle.target)
+  assert(role && statement.role === role, 'UE_UPGRADE_FUNCTION_REPLACEMENT_ACTOR_REFUSED')
+  const parsed = await parseSql(statement.sql)
+  assert(parsed.ok && parsed.statements.length === 1, 'UE_UPGRADE_FUNCTION_REPLACEMENT_SQL_REFUSED')
+  const node = parsed.statements[0]
+  const identity = /^(public|user_management)\./.test(statement.object)
+    ? statement.object
+    : `public.${statement.object}`
+  assert(
+    /^(?:public|user_management)\.[a-z_][a-z0-9_]*\([^;]*\)$/.test(identity),
+    'UE_UPGRADE_FUNCTION_REPLACEMENT_SIGNATURE_REFUSED',
+  )
+  const identitySql = `ALTER FUNCTION ${identity} OWNER TO "${role}"`
+  const identityParsed = await parseSql(identitySql)
+  assert(
+    identityParsed.ok && identityParsed.statements.length === 1,
+    'UE_UPGRADE_FUNCTION_REPLACEMENT_SIGNATURE_REFUSED',
+  )
+  const identityObject = identityParsed.statements[0].AlterOwnerStmt?.object?.ObjectWithArgs
+  assert(identityObject, 'UE_UPGRADE_FUNCTION_REPLACEMENT_SIGNATURE_REFUSED')
+  const withoutLocations = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(withoutLocations)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .filter(([key]) => key !== 'location')
+              .map(([key, item]) => [key, withoutLocations(item)]),
+          )
+        : value
+  let expectedSql: string
+  if (node.CreateFunctionStmt) {
+    assert(
+      node.CreateFunctionStmt.replace === true,
+      'UE_UPGRADE_FUNCTION_REPLACEMENT_CREATE_REFUSED',
+    )
+    assert(
+      typeof target.definition.definition === 'string',
+      'UE_UPGRADE_FUNCTION_REPLACEMENT_DEFINITION_REQUIRED',
+    )
+    expectedSql = target.definition.definition
+  } else {
+    assert(node.AlterOwnerStmt, 'UE_UPGRADE_FUNCTION_REPLACEMENT_SQL_KIND_REFUSED')
+    expectedSql = identitySql
+  }
+  const expected = await parseSql(expectedSql)
+  assert(
+    expected.ok && expected.statements.length === 1,
+    'UE_UPGRADE_FUNCTION_REPLACEMENT_TARGET_SQL_REFUSED',
+  )
+  if (node.CreateFunctionStmt) {
+    const create = expected.statements[0].CreateFunctionStmt
+    assert(create, 'UE_UPGRADE_FUNCTION_REPLACEMENT_TARGET_SQL_REFUSED')
+    // A catalog descriptor cannot lend its identity to a definition for a
+    // different function or overload. OUT/TABLE parameters are not identity
+    // arguments; IN/INOUT/VARIADIC parameter names are likewise not identity.
+    const argumentTypes = (create.parameters ?? [])
+      .filter(
+        (parameter: { FunctionParameter?: { mode?: string } }) =>
+          !['FUNC_PARAM_OUT', 'FUNC_PARAM_TABLE'].includes(parameter.FunctionParameter?.mode ?? ''),
+      )
+      .map((parameter: { FunctionParameter?: { argType?: unknown } }) => ({
+        TypeName: parameter.FunctionParameter?.argType,
+      }))
+    assert.equal(
+      forwardDigest(withoutLocations({ name: create.funcname, argumentTypes })),
+      forwardDigest(
+        withoutLocations({
+          name: identityObject.objname,
+          argumentTypes: identityObject.objargs ?? [],
+        }),
+      ),
+      'UE_UPGRADE_FUNCTION_REPLACEMENT_DEFINITION_IDENTITY_REFUSED',
+    )
+  }
+  const semantic = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(semantic)
+      : value && typeof value === 'object'
+        ? Object.fromEntries(
+            Object.entries(value)
+              .filter(
+                ([key]) => key !== 'location' && !(node.AlterOwnerStmt && key === 'objfuncargs'),
+              )
+              .map(([key, item]) => [key, semantic(item)]),
+          )
+        : value
+  // ALTER OWNER resolves the identity argument types, not their optional names;
+  // objargs retains those types while objfuncargs only repeats them with names.
+  assert.equal(
+    forwardDigest(semantic(node)),
+    forwardDigest(semantic(expected.statements[0])),
+    'UE_UPGRADE_FUNCTION_REPLACEMENT_STATEMENT_REFUSED',
+  )
+}
+
+export async function assertCanonicalFunctionReplacementMembership(
+  client: Pick<pg.Client, 'query'>,
+  role: string,
+) {
+  const rows = (
+    await client.query<{ allowed: boolean; isolated: boolean }>(
+      `SELECT pg_has_role(session_user,$1::text,'SET') AS allowed,
+        NOT (rolsuper OR rolbypassrls OR rolcanlogin OR rolcreatedb OR rolcreaterole
+          OR rolreplication OR rolinherit) AS isolated
+        FROM pg_roles WHERE rolname=$1::text`,
+      [role],
+    )
+  ).rows
+  assert(
+    rows.length === 1 && rows[0].allowed === true,
+    'UE_UPGRADE_FUNCTION_REPLACEMENT_MEMBERSHIP_REQUIRED',
+  )
+  assert(rows[0].isolated === true, 'UE_UPGRADE_FUNCTION_REPLACEMENT_ROLE_PRIVILEGED')
+}
+
 const q = (s: string) => {
   assert(s && !s.includes('\0'), 'UE_UPGRADE_EMPTY_IDENTIFIER')
   return '"' + s.replaceAll('"', '""') + '"'
@@ -84,6 +222,9 @@ const operatorQuery = `SELECT current_user::text AS actor,session_user::text AS 
   current_database() AS database,current_setting('server_version_num')::int AS version,
   r.rolsuper,r.rolbypassrls,r.rolcanlogin,r.rolcreatedb,r.rolcreaterole,r.rolreplication,r.rolinherit
   FROM pg_roles r WHERE r.rolname=session_user`
+
+export const FORWARD_OPERATOR_QUERY=operatorQuery
+export const FORWARD_OWNER_SET_BRIDGE_SQL='GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE'
 
 export interface ForwardOperatorProfile {
   actor: string
@@ -261,25 +402,36 @@ async function fingerprintSequences(client: pg.Client) {
   return result
 }
 
-export async function verifyForwardTarget(
-  client: pg.Client,
-  bundle: ForwardUpgradeBundle,
-  phase: 'RESTORE_OPEN' | 'FINAL' = 'FINAL',
-) {
-  const actual = await readForwardCatalog(client, bundle.catalogQueries)
+/** The post-upgrade source reference: the target catalog plus every retained historical
+ * object that no closed retirement removes. Retained objects are explicit entries; they are
+ * never ignored by a comparison or assumed empty, and their complete definitions stay. */
+export function forwardTargetReference(bundleInput: Pick<ForwardUpgradeBundle, 'before' | 'target' | 'statements'>) {
+  const bundle = structuredClone(bundleInput)
+  const pendingRetirements = prepareClosedPendingReminderRetirements(bundle.before, bundle.target, bundle.statements)
   const targetKeys = new Set(bundle.target.map(objectKey))
   const retired = new Set(
     bundle.statements
-      .filter((s) => ['retire-function', 'retire-policy'].includes(s.phase))
-      .map((s) => `${s.phase === 'retire-function' ? 'function' : 'policy'}|${s.object}`),
+      .filter((s) => ['retire-function', 'retire-policy'].includes(s.phase) || s.phase === 'retire-index' && [...pendingRetirements.values()].some(unit => unit.object === s.object))
+      .map((s) => `${s.phase === 'retire-function' ? 'function' : s.phase === 'retire-index' ? 'index' : 'policy'}|${s.object}`),
   )
   const retained = bundle.before.filter(
     (o) =>
       o.kind !== 'role_membership' && !targetKeys.has(objectKey(o)) && !retired.has(objectKey(o)),
   )
-  // Retained historical objects are explicit reference entries; they are never
-  // ignored by a comparison or assumed empty. Their complete definitions stay.
-  const reference = normalizeForwardCatalog([...bundle.target, ...retained])
+  return { reference: normalizeForwardCatalog([...bundle.target, ...retained]), retained }
+}
+
+export async function verifyForwardTarget(
+  client: pg.Client,
+  bundleInput: ForwardUpgradeBundle,
+  phase: 'RESTORE_OPEN' | 'FINAL' = 'FINAL',
+  managedContext?: ManagedForwardExecutionContext,
+) {
+  const bundle = structuredClone(bundleInput)
+  const managed = managedContext ? await import('./union-eyes-current-admission-source') : undefined
+  const currentSecurity = managedContext ? await managed!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, phase) : undefined
+  const actual = await readForwardCatalog(client, bundle.catalogQueries)
+  const { reference, retained } = forwardTargetReference(bundle)
   const normalized = normalizeForwardCatalog(actual)
   const operator = (
     await client.query(`SELECT rolname AS name,rolsuper AS superuser,rolcanlogin AS login,
@@ -330,12 +482,13 @@ export async function verifyForwardTarget(
     snapshots,
     'staging-forward-upgrade',
   )
-  admission.violations.push(...(await inspectCanonicalAuthCatalog(execute, { postgresMajor: 16 })))
+  admission.violations.push(...(await inspectCanonicalAuthCatalog(execute, { postgresMajor: 16, ...(currentSecurity ? { currentSecurity } : {}) })))
   assert.equal(
     admission.violations.length,
     0,
     'UE_UPGRADE_PACKAGED_ADMISSION_FAILED:' + admission.violations.join('|'),
   )
+  if (managedContext) await managed!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, phase)
   return {
     phase,
     objects: actual.length,
@@ -349,10 +502,34 @@ export async function verifyForwardTarget(
  * statement must roll back. No exception is converted to a successful receipt. */
 export async function executeForwardUpgrade(
   client: pg.Client,
-  bundle: ForwardUpgradeBundle,
-  options: { afterStatement?: (index: number) => void | Promise<void> } = {},
+  bundleInput: ForwardUpgradeBundle,
+  options: {
+    afterStatement?: (index: number) => void | Promise<void>
+    managedSource?: ManagedForwardSourceContext
+    initialMetadataLease?: ManagedForwardInitialMetadataLease
+    managedClients?: { catalog: pg.Client; receipt: pg.Client; ledger: pg.Client }
+  } = {},
 ) {
+  const bundle = structuredClone(bundleInput)
+  const pendingRetirements = prepareClosedPendingReminderRetirements(bundle.before, bundle.target, bundle.statements)
   assert.equal(bundle.version, 1, 'UE_UPGRADE_BUNDLE_VERSION')
+  const beforeRoles = new Map(bundle.before.filter(object => object.kind === 'role').map(object => [object.id, object]))
+  const newPurposeRoles = bundle.target.filter(object => object.kind === 'role' && !beforeRoles.has(object.id)).map(isolatedForwardPurposeRoleSource)
+  if (newPurposeRoles.length && !options.managedSource) throw Error('UE_UPGRADE_NEW_PRIVATE_ROLE_REQUIRES_MANAGED_SOURCE')
+  const purposeSources = bundle.target.filter(object => object.kind === 'role' && FORWARD_ISOLATED_PURPOSE_SOURCES.some(source => source.name === object.id)).map(isolatedForwardPurposeRoleSource)
+  if (bundle.statements.some(statement => statement.phase === 'managed-catalog-metadata-read') && !options.managedSource) throw Error('UE_MANAGED_METADATA_REQUIRES_SOURCE_AUTHORIZATION')
+  if (options.managedClients && !options.managedSource) throw Error('UE_MANAGED_FORWARD_SOURCE_CONTEXT_REQUIRED')
+  if (options.managedClients && options.managedClients.catalog !== client) throw Error('UE_MANAGED_FORWARD_CATALOG_CLIENT_REQUIRED')
+  if(options.initialMetadataLease&&(!options.managedSource||options.managedClients))throw Error('UE_MANAGED_INITIAL_METADATA_LEASE_SCOPE_REFUSED')
+  // Existing explicit metadata-client behavior binds before any GRANT. The sole
+  // closed live-operator alternative has already read original metadata under
+  // a separate source-checked bridge and rolled it back. Its one-use lease
+  // permits only our fixed bridge, followed by fresh transaction-bound reads.
+  const managedAdmission = options.managedSource ? await import('./union-eyes-current-admission-source') : undefined
+  if(options.initialMetadataLease)await managedAdmission!.consumeCanonicalManagedForwardInitialMetadataLease(options.managedSource!,options.initialMetadataLease,client,bundle)
+  let managedContext = options.managedSource && !options.initialMetadataLease ? await managedAdmission!.bindCanonicalManagedForwardSource(
+    options.managedSource, options.managedClients ?? { catalog: client, receipt: client, ledger: client }, bundle,
+  ) : undefined
   const actor = assertForwardOperator(
     (await client.query<ForwardOperatorProfile>(operatorQuery)).rows[0],
   )
@@ -369,8 +546,10 @@ export async function executeForwardUpgrade(
   // deparser uses the same identities as the real runtime's read-only preflight.
   // The one transaction-only bridge is an explicit preimage addition, not an
   // ignored catalog difference. It is removed before commit.
-  await client.query('GRANT ue_v2_owner TO uev2admin WITH ADMIN FALSE, INHERIT FALSE, SET TRUE')
+  await client.query(FORWARD_OWNER_SET_BRIDGE_SQL)
   await client.query('SET LOCAL ROLE ue_v2_owner')
+  if(options.initialMetadataLease)managedContext=await managedAdmission!.bindCanonicalManagedForwardAfterInitialMetadataLease(options.managedSource!,options.initialMetadataLease,client,bundle)
+  else if (managedContext) managedContext = await managedAdmission!.rebindCanonicalManagedForwardTransaction(managedContext, client, bundle)
   const beforeWithBridge = await readForwardCatalog(client, bundle.catalogQueries)
   const bridge: UpgradeObject = {
     kind: 'role_membership',
@@ -444,6 +623,12 @@ export async function executeForwardUpgrade(
   )
   const originalRows = await fingerprintRows(client, tables)
   const originalSequences = await fingerprintSequences(client)
+  // Every validating rule this bundle adds to an existing table is counted
+  // against the retained rows immediately before its statement (see the loop).
+  const probesByStatement = new Map<number, ForwardDataProbe[]>()
+  for (const probe of await forwardDataCompatibilityProbes(bundle))
+    probesByStatement.set(probe.statementIndex, [...(probesByStatement.get(probe.statementIndex) ?? []), probe])
+  const dataCompatibility: ForwardDataFinding[] = []
   await client.query('RESET ROLE')
   const oldRoles = new Map(before.filter((o) => o.kind === 'role').map((o) => [o.id, o]))
   for (const role of bundle.target.filter((o) => o.kind === 'role')) {
@@ -456,22 +641,23 @@ export async function executeForwardUpgrade(
       )
       continue
     }
-    assert.equal(role.id, 'ue_external_read_reader', 'UE_UPGRADE_NEW_ROLE_REFUSED')
-    await client.query(
-      'CREATE ROLE ue_external_read_reader NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
-    )
+    assert(managedContext, 'UE_UPGRADE_NEW_PRIVATE_ROLE_BOUND_EXECUTION_REQUIRED')
+    await client.query(isolatedForwardPurposeRoleSource(role).createSql)
   }
-  await client.query(
-    'GRANT ue_external_read_reader TO ue_v2_owner WITH ADMIN FALSE, INHERIT FALSE, SET TRUE',
-  )
+  for (const source of purposeSources) await client.query(`GRANT ${q(source.name)} TO ue_v2_owner WITH ADMIN FALSE, INHERIT FALSE, SET TRUE`)
   await client.query('SET LOCAL ROLE ue_v2_owner')
   await client.query(
-    'GRANT USAGE,CREATE ON SCHEMA public,user_management TO nzila_auth_org_authority_reader,nzila_auth_provider_reader,nzila_auth_risk_aggregate,ue_framework_authority_reader,ue_external_read_reader',
+    'GRANT USAGE,CREATE ON SCHEMA public,user_management TO nzila_auth_org_authority_reader,nzila_auth_provider_reader,nzila_auth_risk_aggregate,ue_framework_authority_reader',
   )
+  for (const source of purposeSources) {
+    await client.query(`GRANT USAGE ON SCHEMA public,user_management TO ${q(source.name)}`)
+    await client.query(`GRANT CREATE ON SCHEMA ${source.createNamespaces.map(q).join(',')} TO ${q(source.name)}`)
+  }
   // This is pg_dump's standard forward-reference setting, not a runtime guard.
   await client.query('SET LOCAL check_function_bodies=false')
   for (const [index, statement] of bundle.statements.entries()) {
-    const role = statement.role ?? 'ue_v2_owner'
+    const executableStatement = pendingRetirements.get(index) ?? statement
+    const role = executableStatement.role ?? 'ue_v2_owner'
     if (statement.phase === 'retained-audit-acl') {
       const old = bundle.before.find(
         (object) => object.kind === 'retained_audit_acl' && object.id === statement.object,
@@ -486,10 +672,21 @@ export async function executeForwardUpgrade(
         'UE_UPGRADE_LEGACY_AUDIT_STATEMENT_REFUSED',
       )
     }
+    let managedMetadataRead = false
+    if (statement.phase === 'managed-catalog-metadata-read') {
+      assert(managedContext, 'UE_MANAGED_METADATA_BOUND_EXECUTION_REQUIRED')
+      const expected = managedCatalogMetadataReadStatement(bundle.before, bundle.target)
+      assert(expected && forwardDigest(expected) === forwardDigest(statement), 'UE_MANAGED_METADATA_STATEMENT_REFUSED')
+      managedMetadataRead = true
+    }
     let canonicalOwnerHandoff = false
     if (statement.phase === 'canonical-function-owner') {
       assertCanonicalFunctionOwnerStatement(statement, bundle)
       canonicalOwnerHandoff = true
+    }
+    if (statement.phase === 'function' && role !== 'ue_v2_owner') {
+      await assertCanonicalFunctionReplacementStatement(statement, bundle)
+      await assertCanonicalFunctionReplacementMembership(client, role)
     }
     const retainedFunctionOwner =
       bundle.before.some(
@@ -499,11 +696,11 @@ export async function executeForwardUpgrade(
         statement.phase,
       )
     const relationId =
-      statement.phase === 'reset-column-acl'
+      statement.phase === 'reset-column-acl' || statement.phase === 'constant-default-addition' || statement.phase === 'decision-default-retirement'
         ? statement.object.split('.').slice(0, 2).join('.')
         : statement.object
     const retainedTableOwner =
-      ['reset-table-acl', 'reset-column-acl', 'retained-audit-acl'].includes(statement.phase) &&
+      ['reset-table-acl', 'reset-column-acl', 'retained-audit-acl', 'constant-default-addition', 'decision-default-retirement'].includes(statement.phase) &&
       bundle.before.some(
         (o) =>
           (o.kind === 'relation' || o.kind === 'retained_audit_acl') &&
@@ -511,22 +708,62 @@ export async function executeForwardUpgrade(
           o.definition.owner === role,
       )
     const retainedOwner =
-      role === 'uev2admin' && (retainedFunctionOwner || retainedTableOwner || canonicalOwnerHandoff)
+      role === 'uev2admin' && (retainedFunctionOwner || retainedTableOwner || canonicalOwnerHandoff || managedMetadataRead)
     assert(
       retainedOwner || bundle.target.some((o) => o.kind === 'role' && o.id === role),
       'UE_UPGRADE_EXECUTOR_ROLE_REFUSED',
     )
-    await client.query(`SET LOCAL ROLE ${q(role)}`)
-    try {
-      await client.query(statement.sql)
-    } catch (error) {
-      const code = (error as { code?: string }).code
-      throw new Error(
-        `UE_UPGRADE_STATEMENT_FAILED:${index}:${statement.phase}:${statement.object}:${code ?? 'UNKNOWN'}`,
-      )
+    let refused = false,
+      validated = false
+    for (const probe of probesByStatement.get(index) ?? []) {
+      const counted = await countForwardDataViolations(client, probe)
+      let violatingRows = counted === 'UNCOUNTABLE' ? null : counted
+      if (counted === 'UNCOUNTABLE' && !validated) {
+        // No single owner may read every table of this rule: PostgreSQL's own
+        // validation decides, as the statement's own role, under a savepoint.
+        await client.query(`SET LOCAL ROLE ${q(role)}`)
+        await client.query('SAVEPOINT ue_forward_data_validation')
+        try {
+          await client.query(executableStatement.sql)
+          await client.query('RELEASE SAVEPOINT ue_forward_data_validation')
+          validated = true
+          violatingRows = 0
+        } catch (error) {
+          await client.query('ROLLBACK TO SAVEPOINT ue_forward_data_validation')
+          await client.query('RELEASE SAVEPOINT ue_forward_data_validation')
+          const code = (error as { code?: string }).code
+          if (!['23502', '23503', '23505', '23514'].includes(code ?? ''))
+            throw new Error(`UE_UPGRADE_STATEMENT_FAILED:${index}:${statement.phase}:${statement.object}:${code ?? 'UNKNOWN'}`)
+        }
+      } else if (counted === 'UNCOUNTABLE') violatingRows = 0
+      dataCompatibility.push({ object: probe.object, rule: probe.rule, table: probe.table, violatingRows })
+      if (violatingRows !== 0) refused = true
+    }
+    const incompatible = dataCompatibility.some(finding => finding.violatingRows !== 0)
+    // An incompatible rule is never applied. Later statements still run so that
+    // every incompatibility is classified; the transaction is refused below.
+    if (refused) continue
+    if (!validated) {
+      await client.query(`SET LOCAL ROLE ${q(role)}`)
+      if (incompatible) await client.query('SAVEPOINT ue_forward_after_incompatibility')
+      try {
+        await client.query(executableStatement.sql)
+        if (incompatible) await client.query('RELEASE SAVEPOINT ue_forward_after_incompatibility')
+      } catch (error) {
+        const code = (error as { code?: string }).code
+        if (!incompatible)
+          throw new Error(
+            `UE_UPGRADE_STATEMENT_FAILED:${index}:${statement.phase}:${statement.object}:${code ?? 'UNKNOWN'}`,
+          )
+        // Depends on a refused rule; the refused transaction is rolled back anyway.
+        await client.query('ROLLBACK TO SAVEPOINT ue_forward_after_incompatibility')
+        await client.query('RELEASE SAVEPOINT ue_forward_after_incompatibility')
+        continue
+      }
     }
     await options.afterStatement?.(index)
   }
+  assertForwardDataCompatible(dataCompatibility)
   await client.query('SET LOCAL ROLE ue_v2_owner')
   const finalRows = await fingerprintRows(client, tables)
   const finalSequences = await fingerprintSequences(client)
@@ -543,23 +780,26 @@ export async function executeForwardUpgrade(
   await client.query('SET LOCAL ROLE ue_v2_owner')
   if (!operatorSchema.usage) await client.query('REVOKE USAGE ON SCHEMA public FROM uev2admin')
   if (!operatorSchema.create) await client.query('REVOKE CREATE ON SCHEMA public FROM uev2admin')
+  for (const source of purposeSources) await client.query(`REVOKE CREATE ON SCHEMA ${source.createNamespaces.map(q).join(',')} FROM ${q(source.name)}`)
   await client.query('RESET ROLE')
-  await client.query('REVOKE ue_external_read_reader FROM ue_v2_owner GRANTED BY uev2admin')
+  for (const source of purposeSources) await client.query(`REVOKE ${q(source.name)} FROM ue_v2_owner GRANTED BY uev2admin`)
   await client.query('SET LOCAL ROLE ue_v2_owner')
-  const qualification = await verifyForwardTarget(client, bundle, 'RESTORE_OPEN')
+  const qualification = await verifyForwardTarget(client, bundle, 'RESTORE_OPEN', managedContext)
+  if (managedContext) await managedAdmission!.assertCanonicalManagedForwardExecution(managedContext, client, bundle, 'RESTORE_OPEN')
   await client.query('RESET ROLE')
   await client.query('REVOKE ue_v2_owner FROM uev2admin GRANTED BY uev2admin')
   const leftover = (
     await client.query(`SELECT count(*)::int AS n FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.roleid
     JOIN pg_roles u ON u.oid=m.member JOIN pg_roles g ON g.oid=m.grantor
     WHERE g.rolname='uev2admin' AND ((r.rolname='ue_v2_owner' AND u.rolname='uev2admin')
-      OR (r.rolname='ue_external_read_reader' AND u.rolname='ue_v2_owner'))`)
+      OR (r.rolname=ANY($1::text[]) AND u.rolname='ue_v2_owner'))`, [purposeSources.map(source => source.name)])
   ).rows[0].n
   assert.equal(leftover, 0, 'UE_UPGRADE_TEMPORARY_BRIDGE_LEFT_BEHIND')
   const finalActor = assertForwardOperator(
     (await client.query<ForwardOperatorProfile>(operatorQuery)).rows[0],
   )
   assert.deepEqual(finalActor, actor, 'UE_UPGRADE_OPERATOR_ATTRIBUTES_CHANGED')
+  if (managedContext) await managedAdmission!.assertCanonicalManagedForwardCleanup(managedContext, client, bundle)
   return {
     operatorProfile: actor,
     operatorAttributesPreserved: true,
@@ -569,6 +809,7 @@ export async function executeForwardUpgrade(
     originalDataDigest: forwardDigest(originalRows),
     sequences: originalSequences.length,
     sequenceDigest: forwardDigest(originalSequences),
+    dataCompatibility,
     statements: bundle.statements.length,
     planDigest: forwardDigest(bundle.statements),
     temporaryPrivilegesRemoved: true,

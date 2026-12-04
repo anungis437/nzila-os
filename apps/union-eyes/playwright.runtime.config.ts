@@ -12,6 +12,8 @@ process.env.PLAYWRIGHT_TEST_AUTH ??= 'false'
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3002'
 
 export default defineConfig({
+  // This source-owned .mjs is already native ESM; preserve its module format.
+  build: { external: ['**/tooling/scripts/lib/ue-runtime-canonical-auth.mjs'] },
   // Keep generated .next/standalone copies out of discovery: duplicate tests can run
   // against the same disposable state and invalidate restart-persistence evidence.
   testDir: 'e2e/runtime',

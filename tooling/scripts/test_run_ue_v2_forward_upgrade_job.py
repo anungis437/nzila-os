@@ -3,6 +3,7 @@ import contextlib
 import io
 import copy
 import json
+import hashlib
 import pathlib
 import subprocess
 import tempfile
@@ -15,7 +16,27 @@ runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 
 
+@contextlib.contextmanager
+def bound_operator_artifact(directory):
+    """Structural workflow-artifact fixture only. Azure and real admission/CI
+    are not proved by this unit-test fixture or these synthetic digests."""
+    file=pathlib.Path(directory)/"operator-build-binding.json"
+    value={"schema":"UE_STAGING_FORWARD_OPERATOR_BUILD_BINDING/1","qualificationOnly":False,"changeId":"CHG-2026-0114",
+           "operatorSourceSha":runner.os.environ.get("GITHUB_SHA","a"*40),"operatorTreeSha":"b"*40,
+           "applicationSourceSha":runner.APPLICATION_SOURCE,"applicationTreeSha":"c"*40,
+           "sourcePlanFileSha256":"d"*64,"sourcePlanDigest":"e"*64,"sourceAdmissionSha256":"f"*64,
+           "changeRecordSha256":"1"*64,"applicationImageRef":runner.APPLICATION_IMAGE,
+           "predecessorApplicationSourceSha":runner.APPROVED_PREDECESSOR_SOURCE}
+    file.write_text(json.dumps(value));file.chmod(0o600)
+    with patch.dict(runner.os.environ,{"RUNNER_TEMP":str(pathlib.Path(directory).resolve()),"OPERATOR_BINDING_PATH":str(file.resolve()),"OPERATOR_BINDING_SHA256":hashlib.sha256(file.read_bytes()).hexdigest()}):
+        yield value,file
+
+
 class ForwardJobControls(unittest.TestCase):
+    def setUp(self):
+        self.original_binding=(runner.APPLICATION_SOURCE,runner.APPLICATION_IMAGE,runner.TARGET_REVISION,runner.VERIFIED_OPERATOR_BINDING)
+    def tearDown(self):
+        runner.APPLICATION_SOURCE,runner.APPLICATION_IMAGE,runner.TARGET_REVISION,runner.VERIFIED_OPERATOR_BINDING=self.original_binding
     def test_apply_downloads_the_published_rehearsal_artifact_and_requires_its_receipts(self):
         source, plan, before, run_id = "a" * 40, "b" * 64, "c" * 64, "123"
         workflow = path.parents[2] / ".github/workflows/ue-v2-staging-forward-upgrade.yml"
@@ -121,7 +142,7 @@ class ForwardJobControls(unittest.TestCase):
         manifests = []
         receipt = {"executionRunId": "123", "operatorSourceSha": env["GITHUB_SHA"],
                    "applicationSourceSha": runner.APPLICATION_SOURCE, "operation": "preflight",
-                   "status": "PASS_READ_ONLY_PREFLIGHT", "planDigest": "c" * 64, "beforeDigest": "d" * 64}
+                   "status": "PASS_STAGING_SOURCE_AND_ROLLED_BACK_METADATA_PREFLIGHT", "planDigest": "c" * 64, "beforeDigest": "d" * 64}
         def azure(*args, **kwargs):
             self.assertNotIn(env["PG_ADMIN_PASSWORD"], repr(args))
             if args[0] == "account": return runner.SUBSCRIPTION
@@ -141,7 +162,9 @@ class ForwardJobControls(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp, patch.dict(runner.os.environ, env, clear=True), patch.object(runner, "azure", side_effect=azure), contextlib.redirect_stdout(io.StringIO()):
                 runner.os.chdir(tmp)
-                runner.main()
+                with bound_operator_artifact(tmp) as (artifact,file):
+                    receipt.update(sourceAdmissionSha256=artifact["sourceAdmissionSha256"],changeRecordSha256=artifact["changeRecordSha256"],operatorBindingSha256=runner.os.environ["OPERATOR_BINDING_SHA256"],applicationImageRef=artifact["applicationImageRef"])
+                    runner.main()
                 self.assertTrue(manifests and all(not p.exists() for p in manifests))
                 outputs = list(pathlib.Path("artifacts").rglob("*"))
                 for path in outputs:
@@ -164,7 +187,7 @@ class ForwardJobControls(unittest.TestCase):
                 "OPERATOR_IMAGE": "nzilaventuresacr.azurecr.io/nzila-os-union-eyes-v2@sha256:" + "b" * 64}
         for key, value in [("GITHUB_REF", "refs/heads/production"), ("GITHUB_REPOSITORY", "another/repo"),
                            ("OPERATOR_IMAGE", "production.azurecr.io/app:latest"), ("OPERATION", "rebuild")]:
-            with self.subTest(key=key), patch.dict(runner.os.environ, {**base, key: value}, clear=True), patch.object(runner, "azure") as azure:
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp, patch.dict(runner.os.environ, {**base, key: value}, clear=True), bound_operator_artifact(tmp), patch.object(runner, "azure") as azure:
                 with self.assertRaises(AssertionError):
                     runner.main()
                 azure.assert_not_called()
@@ -205,7 +228,7 @@ class ForwardJobControls(unittest.TestCase):
                 cwd = runner.os.getcwd()
                 try:
                     runner.os.chdir(tmp)
-                    with patch.dict(runner.os.environ, env, clear=True), patch.object(runner, "azure", side_effect=azure):
+                    with patch.dict(runner.os.environ, env, clear=True), bound_operator_artifact(tmp), patch.object(runner, "azure", side_effect=azure):
                         with self.assertRaises(runner.AzureFailure):
                             runner.main()
                     raw = pathlib.Path("artifacts/ue-v2-forward-upgrade/job-control.json").read_text()
@@ -215,6 +238,49 @@ class ForwardJobControls(unittest.TestCase):
                     self.assertFalse(any("delete" in args for args in calls))
                 finally:
                     runner.os.chdir(cwd)
+
+    def test_bound_operator_artifact_selects_only_the_exact_digest_bound_application_and_keeps_operator_separate(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(runner.os.environ,{"GITHUB_SHA":"a"*40},clear=True), bound_operator_artifact(tmp) as (binding,file):
+            selected=runner.configure_verified_operator_binding()
+            self.assertEqual(selected,binding)
+            self.assertEqual(runner.APPLICATION_SOURCE,binding["applicationSourceSha"])
+            self.assertEqual(runner.TARGET_REVISION,runner.APP_NAME+"--rel"+binding["applicationSourceSha"][:10])
+            self.assertNotEqual(selected["operatorSourceSha"],selected["applicationSourceSha"])
+
+    def test_missing_or_changed_artifact_cannot_reach_azure_even_when_environment_names_a_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(runner.os.environ,{"RUNNER_TEMP":tmp,"GITHUB_SHA":"a"*40,"APPLICATION_SOURCE":"c"*40},clear=True), patch.object(runner,"azure") as azure:
+            with self.assertRaises(AssertionError):runner.configure_verified_operator_binding()
+            azure.assert_not_called()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(runner.os.environ,{"GITHUB_SHA":"a"*40},clear=True), bound_operator_artifact(tmp) as (_,file), patch.object(runner,"azure") as azure:
+            file.write_text('{"changed":true}')
+            with self.assertRaisesRegex(AssertionError,"ARTIFACT_CHANGED"):runner.configure_verified_operator_binding()
+            azure.assert_not_called()
+
+    def test_qualification_wrong_operator_predecessor_scope_or_image_artifacts_refuse_before_azure(self):
+        changes=[("schema","UE_STAGING_FORWARD_OPERATOR_QUALIFICATION_BINDING/1"),("qualificationOnly",True),("operatorSourceSha","b"*40),
+                 ("predecessorApplicationSourceSha","b"*40),("applicationImageRef","production.azurecr.io/app:latest"),("changeId","CHG-2026-9999")]
+        for key,value in changes:
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp, patch.dict(runner.os.environ,{"GITHUB_SHA":"a"*40},clear=True), bound_operator_artifact(tmp) as (binding,file), patch.object(runner,"azure") as azure:
+                binding[key]=value;file.write_text(json.dumps(binding));runner.os.environ["OPERATOR_BINDING_SHA256"]=hashlib.sha256(file.read_bytes()).hexdigest()
+                with self.assertRaises(AssertionError):runner.configure_verified_operator_binding()
+                azure.assert_not_called()
+
+    def test_bound_artifact_cannot_use_a_symlink_or_an_external_temporary_root(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as other, patch.dict(runner.os.environ,{"GITHUB_SHA":"a"*40},clear=True), bound_operator_artifact(tmp) as (_,file):
+            outside=pathlib.Path(other)/file.name;outside.write_bytes(file.read_bytes());file.unlink();file.symlink_to(outside)
+            with self.assertRaises(AssertionError):runner.configure_verified_operator_binding()
+
+    def test_actual_predecessor_source_and_image_are_rechecked_before_apply_can_create_a_job(self):
+        def azure(*args,**kwargs):
+            if args[:2]==("containerapp","show"):return json.dumps([{"revisionName":runner.PRIOR_REVISION,"weight":100}])
+            if args[:3]==("containerapp","revision","show"):return json.dumps([runner.APPROVED_PREDECESSOR_IMAGE])
+            self.fail("Only predecessor read operations are allowed")
+        with patch.object(runner,"candidate_revision"),patch.object(runner,"http_json",return_value={"gitSha":runner.APPROVED_PREDECESSOR_SOURCE}),patch.object(runner,"azure",side_effect=azure) as observed:
+            runner.prepare_apply_cutover()
+            self.assertFalse(any("create" in call.args for call in observed.call_args_list))
+        with patch.object(runner,"candidate_revision"),patch.object(runner,"http_json",return_value={"gitSha":runner.APPROVED_PREDECESSOR_SOURCE}),patch.object(runner,"azure",side_effect=[json.dumps([{"revisionName":runner.PRIOR_REVISION,"weight":100}]),json.dumps(["wrong-image"])]) as observed:
+            with self.assertRaisesRegex(AssertionError,"PRIOR_LIVE_IMAGE_CHANGED"):runner.prepare_apply_cutover()
+            self.assertFalse(any("create" in call.args for call in observed.call_args_list))
 
 
 if __name__ == "__main__":

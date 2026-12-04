@@ -16,6 +16,14 @@ vi.mock('@/db/db', () => ({
   },
 }));
 vi.mock('@/lib/audit/atomic-audit', () => ({ persistAtomicAudit: m.audit }));
+// These cases prove the historical org_configurations path, which applies while no version is recorded. The versioned
+// path (append-only versions, approved version kept in force) is proven natively in
+// db/__tests__/governance-instrument-versions.postgres.test.ts.
+vi.mock('@/lib/authority/store/governance-instruments', () => ({
+  readInstrumentHistory: async () => ({ kind: 'representation_protocol', key: 'default', current: null, pending: [], versions: [] }),
+  appendInstrumentVersion: async () => { throw new Error('not reached on the historical path') },
+  approveInstrumentVersion: async () => { throw new Error('not reached on the historical path') },
+}));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (_org: unknown, fn: (tx: unknown) => Promise<unknown>) =>
     fn({

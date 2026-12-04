@@ -26,7 +26,7 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: mocks.warn, info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }))
 
-import { getCurrentUser, hasMinRole, isPlatformAdminUser, PLATFORM_ELEVATED_ROLES, requireApiAuth } from '../api-auth-guard'
+import { getCurrentUser, hasMinRole, isPlatformAdminUser, PLATFORM_ELEVATED_ROLES, requireApiAuth, requireUser, requireUserForOrganization } from '../api-auth-guard'
 import { getRoleLevel, TENANT_LOCAL_ROLES, UserRole } from '../auth/roles'
 import { canonicalPageGuardRoleLevel } from '../dashboard/role-experience'
 import { POST as clearCache } from '../../app/api/admin/system/cache/route'
@@ -50,6 +50,62 @@ describe('canonical imperative API authentication', () => {
     mocks.legacyOrganization.mockResolvedValue('foreign-legacy-organization')
   })
   afterEach(() => vi.unstubAllEnvs())
+
+  describe('canonical require adapter', () => {
+    it('uses the genuine canonical context without a second legacy identity lookup', async () => {
+      mocks.auth.mockResolvedValue({ userId: null })
+      await expect(requireUser()).resolves.toMatchObject({ userId: actor.userId, organizationId: actor.organizationId, roles: ['member'] })
+      expect(mocks.organization).toHaveBeenCalledWith()
+      expect(mocks.auth).not.toHaveBeenCalled()
+      expect(mocks.provider).not.toHaveBeenCalled()
+      expect(mocks.legacyOrganization).not.toHaveBeenCalled()
+    })
+
+    it('binds an explicit organization and expected actor through the existing canonical resolver', async () => {
+      mocks.auth.mockResolvedValue({ userId: null })
+      await expect(requireUserForOrganization(actor.organizationId, actor.userId)).resolves.toMatchObject({ userId: actor.userId, organizationId: actor.organizationId, roles: ['member'] })
+      expect(mocks.organization).toHaveBeenCalledWith({ organizationId: actor.organizationId, expectedActorUserId: actor.userId })
+      expect(mocks.auth).not.toHaveBeenCalled()
+    })
+
+    it('keeps the canonical resolver authoritative when no actor override is supplied', async () => {
+      mocks.auth.mockResolvedValue({ userId: null })
+      await expect(requireUserForOrganization(actor.organizationId)).resolves.toMatchObject({ userId: actor.userId, organizationId: actor.organizationId })
+      expect(mocks.organization).toHaveBeenCalledWith({ organizationId: actor.organizationId, expectedActorUserId: undefined })
+      expect(mocks.auth).not.toHaveBeenCalled()
+    })
+
+    it.each(['UNAUTHENTICATED', 'ACTOR_MISMATCH', 'SESSION_AUTHORITY_REQUIRED', 'MEMBERSHIP_REQUIRED', 'INVALID_ORGANIZATION', 'ROLE_REQUIRED'] as const)(
+      'preserves the exact %s canonical denial without fallback authority', async code => {
+        const denial = new AuthOrgBindingError(code)
+        mocks.auth.mockResolvedValue({ userId: null })
+        mocks.organization.mockRejectedValue(denial)
+        await expect(requireUser()).rejects.toBe(denial)
+        await expect(requireUserForOrganization('foreign-organization', 'foreign-actor')).rejects.toBe(denial)
+        expect(mocks.organization).toHaveBeenLastCalledWith({ organizationId: 'foreign-organization', expectedActorUserId: 'foreign-actor' })
+        expect(mocks.auth).not.toHaveBeenCalled()
+        expect(mocks.provider).not.toHaveBeenCalled()
+        expect(mocks.legacyOrganization).not.toHaveBeenCalled()
+      },
+    )
+
+    it('propagates a storage failure without changing it into a credential refusal', async () => {
+      const failure = new Error('canonical binding storage unavailable')
+      mocks.organization.mockRejectedValue(failure)
+      await expect(requireUser()).rejects.toBe(failure)
+      await expect(requireUserForOrganization(actor.organizationId)).rejects.toBe(failure)
+      expect(mocks.auth).not.toHaveBeenCalled()
+    })
+
+    it('retains both legacy unauthenticated refusals outside canonical mode', async () => {
+      vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
+      mocks.auth.mockResolvedValue({ userId: null })
+      await expect(requireUser()).rejects.toThrow('Unauthorized')
+      await expect(requireUserForOrganization(actor.organizationId)).rejects.toThrow('Unauthorized')
+      expect(mocks.auth).toHaveBeenCalledTimes(2)
+      expect(mocks.organization).not.toHaveBeenCalled()
+    })
+  })
 
   it('validates canonical authority even when organization scope was not requested', async () => {
     expect(await requireApiAuth()).toEqual({

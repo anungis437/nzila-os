@@ -24,9 +24,6 @@ const assign = (id = cases[0]!) => as(U.officer, tx => automaticallyAssignRepres
 beforeAll(async () => {
   vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
   pg = await freshDb(); k = kit(pg)
-  await k.asAdmin(() => pg.exec(`CREATE TABLE public.organization_members(organization_id uuid,user_id text,name text,email text,phone text,role text,status text DEFAULT 'active',deleted_at timestamptz);
-    GRANT SELECT ON public.organization_members TO union_eyes_runtime;
-    SELECT ue_create_direct_org_rls_policy('organization_members');`))
   await k.asAdmin(() => pg.exec(`${TRIAGE_DESIGNATIONS_DDL} GRANT SELECT ON triage_designations TO union_eyes_runtime;`))
   await k.adoptDefaultRules(ORG, (domain, operation) => ['case_assignment','supervisory'].includes(domain) && ['issue','revoke'].includes(operation))
 })

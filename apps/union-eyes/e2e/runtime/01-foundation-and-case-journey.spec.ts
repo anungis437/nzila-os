@@ -1,4 +1,4 @@
-import { runtimeRequestAs, runtimeRequestAfterSignIn } from '../helpers/runtime-auth'
+import { loginRuntimePage, runtimeRequestAs, runtimeRequestAfterSignIn } from '../helpers/runtime-auth'
 /**
  * Runtime acceptance 01: the real Union Eyes application over HTTP, backed by native PostgreSQL.
  *
@@ -11,17 +11,22 @@ import { runtimeRequestAs, runtimeRequestAfterSignIn } from '../helpers/runtime-
  */
 import { test, expect, request as pwRequest, type APIRequestContext } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
   ageQaCase,
   countGrievances,
+  createQaClaimClosureProbe,
   inspectCase,
+  inspectCaseFormalizationHistory,
   inspectFiling,
   resetQaCase,
 } from '../../scripts/runtime/db-inspect'
 import { UE_TEST_USERS } from '../../tests/fixtures/test-users'
 import { UE_TEST_ORGS } from '../../tests/fixtures/test-orgs'
-import { gotoDashboardAsRole } from '../helpers/auth'
+import { UE_TEST_CASES } from '../../tests/fixtures/test-cases'
+import { gotoDashboardAsRole, registerOptionalCookieRejection } from '../helpers/auth'
+import {stakeholderNavigationCase} from '../helpers/selected-runtime-contract'
 import { REQUIRED_VISIBLE_LABELS, STAKEHOLDER_ORDER } from '../helpers/role-fixtures'
 
 const BASE = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3002'
@@ -32,6 +37,62 @@ const SECONDARY = UE_TEST_ORGS.secondary.id
 
 async function as(userId: string, orgId: string): Promise<APIRequestContext> {
   return runtimeRequestAs(userId, orgId)
+}
+
+/** An invented, explicitly adopted policy for this owned case only; not a certified CBA or institutional rule. */
+async function prepareOwnedIsolatedEscalationProcedure() {
+  const organizationId = UE_TEST_ORGS.proceduralRefusal.id
+  const caseId = UE_TEST_CASES.proceduralRefusal.claimId
+  const steward = await as(UE_TEST_USERS.procedureHandler.userId, organizationId)
+  const drafter = steward
+  const adopter = await as(UE_TEST_USERS.procedureAdopter.userId, organizationId)
+  const regime = `qa_formal_referral_${randomUUID()}`
+  // The original runtime and restart phases replay this journey without erasing prior facts.
+  const triggerEvent = `qa_filing_trigger_${regime.slice('qa_formal_referral_'.length).replaceAll('-', '')}`
+  const day = new Date().toISOString().slice(0,10)
+  const payload = async (response: Awaited<ReturnType<APIRequestContext['post']>>) => {
+    expect(response.status(), await response.text()).toBeLessThan(300)
+    const body = await response.json()
+    return body.data?.data ?? body.data ?? body
+  }
+  const source = await payload(await drafter.post('/api/procedural-rules/sources', { data: {
+    kind: 'policy', title: 'Invented QA formal referral policy', edition: 'owned-runtime-v1', language: 'en',
+    reference: 'SYNTHETIC QA only: a recorded trigger is required before formal filing',
+    effectiveFrom: day, effectiveTo: null, supersedesSourceId: null,
+  } }))
+  expect(typeof source.id).toBe('string')
+  const rule = await payload(await drafter.post('/api/procedural-rules/rule-sets', { data: {
+    ruleKey: regime, origin: 'human_authored', sourceId: source.id, effectiveFrom: day, effectiveTo: null,
+    applicability: { regime, procedureRoute: 'individual', employerIds: '*', bargainingGroups: '*', classifications: '*' },
+    definition: {
+      stages: [{ key: 'qa_final', level: 1, label: 'Invented QA final stage', waivable: false, isFinal: true }],
+      transitions: [], requiredDeterminations: [], distinctDecisionMakerPerLevel: false,
+      clocks: [{ key: 'qa_filing', kind: 'referral_limit', stageKey: 'qa_final', triggerEvent, receiptMode: 'occurrence', days: 30,
+        calendar: { mode: 'calendar_days', weekendDays: [0,6], holidays: 'not_applicable', rollForward: 'none' },
+        holidayCalendarKey: null, pausable: false,
+        extension: { permitted: false, mutualAgreementRequired: true, parentParticipationRequired: false, maxTotalCalendarDays: null },
+        sourceClause: 'Invented QA recorded filing trigger; not an institutional deadline' }],
+      workflow: { statusStages: { submitted: 'qa_final', under_review: 'qa_final', investigation: 'qa_final', draft: 'qa_final', filed: 'qa_final' },
+        statusClocks: { submitted: [], under_review: [], investigation: [], draft: [], filed: ['qa_filing'] } },
+    },
+  } }))
+  expect(typeof rule.id).toBe('string')
+    for (const target of ['reviewed','adopted']) {
+      const observed = await payload(await adopter.post(`/api/procedural-rules/rule-sets/${rule.id}/lifecycle`, {
+        data: { target, reason: 'Explicit synthetic policy lifecycle for this owned runtime journey' },
+      }))
+      expect(observed.to).toBe(target)
+    }
+    await payload(await steward.put(`/api/cases/${caseId}/procedure`, { data: {
+      agreementId: null, regime, procedureRoute: 'individual', employerRef: null, bargainingGroup: null,
+      classification: null, matterCategory: 'qa_referral', referenceDay: day, determinations: {},
+    } }))
+    return { handler: steward, caseId, recordTrigger: async () => {
+      const fact = await payload(await steward.post(`/api/cases/${caseId}/procedure/facts`, { data: {
+        kind: 'trigger', payload: { event: triggerEvent, occurredAt: new Date().toISOString(), evidenceRef: 'SYNTHETIC QA recorded filing trigger' },
+      } }))
+      expect(typeof fact.factId).toBe('string')
+    } }
 }
 
 const ids = (body: unknown): string[] => {
@@ -96,9 +157,33 @@ test.describe('foundation: health, authentication, entitlement', () => {
 
 test.describe('landing and navigation by stakeholder, at desktop, tablet and mobile', () => {
   for (const role of STAKEHOLDER_ORDER) {
-    test(`${role}: reaches the correct landing, sees its navigation, and the page does not overflow`, async ({
+    const journey=stakeholderNavigationCase(role,process.env.UE_CANONICAL_BOOTSTRAP_V2==='1')
+    test(journey.title, async ({
       page,
     }, testInfo) => {
+      if(journey.refusal){
+        // These exact fixtures have deliberately invalid customer/platform title combinations.
+        // Genuine owner and accepted platform-staff positives are separate source probes.
+        await registerOptionalCookieRejection(page)
+        await loginRuntimePage(page,journey.fixture.userId,journey.fixture.orgId)
+        const before=await page.request.get('/api/auth/me')
+        expect(before.status()).toBe(200)
+        expect((await before.json()).user).toMatchObject({id:journey.fixture.userId,organizationId:null})
+        const selection=await page.request.post('/api/organizations/switch',{data:{organizationId:journey.fixture.orgId}})
+        expect(selection.status(),'the actual customer selection must remain refused').toBe(403)
+        expect((await page.request.get('/api/cases')).status(),'no selected business context').toBe(403)
+        const landing=await page.goto(`/${journey.fixture.locale}/dashboard`,{waitUntil:'domcontentloaded'})
+        expect(landing?.status(),'membership refusal must reach a real clean access-request page, not a 500').toBe(200)
+        await expect(page).toHaveURL(/\/(?:en-CA\/|fr-CA\/)?pilot-request(?:$|[?#])/)
+        await expect(page.locator('main.dashboard-content')).toHaveCount(0)
+        await expect(page.locator('[data-nav-role="legacy-side"]')).toHaveCount(0)
+        const after=await page.request.get('/api/auth/me')
+        expect(after.status()).toBe(200)
+        expect((await after.json()).user).toMatchObject({id:journey.fixture.userId,organizationId:null})
+        expect((await page.request.get('/api/cases')).status()).toBe(403)
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1)
+        return
+      }
       const landing = await gotoDashboardAsRole(page, role)
       expect(page.url()).toContain(landing)
       // Below the desktop breakpoint the navigation lives behind a trigger; opening it is part of the journey.
@@ -132,7 +217,11 @@ test.describe('landing and navigation by stakeholder, at desktop, tablet and mob
       })
       // Support Agent is an operational role, not a canonical case handler.
       if (role === 'staff') {
-        await expect(page.locator('a[href$="/dashboard/workbench"], a[href$="/dashboard/grievances"], a[href$="/dashboard/correspondence"]')).toHaveCount(0)
+        await expect(
+          page.locator(
+            'a[href$="/dashboard/workbench"], a[href$="/dashboard/grievances"], a[href$="/dashboard/correspondence"]',
+          ),
+        ).toHaveCount(0)
       }
       // Navigation labels the information-architecture contract requires are present somewhere on the page.
       if (testInfo.project.name === 'desktop') {
@@ -368,12 +457,28 @@ test.describe('journey A: member files, authority decides who can see it', () =>
     const nextActions = await (await steward.get(`/api/cases/${seeded}/next-actions`)).json()
     expect(nextActions.allowedTransitions.length, JSON.stringify(nextActions)).toBeGreaterThan(0)
 
-    // A business rule (minimum time in a status) refuses the escalation and the refusal leaves no grievance behind.
-    const early = await steward.post(`/api/cases/${seeded}/escalate`, {
-      data: { priority: 'high', notes: 'too early' },
+    const beforeFormalHistory = await inspectCaseFormalizationHistory(seeded, UE_TEST_USERS.stewardPrimary.userId)
+    // The real adopted policy lives in a separate owned organization, so it cannot change the
+    // original primary case's later lifecycle or require applicability on unrelated fixture cases.
+    const originalBeforeRefusal = await inspectCase(seeded)
+    const isolated = await prepareOwnedIsolatedEscalationProcedure()
+    const isolatedBeforeRefusal = await inspectCase(isolated.caseId)
+    const isolatedHistory = await inspectCaseFormalizationHistory(isolated.caseId, UE_TEST_USERS.procedureHandler.userId)
+    const isolatedGrievances = await countGrievances(UE_TEST_ORGS.proceduralRefusal.id)
+    const early = await isolated.handler.post(`/api/cases/${isolated.caseId}/escalate`, {
+      data: { priority: 'high', notes: 'too early: the adopted filing trigger has not been recorded' },
     })
     expect(early.status(), await early.text()).toBe(422)
+    expect(await countGrievances(UE_TEST_ORGS.proceduralRefusal.id)).toBe(isolatedGrievances)
+    expect(await inspectCase(isolated.caseId)).toEqual(isolatedBeforeRefusal)
+    expect(await inspectCaseFormalizationHistory(isolated.caseId, UE_TEST_USERS.procedureHandler.userId)).toEqual(isolatedHistory)
+    expect(await inspectCase(seeded)).toEqual(originalBeforeRefusal)
     expect(await countGrievances(PRIMARY)).toBe(before)
+    expect(await inspectCaseFormalizationHistory(seeded, UE_TEST_USERS.stewardPrimary.userId)).toEqual(beforeFormalHistory)
+    // Preserve a valid adopted binding and real trigger history for later operations; no retirement or erasure.
+    await isolated.recordTrigger()
+    const continued = await isolated.handler.get(`/api/cases/${isolated.caseId}/procedure`)
+    expect(continued.status(), await continued.text()).toBe(200)
 
     // Walk the lifecycle with time-in-status simulated by backdating the status instant (a disclosed test technique).
     for (const status of ['under_review', 'investigation']) {
@@ -393,11 +498,141 @@ test.describe('journey A: member files, authority decides who can see it', () =>
       status: 'resolved',
       resolutionOutcome: 'escalated_to_grievance',
       grievances: 1,
-      grievanceEvents: 1,
+      grievanceEvents: 2,
+    })
+    expect(beforeFormalHistory).toEqual({ totalEvents: 0, createdEvents: 0, filedEvents: 0,
+      expectedEventActors: true, escalationAudits: 0, filingAudits: 0, expectedAuditActors: true })
+    expect(await inspectCaseFormalizationHistory(seeded, UE_TEST_USERS.stewardPrimary.userId)).toEqual({
+      totalEvents: 2, createdEvents: 1, filedEvents: 1, expectedEventActors: true,
+      escalationAudits: 1, filingAudits: 1, expectedAuditActors: true,
     })
 
     const timeline = await (await steward.get(`/api/cases/${seeded}/timeline`)).text()
     expect(timeline).toContain('under_review')
     expect((await member.get(`/api/cases/${seeded}/timeline`)).status()).toBeLessThan(500)
+  })
+
+  test('a primary handler resolves and closes a matured claim atomically; early closure, nonprimary callers and failed audit write nothing', async ({}, testInfo) => {
+    test.skip(apiOnly(testInfo), 'API journey: runs once, at desktop')
+    test.skip(
+      !process.env.DATABASE_URL,
+      'needs the owned disposable database to inspect persistence',
+    )
+    test.setTimeout(240_000)
+    // Both guards refuse a deployed environment before any HTTP or operator write.
+    expect(new URL(BASE).hostname).toMatch(/^(127\.0\.0\.1|localhost)$/)
+    expect(PRIMARY).toBe('11111111-1111-4111-8111-111111111111')
+    const contexts: APIRequestContext[] = []
+    const session = async (userId: string, organizationId: string) => {
+      const context = await as(userId, organizationId)
+      contexts.push(context)
+      return context
+    }
+    const seeded = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2'
+    const reason = 'Synthetic completed investigation and documented closure; no real member facts.'
+    const probe = await createQaClaimClosureProbe(seeded)
+    try {
+      const snapshot = () => probe.snapshot()
+      const committedTransition = async (
+        before: Awaited<ReturnType<typeof snapshot>>,
+        from: string,
+        to: string,
+      ) => {
+        const after = await snapshot()
+        expect(after.claim.status).toBe(to)
+        const delta = <T extends { id: string }>(rows: T[], previous: T[]) =>
+          rows.filter((row) => !previous.some((old) => old.id === row.id))
+        const journal = delta(after.transitions, before.transitions)
+        const history = delta(after.history, before.history)
+        const audit = delta(after.audit, before.audit)
+        expect(journal).toHaveLength(1)
+        expect(history).toHaveLength(1)
+        expect(audit).toHaveLength(1)
+        expect(journal[0]).toMatchObject({
+          from_status: from,
+          to_status: to,
+          changed_by: UE_TEST_USERS.stewardPrimary.userId,
+        })
+        expect(history[0]).toMatchObject({
+          transition_id: journal[0].id,
+          created_by: UE_TEST_USERS.stewardPrimary.userId,
+          message: `Status changed from '${from}' to '${to}'`,
+          metadata: { previousStatus: from, newStatus: to },
+          is_internal: false,
+          visibility_scope: 'member',
+        })
+        expect(audit[0]).toMatchObject({
+          user_id: UE_TEST_USERS.stewardPrimary.userId,
+          details: { event: 'CASE_TRANSITIONED', from, to, reason },
+        })
+        expect(audit[0].content_hash).toMatch(/^[a-f0-9]{64}$/)
+        // PostgreSQL readback proves these were one committed transaction, not
+        // independent successful writes observed after the HTTP response.
+        for (const row of [journal[0], history[0], audit[0]])
+          expect(row.write_xid).toBe(after.claim.write_xid)
+        expect(BigInt(journal[0].transaction_id) % 2n ** 32n).toBe(BigInt(after.claim.write_xid))
+        return after
+      }
+
+      await resetQaCase(seeded)
+      const coordinator = await session(UE_TEST_USERS.chiefStewardPrimary.userId, PRIMARY)
+      const assigned = await coordinator.post(`/api/cases/${seeded}/assign`, {
+        data: { assigneeId: UE_TEST_USERS.stewardPrimary.userId, reason },
+      })
+      expect(assigned.status(), await assigned.text()).toBe(200)
+      const primary = await session(UE_TEST_USERS.stewardPrimary.userId, PRIMARY)
+      const move = (targetStatus: string) =>
+        primary.patch(`/api/cases/${seeded}/transition`, { data: { targetStatus, reason } })
+      expect((await move('under_review')).status()).toBe(200)
+      // The existing helper discloses privileged historical-clock preparation
+      // and refuses every database except its private loopback /ue_runtime.
+      await ageQaCase(seeded, 72)
+      expect((await move('investigation')).status()).toBe(200)
+      const immature = await snapshot()
+      expect((await move('resolved')).status()).toBe(403)
+      expect(await snapshot()).toEqual(immature)
+      await ageQaCase(seeded, 72)
+      const investigation = await snapshot()
+      const resolved = await move('resolved')
+      expect(resolved.status(), await resolved.text()).toBe(200)
+      const resolution = await committedTransition(investigation, 'investigation', 'resolved')
+      expect(resolution.claim.resolved_at).not.toBeNull()
+
+      expect((await move('closed')).status()).toBe(403)
+      expect(await snapshot()).toEqual(resolution)
+      await ageQaCase(seeded, 7 * 24)
+      const mature = await snapshot()
+      for (const [user, organization] of [
+        [UE_TEST_USERS.stewardPrimaryTwo.userId, PRIMARY],
+        [UE_TEST_USERS.adminPrimary.userId, PRIMARY],
+        [UE_TEST_USERS.memberPrimary.userId, PRIMARY],
+        [UE_TEST_USERS.wrongOrgSteward.userId, SECONDARY],
+      ] as const) {
+        const refused = await (
+          await session(user, organization)
+        ).patch(`/api/cases/${seeded}/transition`, { data: { targetStatus: 'closed', reason } })
+        expect([403, 404], `${user}: ${refused.status()}`).toContain(refused.status())
+        expect(await snapshot()).toEqual(mature)
+      }
+
+      try {
+        await probe.installAuditFailure()
+        expect((await move('closed')).status()).toBe(500)
+        expect(await snapshot()).toEqual(mature)
+      } finally {
+        await probe.removeAuditFailure()
+      }
+      const closed = await move('closed')
+      expect(closed.status(), await closed.text()).toBe(200)
+      const closure = await committedTransition(mature, 'resolved', 'closed')
+      expect(closure.claim.closed_at).not.toBeNull()
+      expect(await probe.failureObjects()).toEqual({ triggers: 0, functions: 0 })
+    } finally {
+      try {
+        await probe.close()
+      } finally {
+        await Promise.all(contexts.map((context) => context.dispose()))
+      }
+    }
   })
 })

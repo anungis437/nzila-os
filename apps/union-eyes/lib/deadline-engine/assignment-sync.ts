@@ -25,6 +25,7 @@ type DbOrTx = typeof db;
 
 export interface RefreshDeadlineRemindersInput {
   grievanceId: string;
+  caseKind?: 'claim' | 'grievance';
   organizationId: string;
   correlationId: string;
   actor: { type: 'user' | 'system' | 'worker'; id: string | null };
@@ -53,7 +54,7 @@ const DEFAULT_REMINDER_OFFSETS = [7, 3, 1];
 export async function refreshDeadlineRemindersForGrievance(
   input: RefreshDeadlineRemindersInput,
 ): Promise<RefreshDeadlineRemindersResult> {
-  const activeDeadlines = await db
+  const activeDeadlines = input.caseKind==='claim' ? await db.execute(sql`SELECT id,due_date AS "dueDate",reminder_days AS "reminderDays" FROM claim_deadlines WHERE organization_id=${input.organizationId}::uuid AND claim_id=${input.grievanceId}::uuid AND status NOT IN('completed','cancelled','met','waived','superseded') AND superseded_at IS NULL`) as unknown as Array<{id:string;dueDate:Date|string;reminderDays:number[]|null}> : await db
     .select({
       id: grievanceDeadlines.id,
       dueDate: grievanceDeadlines.dueDate,
@@ -75,8 +76,11 @@ export async function refreshDeadlineRemindersForGrievance(
       await scheduleGrievanceDeadlineReminders({
         sourceDeadlineId: deadline.id,
         grievanceId: input.grievanceId,
+        sourceTable: input.caseKind==='claim'?'claim_deadlines':'grievance_deadlines',
+        organizationId: input.organizationId,
         dueDate: new Date(deadline.dueDate),
-        reminderOffsetsInDays: deadline.reminderDays && deadline.reminderDays.length > 0
+        reminderKind:new Date(deadline.dueDate).getTime()<Date.now()?'overdue':'upcoming',
+        reminderOffsetsInDays:new Date(deadline.dueDate).getTime()<Date.now()?[0]:deadline.reminderDays && deadline.reminderDays.length > 0
           ? deadline.reminderDays
           : DEFAULT_REMINDER_OFFSETS,
         correlationId: input.correlationId,
@@ -85,7 +89,7 @@ export async function refreshDeadlineRemindersForGrievance(
 
       await writeDeadlineAuditEvent({
         organizationId: input.organizationId,
-        sourceTable: 'grievance_deadlines',
+        sourceTable: input.caseKind==='claim'?'claim_deadlines':'grievance_deadlines',
         sourceDeadlineId: deadline.id,
         eventType: 'reminder.recipients_refreshed',
         actorType: input.actor.type,
@@ -144,9 +148,10 @@ export async function refreshDeadlineRemindersForGrievance(
 export interface RequestAssignmentConvergenceInput {
   organizationId: string;
   grievanceId: string;
+  caseKind?: 'claim' | 'grievance';
   correlationId: string;
   previousAssigneeId?: string | null;
-  newAssigneeId: string;
+  newAssigneeId: string | null;
 }
 
 /**
@@ -160,17 +165,10 @@ export async function requestAssignmentConvergence(
   tx: DbOrTx,
   input: RequestAssignmentConvergenceInput,
 ): Promise<{ taskId: string }> {
-  const [row] = await tx
-    .insert(deadlineReassignmentConvergence)
-    .values({
-      organizationId: input.organizationId,
-      grievanceId: input.grievanceId,
-      previousAssigneeId: input.previousAssigneeId ?? null,
-      newAssigneeId: input.newAssigneeId,
-      status: 'pending',
-      correlationId: input.correlationId,
-    })
-    .returning({ id: deadlineReassignmentConvergence.id });
+  const kind=input.caseKind??'grievance';
+  const [row]=await tx.insert(deadlineReassignmentConvergence).values({organizationId:input.organizationId,caseKind:kind,
+    grievanceId:kind==='grievance'?input.grievanceId:null,claimId:kind==='claim'?input.grievanceId:null,
+    previousAssigneeId:input.previousAssigneeId??null,newAssigneeId:input.newAssigneeId,status:'pending',correlationId:input.correlationId}).returning({id:deadlineReassignmentConvergence.id});
 
   if (!row) {
     throw new Error(
@@ -214,16 +212,22 @@ export async function processAssignmentConvergence(
   }
 
   try {
+    const caseKind = task.caseKind;
+    if (caseKind !== 'claim' && caseKind !== 'grievance') throw new Error('Convergence task has an invalid case source');
+    const parentId = caseKind === 'claim' ? task.claimId : task.grievanceId;
+    if (!parentId || (caseKind === 'claim' ? task.grievanceId !== null : task.claimId !== null)) throw new Error('Convergence task has contradictory case parents');
     const result = await refreshDeadlineRemindersForGrievance({
-      grievanceId: task.grievanceId,
+      grievanceId: parentId,
+      caseKind,
       organizationId: task.organizationId,
       correlationId: task.correlationId,
       actor,
-      reason: 'assignment_changed',
+      reason: /^case-person:[a-f0-9-]{36}$/.test(task.correlationId)?'person_identity_finalized':'assignment_changed',
       previousAssigneeId: task.previousAssigneeId,
       newAssigneeId: task.newAssigneeId,
     });
 
+    if(result.failedDeadlineIds.length)throw new Error('One or more deadline recipients could not converge; task remains pending')
     await db
       .update(deadlineReassignmentConvergence)
       .set({

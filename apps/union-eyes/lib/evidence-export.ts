@@ -13,6 +13,7 @@ import { createHash, timingSafeEqual } from 'crypto';
 import archiver from 'archiver';
 import { PassThrough } from 'stream';
 import { renderSealedEvidencePdf } from '@/lib/utils/pdf-generator';
+import type { ClassWithholdingRecord } from '@/lib/documents/restricted-class-withholding';
 
 /** Seal key — must be set in production; falls back for dev/test only. */
 function getSealKey(): string {
@@ -36,6 +37,11 @@ export interface EvidencePack {
   caseRecord: Record<string, unknown>;
   notes: Record<string, unknown>[];
   auditTrail: Record<string, unknown>[];
+  /**
+   * Classified case documents decided for the exporting reader (lib/documents/restricted-class-withholding.ts):
+   * included by id and class, withheld by id, class, reason and required authority only. Sealed with the pack.
+   */
+  classWithholding?: ClassWithholdingRecord;
   /** HMAC-SHA256 hex digest of the canonical JSON (everything except `seal`) */
   seal: string;
 }
@@ -91,6 +97,7 @@ export function buildEvidencePack(input: {
   caseRecord: Record<string, unknown>;
   notes: Record<string, unknown>[];
   auditTrail: Record<string, unknown>[];
+  classWithholding?: ClassWithholdingRecord;
 }): EvidencePack {
   const unsealedPack = {
     version: '1.0' as const,
@@ -101,6 +108,7 @@ export function buildEvidencePack(input: {
     caseRecord: input.caseRecord,
     notes: input.notes,
     auditTrail: input.auditTrail,
+    ...(input.classWithholding ? { classWithholding: input.classWithholding } : {}),
   };
 
   const seal = computeSeal(unsealedPack);
@@ -188,6 +196,7 @@ export function buildEvidencePackage(input: {
   caseRecord: Record<string, unknown>;
   notes: Record<string, unknown>[];
   auditTrail: Record<string, unknown>[];
+  classWithholding?: ClassWithholdingRecord;
 }): EvidencePackage {
   const pack = buildEvidencePack(input);
 

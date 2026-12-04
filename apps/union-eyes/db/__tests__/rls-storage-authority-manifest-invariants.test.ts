@@ -222,7 +222,7 @@ describe('rls-storage-authority-manifest privilege/authority invariants', () => 
       if (opsOf(entry.requiredSystemPrivileges).length > 0) offenders.push(`${entry.table} (system)`);
       if (entry.dbExecutionPrincipal !== 'NONE') offenders.push(`${entry.table} (principal)`);
       if (!entry.frameworkRolePrivileges?.length) offenders.push(`${entry.table} (no dedicated role)`);
-      if (entry.classification === 'LATENT_UNREACHABLE') offenders.push(entry.table);
+      expect(entry.classification).not.toBe('LATENT_UNREACHABLE');
     }
     expect(offenders).toEqual([]);
   });

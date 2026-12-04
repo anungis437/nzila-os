@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import pg from 'pg'
 import { format } from 'prettier'
-import { buildPlan, folder, hash, quote, root } from './source'
+import { assertCurrentSourceCommitments, buildPlan, folder, hash, quote, root } from './source'
 import {
   applyV2,
   catalogDigest,
@@ -32,12 +32,14 @@ import { FRAMEWORK_ROLES } from './framework-contract'
 import { proveFrameworkApplication } from './framework-application'
 import { qualifyNativePrivileges } from './manifest-security'
 import {
+  assertMinimumInstaller,
   compileMinimumRoleProvisioningSql,
   currentPlanRequiresVector,
   INSTALLER_FUNCTION_OWNER_ROLES,
   VECTOR_FUNCTION_ACL_SQL,
 } from './minimum-installer'
 import { compileExternalReadInstallerBridge } from './external-read-installer-bridge'
+import { assertExternalPacketInstallerBridge, compileExternalPacketInstallerBridge } from './external-packet-installer-bridge'
 
 const image = nativePostgres16Image()
 const docker = (args: string[], env?: NodeJS.ProcessEnv) =>
@@ -58,6 +60,17 @@ export async function proveIntegratedSystemMutations(plan: Awaited<ReturnType<ty
   for (const file of [
     'apps/union-eyes/scripts/bootstrap-v2/clean-room.ts',
     'apps/union-eyes/scripts/bootstrap-v2/runtime-security.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-guarded-case-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-workflow-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-member-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-operational-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-sensitive-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-procedure-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-source-family-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-document-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-deadline-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-external-packet-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-arbitration-fixtures.ts',
     'apps/union-eyes/scripts/bootstrap-v2/native-runtime-fixture.ts',
     'apps/union-eyes/scripts/bootstrap-v2/system-mutation-contracts.ts',
     'apps/union-eyes/scripts/bootstrap-v2/fee-adjustment-native-proof.ts',
@@ -368,6 +381,112 @@ export async function runCleanRoom(planOverride?: Awaited<ReturnType<typeof buil
       return { operator, installer }
     }
     const minimumOptions = { profile: 'PREPROVISIONED_NON_SUPERUSER' } as const
+    // Port of the reviewed V11 restricted caller contract. Only actual constructing
+    // applyV2 attempts receive the source-owned packet helper; receipt/denial paths
+    // below never acquire a fresh callable endpoint.
+    const minimumConstruct = async (
+      target: { operator: pg.Client; installer: pg.Client },
+      fault?: 'verify' | 'receipt' | 'commit',
+    ) => {
+      const { operator, installer } = target
+      assert(operator instanceof pg.Client && installer instanceof pg.Client)
+      assert.notEqual(operator, installer)
+      const sourceDigest = hash(JSON.stringify(plan))
+      const unchanged = () => {
+        assert.equal(hash(JSON.stringify(plan)), sourceDigest, 'UE_V2_MINIMUM_PLAN_CHANGED')
+        assertCurrentSourceCommitments(plan)
+      }
+      unchanged()
+      const ready: string[] = []
+      const onReady = (message: { status: string }) => ready.push(message.status)
+      operator.connection.on('readyForQuery', onReady)
+      let actual: pg.QueryResult<{ database: string; login: string; role: string; superuser: boolean; database_owner: string }>
+      try {
+        actual = await operator.query(`SELECT current_database() AS database,session_user::text AS login,current_user::text AS role,
+          (SELECT rolsuper FROM pg_roles WHERE rolname=current_user) AS superuser,
+          (SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS database_owner`)
+      } finally {
+        operator.connection.off('readyForQuery', onReady)
+      }
+      assert.equal(ready.at(-1), 'I', 'UE_V2_MINIMUM_OPERATOR_MUST_BE_IDLE')
+      assert.equal(actual.rows.length, 1)
+      const database = actual.rows[0].database
+      assert.match(database, /^ue_v2_clean_[a-z0-9_]+$/)
+      assert(database.length <= 63)
+      assert.deepEqual(actual.rows[0], {
+        database, login: 'postgres', role: 'postgres', superuser: true, database_owner: 'ue_v2_owner',
+      })
+      assert.deepEqual((await installer.query('SELECT current_database() AS database,session_user::text AS login,current_user::text AS role')).rows,
+        [{ database, login: 'ue_v2_fixture_installer', role: 'ue_v2_fixture_installer' }])
+      await assertMinimumInstaller(installer, { postgresMajor: 16, vectorRequired: currentPlanRequiresVector(plan) })
+      const bridge = await compileExternalPacketInstallerBridge(database)
+      assert.equal(bridge.constructSql, 'SELECT ue_v2_packet_installer.construct_packet();')
+      assert.equal(bridge.helperFunctions.length, 1)
+      assert.equal(bridge.helperFunctions[0].signature, 'ue_v2_packet_installer.construct_packet()')
+      assert.equal(bridge.helperFunctions[0].owner, 'postgres')
+      const execute = async (statement: string) => (await operator.query(statement)).rows
+      const namespace = async () => (await operator.query("SELECT to_regnamespace('ue_v2_packet_installer')::text AS namespace")).rows[0].namespace
+      assert.equal(await namespace(), null)
+      let provisionAttempted = false
+      let failed = false
+      let failure: unknown
+      let cleanupFailure: unknown
+      try {
+        provisionAttempted = true
+        await operator.query('BEGIN')
+        try {
+          await operator.query(bridge.provisionSql)
+          await assertExternalPacketInstallerBridge(bridge, execute)
+          await operator.query('COMMIT')
+        } catch (error) {
+          try {
+            await operator.query('ROLLBACK')
+          } catch (rollbackError) {
+            throw new AggregateError([error, rollbackError], 'UE_V2_MINIMUM_PACKET_PROVISION_ROLLBACK_FAILED', { cause: error })
+          }
+          throw error
+        }
+        const value = await applyV2(installer, plan, minimumExpected, fault, minimumOptions)
+        assert.equal(await namespace(), null, 'UE_V2_MINIMUM_PACKET_HELPER_NOT_CONSUMED')
+        assert.deepEqual((await operator.query(`SELECT has_schema_privilege('ue_external_packet_reader','public','CREATE') AS private_create,
+          EXISTS(SELECT FROM pg_auth_members m JOIN pg_roles r ON r.oid IN(m.member,m.roleid) WHERE r.rolname='ue_external_packet_reader') AS private_memberships`)).rows,
+          [{ private_create: false, private_memberships: false }])
+        unchanged()
+        return value
+      } catch (error) {
+        failed = true
+        failure = error
+        throw error
+      } finally {
+        if (provisionAttempted) {
+          try {
+            if (await namespace() !== null) {
+              // A failed apply rolls back consumption. Drop only the source-attested
+              // unchanged original helper; never repair or remove an unexpected one.
+              await assertExternalPacketInstallerBridge(bridge, execute)
+              await operator.query('BEGIN')
+              try {
+                await operator.query(bridge.cleanupSql)
+                await operator.query('COMMIT')
+              } catch (error) {
+                try {
+                  await operator.query('ROLLBACK')
+                } catch (rollbackError) {
+                  throw new AggregateError([error, rollbackError], 'UE_V2_MINIMUM_PACKET_CLEANUP_ROLLBACK_FAILED', { cause: error })
+                }
+                throw error
+              }
+            }
+          } catch (error) {
+            cleanupFailure = error
+          }
+        }
+        if (cleanupFailure) {
+          if (failed) throw new AggregateError([failure, cleanupFailure], 'UE_V2_MINIMUM_PACKET_AND_CLEANUP_FAILED')
+          throw cleanupFailure
+        }
+      }
+    }
     const minimum = await minimumDatabase('fresh')
     const installerIdentity = await minimum.installer.query<{
       session_user: string
@@ -392,13 +511,7 @@ export async function runCleanRoom(planOverride?: Awaited<ReturnType<typeof buil
       await assert.rejects(minimum.installer.query(sql), { code: '42501' })
       privilegeDenials.push(name)
     }
-    const minimumFresh = await applyV2(
-      minimum.installer,
-      plan,
-      minimumExpected,
-      undefined,
-      minimumOptions,
-    )
+    const minimumFresh = await minimumConstruct(minimum)
     const minimumNoop = await applyV2(
       minimum.installer,
       plan,
@@ -428,7 +541,7 @@ export async function runCleanRoom(planOverride?: Awaited<ReturnType<typeof buil
       const target = await minimumDatabase(`rollback_${fault}`)
       const before = catalogDigest(await inspectCatalog(target.operator))
       await assert.rejects(
-        applyV2(target.installer, plan, minimumExpected, fault, minimumOptions),
+        minimumConstruct(target, fault),
         fault === 'commit'
           ? { code: '23503' }
           : new RegExp(fault === 'verify' ? 'UE_V2_POSTCONDITION_DENIED' : 'UE_V2_RECEIPT_FAILURE'),
@@ -438,7 +551,7 @@ export async function runCleanRoom(planOverride?: Awaited<ReturnType<typeof buil
       await releaseDatabase(`minimum_rollback_${fault}`, target.installer, target.operator)
     }
     const minimumRecreated = await minimumDatabase('recreated')
-    await applyV2(minimumRecreated.installer, plan, minimumExpected, undefined, minimumOptions)
+    await minimumConstruct(minimumRecreated)
     const minimumFirstCatalog = catalogDigest(await inspectCatalog(minimumRecreated.operator))
     await releaseDatabase(
       'minimum_recreated',
@@ -446,7 +559,7 @@ export async function runCleanRoom(planOverride?: Awaited<ReturnType<typeof buil
       minimumRecreated.operator,
     )
     const minimumRecreatedAgain = await minimumDatabase('recreated')
-    await applyV2(minimumRecreatedAgain.installer, plan, minimumExpected, undefined, minimumOptions)
+    await minimumConstruct(minimumRecreatedAgain)
     assert.equal(
       catalogDigest(await inspectCatalog(minimumRecreatedAgain.operator)),
       minimumFirstCatalog,

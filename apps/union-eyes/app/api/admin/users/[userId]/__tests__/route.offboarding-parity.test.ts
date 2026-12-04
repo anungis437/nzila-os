@@ -204,6 +204,26 @@ describe('admin users route — synchronous fail-closed offboarding', () => {
     expect(body.details).toEqual(['auth_membership_reenable_failed: connection reset']);
   });
 
+  it('PUT reactivation answers 409 with the count when the member still holds dormant authority from before', async () => {
+    m.selectWhere.mockResolvedValue([
+      { status: 'inactive', role: 'member', organizationId: 'org-a', authUserId: 'real-auth-user-999' },
+    ]);
+    m.reactivateMemberAccess.mockResolvedValue({
+      success: false,
+      authMembershipReenabled: false,
+      localStatusUpdated: false,
+      errors: ['dormant_authority_requires_disposition: 3'],
+      dormantAuthority: 3,
+    });
+    const { PUT } = await loadRoute();
+
+    const res = await PUT({} as never, { params: Promise.resolve({ userId: 'membership-row-1' }) });
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body).toMatchObject({ code: 'DORMANT_AUTHORITY_REQUIRES_DISPOSITION', dormantAuthority: 3 });
+  });
+
   it('PUT returns 502 (not 200) when revokeMemberAccess reports failure — offboarding is never certified from a partial revocation', async () => {
     m.selectWhere.mockResolvedValue([
       { status: 'active', role: 'member', organizationId: 'org-a', authUserId: 'real-auth-user-999' },

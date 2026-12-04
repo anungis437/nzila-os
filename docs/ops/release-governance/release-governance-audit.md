@@ -1,6 +1,6 @@
 # Release Governance Audit
 
-Generated: 2026-11-18T00:05:31.454Z
+Generated: 2026-11-30T22:39:07.181Z
 
 ## Scores
 
@@ -27,7 +27,7 @@ Generated: 2026-11-18T00:05:31.454Z
 ## Inventory Coverage
 
 - Governed applications: 27
-- Active workflow files discovered: 72
+- Active workflow files discovered: 77
 
 ## Risk Notes
 

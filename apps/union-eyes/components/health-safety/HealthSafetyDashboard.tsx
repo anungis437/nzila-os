@@ -15,6 +15,7 @@
 "use client";
 
 import * as React from "react";
+import { IncidentScopeNotice } from "./IncidentCaseContext";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { logger } from "@/lib/logger";
-import { apiErrorMessage } from "@/lib/client/api-envelope";
+import { apiErrorMessageFor } from "@/lib/client/api-envelope";
 import { SafetyMetricsCard } from "./SafetyMetricsCard";
 import { IncidentTrendChart } from "./IncidentTrendChart";
 import { IncidentListTable } from "./IncidentListTable";
@@ -41,6 +42,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 
 export interface SafetyMetrics {
+  incidentScope: "current_restricted_case_authority";
   totalIncidents: number;
   incidentTrend: "up" | "down" | "stable";
   /** Percent against the previous period; null when that period had no incident, so there is nothing to compare with. */
@@ -82,6 +84,7 @@ function isSafetyMetrics(value: unknown): value is SafetyMetrics {
   if (typeof value !== "object" || value === null) return false;
   const m = value as Record<string, unknown>;
   return (
+    m.incidentScope === "current_restricted_case_authority" &&
     isCount(m.totalIncidents) &&
     TRENDS.includes(m.incidentTrend) &&
     isCountOrNull(m.incidentChange) &&
@@ -104,7 +107,7 @@ async function readMetrics(organizationId: string, period: string): Promise<Outc
     const response = await fetch(`/api/health-safety/dashboard?organizationId=${organizationId}&period=${period}`);
     const body: unknown = await response.json();
     if (!response.ok) {
-      return { kind: "error", message: apiErrorMessage(body, "") || null };
+      return { kind: "error", message: apiErrorMessageFor(response.status, body, "") || null };
     }
     // withApi wraps the route's { success, metrics } as { success, data, timestamp }.
     const metrics = (body as { data?: { metrics?: unknown } } | null)?.data?.metrics;
@@ -197,6 +200,7 @@ export function HealthSafetyDashboard({
 
   return (
     <div className="space-y-6">
+      <IncidentScopeNotice/>
       {/* Actions */}
       <div className="flex flex-wrap gap-2 justify-end">
         <Button
@@ -233,13 +237,13 @@ export function HealthSafetyDashboard({
       {/* Key Metrics Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <SafetyMetricsCard
-          title="Total Incidents"
+          title="Accessible Case-linked Incidents"
           value={metrics.totalIncidents}
           trend={metrics.incidentTrend}
           trendValue={metrics.incidentChange}
           icon={FileWarning}
           description={periodLabel}
-          variant={metrics.totalIncidents === 0 || metrics.incidentTrend === "down" ? "success" : "warning"}
+          variant="default"
         />
         <SafetyMetricsCard
           title="Open Hazards"
@@ -257,10 +261,10 @@ export function HealthSafetyDashboard({
           variant={complianceRate === null ? "default" : complianceRate >= 90 ? "success" : "warning"}
         />
         <SafetyMetricsCard
-          title="Days Without Incident"
+          title="Days Since an Accessible Incident"
           value={metrics.daysWithoutIncident ?? '—'}
           icon={CheckCircle2}
-          description={metrics.daysWithoutIncident === null ? "No incident on record" : "Since the latest incident"}
+          description={metrics.daysWithoutIncident === null ? "No accessible incident on record" : "Since the latest accessible incident"}
         />
       </div>
 
@@ -402,14 +406,14 @@ export function HealthSafetyDashboard({
             <div className="grid gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium">Days Without Incident</CardTitle>
+                  <CardTitle className="text-sm font-medium">Days Since an Accessible Incident</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className={cn("text-2xl font-bold", metrics.daysWithoutIncident !== null && "text-green-600")}>
+                  <div className={cn("text-2xl font-bold", metrics.daysWithoutIncident !== null && "text-foreground")}>
                     {metrics.daysWithoutIncident ?? '—'}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {metrics.daysWithoutIncident === null ? "No incident on record" : "Since the latest incident"}
+                    {metrics.daysWithoutIncident === null ? "No accessible incident on record" : "Since the latest accessible incident"}
                   </p>
                 </CardContent>
               </Card>

@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -21,8 +22,23 @@ class ArchiveConfigurationTests(unittest.TestCase):
                     'Suites: noble noble-updates\nComponents: main universe\n'
                     'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n')
         expected = original.splitlines()
-        expected[1] = 'URIs: https://archive.ubuntu.com/ubuntu'
+        expected[1] = 'URIs: https://azure.archive.ubuntu.com/ubuntu'
         self.assertEqual(archives.rewrite_source_text(original), '\n'.join(expected) + '\n')
+
+    def test_all_original_suite_and_trust_fields_survive_cloud_transport_selection(self):
+        for transport in ('mirror+file:/etc/apt/apt-mirrors.txt',
+                          'mirror+file:/etc/apt/apt-security-mirrors.txt',
+                          'http://archive.ubuntu.com/ubuntu', 'https://archive.ubuntu.com/ubuntu',
+                          'http://security.ubuntu.com/ubuntu', 'https://security.ubuntu.com/ubuntu',
+                          'http://azure.archive.ubuntu.com/ubuntu', 'https://azure.archive.ubuntu.com/ubuntu'):
+            for suffix in ('', '/'):
+                original = ('Types: deb\nURIs: ' + transport + suffix + '\n'
+                            'Suites: noble noble-updates noble-backports noble-security\n'
+                            'Components: main restricted universe multiverse\n'
+                            'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n')
+                expected = original.splitlines()
+                expected[1] = 'URIs: https://azure.archive.ubuntu.com/ubuntu' + suffix
+                self.assertEqual(archives.rewrite_source_text(original), '\n'.join(expected) + '\n')
 
     def test_hostname_mentions_in_other_urls_and_comments_are_unchanged(self):
         for value in (
@@ -38,6 +54,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
     def make_fixture(self, directory):
         root = Path(directory)
         (root / 'etc/apt/sources.list.d').mkdir(parents=True)
+        (root / 'etc/apt/apt.conf.d').mkdir(parents=True)
         (root / 'etc/os-release').write_text('ID=ubuntu\nVERSION_CODENAME=noble\n')
         (root / 'etc/hosts').write_text('127.0.0.1 localhost\n::1 localhost6\n')
         (root / 'etc/apt/sources.list.d/ubuntu.sources').write_text(
@@ -56,6 +73,15 @@ class ArchiveConfigurationTests(unittest.TestCase):
                                     'Answer': [{'name': hostname + '.', 'type': 1,
                                                 'TTL': 60, 'data': '185.125.190.81'}]}).encode())
 
+    @staticmethod
+    def apt_config_response(arguments, **options):
+        assert arguments[:2] == ['apt-config', 'shell']
+        assert options == {'capture_output': True, 'text': True, 'timeout': 10, 'check': False}
+        pairs = list(zip(arguments[2::2], arguments[3::2]))
+        assert [key for _, key in pairs] == list(archives.APT_NETWORK_POLICY)
+        return subprocess.CompletedProcess(arguments, 0,
+            ''.join(f"{name}='{archives.APT_NETWORK_POLICY[key]}'\n" for name, key in pairs), '')
+
     def fixture_patches(self, root):
         stack = contextlib.ExitStack()
         stack.enter_context(patch.object(archives, 'Path', side_effect=lambda p: root / str(p).lstrip('/')))
@@ -63,6 +89,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
         stack.enter_context(patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'RUNNER_OS': 'Linux',
                                                    'RUNNER_ENVIRONMENT': 'github-hosted'}))
         stack.enter_context(patch.object(archives, 'urlopen', side_effect=self.dns_response))
+        stack.enter_context(patch.object(archives.subprocess, 'run', side_effect=self.apt_config_response))
         stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
         return stack
 
@@ -76,7 +103,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
                 self.assertEqual((root / 'etc/hosts').read_text(), first)
                 self.assertTrue(first.startswith('127.0.0.1 localhost\n::1 localhost6\n'))
                 self.assertEqual(first.count('# BEGIN NZILA_CI_UBUNTU'), 1)
-                self.assertIn('185.125.190.81 archive.ubuntu.com', first)
+                self.assertIn('185.125.190.81 azure.archive.ubuntu.com', first)
                 self.assertIn('Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg',
                               (root / 'etc/apt/sources.list.d/ubuntu.sources').read_text())
 
@@ -120,7 +147,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
             root = self.make_fixture(directory)
             before = (root / 'etc/hosts').read_bytes()
             response = {'Status': 0, 'CD': False, 'Answer': [
-                {'name': 'archive.ubuntu.com.', 'type': 1, 'TTL': 60, 'data': '10.1.2.3'}]}
+                {'name': 'azure.archive.ubuntu.com.', 'type': 1, 'TTL': 60, 'data': '10.1.2.3'}]}
             with self.fixture_patches(root), patch.object(
                     archives, 'urlopen', return_value=io.BytesIO(json.dumps(response).encode())):
                 with self.assertRaises(SystemExit):
@@ -138,9 +165,9 @@ class ArchiveConfigurationTests(unittest.TestCase):
                 return self.dns_response(request, timeout)
             with self.fixture_patches(root), patch.object(archives, 'urlopen', side_effect=transient):
                 archives.configure()
-            self.assertEqual(len(calls), 4)
+            self.assertEqual(len(calls), 2)
             self.assertIn('cloudflare-dns.com', calls[1])
-            self.assertIn('185.125.190.81 security.ubuntu.com', (root / 'etc/hosts').read_text())
+            self.assertIn('185.125.190.81 azure.archive.ubuntu.com', (root / 'etc/hosts').read_text())
 
     def test_exhausted_resolvers_fail_without_changing_hosts(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -160,7 +187,7 @@ class ArchiveConfigurationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = self.make_fixture(directory)
             hosts = root / 'etc/hosts'
-            hosts.write_text('127.0.0.1 localhost\n185.125.190.82 archive.ubuntu.com\n')
+            hosts.write_text('127.0.0.1 localhost\n185.125.190.82 azure.archive.ubuntu.com\n')
             before = hosts.read_bytes()
             with self.fixture_patches(root), self.assertRaises(SystemExit):
                 archives.configure()
@@ -171,6 +198,127 @@ class ArchiveConfigurationTests(unittest.TestCase):
             with patch.dict(os.environ, {'GITHUB_ACTIONS': 'true', 'RUNNER_OS': 'Linux',
                                          'RUNNER_ENVIRONMENT': 'github-hosted', **values}):
                 with self.assertRaises(SystemExit):
+                    archives.configure()
+
+    def test_records_exact_effective_global_and_apt_get_bounds_without_logging_other_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            with self.fixture_patches(root), contextlib.redirect_stdout(io.StringIO()) as output:
+                archives.configure()
+            answer = json.loads(output.getvalue())
+            self.assertEqual(answer['aptNetworkEffective'], archives.APT_NETWORK_POLICY)
+            policy = (root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network').read_text()
+            self.assertEqual(len([line for line in policy.splitlines() if not line.startswith('//')]), 6)
+            self.assertNotIn('Verify-Peer', policy)
+            self.assertNotIn('AllowUnauthenticated', policy)
+            self.assertFalse(answer['signaturePolicyChanged'])
+            self.assertFalse(answer['tlsVerificationChanged'])
+
+    def test_refuses_effective_runner_override_instead_of_claiming_requested_values_applied(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            def overridden(arguments, **options):
+                result = self.apt_config_response(arguments, **options)
+                result.stdout = result.stdout.replace("NZILA_APT_0='3'", "NZILA_APT_0='0'")
+                return result
+            with self.fixture_patches(root), patch.object(archives.subprocess, 'run', side_effect=overridden):
+                with self.assertRaisesRegex(SystemExit, '^APT_NETWORK_EFFECTIVE_CONFIG_MISMATCH$'):
+                    archives.configure()
+
+    def test_refuses_unowned_network_file_without_overwriting_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
+            policy.write_text('unowned existing configuration\n')
+            with self.fixture_patches(root), self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
+                archives.configure()
+            self.assertEqual(policy.read_text(), 'unowned existing configuration\n')
+
+    def test_never_evaluates_or_echoes_malformed_effective_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            secret = "DO_NOT_ECHO_PRIVATE_PROXY_OR_COMMAND"
+            for text in ["NZILA_APT_0='3;" + secret + "'\n", "UNKNOWN='3'\n", "NZILA_APT_0='3'\nNZILA_APT_0='3'\n"]:
+                with self.fixture_patches(root), patch.object(archives.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, text, '')):
+                    with self.assertRaisesRegex(SystemExit, '^APT_NETWORK_EFFECTIVE_CONFIG_MALFORMED$') as error:
+                        archives.configure()
+                    self.assertNotIn(secret, str(error.exception))
+
+    def test_failed_or_timed_out_effective_query_is_never_a_configuration_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            for effect in [subprocess.TimeoutExpired(['apt-config'], 10), OSError('unavailable')]:
+                with self.fixture_patches(root), patch.object(archives.subprocess, 'run', side_effect=effect):
+                    with self.assertRaisesRegex(SystemExit, '^APT_NETWORK_EFFECTIVE_CONFIG_UNAVAILABLE$'):
+                        archives.configure()
+            with self.fixture_patches(root), patch.object(archives.subprocess, 'run', return_value=subprocess.CompletedProcess([], 100, '', 'not echoed')):
+                with self.assertRaisesRegex(SystemExit, '^APT_NETWORK_EFFECTIVE_CONFIG_UNAVAILABLE$'):
+                    archives.configure()
+
+
+    def test_refuses_network_policy_symlinks_including_broken_links_without_touching_targets(self):
+        for broken in (False, True):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as directory:
+                root = self.make_fixture(directory)
+                destination = root / 'outside-policy'
+                if not broken:
+                    destination.write_text('preserve unrelated file\n')
+                policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
+                policy.symlink_to(destination)
+                with self.fixture_patches(root), self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
+                    archives.configure()
+                self.assertTrue(policy.is_symlink())
+                self.assertEqual(destination.exists(), not broken)
+                if not broken:
+                    self.assertEqual(destination.read_text(), 'preserve unrelated file\n')
+
+    def test_refuses_network_policy_directory_without_mutating_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
+            policy.mkdir()
+            (policy / 'preserve').write_text('owned elsewhere')
+            with self.fixture_patches(root), self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
+                archives.configure()
+            self.assertEqual((policy / 'preserve').read_text(), 'owned elsewhere')
+
+    def test_existing_exact_network_policy_is_read_only_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            with self.fixture_patches(root):
+                archives.configure()
+                policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
+                before = policy.stat()
+                archives.configure()
+                after = policy.stat()
+            self.assertEqual((before.st_ino, before.st_mtime_ns, before.st_size),
+                             (after.st_ino, after.st_mtime_ns, after.st_size))
+
+    def test_nofollow_refuses_link_created_after_precheck(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            policy = root / 'etc/apt/apt.conf.d/zzzz-nzila-ci-ubuntu-network'
+            destination = root / 'outside-policy'
+            destination.write_text('untouched')
+            actual_open = os.open
+            raced = False
+            def race_open(target, flags, *args):
+                nonlocal raced
+                if target == policy and not raced:
+                    raced = True
+                    policy.symlink_to(destination)
+                return actual_open(target, flags, *args)
+            with self.fixture_patches(root), patch.object(archives.os, 'open', side_effect=race_open):
+                with self.assertRaisesRegex(SystemExit, '^APT_NETWORK_POLICY_UNOWNED_FILE_REFUSED$'):
+                    archives.configure()
+            self.assertTrue(raced)
+            self.assertEqual(destination.read_text(), 'untouched')
+
+    def test_semicolon_dump_syntax_is_not_accepted_as_shell_assignment_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self.make_fixture(directory)
+            with self.fixture_patches(root), patch.object(archives.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, "NZILA_APT_0='3';\n", '')):
+                with self.assertRaisesRegex(SystemExit, '^APT_NETWORK_EFFECTIVE_CONFIG_MALFORMED$'):
                     archives.configure()
 
 

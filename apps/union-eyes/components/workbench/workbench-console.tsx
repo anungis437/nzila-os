@@ -5,6 +5,8 @@ import { CaseEvidenceExport } from '@/components/claims/case-evidence-export';
 import { CaseStatusActions } from './case-status-actions';
 
 import React from 'react';
+import Link from 'next/link';
+import { caseContinuationLabel,caseMatterPhase,isFormalReferral,verifiedContinuationId } from '@/lib/cases/case-matter-state';
 /**
  * Case Queue (LRO Workbench) - Client Component
  * For union representatives to manage and review member cases
@@ -41,8 +43,9 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeading } from '@/components/dashboard/page-heading';
+import { failureLanguage, readApiFailure, userFailureText } from '@/lib/client/api-envelope';
 
-type CaseStatus = "pending" | "in-review" | "approved" | "rejected" | "resolved";
+type CaseStatus = "pending" | "in-review" | "approved" | "rejected" | "resolved" | "continuation-unverified";
 type CasePriority = "low" | "medium" | "high" | "urgent";
 type SortField = "submittedDate" | "priority" | "status" | "title";
 type SortOrder = "asc" | "desc";
@@ -61,6 +64,9 @@ interface DbClaim {
   canExportSealedEvidence?: boolean;
   claimType: string;
   status: string;
+  resolutionOutcome?: string | null;
+  formalGrievanceId?: string | null;
+  formalGrievanceStatus?: string | null;
   priority: string;
   isAnonymous?: boolean | null;
   assignedTo?: string | null;
@@ -93,6 +99,8 @@ interface Case {
   description: string;
   status: CaseStatus;
   sourceStatus: string;
+  continuationLabel: string | null;
+  formalGrievanceId: string | null;
   priority: CasePriority;
   category: string;
   submittedDate: string;
@@ -157,7 +165,7 @@ const calculateDaysOpen = (createdAt: string): number => {
 };
 
 // Convert database claim to UI case (now with member details from API)
-const mapDbClaimToCase = (claim: DbClaim, t: (key: string) => string): Case => ({
+const mapDbClaimToCase = (claim: DbClaim, t: (key: string) => string, locale = 'en'): Case => ({
   // Representative filing and retained records can have no business reference.
   // Use the actual case id so null never collides with the collapsed selection;
   // the nullable business number remains unchanged in storage and the API.
@@ -165,15 +173,17 @@ const mapDbClaimToCase = (claim: DbClaim, t: (key: string) => string): Case => (
   claimId: claim.claimId,
   organizationId: claim.organizationId,
   triage: claim.access === 'triage',
-  canAssign: claim.canAssign === true,
+  canAssign: claim.canAssign === true && !isFormalReferral(claim),
   canAddNote: claim.canAddNote === true,
-  canTransition: claim.canTransition === true,
-  canClose: claim.canClose === true,
+  canTransition: claim.canTransition === true && !isFormalReferral(claim),
+  canClose: claim.canClose === true && !isFormalReferral(claim),
   canExportSealedEvidence: claim.canExportSealedEvidence === true,
   sourceStatus: claim.status,
+  continuationLabel: claim.access === 'triage' ? null : caseContinuationLabel(claim,locale),
+  formalGrievanceId: claim.access === 'triage' ? null : verifiedContinuationId(claim),
   title: claimTypeLabels[claim.claimType] ? t(`workbench.caseTypes.${claimTypeLabels[claim.claimType]}`) : claim.claimType || t('workbench.untitledCase'),
   description: claim.description ?? '',
-  status: mapDbStatusToUi(claim.status),
+  status: claim.access !== 'triage' && isFormalReferral(claim) ? (caseMatterPhase(claim) === 'active' ? 'in-review' : caseMatterPhase(claim) === 'resolved' ? 'resolved' : 'continuation-unverified') : mapDbStatusToUi(claim.status),
   priority: mapDbPriorityToUi(claim.priority),
   category: claimTypeLabels[claim.claimType] ? t(`workbench.caseTypes.${claimTypeLabels[claim.claimType]}`) : claim.claimType || t('workbench.generalCase'),
   submittedDate: new Date(claim.createdAt).toISOString(),
@@ -189,6 +199,7 @@ const mapDbClaimToCase = (claim: DbClaim, t: (key: string) => string): Case => (
 });
 
 const statusConfig: Record<CaseStatus, { icon: React.ReactElement; color: string; dotColor: string }> = {
+  "continuation-unverified": {icon:<AlertCircle className="w-4 h-4" />,color:"text-gray-700 bg-gray-100 border-gray-200",dotColor:"bg-gray-500"},
   pending: { 
     icon: <Clock className="w-4 h-4" />, 
     color: "text-yellow-700 bg-yellow-100 border-yellow-200",
@@ -271,10 +282,10 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
   const [statusActionRevision, setStatusActionRevision] = useState(0);
 
   const priorityConfig: Record<CasePriority, { label: string; color: string; icon: React.ReactElement }> = {
-    low: { label: t('workbench.priorities.low'), color: "text-gray-600 bg-gray-100", icon: <Flag className="w-3 h-3" /> },
-    medium: { label: t('workbench.priorities.medium'), color: "text-blue-600 bg-blue-100", icon: <Flag className="w-3 h-3" /> },
-    high: { label: t('workbench.priorities.high'), color: "text-orange-600 bg-orange-100", icon: <Flag className="w-3 h-3" /> },
-    urgent: { label: t('workbench.priorities.urgent'), color: "text-red-600 bg-red-100", icon: <AlertTriangle className="w-3 h-3" /> }
+    low: { label: t('workbench.priorities.low'), color: "text-gray-800 bg-gray-100", icon: <Flag className="w-3 h-3" /> },
+    medium: { label: t('workbench.priorities.medium'), color: "text-blue-800 bg-blue-100", icon: <Flag className="w-3 h-3" /> },
+    high: { label: t('workbench.priorities.high'), color: "text-orange-800 bg-orange-100", icon: <Flag className="w-3 h-3" /> },
+    urgent: { label: t('workbench.priorities.urgent'), color: "text-red-800 bg-red-100", icon: <AlertTriangle className="w-3 h-3" /> }
   };
 
   // Fetch assigned claims from database
@@ -292,24 +303,24 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
         const response = await fetch(url);
         
         if (!response.ok) {
-          throw new Error(`Failed to fetch assigned claims: ${response.statusText}`);
+          throw await readApiFailure(response);
         }
 
         const answer = (await response.json()) as WorkbenchAnswer;
         const claims = answer.data?.claims;
         if (!Array.isArray(claims)) throw new Error(loadingErrorMessage);
         setCanAssign(answer.data?.capabilities?.canAssign === true);
-        const mappedCases = claims.map(claim => mapDbClaimToCase(claim, t));
+        const mappedCases = claims.map(claim => mapDbClaimToCase(claim, t, locale));
         setCases(mappedCases);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load assigned claims');
+        setError(userFailureText(err, loadingErrorMessage, failureLanguage(locale)));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchAssignedClaims();
-  }, [organizationId, isPlatformOrg, loadingErrorMessage, t]);
+  }, [organizationId, isPlatformOrg, loadingErrorMessage, t, locale]);
 
   // Filter and sort cases
   const filteredAndSortedCases = cases
@@ -366,7 +377,7 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
         setError(t('workbench.errorLoadingCases'));
         return;
       }
-      setCases(claims.map(claim => mapDbClaimToCase(claim, t)));
+      setCases(claims.map(claim => mapDbClaimToCase(claim, t, locale)));
     }
   };
 
@@ -472,7 +483,7 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
       const res = await fetch(`/api/cases/${caseItem.claimId}/escalate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: 'Escalated from case queue' }),
+        body: JSON.stringify({ notes: locale.startsWith('fr') ? 'Escaladé depuis la file des dossiers' : 'Escalated from case queue' }),
       });
       if (res.ok) {
         setActionError(null);
@@ -849,7 +860,7 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
                                 </span>
                                 <span className={`px-3 py-1 rounded-full text-xs font-medium border flex items-center gap-1 ${statusInfo.color}`}>
                                   <span className={`w-2 h-2 rounded-full ${statusInfo.dotColor} ${caseItem.status === "pending" ? "animate-pulse" : ""}`}></span>
-                                  {t(`workbench.statuses.${caseItem.status}`)}
+                                  {caseItem.continuationLabel ?? t(`workbench.statuses.${caseItem.status}`)}
                                 </span>
                                 <span className={`px-2 py-1 rounded-lg text-xs font-medium flex items-center gap-1 ${priorityInfo.color}`}>
                                   {priorityInfo.icon}
@@ -1009,6 +1020,7 @@ export default function WorkbenchConsole({ showGrievanceCases = false }: { showG
                                   revision={statusActionRevision}
                                   onTransition={target => void handleUpdateStatus(caseItem, target)}
                                 />}
+                                {!caseItem.triage && caseItem.formalGrievanceId && <Link className="rounded-lg border px-4 py-3 underline" href={`/${locale}/dashboard/grievances/${encodeURIComponent(caseItem.formalGrievanceId)}`}>{locale.startsWith('fr') ? 'Ouvrir le grief formel' : 'Open formal grievance'}</Link>}
                                 {/* Escalate to formal grievance — only for active grievance-type claims */}
                                 {caseItem.canTransition && caseItem.status !== "resolved" && caseItem.status !== "rejected" && (
                                   <button

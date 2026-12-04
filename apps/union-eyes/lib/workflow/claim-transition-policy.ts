@@ -58,6 +58,7 @@ export function validateClaimCaseTransition(
   target: ClaimTransitionTarget,
   notes?: string,
 ): TransitionResult {
+  if (claim.formalized) return { allowed:false,reason:'This case continues in a governed formal grievance. Primary changes require explicit reconciliation.' }
   const role = caseLifecycleActorRole(actorRole)
   if (!role) return { allowed: false, reason: 'Unknown case workflow role' }
   // claim_status has separate resolved/rejected outcomes even though both

@@ -1,0 +1,756 @@
+{
+  "contractVersion": "UE_PG16_CATALOG_READS/1",
+  "postgresMajor": 16,
+  "sourceFamily": "current-source-companion-registry-complete-function-execution-and-global-table-geometry",
+  "coreReadNames": [
+    "roles",
+    "membership",
+    "externalReadRole",
+    "externalPacketRole",
+    "externalPacketSchemas",
+    "externalPacketObjectPrivileges",
+    "externalPacketOwnedFunctions",
+    "schemaUsage",
+    "schemaCreate",
+    "relations",
+    "policies",
+    "publicGrants",
+    "sequences",
+    "definers",
+    "currentFunctions",
+    "dedicatedRoles",
+    "columnGrants",
+    "defaults",
+    "physicalTriggers"
+  ],
+  "enterpriseFamilyAnchors": [
+    "ue_integration_sources",
+    "ue_ingestion_person_crosswalk",
+    "ue_integration_inbound_deliveries",
+    "ue_governance_instrument_versions",
+    "ue_governance_trusteeships",
+    "grievance_procedure_bindings",
+    "member_history_events",
+    "rbac_audit_log",
+    "employers",
+    "signature_documents",
+    "document_intakes",
+    "notification_delivery_log",
+    "ue_member_lifecycle_events"
+  ],
+  "reads": [
+    {
+      "identity": "core:roles",
+      "sha256": "2cc2cc112fa85baba9ac273b896b1e1f892a9728740fe129539d5d83d2082d45"
+    },
+    {
+      "identity": "core:membership",
+      "sha256": "24f759a201ef0bfd7d476906e55cf5c867683cd6eab4ede5340c70ab81850e46"
+    },
+    {
+      "identity": "core:externalReadRole",
+      "sha256": "7df0153ce4c306ff66c534794ff9948c96ce423f75ee523b615b6db74428ad7c"
+    },
+    {
+      "identity": "core:externalPacketRole",
+      "sha256": "32e468283f1e7f81216ec743fb72124d05f5bbc579d01af3e2f43be23cff363e"
+    },
+    {
+      "identity": "core:externalPacketSchemas",
+      "sha256": "f5f97ba2b676612410a65b7a0d5c1e99045988a764c0e71139aeed7557ceb059"
+    },
+    {
+      "identity": "core:externalPacketObjectPrivileges",
+      "sha256": "97dd4b1eefee8c757acaab0097cc5dc45700d5429695bfe288a4fb1724d71a63"
+    },
+    {
+      "identity": "core:externalPacketOwnedFunctions",
+      "sha256": "ebb318977c47bbeaea5426ed3e2fa686b4cf3165f18a473fb5a994f778e2fd90"
+    },
+    {
+      "identity": "core:schemaUsage",
+      "sha256": "bc653037748472694dcdcd56bbab75acfa7a0b426ba1019f1297827fbd27d033"
+    },
+    {
+      "identity": "core:schemaCreate",
+      "sha256": "65209c857378b66c5a9535ab4057893d5bba38d0eab728b2af80ee73cb2ee78b"
+    },
+    {
+      "identity": "core:relations",
+      "sha256": "9e22628d73aaeda8b451a69dde5f0034a5414f80c04ec40e010d7146dd4cad6f"
+    },
+    {
+      "identity": "core:policies",
+      "sha256": "fdbc052d8782a8c7b0740e89fcfb3e2b5a8499586a4c563f71f51dffd7306d1d"
+    },
+    {
+      "identity": "core:publicGrants",
+      "sha256": "4216964881b06fc2ea786626724cc5ace65610caa6d65700be988b500ce92adb"
+    },
+    {
+      "identity": "core:sequences",
+      "sha256": "a9a31fb23ae5f9c56d170ed8c2d094e12a66cc1e79d5b761db281b75c891a59f"
+    },
+    {
+      "identity": "core:definers",
+      "sha256": "901846e7363b2e6fd1f7ba5dfb494f434f2fd68ecd04307c7a9cfdf0702cb4be"
+    },
+    {
+      "identity": "core:currentFunctions",
+      "sha256": "02339354fefcbf3dcc9058f788a70713152ec6bb346b15969dbe95f54d1fc7bf"
+    },
+    {
+      "identity": "core:dedicatedRoles",
+      "sha256": "a3146e1af79396ed22b5576538c8a993157b0350fecb3bac7f87cedd79f221c9"
+    },
+    {
+      "identity": "core:columnGrants",
+      "sha256": "e3657234baf566e450e5e695afa31f25ff9deb0c23f0d0cddd6879d35942b8d8"
+    },
+    {
+      "identity": "core:defaults",
+      "sha256": "4486df3db398c79180693ca27a0867810e091195c2857336c27e3cf98f63e15a"
+    },
+    {
+      "identity": "core:physicalTriggers",
+      "sha256": "18d9526dce07b656c4de941b607739a33a81fe71474efafdcb513f176760f7e4"
+    },
+    {
+      "identity": "canonical-auth:roles",
+      "sha256": "a8701c34f87052ea87c69c3ef5403ebfa78136aa44e242571a73f68e57b2aba8"
+    },
+    {
+      "identity": "canonical-auth:memberships",
+      "sha256": "34cff0efd3ce55c07e0fe41a5d89441418778e51ca2364158fd5776d331cb3b8"
+    },
+    {
+      "identity": "canonical-auth:columns",
+      "sha256": "5a0ab8d78b4f6adbab018e55f9157d23b2c5f36cbf6c08cb9ac408dee41e0abd"
+    },
+    {
+      "identity": "canonical-auth:tables",
+      "sha256": "f346fc43507278c39b3b3ffade31016d954e00c0f3c57b304c6f96c93f911e3b"
+    },
+    {
+      "identity": "canonical-auth:functions",
+      "sha256": "931b347f3ef861fde6e41be2e0640efe7d4c4c6aeb7525f8d37ecfa9f30b075c"
+    },
+    {
+      "identity": "installed-profile:proof",
+      "sha256": "3de6c77e114cdc12f12051cddb1d838009c3eeea11b18e96d6e383d8f87b2291"
+    },
+    {
+      "identity": "installed-profile:target",
+      "sha256": "18d0e3deaf705df2507b78d0eb80be3318b67884569eac8f52fabcf9b38fed91"
+    },
+    {
+      "identity": "business-session",
+      "sha256": "551cca4a98b6c714e1bc3202d9f5e702af93929bc0a934e8e78a2adb0cf32346"
+    },
+    {
+      "identity": "deadline-session-guard",
+      "sha256": "742c99c03ae86b39173d8dddce31fccc1861d8df943a3371fe9a017a971192bd"
+    },
+    {
+      "identity": "companion:tenant-exit-storage",
+      "sha256": "525b08d1cd83338e87144364c6ab71ec9ef75b251fc7fcb17fb48e3046f4e65b"
+    },
+    {
+      "identity": "companion:institution-exit-storage",
+      "sha256": "a0f9f3c3f4a57dfcb3564f931a06cfab335c42323eab4f529436790f5e8ee048"
+    },
+    {
+      "identity": "companion:member-access-projection",
+      "sha256": "238c1aef00a11b333f784441a33bb79e6d536c3bd9eb6f50b56f6cf702c79070"
+    },
+    {
+      "identity": "companion:case-assignee",
+      "sha256": "fc5124e97884e7eb8051a0c2638a5f5dd99692daa5472dd02719081876f4f91f"
+    },
+    {
+      "identity": "companion:conversation-assignee",
+      "sha256": "9b63c604af3e97cd74d72709aae3a7d40d4df78a75a5a9b39d4ee80a90327c3f"
+    },
+    {
+      "identity": "companion:queued-case-mail",
+      "sha256": "9de51c3f3375c3f218dadfa907a37056d67759a79b7dff9a989a2fadc08ed15a"
+    },
+    {
+      "identity": "companion:formal-person-identity",
+      "sha256": "b6fa15dd1604ce146263e6f9cb8384b639e4a04f827f8f754bd6e4fcbee314c1"
+    },
+    {
+      "identity": "companion:case-decision-json",
+      "sha256": "86baefdd6148599a5e92b964575678c0049edab9a74802d0071bb595ef18a3f8"
+    },
+    {
+      "identity": "companion:case-domain",
+      "sha256": "d97af0f3e3b787489bf173db3c7c0402bd90d25ad2dcc0372a2c00ffc844798e"
+    },
+    {
+      "identity": "companion:case-person-review",
+      "sha256": "0f25f115baa7badc971cfa4eafe6640a0113d749e1530ed38fce3d06753b2307"
+    },
+    {
+      "identity": "companion:deadline-reminder",
+      "sha256": "fdfb30ee4de376deca0319b5d89ceb3d2215d252f9b7ac67066d11e79fc290fc"
+    },
+    {
+      "identity": "companion:notification-provider",
+      "sha256": "c56e4241a52d95671bcd14a098e3d64c7c92a183ac81b64b58f615a0b64cd5e6"
+    },
+    {
+      "identity": "companion:survey-anonymity",
+      "sha256": "be70c044a8cc609cf1c158e8c822d519ce85080b7c8a23f7d23a5de8a8685f7f"
+    },
+    {
+      "identity": "companion:operational-support",
+      "sha256": "84a48dacbf7d9592e6b7aeb8ed0c399fb5043ce48058f95461f0a03e32793c7e"
+    },
+    {
+      "identity": "companion:packet-receipt",
+      "sha256": "8eb6d08250e26f39fd860bb5f4dfabb7585ac4ab4151af886bd03697df1790c9"
+    },
+    {
+      "identity": "companion:health-safety-workflows",
+      "sha256": "2822b9f03323dc048076f3564194060c1a4ada0a41d926e833d872fb4119f984"
+    },
+    {
+      "identity": "companion:external-packet",
+      "sha256": "6e5719e693c184f8a9f0acf20aabbb1365410110a9aed1ea618c3a883c0ac1c2"
+    },
+    {
+      "identity": "companion:catalog-installed-profile",
+      "sha256": "b8b1cbab484e2ae9e11da29085794f706aa8d7af2ff2b161a4bd1b128ddaf55e"
+    },
+    {
+      "identity": "companion:canonical-audit-hash-head",
+      "sha256": "fba24d0a8446329c9b379246da9354bff5a5ccf4686ac0e5b3c8efb295f146ef"
+    },
+    {
+      "identity": "messaging:tables",
+      "sha256": "cf64c91a1fbd5f0318985fbe00d7842692e8ee6825e58057e7352804b6e89888"
+    },
+    {
+      "identity": "messaging:functions",
+      "sha256": "60cfe31658d412596c8ce148222bec172f2bdf8f00eb912f44be9fb1ee7c77f8"
+    },
+    {
+      "identity": "messaging:triggers",
+      "sha256": "b7be773e93fdadec09eb1caa831f610e3e343302b4a2ea64fee8c3692eeb4bce"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-physical-guards.ts:ue_authority_counsel_engagements,ue_authority_counsel_nonces,ue_authority_financial_steps,ue_authority_requests,ue_authority_workaid_consent_grants,ue_authority_workaid_consent_text_proposals,ue_authority_workaid_consent_texts,ue_authority_workaid_counsel_access,ue_authority_workaid_document_auths,ue_authority_workaid_matters,ue_authority_workaid_shares,ue_authority_acceptances,ue_authority_approval_decisions,ue_authority_approval_requests,ue_authority_delegations,ue_authority_disclosure_consents,ue_authority_events,ue_authority_issuance_rules,ue_authority_mandates,ue_authority_recusals,ue_authority_resource_relationships,ue_authority_reviews:tables",
+      "sha256": "c423192a006345cd45e51c52b658ffa11b76e598296c27f03cc80e94a062ee6f"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-physical-guards.ts:ue_authority_counsel_engagements,ue_authority_counsel_nonces,ue_authority_financial_steps,ue_authority_requests,ue_authority_workaid_consent_grants,ue_authority_workaid_consent_text_proposals,ue_authority_workaid_consent_texts,ue_authority_workaid_counsel_access,ue_authority_workaid_document_auths,ue_authority_workaid_matters,ue_authority_workaid_shares,ue_authority_acceptances,ue_authority_approval_decisions,ue_authority_approval_requests,ue_authority_delegations,ue_authority_disclosure_consents,ue_authority_events,ue_authority_issuance_rules,ue_authority_mandates,ue_authority_recusals,ue_authority_resource_relationships,ue_authority_reviews:functions",
+      "sha256": "54b90766159ca501cccbee6229735c3f707ceaef18814937bd9df02df60f6d1d"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-physical-guards.ts:ue_authority_counsel_engagements,ue_authority_counsel_nonces,ue_authority_financial_steps,ue_authority_requests,ue_authority_workaid_consent_grants,ue_authority_workaid_consent_text_proposals,ue_authority_workaid_consent_texts,ue_authority_workaid_counsel_access,ue_authority_workaid_document_auths,ue_authority_workaid_matters,ue_authority_workaid_shares,ue_authority_acceptances,ue_authority_approval_decisions,ue_authority_approval_requests,ue_authority_delegations,ue_authority_disclosure_consents,ue_authority_events,ue_authority_issuance_rules,ue_authority_mandates,ue_authority_recusals,ue_authority_resource_relationships,ue_authority_reviews:constraints",
+      "sha256": "54ccd85c081fefa63df8f89f2e0f72dff94d31fdb3b559be983751a1fcd70756"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-physical-guards.ts:ue_authority_counsel_engagements,ue_authority_counsel_nonces,ue_authority_financial_steps,ue_authority_requests,ue_authority_workaid_consent_grants,ue_authority_workaid_consent_text_proposals,ue_authority_workaid_consent_texts,ue_authority_workaid_counsel_access,ue_authority_workaid_document_auths,ue_authority_workaid_matters,ue_authority_workaid_shares,ue_authority_acceptances,ue_authority_approval_decisions,ue_authority_approval_requests,ue_authority_delegations,ue_authority_disclosure_consents,ue_authority_events,ue_authority_issuance_rules,ue_authority_mandates,ue_authority_recusals,ue_authority_resource_relationships,ue_authority_reviews:triggers",
+      "sha256": "820b4c698563e18f7979555f27d9b9edef85d31bd77f57f56943d14a10eab031"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-scope-physical-guards.ts:claims,grievances,bargaining_units,case_territories,case_authority_scopes,case_scope_proposals,case_respondents,ue_authority_issuance_rules,ue_authority_approval_requests:tables",
+      "sha256": "f7639c66712e037e16e4eeb534d73793373c72275f15d951bbb48e8c4906c55b"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-scope-physical-guards.ts:claims,grievances,bargaining_units,case_territories,case_authority_scopes,case_scope_proposals,case_respondents,ue_authority_issuance_rules,ue_authority_approval_requests:functions",
+      "sha256": "d6eabb89d804ee422e63925f662850bfeaf346182a12ac413ebb6fec1bb99c9e"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-scope-physical-guards.ts:claims,grievances,bargaining_units,case_territories,case_authority_scopes,case_scope_proposals,case_respondents,ue_authority_issuance_rules,ue_authority_approval_requests:constraints",
+      "sha256": "34489bbc267d71b03a36b1748f93ce194c37850ab7c0bb5533364d2fb9cadd15"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-scope-physical-guards.ts:claims,grievances,bargaining_units,case_territories,case_authority_scopes,case_scope_proposals,case_respondents,ue_authority_issuance_rules,ue_authority_approval_requests:triggers",
+      "sha256": "1d83ae3f288fc6e730300ac589f110219c0ee7b1baed770b2879e473520bfc1c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-issuer-guards.ts:ue_authority_mandates,ue_authority_delegations,ue_authority_resource_relationships:tables",
+      "sha256": "d57074165d0dc5edc644f9a9e25c5d6f792b9cafef8106ca430247003c512993"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-issuer-guards.ts:ue_authority_mandates,ue_authority_delegations,ue_authority_resource_relationships:functions",
+      "sha256": "514830ecccd5e664abcff85c1d3206d81911d0e6914f0cc78d7d7ab51c1b51cf"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-issuer-guards.ts:ue_authority_mandates,ue_authority_delegations,ue_authority_resource_relationships:constraints",
+      "sha256": "cab5bdef27d1f5ca05cddaeca3da77eaaa7203c212b08dea8219f19226c139ab"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/authority-issuer-guards.ts:ue_authority_mandates,ue_authority_delegations,ue_authority_resource_relationships:triggers",
+      "sha256": "1d69cc8e2fa18e7a2d9d5f8ffbed61e21599d59504e042c4b091221f8e121602"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-primary-domain-guards.ts:claims,grievances,claim_updates,claim_status_transitions,grievance_events,audit_logs:tables",
+      "sha256": "bbcad32d5aeefa071d1d7e4b68d9e00aeeb3060dad42f78faac489ca02c07b5d"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-primary-domain-guards.ts:claims,grievances,claim_updates,claim_status_transitions,grievance_events,audit_logs:functions",
+      "sha256": "abc37dc4146528fb7967434a48205151f141b1f5adc8ed77836af84641b7ccd5"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-primary-domain-guards.ts:claims,grievances,claim_updates,claim_status_transitions,grievance_events,audit_logs:constraints",
+      "sha256": "64aa91221bada8c195a73591c92e7551608018721032cd4bd0a1b8e19026c9f5"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-primary-domain-guards.ts:claims,grievances,claim_updates,claim_status_transitions,grievance_events,audit_logs:triggers",
+      "sha256": "33a11e9f0b9e618453e00a00819f246fcc93008f7cf49143b65c59ad656d5d64"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/reward-nomination-guards.ts:recognition_awards:tables",
+      "sha256": "fc7716c78ead8497d6ea46676ddedb5e4257d4e3ea7011895be0639f71bf2f64"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/reward-nomination-guards.ts:recognition_awards:functions",
+      "sha256": "18924ff53235116b59649096aaa7bd8aa5abaa6c5d126acdc4f2d71f080cff7b"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/reward-nomination-guards.ts:recognition_awards:constraints",
+      "sha256": "fc900489511319e7e926b885437e1fde2be180404a5088df9f8f5607b0bbd9fe"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/reward-nomination-guards.ts:recognition_awards:triggers",
+      "sha256": "e3a3795899b47a86e5cfdbf8fdef3f7c78112628be75e524eeb93e4b51788275"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/audit-author-guards.ts:audit_logs:tables",
+      "sha256": "76ddab142ee1f39e4e051aafe3a6f22ba2a634bac54588a89cb663470d7cba3c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/audit-author-guards.ts:audit_logs:functions",
+      "sha256": "119e1988cfdcafdb414fda758deb200a3a7e892f5f1118ffda1dff5de65f868d"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/audit-author-guards.ts:audit_logs:constraints",
+      "sha256": "42ab4ea07a485913c4bd3ab0ef23d62daae5e914fedb9f6df4403251cfe67d77"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/audit-author-guards.ts:audit_logs:triggers",
+      "sha256": "57a0fc6577df65e9ebbb5998bdd80daf511555e4fb6d059171a9aab35c68d552"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/operational-controls-authority.ts:ue_operational_incidents:tables",
+      "sha256": "3c929020f881926db1b4c61a6dc34d3ec6694aac06780f977fedb7de4e520b15"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/operational-controls-authority.ts:ue_operational_incidents:functions",
+      "sha256": "7428d27ae4fc4a01f6881f32715b1aa09637a5cccd2108a2fb5ea4f9615c9d58"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/operational-controls-authority.ts:ue_operational_incidents:constraints",
+      "sha256": "c0cc4017d54bb321328201b34c7edbe0cfbd9978763dc3e6dfdbeb0cc890c778"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/operational-controls-authority.ts:ue_operational_incidents:triggers",
+      "sha256": "5aacbd7ddeef10717a2ef5991d3c5f7e0b05cbcefccf5383ee5e2045801066ef"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/support-grant-fresh-source.ts:ue_support_access_grants,audit_logs:tables",
+      "sha256": "01fe043d9784a21812a64cfabd5640ecc8828feaeb41d7084be9c79ca007db81"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/support-grant-fresh-source.ts:ue_support_access_grants,audit_logs:functions",
+      "sha256": "cdf2a895f05805bee9cf06b4d08112f5daac8ec24b235290e15dc1a2281127f6"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/support-grant-fresh-source.ts:ue_support_access_grants,audit_logs:constraints",
+      "sha256": "e7df285c5b81f6ad3bbe6517e0d7c4eb063b9fda7e42744aaeb277c2313c85d8"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/support-grant-fresh-source.ts:ue_support_access_grants,audit_logs:triggers",
+      "sha256": "5b222c259b71267c61164cb1588ef9b519c7f9308717cb0b9557c794af268b22"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/packet-lifecycle-guards.ts:grievance_representation_records:tables",
+      "sha256": "4cba6403165b78e7e5b73fbff1c8df73d6d47e895938659237ec49fe05cb895b"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/packet-lifecycle-guards.ts:grievance_representation_records:functions",
+      "sha256": "755e140d688dc00c0138979dc41ae7a75f949cb9e207d3652c259f2dc6ed580c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/packet-lifecycle-guards.ts:grievance_representation_records:constraints",
+      "sha256": "244058b76f06928cecf0cbdd056545f661dad470fa070d1d9eadf155b9204f6f"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/packet-lifecycle-guards.ts:grievance_representation_records:triggers",
+      "sha256": "a3cb61ab0be0c8a1b0f2156a7e447b150bdef1651a6f6ce2d8daa7b3e453e989"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:tables",
+      "sha256": "11594a1e40faeceae2a04a3420a68fb3fe6abd86b35c2cec69a0e902fa352fd7"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:functions",
+      "sha256": "ee484d9877fe4c5a8db9a598f6e11248290097b6ffbc2d1b5e1b2a2f098b8932"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:constraints",
+      "sha256": "835398e70c1a7a5c2229a1ad6aeea35da05b1248be6b716a0ded61b3f4a1f60a"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-decision-guards.ts:grievance_representation_records,arbitrations,grievances:triggers",
+      "sha256": "85cb58b22cd84f23f62b90972c4001710137d8fb7a4ddc256b842bfc46d6fa02"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/formal-person-identity-guards.ts:organization_members:tables",
+      "sha256": "4fdda9f376086c5025e450e08fcb3b278bd09ed769ca7e50ec256829135f24db"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/formal-person-identity-guards.ts:organization_members:functions",
+      "sha256": "cc1d63419bcf9b22cbf81e9bd4b33c97805dd65cb49e4caf01fad56c6860e65c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/formal-person-identity-guards.ts:organization_members:constraints",
+      "sha256": "bf3dfc15999564e71291d88b4f98344b2a2b685e5fc241fa46d693b4c2d028d0"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/formal-person-identity-guards.ts:organization_members:triggers",
+      "sha256": "84329a0bee7f07f13da92877e077b81526312e15a03cbfdb3d5738cf3b8a9e1a"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-person-review-guards.ts:ue_authority_requests:tables",
+      "sha256": "f8b8e905c9ec03f42697246545c08d20f638529b7be9f40035846eebbec7d7ee"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-person-review-guards.ts:ue_authority_requests:functions",
+      "sha256": "8d3f7123e29590132d8f30c9ed0d3526156e48dca0e9154e8820ac0f41764762"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-person-review-guards.ts:ue_authority_requests:constraints",
+      "sha256": "94fb712ee2628a3b50d84861ae70f14f8629a9988ca89d0052dcb5ea563e4941"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/case-person-review-guards.ts:ue_authority_requests:triggers",
+      "sha256": "ba0e42ff30b1c1f47cfbf3053a2a251f773ec7e80c4bc76778998d9ff1e41b8e"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:ue_institution_exit_requests,ue_institution_exit_receipts:tables",
+      "sha256": "26b3e7a55ee814214b84e5ff574113651ec695b24677265007f37288c3d8bfac"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:ue_institution_exit_requests,ue_institution_exit_receipts:functions",
+      "sha256": "d5a6adca846698ae497b6f22d4a1bf9caaaf07a1727cb23b0d2a4baabab410c5"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:ue_institution_exit_requests,ue_institution_exit_receipts:constraints",
+      "sha256": "e2bd9474c1018f97068f0cc49703e8a47fb8cc63158b30d20d26323675444c9d"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:ue_institution_exit_requests,ue_institution_exit_receipts:triggers",
+      "sha256": "7ca58b736265c44908850ce49a58660ff3e1dcdad6b21bc0487c161299aa5bc4"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:audit_logs:tables",
+      "sha256": "76ddab142ee1f39e4e051aafe3a6f22ba2a634bac54588a89cb663470d7cba3c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:audit_logs:functions",
+      "sha256": "fdb131120f0ed30ca60429ef6224bc914dbfda57b4ceb75fca2b44479a9d2a6a"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:audit_logs:constraints",
+      "sha256": "42ab4ea07a485913c4bd3ab0ef23d62daae5e914fedb9f6df4403251cfe67d77"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/institution-exit-guards.ts:audit_logs:triggers",
+      "sha256": "57a0fc6577df65e9ebbb5998bdd80daf511555e4fb6d059171a9aab35c68d552"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:ue_tenant_exit_requests,ue_tenant_exit_artifacts:tables",
+      "sha256": "eb8b52c7dea1133a1b6fd46611db270fb9b938b800a6cb2721cde31ada2a187e"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:ue_tenant_exit_requests,ue_tenant_exit_artifacts:functions",
+      "sha256": "ad4ef3cef19e1ade78b6778199bb46833a1d4295f2799430ac098afd2467c71e"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:ue_tenant_exit_requests,ue_tenant_exit_artifacts:constraints",
+      "sha256": "cf2666b02819c1315dd28554e48d1ce0814be1d352cfbd37414ed6e51c055406"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:ue_tenant_exit_requests,ue_tenant_exit_artifacts:triggers",
+      "sha256": "651d57a4c19f683ab295cbc043a2bf8bc541683a6c8da21bc05847b12c17e406"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:audit_logs:tables",
+      "sha256": "76ddab142ee1f39e4e051aafe3a6f22ba2a634bac54588a89cb663470d7cba3c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:audit_logs:functions",
+      "sha256": "9b493858a55af1dc6f9084e750778d9fe6cdb72fa62f429d525387a962295398"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:audit_logs:constraints",
+      "sha256": "42ab4ea07a485913c4bd3ab0ef23d62daae5e914fedb9f6df4403251cfe67d77"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/tenant-exit-guards.ts:audit_logs:triggers",
+      "sha256": "57a0fc6577df65e9ebbb5998bdd80daf511555e4fb6d059171a9aab35c68d552"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:rbac_audit_log:tables",
+      "sha256": "cbfee242490caf3f7568af373aee725989788282f88ee6339af879d02242f0cc"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:rbac_audit_log:functions",
+      "sha256": "b3de20fa31bdead61cabfc01bfde0bcb9c13f4d22bd0bc840727624d17ced66d"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:rbac_audit_log:constraints",
+      "sha256": "f5b0e32c13fe09f62d9e6fb7653687277abfecf81b7bd8b9592f535f0778ccf3"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:rbac_audit_log:triggers",
+      "sha256": "4bbb6918abce7e1453502a5569811e7516f4f870776740f1dd1915cebf146c83"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:grievances,employers,organization_members:tables",
+      "sha256": "4761905cbec44c7a444f45dd76ff70ea13680f8660c483bb932f32ff7895b545"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:grievances,employers,organization_members:functions",
+      "sha256": "b4d85178478cac0ae50d73acc0707115d8a1afca0596a64d5a7cbc3ac747a703"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:grievances,employers,organization_members:constraints",
+      "sha256": "9c19d85b341bd667c05aee729a91e286aa7d186b6496fed52d32e6cf1f32d758"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:grievances,employers,organization_members:triggers",
+      "sha256": "dcacba7620f231262afcbd26c7960fc38c7424cedef9637a621966395812db95"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:signature_documents:tables",
+      "sha256": "bbcbc1705b14d99ed3567d7c2f2a0164e347e6d95b928380aaa51b880a14ce77"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:signature_documents:functions",
+      "sha256": "c416305b6b1ca50ddd88dc7d80f5fe1c6215fe7b5f763eda975b60d5406e45f2"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:signature_documents:constraints",
+      "sha256": "ee692cbcc40a68e397554055a13e3bfea9fbe0886f2c47e9f6d0e2a79d91db6f"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/retained-evidence-guards.ts:signature_documents:triggers",
+      "sha256": "c796b0120150308d643fab62c4e5185c1b7c9899e00443218f3e1799e7f9e820"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/member-lifecycle-guards.ts:ue_member_lifecycle_events,ue_member_transfer_events,ue_member_identity_review_events:tables",
+      "sha256": "1fa0bbf3173a866c22261958dee16c4d00cd20b0ccc159ce19be555acf9c46f1"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/member-lifecycle-guards.ts:ue_member_lifecycle_events,ue_member_transfer_events,ue_member_identity_review_events:functions",
+      "sha256": "073517cd0fad15ce2373fd8f32a0bf0de0de46bcaa811c8fe290a12435f7efeb"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/member-lifecycle-guards.ts:ue_member_lifecycle_events,ue_member_transfer_events,ue_member_identity_review_events:constraints",
+      "sha256": "6b81180910cdafb6bc3bd03967572a85db54082c4acc9ab4df737400f9f61b77"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/member-lifecycle-guards.ts:ue_member_lifecycle_events,ue_member_transfer_events,ue_member_identity_review_events:triggers",
+      "sha256": "00ef5a2a3988065c545d336754f2af2d0c830a0791d6beb8caf3c47ac5e27f9e"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/document-admission-guards.ts:document_intakes,document_links,document_transcript_publications,document_transcript_revisions,document_versions,documents:tables",
+      "sha256": "1b8fe74995b565f1ec35cbd9d7692a3f4ea8f070c7b9e8e44f6f505f9c851165"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/document-admission-guards.ts:document_intakes,document_links,document_transcript_publications,document_transcript_revisions,document_versions,documents:functions",
+      "sha256": "5860c5feb3ff4127dbe0aba779da02e4b07ac2b9a9783caf00db2df32cbb16de"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/document-admission-guards.ts:document_intakes,document_links,document_transcript_publications,document_transcript_revisions,document_versions,documents:constraints",
+      "sha256": "0eec32249e0f0e16746707c4026c26cf2372d5e0e2bbd7ee487d94cd3615e02c"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/document-admission-guards.ts:document_intakes,document_links,document_transcript_publications,document_transcript_revisions,document_versions,documents:triggers",
+      "sha256": "0f547fd5ced8832a0986c1bb1f108875b5db94b2c881d5f38b497195f1edf7c2"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/notification-provider-legacy-guard.ts:notification_delivery_log:tables",
+      "sha256": "5994cd58d8f4b8844a47833b9923b6c73a4460ade60a166564f5f882c2dfd26b"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/notification-provider-legacy-guard.ts:notification_delivery_log:functions",
+      "sha256": "627e453cc253ed3895d50aae2b30090e6f6cbdd5257ea7f53a4d079447cae1e3"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/notification-provider-legacy-guard.ts:notification_delivery_log:constraints",
+      "sha256": "2fbc0fc06b776b148c03fe222b7acc1fb4581b77616b5787f05dabda4f37f7b9"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/notification-provider-legacy-guard.ts:notification_delivery_log:triggers",
+      "sha256": "c3eaf16efd71ff8a123e9a3609371c5a4c3e900e1b293a002c23f0a3ed767165"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_identity_links,ue_integration_inbound_receipts,ue_integration_mapping_versions,ue_integration_outbox,ue_integration_sources:tables",
+      "sha256": "f7d55f823122d037442941aa52ffdc4458153bf29b9ff9397f4c4decda27c56e"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_identity_links,ue_integration_inbound_receipts,ue_integration_mapping_versions,ue_integration_outbox,ue_integration_sources:functions",
+      "sha256": "4f60fdfd3b80283f80f377ad1d75f50bbe61dc73413296e13d42a95a2cc7f3fd"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_identity_links,ue_integration_inbound_receipts,ue_integration_mapping_versions,ue_integration_outbox,ue_integration_sources:constraints",
+      "sha256": "a3d882d11928f7cd4dda66af5f383542f4294a1a2a58edcdd5f9bd8e3d92e0c9"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_identity_links,ue_integration_inbound_receipts,ue_integration_mapping_versions,ue_integration_outbox,ue_integration_sources:triggers",
+      "sha256": "8209c430207addac2495329ff445d31d5dc675c9574fbcbed1ff4cbdab7e2b38"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_imported_document_evidence,ue_ingestion_batch_manifests,ue_ingestion_person_crosswalk,ue_ingestion_person_resolutions,ue_ingestion_quarantined_records,ue_ingestion_record_provenance,ue_ingestion_source_manifests:tables",
+      "sha256": "053ebd3564db4725a1301b68b0178765535ba27a6f10969d3969e9d504d2d5d6"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_imported_document_evidence,ue_ingestion_batch_manifests,ue_ingestion_person_crosswalk,ue_ingestion_person_resolutions,ue_ingestion_quarantined_records,ue_ingestion_record_provenance,ue_ingestion_source_manifests:functions",
+      "sha256": "3f542dd9cabd7be41d24f5444622b49c0f9c55a594f48701a69bcfc9a55e5735"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_imported_document_evidence,ue_ingestion_batch_manifests,ue_ingestion_person_crosswalk,ue_ingestion_person_resolutions,ue_ingestion_quarantined_records,ue_ingestion_record_provenance,ue_ingestion_source_manifests:constraints",
+      "sha256": "4560ac871a29961fd55431180c0793b17c90e297949de3eb3a5562a3609f603a"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_imported_document_evidence,ue_ingestion_batch_manifests,ue_ingestion_person_crosswalk,ue_ingestion_person_resolutions,ue_ingestion_quarantined_records,ue_ingestion_record_provenance,ue_ingestion_source_manifests:triggers",
+      "sha256": "65c545f8bd16c39aace6f7c96428b3731a35ced92a2fa329cf2c8da381258722"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_inbound_deliveries,ue_integration_mapping_adoptions,ue_integration_quarantine_resolutions,ue_integration_source_credentials:tables",
+      "sha256": "b04018b7a88d4403bc9f7e4cffff1deb83af95324671723fee7f9819962c0619"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_inbound_deliveries,ue_integration_mapping_adoptions,ue_integration_quarantine_resolutions,ue_integration_source_credentials:functions",
+      "sha256": "0a5dc738c8c41883c3fe20227f33ed38ef7bb6123650e12f87d38498ddcab680"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_inbound_deliveries,ue_integration_mapping_adoptions,ue_integration_quarantine_resolutions,ue_integration_source_credentials:constraints",
+      "sha256": "6c5075b8158e86b8b9f404447c8e527e59310b009a969e50482d31089d0d5f47"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_integration_inbound_deliveries,ue_integration_mapping_adoptions,ue_integration_quarantine_resolutions,ue_integration_source_credentials:triggers",
+      "sha256": "056d43d688a7e4676e1e8dde78cbc915ddde3e6cbf40ccd9d9644706e4fb40e5"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_instrument_versions:tables",
+      "sha256": "daa6dfb2f6ef318ff0a04b3f2ae85d54bdd6ca3257eac20d9ce7a54f494ba80f"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_instrument_versions:functions",
+      "sha256": "f31cb07a10ac39d282ea97fe1ccf502e400ff5273fe6e1ca44e5ca9d41c315e9"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_instrument_versions:constraints",
+      "sha256": "c803ce694edc5773939145e33a6c764502270e8c42d330fbe1f6b884002f4277"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_instrument_versions:triggers",
+      "sha256": "7ae740ee76fb73a3c949616323e615a528be0de81c256731d04d01ff91207722"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_trusteeships:tables",
+      "sha256": "e73fc3be4a45b8ba973e00908027a66381ab0d525e30b1e6b550b6ce948debef"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_trusteeships:functions",
+      "sha256": "4e593540a0e33cd43653091ca2744ddd59dda922d1ee0b1c05e6b83fcad0afdd"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_trusteeships:constraints",
+      "sha256": "4ff5a2ba14f274a9563ed956e40bfe3614196fcc5f8eabfb101cb33927c43bb9"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:ue_governance_trusteeships:triggers",
+      "sha256": "cf8e4ffe0c2977c2933669d091b3d33d970d8cfa325229162bacb81a372c0b99"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:claim_deadlines,deadline_reassignment_convergence,deadline_reminders,grievance_deadlines,grievance_group_participants,grievance_handoff_packets,grievance_procedural_exceptions,grievance_procedural_facts,grievance_procedure_bindings,grievance_representation_records,procedural_holiday_calendars,procedural_rule_lifecycle_events,procedural_rule_sets,procedural_rule_sources:tables",
+      "sha256": "9958a1c8b6fc1d82bdeed2633f815e27e2dff8a8142ed46a27973b13728dab49"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:claim_deadlines,deadline_reassignment_convergence,deadline_reminders,grievance_deadlines,grievance_group_participants,grievance_handoff_packets,grievance_procedural_exceptions,grievance_procedural_facts,grievance_procedure_bindings,grievance_representation_records,procedural_holiday_calendars,procedural_rule_lifecycle_events,procedural_rule_sets,procedural_rule_sources:functions",
+      "sha256": "73caaea80876f91ce7244239bd2772016c3a07bd458c9a69ef2548eded2e64a4"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:claim_deadlines,deadline_reassignment_convergence,deadline_reminders,grievance_deadlines,grievance_group_participants,grievance_handoff_packets,grievance_procedural_exceptions,grievance_procedural_facts,grievance_procedure_bindings,grievance_representation_records,procedural_holiday_calendars,procedural_rule_lifecycle_events,procedural_rule_sets,procedural_rule_sources:constraints",
+      "sha256": "acb6d145419bb793082017973dee07e0f325e3fa8c80c740559ff9c267a61a84"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:claim_deadlines,deadline_reassignment_convergence,deadline_reminders,grievance_deadlines,grievance_group_participants,grievance_handoff_packets,grievance_procedural_exceptions,grievance_procedural_facts,grievance_procedure_bindings,grievance_representation_records,procedural_holiday_calendars,procedural_rule_lifecycle_events,procedural_rule_sets,procedural_rule_sources:triggers",
+      "sha256": "702e053c1389b77dc9f88aa96a547f2b0c5f8dd1707daf5e984ff9f0844c3729"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:member_history_events:tables",
+      "sha256": "98a27b950c04dd4d499760f62d69c4ff085230edcc8b8b1b27916d4e367d15c6"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:member_history_events:functions",
+      "sha256": "184cea32cc0cb406805f82a1ef78934d5142bbfe9c99a2f17548f9e1db536736"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:member_history_events:constraints",
+      "sha256": "1828921ca6022fafddfc9d6db0e476c57c7f14052510c7e768d210053e5ceaea"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/enterprise-workflow-guards.ts:member_history_events:triggers",
+      "sha256": "0fff53df61af6382263ae5df1b1c63b60905df1ffe780d55a89aa003c1c4a1aa"
+    },
+    {
+      "identity": "external-read:role",
+      "sha256": "3941dc802b5f9e88cd102557f518b4c99750e05a2224ab4fd304d040aaea7812"
+    },
+    {
+      "identity": "external-read:prerequisites",
+      "sha256": "3af3dfc5316be1e13bbd411f8d74d99bcec92ce095b0d5398a666a3123eb8f1d"
+    },
+    {
+      "identity": "external-read:functions",
+      "sha256": "2d2533226e8962cb91decaae9fb3624632eb9095fd8522dc04dc56f03098037e"
+    },
+    {
+      "identity": "external-read:tables",
+      "sha256": "9f1dce0fd1307989e5ed93c0ae1dc197bb1c16069d667ee987ea8b9c988e4acb"
+    },
+    {
+      "identity": "external-read:columns",
+      "sha256": "fd8bec4aa9a952bb80b5c0e29abdd219295d100cb127c9dd21d59396e3b70c45"
+    },
+    {
+      "identity": "external-read:policies",
+      "sha256": "0cbc9f2a4a2e6b90aac0a4a3b12eeef4b208ed7c8fa2bef1862f242b8fe066bb"
+    },
+    {
+      "identity": "external-read:triggers",
+      "sha256": "4db49d3d64f5f266e80b7fcf836da65ef57622e6890223cc1676d573267b2b88"
+    },
+    {
+      "identity": "contained-parent",
+      "sha256": "9de123b6b66f02025de1f234c60b826d766b3e625f803eb0a52e5e636e50c91c"
+    },
+    {
+      "identity": "complete-companion-source-geometry",
+      "sha256": "34cf29dfe71dd7bd69edef0e82d05d0393d533ffd8cf2c3fabef4681ae3d0e3c"
+    }
+  ],
+  "previousContractSha256": "82cf90f54d90e9d7a67b2b4478bcf58f3e39732e6a455ea6baf6915607953cdf",
+  "reviewedDelta": {
+    "priorReads": 175,
+    "currentReads": 175,
+    "addedReadIdentities": [],
+    "replacedReadIdentities": [
+      "companion:survey-anonymity"
+    ],
+    "removedReadIdentities": [],
+    "orderedMultiplicitiesPreserved": true,
+    "sourceOnly": true,
+    "targetObservations": 0
+  }
+}

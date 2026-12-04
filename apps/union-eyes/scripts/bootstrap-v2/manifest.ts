@@ -1,3 +1,4 @@
+import { groupedForeignKeys, foreignKeyTupleKey } from './foreign-key-groups'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -449,9 +450,17 @@ export async function verifyDeclaredSource(client: pg.Client, plan: V2Plan) {
     column: string
     target: string
     targetColumn: string
+    constraint: string
+    columns: string[]
+    targetColumns: string[]
+    validated: boolean
   }>(`
     SELECT CASE WHEN c.relnamespace='public'::regnamespace THEN c.relname ELSE c.relnamespace::regnamespace::text||'.'||c.relname END AS table,
-      a.attname AS column,
+      a.attname AS column,k.conname AS "constraint",k.convalidated AS validated,
+      ARRAY(SELECT ca.attname::text FROM unnest(k.conkey) WITH ORDINALITY ck(attnum,position)
+        JOIN pg_attribute ca ON ca.attrelid=c.oid AND ca.attnum=ck.attnum ORDER BY ck.position) AS columns,
+      ARRAY(SELECT pa.attname::text FROM unnest(k.confkey) WITH ORDINALITY pk(attnum,position)
+        JOIN pg_attribute pa ON pa.attrelid=r.oid AND pa.attnum=pk.attnum ORDER BY pk.position) AS "targetColumns",
       CASE WHEN r.relnamespace='public'::regnamespace THEN r.relname ELSE r.relnamespace::regnamespace::text||'.'||r.relname END AS target,b.attname AS "targetColumn"
     FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid JOIN pg_class r ON r.oid=k.confrelid
     CROSS JOIN LATERAL unnest(k.conkey,k.confkey) key(column_id,target_id)
@@ -510,18 +519,18 @@ export async function verifyDeclaredSource(client: pg.Client, plan: V2Plan) {
         mismatches.push(`DECLARED_COLUMN_MISMATCH:${table.name}.${column.name}`)
     }
 
-    for (const key of table.foreignKeys) {
+    for (const key of groupedForeignKeys(table.foreignKeys)) {
       checkedConstraints++
       if (
         !foreignKeys.rows.some(
           (row) =>
             row.table === table.name &&
-            row.column === key.column &&
-            row.target === key.table &&
-            row.targetColumn === key.referencedColumn,
+            row.target === key.table && row.validated === true && Array.isArray(row.columns) && Array.isArray(row.targetColumns) &&
+            foreignKeyTupleKey(row.columns, row.targetColumns) ===
+              foreignKeyTupleKey(key.constraintColumns.map(column => column.column), key.constraintColumns.map(column => column.referencedColumn)),
         )
       )
-        mismatches.push(`DECLARED_FOREIGN_KEY_MISMATCH:${table.name}.${key.column}`)
+        mismatches.push(`DECLARED_FOREIGN_KEY_MISMATCH:${table.name}.${key.constraintColumns.map(column => column.column).join(",")}`)
     }
   }
   for (const model of plan.currentModels.models) {
@@ -607,6 +616,8 @@ export async function verifyDeclaredSource(client: pg.Client, plan: V2Plan) {
 
 export function normalizeDeclaredType(type: string) {
   return canonicalType(type)
+    // SQL permits whitespace before a timestamp precision token; typmods remain exact.
+    .replace(/^(timestamp|timestamptz)\s+\((\d+)\)/, '$1($2)')
     .replace(/^timestamp(\(\d+\))?(\[\])?$/, 'timestamp$1 without time zone$2')
     .replace(/^timestamptz(\(\d+\))?(\[\])?$/, 'timestamp$1 with time zone$2')
     .replace(/^time(\(\d+\))?(\[\])?$/, 'time$1 without time zone$2')

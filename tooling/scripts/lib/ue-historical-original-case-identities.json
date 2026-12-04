@@ -1,0 +1,480 @@
+{
+  "classification": "IMMUTABLE_ORIGINAL_FIFTY_FOUR_NATIVE_PROTOCOL_CASE_IDENTITIES",
+  "files": [
+    "platform-0070-0071.postgres.test.ts",
+    "platform-0072-0074.postgres.test.ts",
+    "platform-0075-0076.postgres.test.ts",
+    "platform-0077.postgres.test.ts",
+    "platform-0089.postgres.test.ts",
+    "reachable-stub-shape-2.postgres.test.ts"
+  ],
+  "perFileCounts": {
+    "platform-0070-0071.postgres.test.ts": 8,
+    "platform-0072-0074.postgres.test.ts": 9,
+    "platform-0075-0076.postgres.test.ts": 11,
+    "platform-0077.postgres.test.ts": 5,
+    "platform-0089.postgres.test.ts": 5,
+    "reachable-stub-shape-2.postgres.test.ts": 16
+  },
+  "originalCases": 54,
+  "cases": [
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 0070 leaves one foreign key on each column, pointing where the declaration says",
+      "title": "0070 leaves one foreign key on each column, pointing where the declaration says"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 0070 rolls back to the keys and indexes it dropped, applies again, and applying twice changes nothing",
+      "title": "0070 rolls back to the keys and indexes it dropped, applies again, and applying twice changes nothing"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 0070 will not drop a key when the one that stays is missing",
+      "title": "0070 will not drop a key when the one that stays is missing"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 0070 will not drop an index when the one that stays is missing",
+      "title": "0070 will not drop an index when the one that stays is missing"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 the 0070 rollback will not restore a key to claims.id over a grievance row that names a claims.claim_id value",
+      "title": "the 0070 rollback will not restore a key to claims.id over a grievance row that names a claims.claim_id value"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 0071 leaves six consent and outcome defaults false, its rollback restores true, and no row is rewritten",
+      "title": "0071 leaves six consent and outcome defaults false, its rollback restores true, and no row is rewritten"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 0071 leaves alone a default that someone set on purpose",
+      "title": "0071 leaves alone a default that someone set on purpose"
+    },
+    {
+      "file": "platform-0070-0071.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0070 and 0071"
+      ],
+      "fullName": "platform 0070 and 0071 a row written without a consent or an outcome stores no consent and asserts no outcome",
+      "title": "a row written without a consent or an outcome stores no consent and asserts no outcome"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0072 lists 136 columns and leaves every one NOT NULL",
+      "title": "0072 lists 136 columns and leaves every one NOT NULL"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0072 rolls back to nullable, applies again, and applying twice changes nothing",
+      "title": "0072 rolls back to nullable, applies again, and applying twice changes nothing"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0072 is fail-closed: a NULL stops it, nothing is invented, and the column stays nullable",
+      "title": "0072 is fail-closed: a NULL stops it, nothing is invented, and the column stays nullable"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 a union-structure row cannot be stored without its timestamps, and the default still stamps an omitted one",
+      "title": "a union-structure row cannot be stored without its timestamps, and the default still stamps an omitted one"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0073 gives the database its declared defaults (34; one is owned by Django), and its rollback drops exactly those",
+      "title": "0073 gives the database its declared defaults (34; one is owned by Django), and its rollback drops exactly those"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 the mission-audits statement, which names no impacts_consecutive_compliance, succeeds and stores false",
+      "title": "the mission-audits statement, which names no impacts_consecutive_compliance, succeeds and stores false"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0074 gives the database the 35 Django model defaults, and its rollback drops exactly those",
+      "title": "0074 gives the database the 35 Django model defaults, and its rollback drops exactly those"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0074 stores the value the model writes: a raw INSERT that names only what the model requires succeeds",
+      "title": "0074 stores the value the model writes: a raw INSERT that names only what the model requires succeeds"
+    },
+    {
+      "file": "platform-0072-0074.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0072, 0073 and 0074"
+      ],
+      "fullName": "platform 0072, 0073 and 0074 0074 keeps a default someone set, and refuses a column that carries a comment",
+      "title": "0074 keeps a default someone set, and refuses a column that carries a comment"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again starts as the bootstrap built it",
+      "title": "starts as the bootstrap built it"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0076, the catalog and the guards"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0076, the catalog and the guards refuses its rollback while a member holds a seeded role, and changes nothing",
+      "title": "refuses its rollback while a member holds a seeded role, and changes nothing"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0076, the catalog and the guards"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0076, the catalog and the guards rolls back to no seed, no trigger and no function, and leaves a custom role alone",
+      "title": "rolls back to no seed, no trigger and no function, and leaves a custom role alone"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0076, the catalog and the guards"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0076, the catalog and the guards refuses to apply over a custom role that uses a seeded code, and overwrites nothing",
+      "title": "refuses to apply over a custom role that uses a seeded code, and overwrites nothing"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0076, the catalog and the guards"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0076, the catalog and the guards applies again, and applying twice changes nothing",
+      "title": "applies again, and applying twice changes nothing"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0075, the relations"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0075, the relations refuses its rollback while a relation holds rows (the seed is rows), and while a relation is not its own",
+      "title": "refuses its rollback while a relation holds rows (the seed is rows), and while a relation is not its own"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0075, the relations"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0075, the relations refuses to apply over relations that exist",
+      "title": "refuses to apply over relations that exist"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0075, the relations"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0075, the relations drops the four relations when they are empty",
+      "title": "drops the four relations when they are empty"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "0075, the relations"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again 0075, the relations applies again with the cache closure and the catalog: the relations are what they were",
+      "title": "applies again with the cache closure and the catalog: the relations are what they were"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "cache 0053, the row security"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again cache 0053, the row security rolls back to no policy and no forced row security, and applies again",
+      "title": "rolls back to no policy and no forced row security, and applies again"
+    },
+    {
+      "file": "platform-0075-0076.postgres.test.ts",
+      "ancestorTitles": [
+        "the enhanced RBAC migrations roll back and apply again",
+        "cache 0053, the row security"
+      ],
+      "fullName": "the enhanced RBAC migrations roll back and apply again cache 0053, the row security fails closed when the relations it closes are not there",
+      "title": "fails closed when the relations it closes are not there"
+    },
+    {
+      "file": "platform-0077.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0077 on the combined schema"
+      ],
+      "fullName": "platform 0077 on the combined schema starts as the bootstrap built it: nine nullable tagged columns, four tagged indexes and two tagged constraints",
+      "title": "starts as the bootstrap built it: nine nullable tagged columns, four tagged indexes and two tagged constraints"
+    },
+    {
+      "file": "platform-0077.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0077 on the combined schema"
+      ],
+      "fullName": "platform 0077 on the combined schema applies again and changes nothing",
+      "title": "applies again and changes nothing"
+    },
+    {
+      "file": "platform-0077.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0077 on the combined schema"
+      ],
+      "fullName": "platform 0077 on the combined schema rolls back to the schema before it, and applying after it restores the same catalog",
+      "title": "rolls back to the schema before it, and applying after it restores the same catalog"
+    },
+    {
+      "file": "platform-0077.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0077 on the combined schema"
+      ],
+      "fullName": "platform 0077 on the combined schema refuses its rollback while an imported row exists, and removes nothing",
+      "title": "refuses its rollback while an imported row exists, and removes nothing"
+    },
+    {
+      "file": "platform-0077.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0077 on the combined schema"
+      ],
+      "fullName": "platform 0077 on the combined schema leaves a column that already existed with the same shape alone, untagged, and refuses one with another type",
+      "title": "leaves a column that already existed with the same shape alone, untagged, and refuses one with another type"
+    },
+    {
+      "file": "platform-0089.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0089 on the combined schema"
+      ],
+      "fullName": "platform 0089 on the combined schema starts as the bootstrap built it: two nullable tagged columns, one tagged partial unique index and one tagged CHECK",
+      "title": "starts as the bootstrap built it: two nullable tagged columns, one tagged partial unique index and one tagged CHECK"
+    },
+    {
+      "file": "platform-0089.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0089 on the combined schema"
+      ],
+      "fullName": "platform 0089 on the combined schema applies again and changes nothing",
+      "title": "applies again and changes nothing"
+    },
+    {
+      "file": "platform-0089.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0089 on the combined schema"
+      ],
+      "fullName": "platform 0089 on the combined schema rolls back to the schema before it, and applying after it restores the same catalog",
+      "title": "rolls back to the schema before it, and applying after it restores the same catalog"
+    },
+    {
+      "file": "platform-0089.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0089 on the combined schema"
+      ],
+      "fullName": "platform 0089 on the combined schema refuses to roll back while a membership holds an external identity, and removes nothing",
+      "title": "refuses to roll back while a membership holds an external identity, and removes nothing"
+    },
+    {
+      "file": "platform-0089.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0089 on the combined schema"
+      ],
+      "fullName": "platform 0089 on the combined schema keeps the key whole and one membership per key in an organization",
+      "title": "keeps the key whole and one membership per key in an organization"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "shape"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema shape serves every declaration of the thirteen relations: each declared column exists and a plain select works",
+      "title": "serves every declaration of the thirteen relations: each declared column exists and a plain select works"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "shape"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema shape gives id, created_at and updated_at a database default wherever the relation has the column",
+      "title": "gives id, created_at and updated_at a database default wherever the relation has the column"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "shape"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema shape reads through each declaration as every role the manifest granted SELECT, without any privilege being added",
+      "title": "reads through each declaration as every role the manifest granted SELECT, without any privilege being added"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "reversibility"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema reversibility is idempotent: applying it again alters no column, type, constraint, index, policy, grant or row-security setting",
+      "title": "is idempotent: applying it again alters no column, type, constraint, index, policy, grant or row-security setting"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "reversibility"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema reversibility rolls back exactly what it added and nothing else, and applying it again restores the same shape",
+      "title": "rolls back exactly what it added and nothing else, and applying it again restores the same shape"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "reversibility"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema reversibility adds no value to a relation that already holds rows: its new columns stay nullable, and an empty relation gets NOT NULL",
+      "title": "adds no value to a relation that already holds rows: its new columns stay nullable, and an empty relation gets NOT NULL"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed is the last statement of the migration",
+      "title": "is the last statement of the migration"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when a table grant is added while it runs",
+      "title": "when a table grant is added while it runs"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when a column grant is added while it runs",
+      "title": "when a column grant is added while it runs"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when a constraint is added while it runs",
+      "title": "when a constraint is added while it runs"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when an index is added while it runs",
+      "title": "when an index is added while it runs"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when a policy is added while it runs",
+      "title": "when a policy is added while it runs"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when row security is switched while it runs",
+      "title": "when row security is switched while it runs"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when an existing column has another type than its declaration",
+      "title": "when an existing column has another type than its declaration"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when an enum of the declared name exists with other members",
+      "title": "when an enum of the declared name exists with other members"
+    },
+    {
+      "file": "reachable-stub-shape-2.postgres.test.ts",
+      "ancestorTitles": [
+        "platform 0060 reachable stub shape on the real combined schema",
+        "the guard fails closed"
+      ],
+      "fullName": "platform 0060 reachable stub shape on the real combined schema the guard fails closed when a relation it must alter is missing",
+      "title": "when a relation it must alter is missing"
+    }
+  ]
+}

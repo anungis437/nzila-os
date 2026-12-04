@@ -1,6 +1,12 @@
 /** Credentials and exact role topology for the owned disposable runtime only. */
 import {createHmac} from 'node:crypto'
 
+export const LEGACY_RUNTIME_DATABASE='ue_runtime'
+export const CANONICAL_RUNTIME_DATABASE='ue_v2_clean_runtime'
+/** @param {string} pathname */
+export function isOwnedRuntimeDatabasePath(pathname){
+  return pathname==='/' + LEGACY_RUNTIME_DATABASE || pathname==='/' + CANONICAL_RUNTIME_DATABASE
+}
 export const RUNTIME_OPERATOR='uev2admin'
 export const RUNTIME_LOGIN_BINDINGS=Object.freeze([
   {key:'runtime',role:'ue_runtime_web',target:'union_eyes_runtime'},
@@ -11,6 +17,21 @@ export const RUNTIME_LOGIN_BINDINGS=Object.freeze([
   {key:'worker',role:'ue_runtime_worker',target:'ue_framework_worker_gateway'},
 ])
 export const RUNTIME_NAR_LOGIN='ue_runtime_nar'
+/** The per-file native test clone logins (apps/union-eyes/scripts/runtime/native-canonical-fixture.ts),
+ * each named from its owned clone database and holding one SET-only edge to its target. */
+export const NATIVE_CLONE_LOGIN_BINDINGS=Object.freeze([
+  {principal:'runtime',target:'union_eyes_runtime'},
+  {principal:'system',target:'union_eyes_system'},
+  {principal:'auth',target:'nzila_auth_gateway'},
+  {principal:'authSystem',target:'nzila_auth_system_gateway'},
+])
+export const NATIVE_CLONE_DATABASE_PATTERN=/^ue_native_[0-9]+_[a-z0-9]+_[a-f0-9]{12}$/
+/** @param {string} database @param {string} principal */
+export function nativeCloneLoginName(database,principal){
+  if(!NATIVE_CLONE_DATABASE_PATTERN.test(database)||!NATIVE_CLONE_LOGIN_BINDINGS.some(binding=>binding.principal===principal))
+    throw new Error('Owned native clone login identity required')
+  return `${database}_${principal.toLowerCase()}`
+}
 const quote=value=>{
   if(!/^[a-z_][a-z0-9_]{0,62}$/.test(value))throw new Error('Invalid disposable role identifier')
   return `"${value}"`

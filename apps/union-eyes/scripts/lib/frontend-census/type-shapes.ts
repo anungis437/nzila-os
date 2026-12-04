@@ -104,6 +104,28 @@ export class TypeShapes implements TypeOracle {
     return this.toShape(checker.getAwaitedType(type) ?? type, 0, new Set())
   }
 
+  /** A real Zod parse call validates this exact wire shape. A lookalike method,
+   * unknown generic or key-changing transform supplies no correspondence proof. */
+  shapeOfCodec(call: ts.CallExpression): Shape {
+    const located = this.locate(call)
+    if (!located || !ts.isCallExpression(located) || !ts.isPropertyAccessExpression(located.expression)
+      || !['parse', 'safeParse'].includes(located.expression.name.text) || located.arguments.length !== 1) return null
+    const checker = this.ensure()
+    const declaration = checker.getResolvedSignature(located)?.getDeclaration()
+    if (!declaration || !normalize(declaration.getSourceFile().fileName).includes('/node_modules/zod/')) return null
+    const receiver = located.expression.expression
+    const codec = checker.getTypeAtLocation(receiver)
+    const input = codec.getProperty('_input'), output = codec.getProperty('_output')
+    if (!input || !output) return null
+    const inputShape = this.toShape(checker.getTypeOfSymbolAtLocation(input, receiver), 0, new Set())
+    const outputShape = this.toShape(checker.getTypeOfSymbolAtLocation(output, receiver), 0, new Set())
+    if (!inputShape || !outputShape) return null
+    const identity = (shape: Shape): unknown => shape === null ? null : shape.kind === 'array'
+      ? { kind: 'array', element: identity(shape.element) }
+      : { kind: 'object', open: shape.open, keys: [...shape.keys].sort(([a], [b]) => a.localeCompare(b)).map(([key, child]) => [key, identity(child)]) }
+    return JSON.stringify(identity(inputShape)) === JSON.stringify(identity(outputShape)) ? inputShape : null
+  }
+
   /** The row a Drizzle table selects: the type its `$inferSelect` member names. */
   rowShapeOfTable(node: ts.Node): Shape {
     const located = this.locate(node)

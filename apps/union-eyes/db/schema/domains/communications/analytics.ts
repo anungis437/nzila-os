@@ -131,10 +131,10 @@ export const communicationPreferences = pgTable('communication_preferences', {
     .notNull(),
   
   // Channel preferences
-  emailEnabled: boolean('email_enabled').default(true),
+  emailEnabled: boolean('email_enabled'),
   smsEnabled: boolean('sms_enabled').default(true),
-  pushEnabled: boolean('push_enabled').default(true),
-  newsletterEnabled: boolean('newsletter_enabled').default(true),
+  pushEnabled: boolean('push_enabled'),
+  newsletterEnabled: boolean('newsletter_enabled'),
   marketingEnabled: boolean('marketing_enabled').default(false),
   
   // Topic preferences

@@ -67,7 +67,7 @@ describe.skipIf(!URL)('the dues portal routes on the combined schema, as the rea
   const rejection = async (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => error)
   const body = (response: Response) => response.json() as Promise<{ success: boolean; issue: Row }>
   const valid = { issueType: 'incorrect_amount', subject: `Wrong amount ${tag}`, description: 'The March deduction is higher than my rate.' }
-  const request = (who: { organizationId: string; userId: string }, payload: unknown) => ({ ...who, body: payload, request: new Request('http://localhost/api/dues/issues', { method: 'POST' }) })
+  const request = (who: { organizationId: string; userId: string }, payload: unknown) => ({ ...who, request: new Request('http://localhost/api/dues/issues', { method: 'POST', headers: { 'content-type': 'application/json' }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) }) })
 
   beforeAll(async () => {
     admin = await harness.start(URL!)
@@ -144,9 +144,14 @@ describe.skipIf(!URL)('the dues portal routes on the combined schema, as the rea
         { ...valid, subject, payrollDeductionId: 'not-a-uuid' }, { ...valid, subject, payrollDeductionId: 42 },
       ]
       for (const payload of cases) {
-        const error = await rejection(fileIssue(request(asM, payload)))
-        expect(error, JSON.stringify(payload)?.slice(0, 80)).toBeInstanceOf(ApiError)
-        expect((error as InstanceType<typeof ApiError>).code, JSON.stringify(payload)?.slice(0, 80)).toBe(ErrorCode.VALIDATION_ERROR)
+        const result = await fileIssue(request(asM, payload)).then(response => response, (error: unknown) => error)
+        if (result instanceof Response) {
+          // The real wrapper rejects malformed JSON/schema input before entering the handler.
+          expect(result.status, JSON.stringify(payload)?.slice(0, 80)).toBe(400)
+        } else {
+          expect(result, JSON.stringify(payload)?.slice(0, 80)).toBeInstanceOf(ApiError)
+          expect((result as InstanceType<typeof ApiError>).code, JSON.stringify(payload)?.slice(0, 80)).toBe(ErrorCode.VALIDATION_ERROR)
+        }
       }
       expect(await issueRows('subject LIKE $1', [`%${subject}%`])).toHaveLength(0)
     })

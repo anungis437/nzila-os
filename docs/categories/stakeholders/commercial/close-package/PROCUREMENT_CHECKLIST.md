@@ -4,6 +4,8 @@
 
 **Use:** Day 2 of the close sequence. Send to the buyer's procurement lead with a short note: *"Most of these are already pre-packaged. The only items needing your input are flagged 🟡."*
 
+**Status key:** ✅ available now · 🟠 available with the stated limitation · ⛔ not available yet · 🟡 buyer action.
+
 **Pilot terms reference:** [`pilot-offer-cupe.md`](../pilot-offer-cupe.md) · [`pricing-framework.md`](../pricing-framework.md)
 
 ---
@@ -12,12 +14,12 @@
 
 | Item | We provide | Buyer provides | Typical effort |
 |---|---|---|---|
-| Pilot agreement (2 pages) | ✅ Standard template | 🟡 Counter-signature | 1 business day |
-| Master Services Agreement (MSA) | ✅ Standard template | 🟡 Review by general counsel | 5–10 business days |
-| Data Processing Agreement (DPA) | ✅ [vendor-risk-pack/dpa.md](../vendor-risk-pack/dpa.md) | 🟡 Counter-signature | 3–5 business days |
+| Pilot agreement (2 pages) | ⛔ No approved template on file yet (pending) | 🟡 Counter-signature | 1 business day |
+| Master Services Agreement (MSA) | ⛔ No MSA template exists yet (pending) | 🟡 Review by general counsel | 5–10 business days |
+| Data Processing Agreement (DPA) | 🟠 Unsigned template, not yet reviewed by legal counsel: [vendor-risk-pack/dpa.md](../vendor-risk-pack/dpa.md) | 🟡 Counter-signature | 3–5 business days |
 | Subprocessor list | ✅ [vendor-risk-pack/subprocessor-list.md](../vendor-risk-pack/subprocessor-list.md) | — | — |
 | Privacy Impact Assessment (PIA) input | ✅ Data-flow diagram, retention statement | 🟡 PIA authoring (if required by org policy) | 5 business days |
-| Liability/insurance certificate | ✅ Provided on request | — | 1 business day |
+| Liability/insurance certificate | ⛔ No certificate on file; coverage pending confirmation | — | 1 business day |
 
 ---
 
@@ -29,8 +31,8 @@
 | SSO configuration | ✅ Microsoft Entra setup guide + service-principal walkthrough | 🟡 Tenant admin to register the app + assign group | ~2 hours of admin time |
 | MFA enforcement | ✅ Per-org policy in product (`/admin/auth-policy`) | 🟡 Decide which roles require MFA | 30 min decision |
 | DNS / allowlists | 🟡 Domains: `*.unioneyes.app`, `*.canadacentral.azurecontainerapps.io` | 🟡 Add to firewall allowlist if egress-restricted | 1 business day |
-| Data residency confirmation | ✅ Written confirmation + Azure region attestation | — | — |
-| Disaster-recovery summary | ✅ [vendor-risk-pack/backup-restore-summary.md](../vendor-risk-pack/backup-restore-summary.md) | — | — |
+| Data residency confirmation | 🟠 Primary hosting region documented as Azure Canada Central; the region used for AI processing is pending confirmation (documents conflict) | — | — |
+| Disaster-recovery summary | 🟠 [vendor-risk-pack/backup-restore-summary.md](../vendor-risk-pack/backup-restore-summary.md) — backups configured; restore not yet measured | — | — |
 | Incident-response runbook | ✅ [vendor-risk-pack/incident-response-summary.md](../vendor-risk-pack/incident-response-summary.md) | 🟡 Designate a security contact for breach notifications | 30 min |
 | User offboarding workflow | ✅ Documented in [trust-center/04](../trust-center/04-access-control-model.md) | 🟡 Decide: SSO-managed vs. in-app deprovision | 30 min decision |
 | Audit-log export | ✅ Available via API / on-request CSV | — | — |

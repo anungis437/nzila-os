@@ -1393,7 +1393,7 @@ class KnowledgeBaseArticles(BaseModel):
     updated_by = models.TextField(null=True, blank=True)
     version = models.IntegerField(default=1, null=True, blank=True)
     view_count = models.IntegerField(default=0, null=True, blank=True)
-    visibility = models.CharField(max_length=50, default='public')
+    visibility = models.CharField(max_length=50)
 
     class Meta:
         db_table = "knowledge_base_articles"

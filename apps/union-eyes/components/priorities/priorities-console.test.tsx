@@ -89,7 +89,7 @@ function stubFetch(routes: { overdue?: Reply; upcoming?: Reply; grievances?: Rep
   const empty = { body: deadlineList([]) }
   const fetchMock = vi.fn(async (input: string) => {
     const url = new URL(input, 'http://localhost')
-    const reply =
+    const reply: Reply =
       url.pathname === '/api/deadlines/overdue' ? (routes.overdue ?? empty)
       : url.pathname === '/api/deadlines/upcoming' ? (routes.upcoming ?? empty)
       : url.pathname === '/api/grievances' ? (routes.grievances ?? { body: grievancesBody([]) })
@@ -178,8 +178,8 @@ describe('priorities console', () => {
   it("offers staff their permitted work area, and a member nothing: no organization-wide deadline is requested on a member's behalf", async () => {
     stubFetch({ overdue: { body: deadlineList([deadline({ deadlineName: 'Step 1 response', dueDate: at(-DAY), claimId: 'c0000000-0000-4000-8000-0000000000aa' })]) } })
     const staff = render(<PrioritiesConsole role="steward" />)
-    await userEvent.click(await screen.findByRole('button', { name: 'Open my work area' }))
-    expect(push).toHaveBeenCalledWith('/en-CA/dashboard/workbench')
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }))
+    expect(push).toHaveBeenCalledWith('/en-CA/dashboard/claims/c0000000-0000-4000-8000-0000000000aa')
     staff.unmount()
 
     const fetchMock = stubFetch({ overdue: { body: deadlineList([deadline()]) } })
@@ -218,7 +218,8 @@ describe('priorities console', () => {
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Priorities could not be loaded. Retry to see their current state.')
-    expect(within(alert).getByText('Overdue deadlines: Deadlines could not be read')).toBeInTheDocument()
+    expect(within(alert).getByText(/The service is temporarily unavailable\. Try again shortly\./)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('Overdue deadlines: Deadlines could not be read');
     expect(within(alert).getByText('Upcoming deadlines: Unexpected response from the server')).toBeInTheDocument()
     expect(within(alert).getByText('Grievances: Network error')).toBeInTheDocument()
     expect(screen.queryByText('Nothing urgent right now')).not.toBeInTheDocument()

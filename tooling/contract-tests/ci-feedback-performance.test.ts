@@ -258,15 +258,34 @@ describe('Union Eyes E2E shard authority', () => {
     expect(bootstrap.id).toBe('ue-runtime')
     expect(bootstrap.if).toBe("matrix.app == 'union-eyes'")
     expect(bootstrap.run).toContain("test -z \"$(docker ps -aq --filter name='^/ue-runtime-pg$')\"")
-    expect(bootstrap.run).toContain('node tooling/scripts/ue-runtime-up.mjs up --prod --fresh --rebuild')
+    expect(bootstrap.run).toContain('node --import tsx tooling/scripts/ue-runtime-up.mjs up --canonical-current --postgres-version 16 --prod --fresh --rebuild')
+    expect(bootstrap.run).toContain('TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json')
     expect(bootstrap.run).toContain('Synthetic Union Eyes E2E received privileged credentials')
     expect(JSON.stringify(bootstrap.env ?? {})).not.toMatch(/DATABASE_URL|PLAYWRIGHT_TEST_AUTH|UE_E2E_RISK_BYPASS/)
     const pointer = worker.steps.find((step: { name?: string }) =>
       step.name === 'Point Playwright at the owned canonical runtime without printing credentials',
     )
-    expect(pointer.run).toContain("console.log('::add-mask::' + new URL(operator).password)")
-    expect(pointer.run).toContain("'PLAYWRIGHT_TEST_AUTH=false'")
-    expect(pointer.run).toContain("'UE_CANONICAL_BOOTSTRAP_V2=1'")
+    // The workflow now delegates every binding and secret mask to one owned runtime contract.
+    // Assert the delegation AND the concrete exporter/preflight, not an obsolete handwritten env list.
+    expect(pointer.run.trim()).toBe('node tooling/scripts/ue-e2e-runtime-contract.mjs export')
+    const exporter = read('tooling/scripts/ue-e2e-runtime-contract.mjs')
+    const runtimeContract = read('tooling/scripts/lib/ue-e2e-runtime-contract.mjs')
+    expect(exporter).toContain('mask(env)')
+    expect(exporter).toContain('appendFileSync(githubEnv, githubEnvLines(env))')
+    expect(exporter).toContain('readOwnedServiceBindings(')
+    expect(exporter).toContain('probeContractPorts()')
+    expect(runtimeContract).toContain('validateE2eRuntimeContract(env, { azuriteKey, requireFixture: true })')
+    expect(runtimeContract).toContain("if (new Set(passwords).size !== passwords.length)")
+    for (const required of [
+      'PLAYWRIGHT_TEST_AUTH', 'UE_CANONICAL_BOOTSTRAP_V2',
+      'AUTH_DATABASE_URL', 'AUTH_SYSTEM_DATABASE_URL', 'AUTH_MFA_ENCRYPTION_KEY',
+      'EVIDENCE_SEAL_KEY', 'REDIS_URL', 'AZURE_STORAGE_BLOB_ENDPOINT', 'CLAMAV_URL',
+    ]) expect(runtimeContract).toContain(`'${required}'`)
+    const preflight = worker.steps.find((step: { name?: string }) =>
+      step.name === 'Preflight the Playwright runtime contract',
+    )
+    expect(preflight.run.trim()).toBe('node tooling/scripts/ue-e2e-runtime-contract.mjs check')
+    expect(worker.steps.indexOf(preflight)).toBeLessThan(worker.steps.findIndex((step: { id?: string }) => step.id === 'ue-playwright'))
     expect(read('apps/union-eyes/playwright.config.ts')).toContain('workers: 1')
     expect(read('apps/union-eyes/playwright.config.ts')).toContain('fullyParallel: false')
     const ueRun = worker.steps.find((step: { id?: string }) => step.id === 'ue-playwright')
@@ -445,5 +464,26 @@ describe('typecheck shard coverage', () => {
       { MODE: 'NOT_APPLICABLE', AFFECTED_PACKAGES: [], TASK_COUNT: 0 },
     ])
       expect(() => partitionTypecheckPlan(invalid, 1, 4)).toThrow()
+  })
+})
+
+
+describe('Union Eyes canonical QA version authority',()=>{
+  it('retains PostgreSQL 15 as an explicit resource-free denial and all positive suites on supported PostgreSQL 16',()=>{
+    const native = parse(read('.github/workflows/ue-native-postgres.yml')).jobs['combined-schema']
+    expect(native.strategy.matrix.pg).toEqual(['15','16'])
+    expect(native.name).toContain('Unsupported PostgreSQL 15 canonical-version denial')
+    const denial = native.steps.find((step:{name?:string})=>step.name?.startsWith('Refuse unsupported PostgreSQL 15'))
+    expect(denial.if).toBe("matrix.pg == '15'")
+    expect(denial.run).toContain('test "$result" = 1')
+    expect(denial.run).toContain('UE_CANONICAL_QA_POSTGRES16_REQUIRED')
+    expect(denial.run).toContain('test ! -e .ue-runtime')
+    expect(denial.run).toContain('positiveNativeOrDjangoAcceptance:false')
+    const build = native.steps.find((step:{name?:string})=>step.name?.startsWith('Build fresh combined Django'))
+    expect(build.if).toBe("matrix.pg == '16'")
+    expect(build.run).toContain('node --import tsx tooling/scripts/ue-runtime-up.mjs db --canonical-current --fresh --redis --postgres-version 16')
+    expect(build.run).toContain('TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json')
+    for(const step of native.steps.filter((step:{run?:string})=>/python manage\.py test|UE_NATIVE_TEMPLATE_URL|vitest\.native\.config/.test(step.run??'')))expect(step.if).toBe("matrix.pg == '16'")
+    expect(native.steps.find((step:{name?:string})=>step.name==='Upload exact-SHA, version-scoped evidence').if).toBe('always()')
   })
 })

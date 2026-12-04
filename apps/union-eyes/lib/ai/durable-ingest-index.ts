@@ -6,16 +6,18 @@ import { getAiClient, UE_APP_KEY, UE_PROFILES, UE_SYSTEM_ORG_ID } from '@/lib/ai
 import { writeKnowledgeBaseEmbedding } from '@/lib/ai/knowledge-base-embeddings'
 import { KNOWLEDGE_BASE_EMBEDDING, vectorColumnReady } from '@/lib/ai/vector-readiness'
 import { logger } from '@/lib/logger'
+import { requireIngestTargetWriteIn, type IngestTarget } from '@/lib/ai/ingest-target'
 
 /**
  * The durable, tenant-scoped retrieval index of an ingested document (DEF-0B2-AI-RAG-INDEX-PROCESS-LOCAL).
  *
- * The ingested text is stored as the organization's own knowledge_base rows (source_type 'ai_ingest', never public, row-level security on
- * organization_id), one row per chunk, so it survives a restart, is shared by every instance and is read by the same knowledge search the
- * chatbot uses. Where pgvector is installed each chunk's embedding is stored in knowledge_base.embedding; where it is not, the rows are
+ * The ingested text is stored as the organization's own knowledge_base rows (never public, row-level security on organization_id), one row
+ * per chunk, so it survives a restart, is shared by every instance and is read by the same knowledge search the chatbot uses. The rows are
+ * written under the target the ingest was admitted against (lib/ai/ingest-target.ts), whose write authority is decided again inside the
+ * transaction that writes them: a case's rows carry the case as their source and are released by retrieval only on the case read decision,
+ * an agreement's rows are agreement reference material. Rows of the former untargeted 'ai_ingest' source type are not released by retrieval. Where pgvector is installed each chunk's embedding is stored in knowledge_base.embedding; where it is not, the rows are
  * stored without a vector and the answer says the semantic part is not available, rather than claiming it.
  */
-export const INGEST_SOURCE_TYPE = 'ai_ingest'
 export const INGEST_CHUNK_CHARS = 6000
 export const INGEST_MAX_CHUNKS = 100
 
@@ -73,6 +75,7 @@ export async function indexIngestedDocument(input: {
   content: string
   source: string
   tags?: string[]
+  target: IngestTarget
 }): Promise<DurableIndexResult> {
   const { organizationId, userId, documentId } = input
   const chunks = chunkIngestedText(input.content)
@@ -81,6 +84,7 @@ export async function indexIngestedDocument(input: {
 
   // The rows and their record commit together.
   const knowledgeBaseIds = await withRLSContext({ organizationId }, async (tx) => {
+    const { sourceType, sourceId } = await requireIngestTargetWriteIn(tx, { organizationId, userId }, input.target)
     const ids: string[] = []
     for (const [index, content] of chunks.entries()) {
       const [row] = await tx
@@ -90,8 +94,8 @@ export async function indexIngestedDocument(input: {
           title: chunks.length > 1 ? `${input.title} (${index + 1}/${chunks.length})` : input.title,
           documentType: 'other',
           content,
-          sourceType: INGEST_SOURCE_TYPE,
-          sourceId: documentId,
+          sourceType,
+          sourceId,
           tags: input.tags ?? [],
           isPublic: false,
           isActive: true,
@@ -108,7 +112,7 @@ export async function indexIngestedDocument(input: {
       action: 'ai.ingest.knowledge_base',
       resourceType: 'knowledge_base',
       resourceId: documentId,
-      details: { source: input.source, knowledgeBaseIds: ids, chunkCount: ids.length },
+      details: { source: input.source, target: input.target, knowledgeBaseIds: ids, chunkCount: ids.length },
     })
     return ids
   })

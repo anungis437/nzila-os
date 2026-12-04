@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readFileSync } from "node:fs";
 
 /**
  * Test files that start containers or child processes, or scan the whole repository.
@@ -10,6 +11,7 @@ import path from "node:path";
 export const heavyTests = [
   "**/*postgres.test.ts",
   "**/*.native.test.ts",
+  "**/*.node-contract.test.ts",
   "scripts/bootstrap-v2/**/*.test.ts",
   "scripts/__tests__/generate-*.test.ts",
   "scripts/__tests__/canonical-schema-map.test.ts",
@@ -36,26 +38,48 @@ export const censusTests = ["scripts/__tests__/response-shape-census.test.ts", "
 /** Runs in every worker before its test file: the tests resolve application files from the application directory (see the file). */
 export const sharedSetupFiles = [path.resolve(__dirname, "vitest.working-directory.ts")];
 
+// The dependency installation can be shared with a retained worktree. Resolve
+// these workspace packages through THIS checkout's declared exports so that
+// application imports and relative-file mocks use the same source identities.
+const workspaceSourceAliases = ["db", "platform-auth"].flatMap((name) => {
+  const directory = path.resolve(__dirname, "../../packages", name);
+  const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")) as {
+    name: string;
+    exports: Record<string, string>;
+  };
+  return Object.entries(manifest.exports).map(([subpath, source]) => {
+    if (!source.startsWith("./") || source.includes("..", 2)) {
+      throw new Error("Local workspace source export required: " + manifest.name + subpath);
+    }
+    const specifier = manifest.name + (subpath === "." ? "" : subpath.slice(1));
+    return {
+      find: new RegExp("^" + specifier.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"),
+      replacement: path.resolve(directory, source),
+    };
+  });
+});
+
 export const sharedResolve = {
-  alias: {
-    "@": path.resolve(__dirname, "."),
+  alias: [
+    { find: "@", replacement: path.resolve(__dirname, ".") },
     // Stub next-auth + platform-auth server in unit tests — next-auth
     // tries to import next/server at load time which crashes in vitest
-    "next-auth": path.resolve(__dirname, "./__mocks__/next-auth.ts"),
-    "next-auth/providers/microsoft-entra-id": path.resolve(
+    { find: /^next-auth$/, replacement: path.resolve(__dirname, "./__mocks__/next-auth.ts") },
+    { find: /^next-auth\/providers\/microsoft-entra-id$/, replacement: path.resolve(
       __dirname,
       "./__mocks__/next-auth-microsoft-entra-id.ts",
-    ),
-    "@nzila/cupe-vocabulary/types": path.resolve(
+    ) },
+    { find: "@nzila/cupe-vocabulary/types", replacement: path.resolve(
       __dirname,
       "../../packages/cupe-vocabulary/src/types.ts",
-    ),
-    "@nzila/cupe-vocabulary": path.resolve(
+    ) },
+    { find: "@nzila/cupe-vocabulary", replacement: path.resolve(
       __dirname,
       "../../packages/cupe-vocabulary/src/index.ts",
-    ),
-    "@nzila/platform-auth/entra/server": path.resolve(__dirname, "./__mocks__/platform-auth-server.ts"),
-  },
+    ) },
+    { find: /^@nzila\/platform-auth\/entra\/server$/, replacement: path.resolve(__dirname, "./__mocks__/platform-auth-server.ts") },
+    ...workspaceSourceAliases,
+  ],
 };
 
 export const sharedExclude = [
@@ -65,4 +89,8 @@ export const sharedExclude = [
   "e2e/**",
   "tests/e2e/**",
   "services/financial-service/**",
+  // These use node:test. Their heavy-project adapter executes both in child
+  // processes and verifies actual assertions, failures and skipped counts.
+  "db/auth/enterprise-workflow-guards.test.cjs",
+  "scripts/codemods/migration-registration.test.cjs",
 ];

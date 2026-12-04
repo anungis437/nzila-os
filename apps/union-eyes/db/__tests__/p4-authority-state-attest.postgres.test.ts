@@ -34,7 +34,7 @@ import postgres from "postgres";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
-import { buildP4DisposableFixture } from "../../scripts/rls-enforcement/p4-disposable-fixture";
+import { materializeP4PublishedSource, assertP4OwnedNativeDatabaseIdentity, type P4PublishedSource } from "./fixtures/p4-published-source";
 
 const TEST_URL = process.env.RLS_ENFORCEMENT_TEST_URL;
 const describeOrSkip = TEST_URL ? describe : describe.skip;
@@ -52,6 +52,7 @@ function tablesGovernedBy(sql: string): Set<string> {
 // this run (and dropped again in afterAll) so it never persists as a
 // stale artifact between runs.
 const DB_NAME = "nzila_os_prod";
+let publishedSource: P4PublishedSource | undefined;
 
 function disposableUrlFor(dbName: string): string {
   const url = new URL(TEST_URL!);
@@ -59,18 +60,17 @@ function disposableUrlFor(dbName: string): string {
   return url.toString();
 }
 
-function runScript(scriptRelPath: string, extraArgs: string[], extraEnv: Record<string, string>): { status: number; output: string } {
+function runScript(scriptRelPath: string, extraArgs: string[], extraEnv: Record<string, string>, sourceRoot = publishedSource!.applicationRoot): { status: number; output: string } {
   try {
     const output = execFileSync(
-      "npx",
-      ["tsx", scriptRelPath, ...extraArgs],
+      process.execPath,
+      [publishedSource!.tsxCli, path.join(sourceRoot, scriptRelPath), ...extraArgs],
       {
-        cwd: REPO_ROOT,
-        env: { ...process.env, ...extraEnv },
+        cwd: sourceRoot,
+        env: { ...process.env, ...extraEnv, TSX_TSCONFIG_PATH: path.join(sourceRoot, "tsconfig.json") },
         encoding: "utf8",
         stdio: "pipe",
-        // npx is a .cmd shim on Windows and cannot be launched without a shell.
-        shell: process.platform === "win32",
+        maxBuffer: 8 * 1024 * 1024,
       }
     );
     return { status: 0, output };
@@ -88,8 +88,10 @@ describeOrSkip("P4_ROUND58_COMPLETE_GEOMETRY_PR_FINAL_EVIDENCE_CLOSURE (real dis
   let adminSql: postgres.Sql;
   let disposableUrl: string;
 
-  beforeAll(() => {
-    adminSql = postgres(TEST_URL!, { ssl: TEST_URL!.includes("localhost") ? false : "require", max: 1, prepare: false });
+  beforeAll(async () => {
+    await assertP4OwnedNativeDatabaseIdentity(TEST_URL!, process.env.UE_NATIVE_OPERATOR_URL);
+    publishedSource = materializeP4PublishedSource(path.resolve(REPO_ROOT, "../.."));
+    adminSql = postgres(TEST_URL!, { ssl: false, max: 1, prepare: false });
     disposableUrl = disposableUrlFor(DB_NAME);
   });
 
@@ -101,7 +103,7 @@ describeOrSkip("P4_ROUND58_COMPLETE_GEOMETRY_PR_FINAL_EVIDENCE_CLOSURE (real dis
     } catch {
       // best-effort disposable cleanup; never touches staging/production
     } finally {
-      await adminSql.end({ timeout: 2 });
+      try { await adminSql?.end({ timeout: 2 }); } finally { publishedSource?.dispose(); }
     }
   });
 
@@ -113,7 +115,7 @@ describeOrSkip("P4_ROUND58_COMPLETE_GEOMETRY_PR_FINAL_EVIDENCE_CLOSURE (real dis
       const fixtureSql = postgres(disposableUrl, { ssl: false, max: 1, prepare: false });
       try {
         await fixtureSql.unsafe(`CREATE EXTENSION IF NOT EXISTS pgcrypto`);
-        await buildP4DisposableFixture(fixtureSql);
+        publishedSource!.buildFixture(disposableUrl);
       } finally {
         await fixtureSql.end({ timeout: 2 });
       }
@@ -140,21 +142,26 @@ describeOrSkip("P4_ROUND58_COMPLETE_GEOMETRY_PR_FINAL_EVIDENCE_CLOSURE (real dis
       const postApplyVerifier = runScript("scripts/rls-enforcement/post-apply-verifier.ts", [], {
         RLS_POST_APPLY_TARGET_URL: disposableUrl,
       });
-      // The frozen 2026-09 chain cannot satisfy today's manifest: later migrations add the policies and grants it now
-      // requires (R-37). The verifier is proven against the current combined database in
+      // This verifier and its874-entry manifest are the exact published3c57086 epoch. Later current migrations add policies and grants it now
+      // requires (R-37). Current manifest conformance is independently proved against the current combined database in
       // post-apply-verifier.postgres.test.ts. What the frozen chain must still guarantee is asserted here: it never
       // grants beyond the manifest, and every table its own SQL governs ends with RLS enabled and forced.
       expect(postApplyVerifier.output).toMatch(/^Skipped \(table does not yet exist in target\): \d+$/m);
       expect(postApplyVerifier.output).toContain("Extra: 0");
       expect(postApplyVerifier.output, "the verifier output was truncated").not.toMatch(/^\.\.\. and \d+ more$/m);
 
-      const governed = tablesGovernedBy(readFileSync(path.join(REPO_ROOT, ENFORCEMENT_SQL), "utf8"));
+      const currentManifestDiagnostic = runScript("scripts/rls-enforcement/post-apply-verifier.ts", [], { RLS_POST_APPLY_TARGET_URL: disposableUrl }, REPO_ROOT);
+      expect([0, 1]).toContain(currentManifestDiagnostic.status);
+      console.warn("[ue-p4-current-manifest-separate-unqualified]", currentManifestDiagnostic.output);
+
+      const governed = tablesGovernedBy(readFileSync(path.join(publishedSource!.applicationRoot, ENFORCEMENT_SQL), "utf8"));
       expect(governed.size).toBeGreaterThan(200);
       const withoutRls = postApplyVerifier.output
         .split("\n")
         .map((line) => line.match(/^MISSING: (\S+) (?:FORCE )?RLS not enabled$/)?.[1])
         .filter((table): table is string => Boolean(table));
       expect(withoutRls.filter((table) => governed.has(table))).toEqual([]);
+      publishedSource!.assertUnchanged();
     },
     120_000
   );

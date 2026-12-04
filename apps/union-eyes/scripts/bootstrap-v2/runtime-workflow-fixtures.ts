@@ -227,6 +227,9 @@ interface WorkflowParty extends GuardedCaseParty {
   matterId: string
   threadId: string
   ids: PartyIds
+  /** Genuine review service outputs, partitioned by their original opener. */
+  reviews: Map<string, { actor: GuardedActor; id: string; eventIds: string[]; auditIds: string[] }>
+  nonReviewAuditIds: string[]
 }
 export interface WorkflowRuntimeInput {
   operator: pg.Client
@@ -504,15 +507,26 @@ async function produceWorkflowRows(
         ),
       )
       setStage('REVIEW')
-      const review = await within(party.member, (_tx, exec) =>
-        openMemberReview(exec, deps, {
-          organizationId: org,
-          actorUserId: party.member.userId,
-          reviewType: 'complaint',
-        }),
-      )
-      assert.equal(review.created, true, 'WORKFLOW_REVIEW_CREATED_REQUIRED')
-      ids.ue_authority_reviews.push(review.id)
+      // Each tested principal files their own review through the real service.
+      // Tenant membership, administrator status and platform status confer no
+      // standing in another person's review or its event/audit snapshots.
+      const reviewActors = [party.member, ...party.classes]
+      assert.equal(new Set(reviewActors.map((actor) => actor.userId)).size, 4,
+        'WORKFLOW_DISTINCT_REVIEW_OPENERS_REQUIRED')
+      const reviews: WorkflowParty['reviews'] = new Map()
+      for (const [actorIndex, actor] of reviewActors.entries()) {
+        const review = await within(actor, (_tx, exec) =>
+          openMemberReview(exec, deps, {
+            organizationId: org,
+            actorUserId: actor.userId,
+            reviewType: 'complaint',
+          }),
+          actorIndex === 0 ? {} : { actorClass: GUARDED_CASE_ACTOR_CLASSES[actorIndex - 1] },
+        )
+        assert.equal(review.created, true, 'WORKFLOW_REVIEW_CREATED_REQUIRED')
+        ids.ue_authority_reviews.push(review.id)
+        reviews.set(actor.userId, { actor, id: review.id, eventIds: [], auditIds: [] })
+      }
       setStage('GRIEVANCE')
       // The member's own intake and document, exactly as the intake and upload routes write them.
       const grievanceId = await within(party.member, async (tx) => {
@@ -784,6 +798,8 @@ async function produceWorkflowRows(
         matterId,
         threadId,
         ids,
+        reviews,
+        nonReviewAuditIds: [],
       })
     }
     setStage('PROVENANCE')
@@ -1034,12 +1050,46 @@ async function verifyProvenance(
     ...(await within(party.party.member, async (_tx, exec) =>
       (
         await exec.query<{ id: string }>(
-          'SELECT id::text AS id FROM public.ue_authority_events WHERE organization_id=$1 AND source_id=ANY($2::uuid[]) ORDER BY event_seq',
+          "SELECT id::text AS id FROM public.ue_authority_events WHERE organization_id=$1 AND source_table<>'ue_authority_reviews' AND source_id=ANY($2::uuid[]) ORDER BY event_seq",
           [org, kernelIds],
         )
       ).rows.map((row) => row.id),
     )),
   )
+  // Recover each review snapshot from its own opener's original session, never
+  // from a widened member/admin query. Validate the trigger's real actor/source.
+  for (const witness of party.reviews.values()) {
+    const observed = await within(witness.actor, async (_tx, exec) => {
+      const rows = (await exec.query<{
+        id: string; source_id: string; actor_user_id: string; row_after: Record<string, unknown>
+      }>(`SELECT id::text AS id,source_id::text AS source_id,actor_user_id,row_after
+          FROM public.ue_authority_events WHERE organization_id=$1
+          AND source_table='ue_authority_reviews' AND source_id=$2 AND operation='INSERT'
+          ORDER BY event_seq`, [org, witness.id])).rows
+      assert.equal(rows.length, 1, 'WORKFLOW_OWN_REVIEW_INSERT_EVENT_REQUIRED')
+      const row = rows[0]
+      assert.equal(row.source_id, witness.id)
+      assert.equal(row.actor_user_id, witness.actor.userId)
+      assert.equal(row.row_after.id, witness.id)
+      assert.equal(row.row_after.opened_by, witness.actor.userId)
+      assert.equal(row.row_after.complainant_user_id, witness.actor.userId)
+      const audits = (await exec.query<{id: string}>(
+        `SELECT id::text AS id FROM public.audit_logs WHERE organization_id=$1
+          AND resource_type='ue_authority_reviews' AND resource_id=$2
+          AND (details->'authorityEventIds') ? $3 ORDER BY created_at,id`,
+        [org, witness.id, row.id])).rows
+      assert.equal(audits.length, 1, 'WORKFLOW_OWN_REVIEW_AUDIT_REQUIRED')
+      return { eventIds: rows.map((entry) => entry.id), auditIds: audits.map((entry) => entry.id) }
+    })
+    witness.eventIds.push(...observed.eventIds)
+    witness.auditIds.push(...observed.auditIds)
+    party.ids.ue_authority_events.push(...observed.eventIds)
+  }
+  party.nonReviewAuditIds.push(...(await operator.query<{id: string}>(
+    `SELECT id::text AS id FROM public.audit_logs WHERE organization_id=$1
+      AND action='messages.thread.close' AND resource_id::text=$2 ORDER BY created_at,id`,
+    [org, party.threadId])).rows.map((row) => row.id))
+  assert.equal(party.nonReviewAuditIds.length, 1, 'WORKFLOW_NONREVIEW_AUDIT_REQUIRED')
   assert(
     party.ids.ue_authority_events.length >= kernelIds.length,
     'WORKFLOW_RECORDED_EVENTS_REQUIRED',
@@ -1202,10 +1252,41 @@ async function qualifyWorkflowTable(
       before,
       'WORKFLOW_HISTORY_CHANGED',
     )
+  const actorRows = (party: WorkflowParty, actor: GuardedActor) => {
+    if (table !== 'ue_authority_reviews' && table !== 'ue_authority_events')
+      return { expected: party.ids[table], denied: [] as string[] }
+    const own = party.reviews.get(actor.userId)
+    assert(own && own.eventIds.length === 1 && own.auditIds.length === 1,
+      'WORKFLOW_ACTOR_GENUINE_REVIEW_REQUIRED')
+    const reviewRows = [...party.reviews.values()].flatMap((review) =>
+      table === 'ue_authority_reviews' ? [review.id] : review.eventIds)
+    const expected = table === 'ue_authority_reviews'
+      ? [own.id]
+      : party.ids[table].filter((id) => !reviewRows.includes(id) || own.eventIds.includes(id))
+    const denied = reviewRows.filter((id) => !expected.includes(id))
+    assert.equal(denied.length, 3, 'WORKFLOW_OTHER_REVIEW_WITNESSES_REQUIRED')
+    return { expected, denied }
+  }
+  const reviewAuditIsolation = async (exec: SqlExecutor, party: WorkflowParty,
+    other: WorkflowParty, actor: GuardedActor) => {
+    if (table !== 'ue_authority_reviews' && table !== 'ue_authority_events') return
+    const own = party.reviews.get(actor.userId)
+    assert(own, 'WORKFLOW_ACTOR_REVIEW_AUDIT_REQUIRED')
+    const expected = [...own.auditIds, ...party.nonReviewAuditIds]
+    const denied = [...party.reviews.values()].filter((review) => review.actor.userId !== actor.userId)
+      .flatMap((review) => review.auditIds)
+    const foreign = [...other.reviews.values()].flatMap((review) => review.auditIds)
+    const visible = (await exec.query<{id: string; details: unknown}>(
+      'SELECT id::text AS id,details FROM public.audit_logs WHERE id=ANY($1::uuid[])',
+      [[...expected, ...denied, ...foreign]])).rows.map((row) => row.id)
+    assert(expected.every((id) => visible.includes(id)), 'WORKFLOW_OWN_REVIEW_AND_NONREVIEW_AUDIT_REQUIRED')
+    assert(![...denied, ...foreign].some((id) => visible.includes(id)),
+      'WORKFLOW_PRIVATE_REVIEW_AUDIT_VISIBLE')
+  }
   const visibleIds = (exec: SqlExecutor, ids: readonly string[]) =>
     exec
       .query<{ id: string }>(
-        `SELECT id::text AS id FROM public.${quote(table)} WHERE id=ANY($1::uuid[])`,
+        `SELECT id::text AS id${table === 'ue_authority_events' ? ',row_before,row_after' : ''} FROM public.${quote(table)} WHERE id=ANY($1::uuid[])`,
         [ids],
       )
       .then((result) => result.rows.map((row) => row.id))
@@ -1233,10 +1314,13 @@ async function qualifyWorkflowTable(
     }
     stage = 'MEMBER_ISOLATION'
     for (const [index, party] of parties.entries()) {
-      const expected = party.ids[table],
-        foreign = parties[1 - index].ids[table]
+      const { expected, denied } = actorRows(party, party.party.member)
+      const foreign = parties[1 - index].ids[table]
       await within(party.party.member, async (_tx, exec) => {
-        const visible = await visibleIds(exec, [...expected, ...foreign])
+        const visible = await visibleIds(exec, [...party.ids[table], ...foreign])
+        assert(!denied.some((id) => visible.includes(id)),
+          `WORKFLOW_OTHER_SAME_TENANT_REVIEW_VISIBLE:${table}`)
+        await reviewAuditIsolation(exec, party, parties[1 - index], party.party.member)
         assert(
           expected.every((id) => visible.includes(id)),
           `WORKFLOW_OWN_ROWS_NOT_VISIBLE:${table}`,
@@ -1254,7 +1338,7 @@ async function qualifyWorkflowTable(
           party.party.member,
           async (_tx, exec) =>
             assert.equal(
-              (await visibleIds(exec, expected)).length,
+              (await visibleIds(exec, party.ids[table])).length,
               0,
               `WORKFLOW_INVALID_CONTEXT_VISIBLE:${table}`,
             ),
@@ -1266,12 +1350,12 @@ async function qualifyWorkflowTable(
     stage = 'ACTOR_CLASSES'
     const expectedRefusal = WORKFLOW_RAW_BYPASS_REFUSALS[table]
     for (const [partyIndex, party] of parties.entries()) {
-      const expected = party.ids[table]
       const foreign = parties[1 - partyIndex].ids[table]
-      const ids = [...expected, ...foreign]
+      const ids = [...party.ids[table], ...foreign]
       const partyName = GUARDED_CASE_PARTIES[partyIndex]
       for (const [classIndex, actor] of party.party.classes.entries()) {
         const actorClass = GUARDED_CASE_ACTOR_CLASSES[classIndex]
+        const { expected, denied } = actorRows(party, actor)
         stage = `ACTOR_CLASSES:${actorClass}:${partyName}`
         const classMark = (witness: (typeof WORKFLOW_ACTOR_WITNESSES)[number]) =>
           mark(`${actorClass}:${partyName}:${witness}`)
@@ -1280,6 +1364,9 @@ async function qualifyWorkflowTable(
           actor,
           async (_tx, exec) => {
             const visible = await visibleIds(exec, ids)
+            assert(!denied.some((id) => visible.includes(id)),
+              `WORKFLOW_CLASS_OTHER_SAME_TENANT_REVIEW_VISIBLE:${table}`)
+            await reviewAuditIsolation(exec, party, parties[1 - partyIndex], actor)
             assert(
               expected.every((id) => visible.includes(id)),
               `WORKFLOW_CLASS_OWN_ROWS_NOT_VISIBLE:${table}`,

@@ -1,12 +1,14 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { db } from '@/db/db';
-import type { Document } from '@/db/schema/documents-schema';
-import { documentAccessGrants } from '@/db/schema/documents-schema';
-import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
-import { isDocumentVisibleByPolicy, toGovernanceLabel } from '@/lib/services/document-governance-service';
+import { withRLSContext } from '@/lib/db/with-rls-context';
+import { decideDocumentRead, loadDocumentReadScopeIn, needsStaffEligibility } from '@/lib/documents/document-read-scope';
+import { hasRoleInOrganization } from '@/lib/api-auth-guard';
 
 export interface DocumentAuthorizationActor {
   userId: string;
+  /**
+   * Representative-level role (steward or above), which makes organization-level working documents eligible. It is resolved from
+   * the actor's live membership when omitted, and is never an input to a case document.
+   */
+  isStaff?: boolean;
 }
 
 export interface AuthorizationCandidateDocument {
@@ -14,6 +16,7 @@ export interface AuthorizationCandidateDocument {
   privacyLabel?: string | null;
   linkedEntityType?: string | null;
   linkedEntityId?: string | null;
+  uploadedBy?: string | null;
 }
 
 export interface AuthorizedDocumentResult<T extends AuthorizationCandidateDocument> {
@@ -22,113 +25,25 @@ export interface AuthorizedDocumentResult<T extends AuthorizationCandidateDocume
   reason: string;
 }
 
-async function getExplicitGrantDocumentIds(params: {
-  organizationId: string;
-  userId: string;
-  documentIds: string[];
-}) {
-  if (params.documentIds.length === 0) {
-    return new Set<string>();
-  }
-
-  const grantRows = await db
-    .select({ documentId: documentAccessGrants.documentId })
-    .from(documentAccessGrants)
-    .where(
-      and(
-        eq(documentAccessGrants.organizationId, params.organizationId),
-        eq(documentAccessGrants.userId, params.userId),
-        inArray(documentAccessGrants.documentId, params.documentIds),
-        eq(documentAccessGrants.status, 'active'),
-        eq(documentAccessGrants.canView, true),
-        sql`${documentAccessGrants.revokedAt} IS NULL`,
-        sql`(${documentAccessGrants.expiresAt} IS NULL OR ${documentAccessGrants.expiresAt} > NOW())`,
-      ),
-    );
-
-  return new Set(grantRows.map((row) => row.documentId));
-}
-
-async function getCaseAccessMap(params: {
-  organizationId: string;
-  actor: DocumentAuthorizationActor;
-  grievanceIds: string[];
-}) {
-  const uniqueIds = [...new Set(params.grievanceIds.filter(Boolean))];
-  const entries = await Promise.all(
-    uniqueIds.map(async (grievanceId) => {
-      const access = await getEffectiveCaseAccess({
-        organizationId: params.organizationId,
-        grievanceId,
-        userId: params.actor.userId,
-      });
-      return [grievanceId, access] as const;
-    }),
-  );
-
-  return new Map(entries);
-}
-
 export async function authorizeDocumentsForActor<T extends AuthorizationCandidateDocument>(params: {
   organizationId: string;
   actor: DocumentAuthorizationActor;
   documents: T[];
 }) {
   const docIds = params.documents.map((d) => d.id);
-  const explicitGrantIds = await getExplicitGrantDocumentIds({
-    organizationId: params.organizationId,
-    userId: params.actor.userId,
-    documentIds: docIds,
-  });
-
-  const grievanceIds = params.documents
-    .filter((doc) => doc.linkedEntityType === 'grievance' && doc.linkedEntityId)
-    .map((doc) => doc.linkedEntityId as string);
-
-  const caseAccessMap = await getCaseAccessMap({
-    organizationId: params.organizationId,
-    actor: params.actor,
-    grievanceIds,
-  });
+  // Every document is decided on all of its stored links, by the same rule the download route applies, so a list, a search
+  // result or a related document is never visible to someone the document itself would refuse.
+  const scope = await withRLSContext({ organizationId: params.organizationId }, (tx) =>
+    loadDocumentReadScopeIn(tx, { organizationId: params.organizationId, userId: params.actor.userId }, docIds));
+  const isStaff = params.actor.isStaff ?? (docIds.some((id) => needsStaffEligibility(scope, id))
+    ? await hasRoleInOrganization(params.organizationId, 'steward', params.actor.userId)
+    : false);
 
   return params.documents.map((document): AuthorizedDocumentResult<T> => {
-    const caseAccess =
-      document.linkedEntityType === 'grievance' && document.linkedEntityId
-        ? caseAccessMap.get(document.linkedEntityId)
-        : null;
-
-    const allowed = isDocumentVisibleByPolicy(
-      toGovernanceLabel({ privacyLabel: document.privacyLabel } as Partial<Document>),
-      {
-        isOrgMember: true,
-        isPrimaryOwner: caseAccess?.isPrimaryOwner ?? false,
-        hasCaseAccess:
-          document.linkedEntityType !== 'grievance' ||
-          Boolean(caseAccess?.canViewCase),
-        canViewPrivateDocuments: caseAccess?.canViewPrivateDocuments ?? false,
-        hasExplicitDocumentGrant: explicitGrantIds.has(document.id),
-      },
-    );
-
-    if (!allowed) {
-      return {
-        document,
-        allowed: false,
-        reason: 'document_not_authorized',
-      };
-    }
-
-    return {
-      document,
-      allowed: true,
-      reason: explicitGrantIds.has(document.id)
-        ? 'explicit_grant'
-        : caseAccess?.isPrimaryOwner
-          ? 'primary_owner_access'
-          : caseAccess?.canViewCase
-            ? 'case_access'
-            : 'org_scope_access',
-    };
+    const decision = decideDocumentRead(scope, document, { userId: params.actor.userId, isStaff });
+    return decision.allowed
+      ? { document, allowed: true, reason: decision.basis! }
+      : { document, allowed: false, reason: 'document_not_authorized' };
   });
 }
 

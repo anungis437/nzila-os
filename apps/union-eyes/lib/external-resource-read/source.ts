@@ -1,3 +1,5 @@
+import {CASE_PERSON_REVIEW_OPERATION} from '../authority/case-person-review-contract'
+import {effectiveFormalSubjectSql} from '../../db/auth/formal-person-sql'
 /** Current-source external read authority. Installation is additive and must be
  * admitted by the existing canonical catalog/bootstrap, never replayed as a
  * migration or used to grant runtime access to the retained legacy tables. */
@@ -20,7 +22,9 @@ export const EXTERNAL_READ_COLUMN_GRANTS = [
   { table: 'representation_authorities', select: ['id', 'organization_id', 'matter_type', 'matter_id', 'represented_person_id', 'representative_user_id', 'representative_organization_id', 'scope', 'source', 'status', 'effective_at', 'expires_at', 'revoked_at', 'revoked_by', 'superseded_by_authority_id', 'evidence_document_id', 'created_by'] },
   { table: 'external_matter_access_grants', select: ['id', 'authority_id', 'organization_id', 'matter_type', 'matter_id', 'user_id', 'representative_organization_id', 'status', 'can_view', 'can_view_documents', 'can_download_documents', 'expires_at', 'revoked_at', 'revoked_by', 'granted_by', 'granted_at'] },
   { table: 'external_document_access_grants', select: ['id', 'authority_id', 'matter_grant_id', 'organization_id', 'matter_type', 'matter_id', 'document_id', 'user_id', 'representative_organization_id', 'status', 'can_view', 'can_download', 'document_version_no', 'expires_at', 'revoked_at', 'revoked_by', 'granted_by', 'granted_at'] },
-  { table: 'grievances', select: ['id', 'organization_id', 'represented_member_user_id', 'grievant_id', 'grievance_number', 'title', 'status', 'step', 'filed_date', 'response_deadline', 'has_legal_implications'] },
+  { table: 'grievances', select: ['id', 'organization_id', 'represented_member_user_id', 'grievant_id', 'source_system', 'external_case_id', 'created_by','created_at','grievance_number', 'title', 'status', 'step', 'filed_date', 'response_deadline', 'has_legal_implications'] },
+  { table: 'ue_authority_requests', select: ['id','organization_id','operation','result','created_at','actor','request_hash'] },
+  { table: 'organization_members', select: ['id','organization_id','user_id','status','deleted_at'] },
   { table: 'documents', select: ['id', 'organization_id', 'title', 'name', 'filename', 'document_type', 'mime_type', 'privacy_label', 'uploaded_at', 'created_at', 'status', 'deleted_at', 'contains_medical_sensitive', 'contains_legal_privilege', 'medical_sensitive'] },
   { table: 'document_versions', select: ['id', 'organization_id', 'document_id', 'version_no', 'storage_key', 'content_hash'] },
   { table: 'document_links', select: ['id', 'organization_id', 'document_id', 'linked_entity_type', 'linked_entity_id'] },
@@ -41,8 +45,27 @@ export const EXTERNAL_READ_PREREQUISITE_CONTRACTS = [
   { schema: 'user_management', name: 'ue_authority_membership_rows', args: 'uuid,text[]', argumentTypes: '2950 1009' },
 ] as const
 export const EXTERNAL_READ_PREREQUISITE_FUNCTIONS = EXTERNAL_READ_PREREQUISITE_CONTRACTS.map(fn => `${fn.schema}.${fn.name}(${fn.args})`)
+/** Existing final EXECUTE grants, staged immediately after their actual source producers.
+ * This changes installation order only; no CREATE, owner lease or new recipient is introduced. */
+export function compileExternalReadPrerequisiteGrantsSql(phase: 'auth' | 'case-domain'): string {
+  return EXTERNAL_READ_PREREQUISITE_CONTRACTS
+    .filter(fn => phase === 'auth' ? fn.schema === 'user_management' : fn.schema === 'public')
+    .map(fn => `GRANT EXECUTE ON FUNCTION ${fn.schema}.${fn.name}(${fn.args}) TO ${EXTERNAL_READ_OWNER};`)
+    .join('\n')
+}
 
 const context = `NULLIF(current_setting('ue.external_read_org',true),'')`
+export const EXTERNAL_PERSON_FINAL_POLICY_SQL=`organization_id::text=${context} AND operation='${CASE_PERSON_REVIEW_OPERATION}' AND result->>'caseKind'='grievance' AND result->>'phase'='finalized'`
+export const EXTERNAL_PERSON_COLLISION_POLICY_SQL = 'public.ue_external_source_person_id_v1(id)'
+export const EXTERNAL_SOURCE_PERSON_ID_BODY = `
+BEGIN
+ RETURN target_id IS NOT NULL AND (EXISTS(SELECT FROM public.grievances person_source
+  WHERE person_source.organization_id::text=NULLIF(current_setting('ue.external_read_org',true),'') AND person_source.grievant_id=target_id)
+ OR EXISTS(SELECT FROM public.representation_authorities authority_source
+  WHERE authority_source.organization_id::text=NULLIF(current_setting('ue.external_read_org',true),'') AND authority_source.represented_person_id=target_id));
+END;
+`
+
 const actor = `NULLIF(current_setting('app.current_user_id',true),'')`
 const liveTerm = (alias: string) => `${alias}.revoked_at IS NULL AND ${alias}.revoked_by IS NULL AND isfinite(${alias}.effective_at)
   AND isfinite(${alias}.expires_at) AND ${alias}.effective_at<=checked_at AND ${alias}.expires_at>checked_at AND ${alias}.expires_at>${alias}.effective_at`
@@ -113,10 +136,8 @@ DECLARE checked_at timestamptz:=clock_timestamp(); a record; m record; d record;
   row_org uuid:=(p->>'organizationId')::uuid;case_id uuid:=(p->'matter'->>'id')::uuid;
 BEGIN
   IF public.ue_external_payload_valid(p) IS NOT TRUE THEN RETURN false; END IF;
-  SELECT id,represented_member_user_id,grievant_id,has_legal_implications INTO g FROM public.grievances WHERE organization_id=row_org AND id=case_id;
-  IF NOT FOUND OR g.represented_member_user_id IS DISTINCT FROM p->>'representedMemberUserId'
-    OR g.grievant_id IS NULL OR g.grievant_id::text IS DISTINCT FROM g.represented_member_user_id
-    OR g.grievant_id IS DISTINCT FROM (p->'authority'->>'representedPersonId')::uuid
+  SELECT id,organization_id,represented_member_user_id,grievant_id,source_system,external_case_id,created_by,created_at,has_legal_implications INTO g FROM public.grievances WHERE organization_id=row_org AND id=case_id;
+  IF NOT FOUND OR NOT ${effectiveFormalSubjectSql('row_org','case_id','g',"p->>'representedMemberUserId'","(p->'authority'->>'representedPersonId')::uuid")} IS TRUE
     OR COALESCE(g.has_legal_implications,false) THEN RETURN false; END IF;
   SELECT ${selectedColumns('representation_authorities')} INTO a FROM public.representation_authorities WHERE id=(p->'authority'->>'id')::uuid AND organization_id=row_org;
   IF NOT FOUND OR a.matter_type::text<>'grievance' OR a.matter_id<>case_id OR a.represented_person_id<>(p->'authority'->>'representedPersonId')::uuid
@@ -151,7 +172,7 @@ BEGIN
     SELECT ${selectedColumns('documents')} INTO d FROM public.documents WHERE organization_id=row_org AND id=dg.document_id;
     IF NOT FOUND OR d.status::text<>'active' OR d.deleted_at IS NOT NULL OR d.privacy_label::text<>p->'document'->>'privacyLabel'
       OR d.privacy_label::text IN('privileged','highly_sensitive') OR d.contains_legal_privilege OR d.contains_medical_sensitive OR d.medical_sensitive
-      OR NOT EXISTS(SELECT FROM public.document_links WHERE organization_id=row_org AND document_id=d.id AND linked_entity_type::text='grievance' AND linked_entity_id=case_id) THEN RETURN false; END IF;
+      OR NOT EXISTS(SELECT FROM public.document_links WHERE organization_id=row_org AND document_id=d.id AND linked_entity_type::text IN ('case','grievance') AND linked_entity_id=case_id) THEN RETURN false; END IF;
     SELECT ${selectedColumns('document_versions')} INTO v FROM public.document_versions WHERE organization_id=row_org AND document_id=d.id AND id=(p->'document'->>'versionId')::uuid;
     IF NOT FOUND OR v.version_no<>(p->'document'->>'versionNo')::integer OR v.content_hash<>p->'document'->>'checksumSha256'
       OR encode(sha256(convert_to(v.storage_key,'UTF8')),'hex')<>p->'document'->>'storageKeySha256' THEN RETURN false; END IF;
@@ -192,7 +213,7 @@ BEGIN
   ELSIF TG_TABLE_NAME='ue_external_read_consents' THEN
     IF NEW.member_user_id IS DISTINCT FROM ${actor} OR user_management.auth_business_org_authorized(row_org,NULL::text[]) IS NOT TRUE
       OR NOT EXISTS(SELECT FROM public.grievances WHERE organization_id=row_org AND id=case_id
-        AND represented_member_user_id=NEW.member_user_id AND grievant_id::text=NEW.member_user_id)
+        AND ${effectiveFormalSubjectSql('row_org','case_id','grievances','NEW.member_user_id')})
       OR NEW.recipient_user_id=NEW.member_user_id OR NEW.representative_organization_id=row_org
       OR NEW.payload_hash !~ '^[a-f0-9]{64}$' OR length(btrim(NEW.consent_text)) NOT BETWEEN 1 AND 8000
       OR NEW.consent_text_sha256 IS DISTINCT FROM encode(sha256(convert_to(NEW.consent_text,'UTF8')),'hex')
@@ -275,8 +296,7 @@ BEGIN
   IF public.ue_external_payload_valid(binding) IS NOT TRUE THEN RAISE EXCEPTION 'EXTERNAL_BINDING_INVALID' USING ERRCODE='42501'; END IF;
   PERFORM set_config('ue.external_read_org',row_org::text,true);
   IF NOT EXISTS(SELECT FROM public.grievances WHERE organization_id=row_org AND id=case_id
-    AND represented_member_user_id=binding->>'representedMemberUserId'
-    AND grievant_id::text=represented_member_user_id AND grievant_id=(binding->'authority'->>'representedPersonId')::uuid)
+    AND ${effectiveFormalSubjectSql('row_org','case_id','grievances',"binding->>'representedMemberUserId'","(binding->'authority'->>'representedPersonId')::uuid")})
     THEN RAISE EXCEPTION 'EXTERNAL_REPRESENTED_PERSON_BINDING_REQUIRED' USING ERRCODE='42501'; END IF;
   INSERT INTO public.ue_external_read_consents(organization_id,matter_id,member_user_id,recipient_user_id,representative_organization_id,
     payload_hash,consent_text,consent_text_sha256,granted_at,effective_at,expires_at)
@@ -403,6 +423,7 @@ END;
 const functionSpec = (name: string, args: string, returns: string, body: string, callers: readonly string[] = [], immutable = false) =>
   ({ name, args, returns, body, callers, immutable })
 export const EXTERNAL_READ_FUNCTIONS = [
+  functionSpec('ue_external_source_person_id_v1','target_id uuid','boolean',EXTERNAL_SOURCE_PERSON_ID_BODY),
   functionSpec('ue_external_read_json', 'value jsonb', 'text', EXTERNAL_AUDIT_JSON_BODY, [], true),
   functionSpec('ue_external_payload_valid', 'p jsonb', 'boolean', EXTERNAL_READ_PAYLOAD_VALID_BODY),
   functionSpec('ue_external_sources_match', 'p jsonb', 'boolean', EXTERNAL_READ_SOURCES_MATCH_BODY),
@@ -483,7 +504,7 @@ export function compileExternalReadSql(options: { rolesPreprovisioned?: boolean 
     ...('update' in grant ? [`GRANT UPDATE(${grant.update.map(quote).join(',')}) ON public.${quote(grant.table)} TO ${role};`] : []),
   ])
   const policies = EXTERNAL_READ_COLUMN_GRANTS.flatMap(grant => [
-    `CREATE POLICY ue_external_reader ON public.${quote(grant.table)} FOR SELECT TO ${role} USING(organization_id::text=${context});`,
+    `CREATE POLICY ue_external_reader ON public.${quote(grant.table)} FOR SELECT TO ${role} USING(${grant.table==='ue_authority_requests'?EXTERNAL_PERSON_FINAL_POLICY_SQL:`organization_id::text=${context}`});`,
     ...('insert' in grant ? [`CREATE POLICY ue_external_writer ON public.${quote(grant.table)} FOR INSERT TO ${role} WITH CHECK(organization_id::text=${context});`] : []),
     ...('update' in grant ? [`CREATE POLICY ue_external_revoker ON public.${quote(grant.table)} FOR UPDATE TO ${role} USING(organization_id::text=${context}) WITH CHECK(organization_id::text=${context});`] : []),
   ])
@@ -528,6 +549,7 @@ export function compileExternalReadSql(options: { rolesPreprovisioned?: boolean 
     ${policies.join('\n')}
     ${options.rolesPreprovisioned ? '' : EXTERNAL_READ_PREREQUISITE_FUNCTIONS.map(fn => `GRANT EXECUTE ON FUNCTION ${fn} TO ${role};`).join('\n')}
     ${EXTERNAL_READ_FUNCTIONS.map(createFunction).join('\n')}
+    CREATE POLICY ue_external_person_collision ON public.organization_members FOR SELECT TO ${role} USING(${EXTERNAL_PERSON_COLLISION_POLICY_SQL});
     ${triggers}
     ${EXTERNAL_READ_FUNCTIONS.map(transferFunction).join('\n')}
     ${options.rolesPreprovisioned ? `SET LOCAL ROLE ${role};` : ''}

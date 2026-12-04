@@ -196,9 +196,10 @@ export function describeGap(gap: DeclaredGap): string {
 }
 
 /** Reads the source of an application file the way the rest of the census does, once, for the functions an answer is handed to. */
-export function sourceLoader(root: string, known: Set<string>): SourceLoader {
+export function sourceLoader(root: string, known: Set<string>, types?: TypeOracle): SourceLoader {
   const sources = new Map<string, ts.SourceFile | null>()
   return {
+    codecShape: call => types?.shapeOfCodec?.(call) ?? null,
     load: (from, specifier) => {
       const file = resolveSpecifier(from, specifier, known)
       if (!file) return null
@@ -213,7 +214,7 @@ export function sourceLoader(root: string, known: Set<string>): SourceLoader {
 
 export function runCensus(root: string = APP_ROOT, routes: RouteEntry[] = loadRoutes(), types: TypeOracle | null = TypeShapes.forProject(root)): ResponseReport {
   const known = new Set(appSourceFiles(root))
-  const loader = sourceLoader(root, known)
+  const loader = sourceLoader(root, known, types ?? undefined)
   const reader = new RouteResponseReader({
     read: (file) => (existsSync(path.join(root, file)) ? readFileSync(path.join(root, file), 'utf8') : null),
     resolve: (from, specifier) => resolveSpecifier(from, specifier, known),
@@ -270,7 +271,9 @@ export function runCensus(root: string = APP_ROOT, routes: RouteEntry[] = loadRo
       }
       const declared: DeclaredAnswer[] = []
       const reads = readsOfRequest(call.node, loader, false, declared)
-      const declarations = types ? declared : []
+      const declarations = types ? declared.map(answer => ({ ...answer,
+        shape: answer.codec && ts.isCallExpression(answer.node) ? types.shapeOfCodec?.(answer.node) ?? null : types.shapeOfNode(answer.node),
+      })).filter(answer => !answer.requiresKnownShape || answer.shape !== null) : []
       if (reads.length === 0 && declarations.length === 0) {
         notJudged.noReads += 1
         notJudged.noReadsByVia[call.via] = (notJudged.noReadsByVia[call.via] ?? 0) + 1
@@ -292,7 +295,7 @@ export function runCensus(root: string = APP_ROOT, routes: RouteEntry[] = loadRo
       }
       // What the screen declares of the answer, judged against what the route answers with: the same gap found from two names is one finding.
       for (const answer of declarations) {
-        for (const gap of gapsAgainst(types!.shapeOfNode(answer.node), shapes, answer.levels)) {
+        for (const gap of gapsAgainst(answer.shape, shapes, answer.levels)) {
           if (failureKeys.has(`${gap.path}|${gap.key}`)) continue
           const described = describeGap(gap)
           const id = `DECLARED_KEY_NOT_RETURNED ${method} ${call.pattern} ${described}`

@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { format } from 'date-fns';
 import '@testing-library/jest-dom/vitest';
+vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
 
 // Radix selects measure and scroll elements that jsdom does not implement.
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -39,7 +40,7 @@ const incident = (overrides: Record<string, unknown> = {}) => ({
 // What a CRUD-factory list sends: { data: rows, pagination } inside withApi's { success, data, timestamp } envelope.
 const list = (rows: unknown[], page = 1, totalPages = 1): Answer => ({
   status: 200,
-  body: { success: true, data: { data: rows, pagination: { page, limit: 10, total: rows.length, totalPages } }, timestamp: '2026-03-04T00:00:00.000Z' },
+  body: { success: true, data: { scope: 'current_restricted_case_authority', data: rows, pagination: { page, limit: 10, total: rows.length, totalPages } }, timestamp: '2026-03-04T00:00:00.000Z' },
 });
 
 const requested: string[] = [];
@@ -191,11 +192,11 @@ describe('IncidentListTable: when the list cannot be had', () => {
   });
 
   it.each([
-    ['a row without its severity', { status: 200, body: { success: true, data: { data: [incident({ severity: undefined })], pagination: { totalPages: 1 } } } }],
-    ['a row without its status', { status: 200, body: { success: true, data: { data: [incident({ status: null })], pagination: { totalPages: 1 } } } }],
-    ['a row with an incident date that is not a date', { status: 200, body: { success: true, data: { data: [incident({ incidentDate: 'later' })], pagination: { totalPages: 1 } } } }],
+    ['a row without its severity', { status: 200, body: { success: true, data: { scope: 'current_restricted_case_authority', data: [incident({ severity: undefined })], pagination: { totalPages: 1 } } } }],
+    ['a row without its status', { status: 200, body: { success: true, data: { scope: 'current_restricted_case_authority', data: [incident({ status: null })], pagination: { totalPages: 1 } } } }],
+    ['a row with an incident date that is not a date', { status: 200, body: { success: true, data: { scope: 'current_restricted_case_authority', data: [incident({ incidentDate: 'later' })], pagination: { totalPages: 1 } } } }],
     ['rows directly under data', { status: 200, body: { success: true, data: [incident()] } }],
-    ['no pagination', { status: 200, body: { success: true, data: { data: [incident()] } } }],
+    ['no pagination', { status: 200, body: { success: true, data: { scope: 'current_restricted_case_authority', data: [incident()] } } }],
   ])('treats %s as an error, never as a table with invented values', async (_label, reply) => {
     answer = () => reply;
     render(<IncidentListTable organizationId="org-1" />);

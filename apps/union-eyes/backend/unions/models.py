@@ -102,7 +102,7 @@ class AwardHistory(BaseModel):
     redeemed_at = models.DateTimeField(null=True, blank=True)
     redemption_notes = models.TextField(null=True, blank=True)
     status = models.CharField(max_length=20, default='pending')
-    visibility = models.CharField(max_length=20, default='public', null=True, blank=True)
+    visibility = models.CharField(max_length=20, null=True, blank=True)
 
     class Meta:
         db_table = "award_history"
@@ -1108,7 +1108,7 @@ class VoterEligibility(BaseModel):
         related_name="voter_eligibility_session_set",
     )
     member_id = models.UUIDField()
-    is_eligible = models.BooleanField(default=True, null=True, blank=True)
+    is_eligible = models.BooleanField(null=True, blank=True)
     eligibility_reason = models.TextField(null=True, blank=True)
     voting_weight = models.DecimalField(
         max_digits=5,
@@ -1598,7 +1598,7 @@ class MemberEmployment(BaseModel):
     supervisor_id = models.UUIDField(null=True, blank=True)
     is_probationary = models.BooleanField(default=False, null=True, blank=True)
     probation_end_date = models.DateField(null=True, blank=True)
-    checkoff_authorized = models.BooleanField(default=True, null=True, blank=True)
+    checkoff_authorized = models.BooleanField(null=True, blank=True)
     checkoff_date = models.DateField(null=True, blank=True)
     rand_exempt = models.BooleanField(default=False, null=True, blank=True)
     custom_fields = models.JSONField(null=True, blank=True)
@@ -2002,7 +2002,7 @@ class MemberCertifications(BaseModel):
     renewal_required = models.BooleanField(default=False, null=True, blank=True)
     renewal_date = models.DateField(null=True, blank=True)
     renewal_course_id = models.UUIDField(null=True, blank=True)
-    verified = models.BooleanField(default=True, null=True, blank=True)
+    verified = models.BooleanField(null=True, blank=True)
     verification_date = models.DateField(null=True, blank=True)
     verified_by = models.CharField(max_length=255, null=True, blank=True)
     certificate_url = models.TextField(null=True, blank=True)
@@ -2105,6 +2105,11 @@ class Employers(BaseModel):
     class Meta:
         db_table = "employers"
         verbose_name = "Employers"
+        constraints = [
+            models.UniqueConstraint(fields=['organization_id', 'id'], name='employers_org_id_uq'),
+            models.CheckConstraint(name='employers_parent_not_self_ck', condition=models.expressions.RawSQL(
+                'parent_company_id IS NULL OR parent_company_id <> id', (), output_field=models.BooleanField())),
+        ]
 
 
 class Worksites(BaseModel):

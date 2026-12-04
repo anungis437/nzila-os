@@ -16,6 +16,7 @@ export default defineConfig({
   resolve: sharedResolve,
   test: {
     name: 'union-eyes-native',
+    environment: path.resolve(__dirname, 'scripts/runtime/native-test-environment.ts'),
     setupFiles: [...sharedSetupFiles, path.resolve(__dirname, 'scripts/runtime/native-test-database-isolation.ts')],
     include: ['db/__tests__/*.postgres.test.ts', 'db/__tests__/*.native.test.ts'],
     exclude: ['**/node_modules/**', '**/.git/**', '**/.next/**'],

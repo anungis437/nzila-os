@@ -34,8 +34,8 @@ export default async function TargetsPage() {
   }
 
   return (
-    <main className="p-6 md:p-10">
+    <div className="p-6 md:p-10">
       <TargetsConsole />
-    </main>
+    </div>
   );
 } 

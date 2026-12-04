@@ -19,6 +19,19 @@ pre-commit:
         See docs/hardening/secrets.md for guidance.
         Install gitleaks: https://github.com/gitleaks/gitleaks#installing
 
+    sbom-metadata:
+      glob:
+        - "package.json"
+        - "pnpm-lock.yaml"
+        - "ops/security/npm-package-metadata.json"
+        - "scripts/generate-sbom.ts"
+        - "patches/*.patch"
+      run: pnpm generate:sbom --check-metadata --staged
+      fail_text: |
+        Staged dependency evidence does not match the staged lockfile.
+        Run `pnpm generate:sbom --refresh-metadata`, stage the updated metadata
+        and SBOM, then retry. This check reads the index and writes no files.
+
     lint-staged:
       glob: "*.{ts,tsx,js,jsx,mjs}"
       run: node scripts/lint-staged-eslint.mjs {staged_files}

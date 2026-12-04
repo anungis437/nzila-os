@@ -43,3 +43,60 @@ describe('health route: Redis semantics', () => {
     expect(Date.now() - started).toBeLessThan(5_000)
   })
 })
+
+describe('health route: catalog admission reuse', () => {
+  const evaluate = vi.fn()
+  const report = (ok: boolean) => ({ ok, applicationReady: false, environment: 'test', source: 'test', violations: ok ? [] : ['drift'] })
+  const deferred = () => {
+    let resolve!: (value: ReturnType<typeof report>) => void
+    const promise = new Promise<ReturnType<typeof report>>((r) => { resolve = r })
+    return { promise, resolve }
+  }
+  const catalogCheck = async () => {
+    const { GET } = await import('./route')
+    const response = await GET()
+    return ((await response.json()) as { checks: { catalogAuthority: { status: string } } }).checks.catalogAuthority.status
+  }
+
+  beforeEach(() => {
+    vi.resetModules()
+    evaluate.mockReset()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-03T00:00:00Z'))
+    vi.doMock('@/lib/operations/catalog-admission', () => ({
+      CATALOG_ADMISSION_PUBLIC_ERROR: 'catalog authority admission failed',
+      evaluateCatalogAdmission: evaluate,
+    }))
+  })
+  afterEach(() => {
+    vi.doUnmock('@/lib/operations/catalog-admission')
+    vi.useRealTimers()
+  })
+
+  it('answers from the last passing result while one refresh runs, then applies a failed refresh', async () => {
+    evaluate.mockResolvedValueOnce(report(true))
+    expect(await catalogCheck()).toBe('ok')
+    vi.setSystemTime(new Date('2026-12-03T00:00:45Z'))
+    const refresh = deferred()
+    evaluate.mockReturnValueOnce(refresh.promise)
+    // Both probes return without waiting on the in-flight refresh, which is shared.
+    expect(await catalogCheck()).toBe('ok')
+    expect(await catalogCheck()).toBe('ok')
+    expect(evaluate).toHaveBeenCalledTimes(2)
+    refresh.resolve(report(false))
+    await refresh.promise
+    await Promise.resolve()
+    evaluate.mockResolvedValueOnce(report(false))
+    expect(await catalogCheck()).toBe('fail')
+    expect(evaluate).toHaveBeenCalledTimes(3)
+  })
+
+  it('never serves a passing result older than the stale bound', async () => {
+    evaluate.mockResolvedValueOnce(report(true))
+    expect(await catalogCheck()).toBe('ok')
+    vi.setSystemTime(new Date('2026-12-03T00:01:01Z'))
+    evaluate.mockResolvedValueOnce(report(false))
+    expect(await catalogCheck()).toBe('fail')
+    expect(evaluate).toHaveBeenCalledTimes(2)
+  })
+})

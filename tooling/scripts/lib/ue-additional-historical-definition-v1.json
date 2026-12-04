@@ -1,0 +1,725 @@
+{
+  "version": "UE_ADDITIONAL_12_SOURCE_DEFINITION/3",
+  "legacyPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+  "canonicalPublication": "6a60c95c9de17e9343e0414bb51766afbc190054",
+  "original54ScopeUnchanged": true,
+  "cases": [
+    {
+      "file": "migration-0055-0079-census-closures.postgres.test.ts",
+      "ordinal": 5,
+      "fullName": "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL cache 0055 rolls back to relations without row security and applies again to the same shape",
+      "caseKeySha256": "2c99dfa3119c1ca416eb66d472ffa17a369e34e8bdd701a414713bf1adab39b4",
+      "profile": "LEGACY_0103_0077_C0055",
+      "beforePhase": "BASELINE",
+      "afterPhase": "BASELINE",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "migration-0055-0079-census-closures.postgres.test.ts",
+      "ordinal": 6,
+      "fullName": "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL cache 0055 refuses to apply when a relation it closes is missing",
+      "caseKeySha256": "b954890e39413ec00135788406cc527f04e9d14b9b14cebcb797c23021b90e71",
+      "profile": "LEGACY_0103_0077_C0055",
+      "beforePhase": "BASELINE",
+      "afterPhase": "BASELINE",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "migration-0055-0079-census-closures.postgres.test.ts",
+      "ordinal": 7,
+      "fullName": "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL platform 0079 makes the pending-uniqueness index a partial unique index over pending reminders, tagged by the migration",
+      "caseKeySha256": "a8519c4d46c9769d04a667fb194805b15e99fbf67c3956a045cbf3b6df55b5a9",
+      "profile": "LEGACY_0103_0077_P0079",
+      "beforePhase": "BASELINE",
+      "afterPhase": "BASELINE",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "migration-0055-0079-census-closures.postgres.test.ts",
+      "ordinal": 9,
+      "fullName": "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL platform 0079 rolls back only while no cancelled and pending reminder share a key, restoring the all-status index; applying again restores the partial one",
+      "caseKeySha256": "19f6f2b5b3782c1228a604996408ad631dc4e6f4ac1059c7b18df2f770bd87a8",
+      "profile": "LEGACY_0103_0077_P0079",
+      "beforePhase": "BASELINE",
+      "afterPhase": "BASELINE",
+      "requiresReminderDuplicateFixture": true,
+      "applicationReady": false
+    },
+    {
+      "file": "migration-0055-0079-census-closures.postgres.test.ts",
+      "ordinal": 10,
+      "fullName": "cache 0055, platform 0079 and the declared privileges, on real PostgreSQL platform 0079 refuses to roll back an index this migration did not make",
+      "caseKeySha256": "ff1b26e065bde5b42660db3489d7707086bd7a212f259fca9fcf24fa6ec3bea2",
+      "profile": "LEGACY_0103_0077_P0079",
+      "beforePhase": "BASELINE",
+      "afterPhase": "BASELINE",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "schema-convergence.postgres.test.ts",
+      "ordinal": 7,
+      "fullName": "declared-versus-physical convergence rolls the integrity migrations and then the shape migrations back and applies them again",
+      "caseKeySha256": "ba055e70f66da652de35e4179796cccfc753086f3a3bdfe1a195f9f49bb4b666",
+      "profile": "LEGACY_0103_0077_CONVERGENCE_DECLARATIONS",
+      "beforePhase": "BASELINE",
+      "afterPhase": "REAPPLIED",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "declared-absent-relations.postgres.test.ts",
+      "ordinal": 15,
+      "fullName": "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database rolls back exactly what was created, and nothing else",
+      "caseKeySha256": "a09bd90f3671a4db28d8f2e80ca3fd338e11d6fa2a8193bd0554a6286320db54",
+      "profile": "LEGACY_0103_0077_P0061_C0052",
+      "beforePhase": "BASELINE",
+      "afterPhase": "DECLARED_EMPTY",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "declared-absent-relations.postgres.test.ts",
+      "ordinal": 16,
+      "fullName": "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database refuses to run over an existing relation or an enum of another shape, and changes nothing",
+      "caseKeySha256": "64b4c310bf9be8cab602d6c75b729427ffb7eed0e63b80aec409656cab0d0f06",
+      "profile": "LEGACY_0103_0077_P0061_C0052",
+      "beforePhase": "DECLARED_EMPTY",
+      "afterPhase": "DECLARED_EMPTY",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "declared-absent-relations.postgres.test.ts",
+      "ordinal": 17,
+      "fullName": "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database re-applies to the declared shape with row security and policies in place, leaving the grants to the manifest activation",
+      "caseKeySha256": "5beb693cd85e88d12b28431434ea4b85bd5a95b76d19afa6362e3311bb3e85da",
+      "profile": "LEGACY_0103_0077_P0061_C0052",
+      "beforePhase": "DECLARED_EMPTY",
+      "afterPhase": "DECLARED_REAPPLIED",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "declared-absent-relations.postgres.test.ts",
+      "ordinal": 18,
+      "fullName": "the declared relations platform 0061 and cache 0052 create, as the real roles the migrations and their rollbacks, in a clone of the database refuses to remove a relation that holds rows",
+      "caseKeySha256": "8a869a01f6886cb7cb544cceed0ee016ed8348f375479baf9f1cf09f4f14eb38",
+      "profile": "LEGACY_0103_0077_P0061_C0052",
+      "beforePhase": "DECLARED_REAPPLIED",
+      "afterPhase": "DECLARED_EMPTY",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "local-member-capacity.postgres.test.ts",
+      "ordinal": 1,
+      "fullName": "preserving local membership capacity upgrade executes the entire constructor as the genuine restricted installer and preserves identities and grants",
+      "caseKeySha256": "c0a3841da3d66ca00faf242415a36adaa4544e085e4f583427de42a474cc74b7",
+      "profile": "CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR",
+      "beforePhase": "BEFORE_0113",
+      "afterPhase": "AFTER_0113",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    },
+    {
+      "file": "local-member-capacity.postgres.test.ts",
+      "ordinal": 2,
+      "fullName": "preserving local membership capacity upgrade replays without changing source or catalog identities",
+      "caseKeySha256": "b8a361ac5d78134c9b4a6a4d881d8347f59363ea934e60cc847b601678d8f786",
+      "profile": "CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR",
+      "beforePhase": "AFTER_0113",
+      "afterPhase": "AFTER_0113",
+      "requiresReminderDuplicateFixture": false,
+      "applicationReady": false
+    }
+  ],
+  "programs": {
+    "BASELINE": [],
+    "C0055_ROLLBACK": [
+      {
+        "path": "apps/union-eyes/db/migrations-cache/0055_census_ctx3_promoted_relations_rls_closure.rollback.sql",
+        "sha256": "50a3d6c2726eece897a99e6744e1eaca806b4c899d0f2d96c37cffc0582f87bb"
+      }
+    ],
+    "C0055_REAPPLY": [
+      {
+        "path": "apps/union-eyes/db/migrations-cache/0055_census_ctx3_promoted_relations_rls_closure.sql",
+        "sha256": "d3007657c93d7222c1ccfa88ccf70f037aec8e2deb35185377d34f3365a6aabe"
+      }
+    ],
+    "P0079_ROLLBACK": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0079_deadline_reminders_pending_partial.rollback.sql",
+        "sha256": "7d258a329a3345c9de34594204ef32170e853c329f2c87436e39b4fc37180010"
+      }
+    ],
+    "P0079_REAPPLY": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0079_deadline_reminders_pending_partial.sql",
+        "sha256": "ba58bb35c16198413a28004e1aee473718ba5fac7a9ffe04062b2ce8791c1ee4"
+      }
+    ],
+    "DECLARED_DROP": [
+      {
+        "path": "apps/union-eyes/db/migrations-cache/0052_declared_absent_relations_rls_closure.rollback.sql",
+        "sha256": "e6025abea0cd6173cca34b94b3035832c2567447fd19f25b626cc79657b5385f"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0061_declared_absent_relations.rollback.sql",
+        "sha256": "d894e9156a51fdd09f519d5d0b181cf513d55f2f27fdd08c4eaaaded5df736de"
+      }
+    ],
+    "DECLARED_REAPPLY": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0061_declared_absent_relations.sql",
+        "sha256": "0de9fa949cd3a8ef2874b3aadab98efd9c3ab3eec06c810e087146fa3b12ad55"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-cache/0052_declared_absent_relations_rls_closure.sql",
+        "sha256": "d3e434f58f5b95c10417ef22275cd87b7580de0aad1bc1cb822dee0575ba3cc9"
+      }
+    ],
+    "CONVERGENCE_INTEGRITY_ROLLBACK": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0072_declared_not_null_2.rollback.sql",
+        "sha256": "664f1aa4ff64a2f0c2dbc0e1a92f474ccaa6e9ab6ce49fb942ea4307d105c282"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0070_unambiguous_constraints.rollback.sql",
+        "sha256": "80c5017d1b06937bbe5f2cceededbda1577b23eb9d80af5cd30e18b3016f3a8e"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0069_declared_not_null.rollback.sql",
+        "sha256": "60244a091c012f821239391d09d60be9bd9a05db1cc3b1090c5daa3905d9ab32"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0068_declared_foreign_keys.rollback.sql",
+        "sha256": "a06c77cb342035f0652b05d6ca7565cfe9adba2592ee9f35ec25a07022e825a6"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0067_declared_checks.rollback.sql",
+        "sha256": "0fd98929d563d2c347a093ced21240149537a14e23c72e446ab55f08a6364e36"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0066_declared_indexes.rollback.sql",
+        "sha256": "2e9abae06a23b345f599157955fa0ee37fbd2906b59bb51cbc0c44fb6729b34d"
+      }
+    ],
+    "CONVERGENCE_SHAPE_ROLLBACK": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0073_declared_defaults.rollback.sql",
+        "sha256": "ce8ad61157ffc787cb64e8f1d1acb3ce45b9833b713a9041842728dbb5efaa19"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0065_declared_absent_relations_2.rollback.sql",
+        "sha256": "1a8bb081636b8958ee053c9297589d285b611aad7b94a8aa6bfe714787aa3ff8"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0064_declared_unique_keys.rollback.sql",
+        "sha256": "146101d63218a9b20569eaa6dc5ebeb024e7c57d9e78dffb7b9aa5f13c492827"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0063_declared_shape_convergence.rollback.sql",
+        "sha256": "30afefda637af4bd4fbed46d0c60142482d1ce68d03d2a41238d462acb6e3315"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0062_declared_enum_convergence.rollback.sql",
+        "sha256": "c5ae7e17fc6689794336a9b885e9ddf782b2f949e12c9cf27ca85ee43d1d2505"
+      }
+    ],
+    "CONVERGENCE_REAPPLY": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0062_declared_enum_convergence.sql",
+        "sha256": "aaac3bd8b2fcbe1b726d7b4d79f814ae1054617fb9f898a76b87231bcb2a4ca3"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0063_declared_shape_convergence.sql",
+        "sha256": "8fd0d598af554bffff7ac6f3f4474fb517abab20ae956ced134258ac65992944"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0064_declared_unique_keys.sql",
+        "sha256": "9bf2ba5f9e825142f94ba4b08ea4c20b5c2e3701e0d38e9c9ce3509d74f8edeb"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0065_declared_absent_relations_2.sql",
+        "sha256": "fa3a831fd978a9981092619e26b496196b2a678a6e6776eca12a146838545c91"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0073_declared_defaults.sql",
+        "sha256": "8a614b5c204f95564835ad0661304a40b8d49745f57a4e125494c1a5da38991a"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0066_declared_indexes.sql",
+        "sha256": "3e6a03565817c49ff1302f2de23d11b6f756c89d1817432387e94fc17052e651"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0067_declared_checks.sql",
+        "sha256": "862bdd4be5039594184892dc4c38e3efb70fdf6edf34c3ad5ff3f005d4bf6e17"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0068_declared_foreign_keys.sql",
+        "sha256": "809a866fc1b186e3779ecbd5c40bcc7856fc3bac0781a74db084b97eef0749a9"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0069_declared_not_null.sql",
+        "sha256": "06c2d8424f4dcc61f021248dd3e8a33d990ce4f55fa8f908359e2a812ec1cfbb"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0070_unambiguous_constraints.sql",
+        "sha256": "b0183ac869b158493665a929aa4ac0594e5f1086bcea967900e63532160d0627"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0072_declared_not_null_2.sql",
+        "sha256": "1c8772f257e08c9de22fed6eb99da3953f01343729ea0b11e337bd7c63aca3f6"
+      }
+    ],
+    "CAPACITY_GOVERNANCE": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0110_authority_platform_kind_parity.sql",
+        "sha256": "33d1cdfcb0a74d5640ecf78aabf68ca2af6eebd5efeaacd90840979ccf78eeb6"
+      }
+    ],
+    "CAPACITY_CONSTRUCTOR": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0113_local_member_capacity_convergence.sql",
+        "sha256": "b604f348a787130952167fc630306a39356cba174ed5a87c8d5b35a37d5b0696"
+      }
+    ],
+    "CAPACITY_PREREQUISITES": [
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0094_procedural_rules.sql",
+        "sha256": "42d6117ab33f06664610d4c1201fadd83e0928faf93eb6d2392516e2922be495"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0095_representation_workflows.sql",
+        "sha256": "40ae6b8d382098aaeafe7cc14e50398670b1eb01a9961f5312476391dfc68446"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0097_grievance_handoff_packets.sql",
+        "sha256": "bccd668a5920eed621672a4b21152388fe9f27e5792044a1179f234601637b61"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0104_case_procedure_sources.sql",
+        "sha256": "0c062fdce555e45c612660ad4e643e5efcfdedac89426d3aa4c767fff862c0d2"
+      }
+    ]
+  },
+  "profiles": {
+    "LEGACY_0103_0077_C0055": {
+      "family": "LEGACY_PROTOCOL",
+      "phases": [
+        {
+          "id": "BASELINE",
+          "programs": []
+        },
+        {
+          "id": "C0055_ROLLBACK",
+          "programs": [
+            "C0055_ROLLBACK"
+          ]
+        },
+        {
+          "id": "C0055_REAPPLY",
+          "programs": [
+            "C0055_ROLLBACK",
+            "C0055_REAPPLY"
+          ]
+        }
+      ],
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": null,
+        "declarationPurpose": null,
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE"
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "catalogue": "SOURCE_PREIMAGE"
+          },
+          "C0055_ROLLBACK": {
+            "programmes": [
+              "C0055_ROLLBACK"
+            ]
+          },
+          "C0055_REAPPLY": {
+            "programmes": [
+              "C0055_ROLLBACK",
+              "C0055_REAPPLY"
+            ]
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
+    },
+    "LEGACY_0103_0077_P0079": {
+      "family": "LEGACY_PROTOCOL",
+      "phases": [
+        {
+          "id": "BASELINE",
+          "programs": []
+        },
+        {
+          "id": "P0079_ROLLBACK",
+          "programs": [
+            "P0079_ROLLBACK"
+          ]
+        },
+        {
+          "id": "P0079_REAPPLY",
+          "programs": [
+            "P0079_ROLLBACK",
+            "P0079_REAPPLY"
+          ]
+        }
+      ],
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": null,
+        "declarationPurpose": null,
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE"
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order.",
+          "The reminder duplicate-key fixture is exercised and rolled back in a SOURCE transaction before any phase."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "catalogue": "SOURCE_PREIMAGE",
+            "fixture": "UE_LEGACY_PENDING_KEY_CONFLICT/1 duplicate-key prestate and immutable rollback refusal"
+          },
+          "P0079_ROLLBACK": {
+            "programmes": [
+              "P0079_ROLLBACK"
+            ]
+          },
+          "P0079_REAPPLY": {
+            "programmes": [
+              "P0079_ROLLBACK",
+              "P0079_REAPPLY"
+            ]
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
+    },
+    "LEGACY_0103_0077_P0061_C0052": {
+      "family": "LEGACY_PROTOCOL",
+      "phases": [
+        {
+          "id": "BASELINE",
+          "programs": []
+        },
+        {
+          "id": "DECLARED_EMPTY",
+          "programs": [
+            "DECLARED_DROP"
+          ]
+        },
+        {
+          "id": "DECLARED_REAPPLIED",
+          "programs": [
+            "DECLARED_DROP",
+            "DECLARED_REAPPLY"
+          ]
+        }
+      ],
+      "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+      "declarationPurpose": "declared",
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "declarationPurpose": "declared",
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE"
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "catalogue": "SOURCE_PREIMAGE"
+          },
+          "DECLARED_EMPTY": {
+            "programmes": [
+              "DECLARED_DROP"
+            ]
+          },
+          "DECLARED_REAPPLIED": {
+            "programmes": [
+              "DECLARED_DROP",
+              "DECLARED_REAPPLY"
+            ],
+            "declaredManifest": "every difference is a MISSING union_eyes_runtime/system DML grant; none skipped; more than 60 wanted"
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
+    },
+    "CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR": {
+      "family": "CANONICAL_ACCEPTED_PREDECESSOR",
+      "phases": [
+        {
+          "id": "BEFORE_0113",
+          "programs": [
+            "CAPACITY_PREREQUISITES",
+            "CAPACITY_GOVERNANCE"
+          ]
+        },
+        {
+          "id": "AFTER_0113",
+          "programs": [
+            "CAPACITY_PREREQUISITES",
+            "CAPACITY_GOVERNANCE",
+            "CAPACITY_CONSTRUCTOR"
+          ]
+        }
+      ]
+    },
+    "LEGACY_0103_0077_CONVERGENCE_DECLARATIONS": {
+      "family": "LEGACY_PROTOCOL",
+      "phases": [
+        {
+          "id": "BASELINE",
+          "programs": []
+        },
+        {
+          "id": "INTEGRITY_OPEN",
+          "programs": [
+            "CONVERGENCE_INTEGRITY_ROLLBACK"
+          ]
+        },
+        {
+          "id": "SHAPE_OPEN",
+          "programs": [
+            "CONVERGENCE_INTEGRITY_ROLLBACK",
+            "CONVERGENCE_SHAPE_ROLLBACK"
+          ]
+        },
+        {
+          "id": "REAPPLIED",
+          "programs": [
+            "CONVERGENCE_INTEGRITY_ROLLBACK",
+            "CONVERGENCE_SHAPE_ROLLBACK",
+            "CONVERGENCE_REAPPLY"
+          ]
+        }
+      ],
+      "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+      "declarationPurpose": "convergence",
+      "sourceSchemaContract": {
+        "version": "UE_HISTORICAL_SOURCE_SCHEMA_CONTRACT/1",
+        "sourcePublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "candidateSource": "CHECKOUT_HEAD_DESCENDING_FROM_SOURCE_PUBLICATION_WITH_IDENTICAL_PREFIX_BYTES",
+        "prefix": {
+          "id": "platform0103-scoped0077",
+          "platformThrough": "0103_member_history_integrity",
+          "platformEntries": 102,
+          "scopedThrough": "0077_member_history_integrity_rls_closure",
+          "scopedEntries": 72,
+          "bootstrapInputs": [
+            "tooling/sql/union-eyes-qa-baseline.sql"
+          ]
+        },
+        "declarationPublication": "fbd697f5144ef369d818808079ed7fee84a945b9",
+        "declarationPurpose": "convergence",
+        "authorityTopology": {
+          "reference": "apps/union-eyes/lib/operations/catalog-authority-contract.json",
+          "sha256": "04799e960c0feeaf12afb7462cf856eff4bd2d64762fbe46dc31b6d0e5fcb638",
+          "applicationRoles": [
+            "union_eyes_runtime",
+            "union_eyes_system"
+          ],
+          "roleEdges": "NONE_ISSUED",
+          "canonicalReceipt": "ABSENT",
+          "verifiedBy": "assertExactHistoricalQualificationPrefix before and after every SOURCE clone"
+        },
+        "expectedObjects": {
+          "catalogue": "SOURCE_PREIMAGE_FULL_CATALOGUE_THEN_PER_PHASE_SOURCE_CATALOGUE",
+          "residual": {
+            "version": "UE_HISTORICAL_CONVERGENCE_RESIDUAL/1",
+            "rule": "An expected BASELINE finding names an object the declaration publication's ORM declares whose creating DDL the publication holds only outside the prefix (a later platform/scoped migration file or a canonical installer statement), and which no prefix migration, legacy bootstrap input or database-effective Django migration of the candidate creates.",
+            "kinds": [
+              "TABLE_ABSENT",
+              "MISSING_COLUMN",
+              "NULLABLE_DECLARED_BUT_REQUIRED",
+              "UNIQUE_ABSENT",
+              "FK_ABSENT",
+              "INDEX_ABSENT",
+              "CHECK_ABSENT"
+            ],
+            "classes": [
+              "LATER_PUBLICATION_MIGRATION",
+              "PUBLICATION_CANONICAL_INSTALLER"
+            ],
+            "outsideSources": {
+              "laterMigrations": [
+                "apps/union-eyes/db/migrations-platform",
+                "apps/union-eyes/db/migrations-cache"
+              ],
+              "canonicalInstaller": "docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json#statements"
+            },
+            "candidatePrefixSources": [
+              "prefix journal entries",
+              "tooling/sql/union-eyes-qa-baseline.sql",
+              "apps/union-eyes/backend/*/migrations (database-effective operations only)"
+            ],
+            "comparison": "BASELINE residual equals the derived set exactly; an unexpected strict finding or an absent expected finding fails"
+          }
+        },
+        "invariants": [
+          "The source publication is an ancestor of the candidate checkout and its platform/scoped journal entries and migration bytes through the prefix, and the legacy bootstrap inputs, are identical to the candidate's; otherwise nothing is cloned or measured.",
+          "The retained SOURCE database keeps its exact prefix ledger, role profile and full catalogue before and after every phase clone.",
+          "Every phase applies only the released programme bytes pinned in this definition, in cumulative order.",
+          "The declaration publication's ORM is measured through its own closed published source graph, never current source.",
+          "Integrity and shape phase pins are the original schema-convergence test's pins, applied to findings outside the source-derived residual."
+        ],
+        "transitions": {
+          "BASELINE": {
+            "residual": "EXACT",
+            "protocolStrictFindings": 0
+          },
+          "INTEGRITY_OPEN": {
+            "residual": "EXACT",
+            "protocolStrictFindings": 0,
+            "protocolCounts": {
+              "FK_ABSENT": 293,
+              "INDEX_ABSENT": 792,
+              "CHECK_ABSENT": 36,
+              "NOT_NULL_ABSENT": 294
+            }
+          },
+          "SHAPE_OPEN": {
+            "residual": "SUBSET",
+            "protocolStrictCounts": {
+              "TABLE_ABSENT": 14
+            },
+            "protocolStrictGreaterThan": {
+              "MISSING_COLUMN": 2000,
+              "UNIQUE_ABSENT": 80,
+              "NO_DB_DEFAULT": 700
+            },
+            "protocolStrictAbsent": [
+              "NARROWER_PHYSICAL",
+              "ENUM_MEMBER_ABSENT"
+            ]
+          },
+          "REAPPLIED": {
+            "residual": "EXACT",
+            "protocolStrictFindings": 0,
+            "countsEqual": "BASELINE"
+          }
+        },
+        "proofObligations": {
+          "A_HISTORICAL_DATABASE_REPRESENTS_DECLARED_SOURCE": "Proven by the compatibility receipt, the exact prefix ledger and (with declarations) the exact source-derived residual.",
+          "B_TRANSITIONS_PRESERVE_DATA_AND_AUTHORITY": "Each phase records its full catalogue (structure and authority) and comments; data effects are proven only where a fixture proof is declared.",
+          "C_UPGRADE_CONVERGES_TO_CANONICAL_TARGET": "Reference only: the managed CANONICAL_PUBLISHED_ACCEPTED_0113_PREDECESSOR profile and the canonical current PostgreSQL 16 job.",
+          "D_CURRENT_TARGET_RETAINS_HISTORICAL_RECORDS": "Not established by a SOURCE profile; requires the native validation results."
+        }
+      }
+    }
+  },
+  "acceptedDescriptorSource": {
+    "path": "apps/union-eyes/db/migrations-platform/0113_local_member_capacity_convergence.sql",
+    "sha256": "b604f348a787130952167fc630306a39356cba174ed5a87c8d5b35a37d5b0696"
+  },
+  "canonicalBaselineManifestSha256": "702a07dabdb2a04b8efffa6b7aef0daa6e5b55b850a24c601bf078967d44ecdc"
+}

@@ -5,6 +5,7 @@ const m = vi.hoisted(() => ({
   existing: [] as Array<Record<string, unknown>>,
   setValues: [] as Array<Record<string, unknown>>,
   audit: vi.fn(),
+  incident:vi.fn(),
 }));
 
 vi.mock('@/lib/api/framework', () => ({
@@ -16,6 +17,8 @@ vi.mock('@/lib/api/framework', () => ({
     conflict: (message: string) => Object.assign(new Error(message), { status: 409 }),
   },
 }));
+vi.mock('@/lib/health-safety/incident-records',()=>({handleIncident:m.incident}));
+vi.mock('@/lib/authority/store/route-adapter',()=>({decideCase:vi.fn()}));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (_c: unknown, fn: (tx: unknown) => Promise<unknown>) =>
     fn({
@@ -33,9 +36,9 @@ vi.mock('@/db/schema', () => ({
   hazardReports: { id: 'id', status: 'status', organizationId: 'organizationId', resolutionDate: 'resolutionDate', closedDate: 'closedDate' },
 }));
 
-const ctx = (over: Record<string, unknown> = {}) => ({ params: { id: 'rec-1' }, organizationId: 'org-1', userId: 'admin-1', body: { action: 'resolve' }, ...over });
-const close = async (c: unknown) => (await import('../health-safety/incidents/[id]/close/route')).POST(c as never) as Promise<Record<string, unknown>>;
-const transition = async (c: unknown) => (await import('../health-safety/hazards/[id]/transition/route')).POST(c as never) as Promise<Record<string, unknown>>;
+const ctx = (over: Record<string, unknown> = {}) => ({ params: { id: 'rec-1' }, organizationId: 'org-1', userId: 'admin-1', body: { action: 'resolve' }, request:new Request('http://localhost/api/health-safety/incidents/rec-1/close'), ...over });
+const close = async (c: unknown) => (await import('../health-safety/incidents/[id]/close/route')).POST(c as never) as unknown as Promise<Record<string, unknown>>;
+const transition = async (c: unknown) => (await import('../health-safety/hazards/[id]/transition/route')).POST(c as never) as unknown as Promise<Record<string, unknown>>;
 
 describe('health-safety close and transition routes', () => {
   beforeEach(() => {
@@ -44,24 +47,18 @@ describe('health-safety close and transition routes', () => {
     m.existing = [];
     m.setValues.length = 0;
     m.audit.mockResolvedValue(undefined);
+    m.incident.mockReset().mockResolvedValue({data:{id:'rec-1',status:'closed'},scope:'current_restricted_case_authority'});
   });
 
-  it('closes an open incident, stamps the dates from the database clock and audits it', async () => {
-    const result = await close(ctx());
-    expect(result.id).toBe('rec-1');
-    expect(m.setValues[0]).toMatchObject({ status: 'closed' });
-    expect(m.setValues[0].closedDate).toBeDefined();
-    expect(m.audit).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'incident.close', organizationId: 'org-1' }));
+  it('delegates incident closure to the governed record service with the actual actor binding',async()=>{
+    const result=await close(ctx());expect(result.data).toMatchObject({id:'rec-1',status:'closed'});expect(m.incident).toHaveBeenCalledWith({organizationId:'org-1',userId:'admin-1'},'rec-1','close');
+    // The real service, SQL clock, authority predicate and mandatory audit are exercised by incident-product.pglite.test.ts.
   });
-
-  it('refuses to close an incident already closed, one that does not exist and one in no organization', async () => {
-    m.updated = [];
-    m.existing = [{ status: 'closed' }];
-    await expect(close(ctx())).rejects.toMatchObject({ status: 409 });
-    m.existing = [];
-    await expect(close(ctx())).rejects.toMatchObject({ status: 404 });
-    await expect(close(ctx({ organizationId: null }))).rejects.toMatchObject({ status: 403 });
-    expect(m.audit).not.toHaveBeenCalled();
+  it('preserves governed close refusals and refuses missing or stale organization before service entry',async()=>{
+    m.incident.mockRejectedValueOnce(Object.assign(new Error('already closed'),{status:409}));await expect(close(ctx())).rejects.toMatchObject({status:409});
+    m.incident.mockRejectedValueOnce(Object.assign(new Error('not found'),{status:404}));await expect(close(ctx())).rejects.toMatchObject({status:404});
+    m.incident.mockClear();await expect(close(ctx({organizationId:null}))).rejects.toMatchObject({status:403});
+    await expect(close(ctx({request:new Request('http://localhost/api/health-safety/incidents/rec-1/close?organizationId=foreign')}))).rejects.toMatchObject({code:'CONFLICT'});expect(m.incident).not.toHaveBeenCalled();expect(m.audit).not.toHaveBeenCalled();
   });
 
   it('resolves a hazard with a resolution date and closes it with a closed date too', async () => {

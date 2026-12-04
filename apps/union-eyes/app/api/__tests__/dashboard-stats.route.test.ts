@@ -49,6 +49,19 @@ describe('GET /api/dashboard/stats (R-24)', () => {
     expect(await response.json()).toEqual({ activeClaims: 2, pendingReviews: 1, resolvedCases: 3, highPriorityClaims: 1, activeMembers: 9 });
   });
 
+  it('counts referred matters using the governed formal status and excludes unknown or denied continuations', async () => {
+    m.getCaseActor.mockResolvedValue({ userId:'u1',organizationId:'org-1',role:'member' });
+    m.execute.mockResolvedValue([
+      {claimId:'active-referral',status:'resolved',priority:'high',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-a',formalGrievanceStatus:'investigating'},
+      {claimId:'closed-referral',status:'resolved',priority:'high',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-b',formalGrievanceStatus:'settled'},
+      {claimId:'unverified-referral',status:'resolved',priority:'high',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:null,formalGrievanceStatus:null},
+      {claimId:'unknown-formal-state',status:'resolved',priority:'high',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-c',formalGrievanceStatus:'future_unknown'},
+      {claimId:'denied',status:'resolved',priority:'high',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-d',formalGrievanceStatus:'investigating'},
+    ]);
+    const { GET } = await load();
+    expect(await ((await GET()) as Response).json()).toEqual({activeClaims:1,pendingReviews:0,resolvedCases:1,highPriorityClaims:1,activeMembers:null});
+  });
+
   it('withholds the organization member count from an ordinary member, as null and not as zero', async () => {
     m.getCaseActor.mockResolvedValue({ userId: 'u1', organizationId: 'org-1', role: 'member' });
     const { GET } = await load();

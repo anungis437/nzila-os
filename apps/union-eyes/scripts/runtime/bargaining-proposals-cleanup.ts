@@ -1,3 +1,4 @@
+import { isOwnedRuntimeDatabasePath } from '../../../../tooling/scripts/lib/ue-runtime-canonical-auth.mjs'
 /**
  * Disposable native-QA fixture cleanup for the R-51 HTTP journey.
  *
@@ -19,7 +20,7 @@ export async function cleanupBargainingQaRecords(records: BargainingQaRecord[]):
   const url = new URL(connection)
   if (
     !['localhost', '127.0.0.1'].includes(url.hostname) ||
-    url.pathname !== '/ue_runtime' ||
+    !isOwnedRuntimeDatabasePath(url.pathname) ||
     process.env.QA_TEST_ENV !== 'true' ||
     process.env.UE_ENVIRONMENT !== 'local'
   ) {

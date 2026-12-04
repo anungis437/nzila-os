@@ -76,6 +76,8 @@ regexes = [
   '''\.replace\(.*whsec_''',          # Code that strips whsec_ prefix (not a secret)
   '''\.startswith\(.*whsec_''',       # Code that checks whsec_ prefix (not a secret)
   '''YOUR_API_KEY''',                 # Placeholder API key in documentation examples
+  # The Azurite emulator's fixed devstoreaccount1 key, published by Microsoft for local emulation only. Exact value only.
+  '''^Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==$''',
 ]
 
 # ──────────────────────────────────────
@@ -92,6 +94,31 @@ id = "generic-api-key"
   paths = ['''^tooling/scripts/lib/ue-v2-navigation-inventory\.json$''']
   regexTarget = "line"
   regexes = ['''^\s*"apps/union-eyes/(?:lib/(?:dashboard/role-experience|executive/executive-navigation|auth/(?:roles|org-settings-access)|correspondence/roles|cases/case-role-access)\.ts|app/\[locale\]/dashboard/settings/page\.tsx)": "[0-9a-f]{64}",?\s*$''']
+
+  [[rules.allowlists]]
+  description = "Native historical-context SHA-256 commitments (case keys and source files)"
+  condition = "AND"
+  paths = ['''^tooling/scripts/lib/(?:ue-additional-historical-definition-v1\.json|ue-historical-library-cohort-v1\.json|ue-historical-minimum-installer\.mjs)$''']
+  # Bound to the whole line: only a caseKeySha256 member or a repository source path mapped to its digest, never any other key.
+  regexTarget = "line"
+  regexes = ['''^\s*"caseKeySha256": "[0-9a-f]{64}",?\s*$''', '''^\s*'(?:apps|packages|tooling)/[A-Za-z0-9_./\[\]-]+\.(?:ts|tsx|mjs|cjs|cts|json|sql)':'[0-9a-f]{64}',?\s*$''']
+
+[[rules]]
+id = "sourcegraph-access-token"
+# Inherit the default detector. Native historical-source pins are 40-hex Git object IDs, not tokens.
+  [[rules.allowlists]]
+  description = "Git blob and commit IDs recorded by the native historical-source fixture"
+  condition = "AND"
+  paths = ['''^apps/union-eyes/db/__tests__/fixtures/p4-round58-published-source-v1\.json$''']
+  regexTarget = "line"
+  regexes = ['''^\s*"(?:gitBlob|publication)": "[0-9a-f]{40}",?\s*$''']
+
+  [[rules.allowlists]]
+  # Exact repository commits, never "any 40-hex": a legacy plain-hex Sourcegraph token in these runners must still be found.
+  description = "Published repository commits pinned by native historical-source runners"
+  condition = "AND"
+  paths = ['''^tooling/scripts/(?:ue-native-historical-(?:phases|published-source)\.mjs|lib/ue-historical-profile-programmes/[a-z-]+\.mjs|lib/ue-historical-source-schema-contract\.test\.mjs)$''']
+  regexes = ['''^(?:ca194fc070aee492d96e81b6874f5ac98702b740|fbd697f5144ef369d818808079ed7fee84a945b9)$''']
 
 [[rules]]
 id = "nzila-clerk-secret-key"
@@ -122,14 +149,21 @@ keywords = ["whsec_"]
 
 [[rules]]
 id = "nzila-database-url-with-password"
-description = "Database connection string with embedded password (not localhost)"
-regex = '''postgres(ql)?://[^:]+:[^@]+@[^/]+/'''
+description = "Database connection URI with an embedded password"
+regex = '''postgres(ql)?://[^:\r\n]+:[^@\r\n]+@[^/\r\n]+/'''
 tags = ["database"]
 keywords = ["postgresql://", "postgres://"]
 
-  [rules.allowlist]
+  [[rules.allowlists]]
   description = "drizzle.config.ts files use env-var fallback with local dev URL — not a real secret"
   paths = ['''drizzle\.config\.ts$''']
+
+  [[rules.allowlists]]
+  description = "Loopback URLs assembled from a generated runtime password variable"
+  condition = "AND"
+  paths = ['''^tooling/scripts/ue-native-historical-capacity\.mjs$''']
+  regexTarget = "match"
+  regexes = ['''^postgresql://[a-z0-9_]+:'\+[A-Za-z]+Password\+'@127\.0\.0\.1:'''']
 
 [[rules]]
 id = "nzila-qbo-client-secret"

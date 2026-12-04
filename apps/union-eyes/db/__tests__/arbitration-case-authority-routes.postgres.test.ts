@@ -7,203 +7,202 @@
  * collection list (not only a single item), that DELETE refuses every caller unconditionally, and that an update re-checks edit
  * authority rather than the read authority a GET accepts.
  *
- * Every call goes straight through the unmodified route handlers (see native-route-harness.ts) against real `grievances` and
- * `arbitrations` rows, as the real union_eyes_runtime role; nothing in the data path is mocked except the one external decision
- * this module never computes itself -- the authority kernel's case-access verdict (@/lib/services/case-access-service), which is
- * proven on its own in lib/services/case-access-service.pglite.test.ts and stubbed here exactly as grievances-routes.postgres.test.ts
- * already stubs it, keyed by `${userId}|${grievanceId}`, defaulting to no access.
+ * Nothing in the authority path is mocked. Each organization's case is created, assigned, formalized and made adjudication-ready
+ * by the real canonical fixtures (scripts/bootstrap-v2/runtime-guarded-case-fixtures.ts, runtime-procedure-fixtures.ts and
+ * runtime-arbitration-fixtures.ts): production-issued canonical sessions, governed assignments, an adopted synthetic procedure
+ * source, accepted executive mandates, the recorded adjudicability finding, approval and representation, and the original
+ * arbitration create command with its mandatory audit. Every route call below goes through the unmodified route handlers and
+ * withApi inside a real signed-in request for that actor, against the restricted union_eyes_runtime login. The read-only
+ * collaborator holds a real read-only case grant issued through grantCaseAccessGuarded; the steward without standing is a real
+ * member of the organization with no case relationship.
  *
- * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
+ * Runs on the per-file owned canonical clone (UE_AUTHORITY_COMBINED_URL and the restricted logins come from
+ * scripts/runtime/native-canonical-fixture.ts); skipped only when no clone was provisioned.
  */
 import { randomUUID } from 'node:crypto'
-import type pg from 'pg'
+import pg from 'pg'
+import { NextRequest } from 'next/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { nativeActionUrl } from '@/scripts/runtime/native-canonical-fixture'
+import { openRuntimeSessionFactory } from '@/scripts/bootstrap-v2/runtime-column-fixtures'
+import {
+  createGuardedActor,
+  openGuardedSessionHarness,
+  qualifyGuardedCaseRuntimeSecurity,
+  type GuardedActor,
+  type GuardedCaseParty,
+} from '@/scripts/bootstrap-v2/runtime-guarded-case-fixtures'
+import { prepareProcedureRuntimeFixtures } from '@/scripts/bootstrap-v2/runtime-procedure-fixtures'
+import { prepareArbitrationRuntimeFixtures } from '@/scripts/bootstrap-v2/runtime-arbitration-fixtures'
+import type { WorkflowRuntimeInput } from '@/scripts/bootstrap-v2/runtime-workflow-fixtures'
+import { root } from '@/scripts/bootstrap-v2/source'
+import { loadCurrentSecurityPlan } from '../../../../tooling/scripts/lib/union-eyes-current-security-programs'
+import { insertOrganization } from './page-reads-seed'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 
-const state = vi.hoisted(() => ({
-  // `${userId}|${grievanceId}` -> the case-relationship decision the authority kernel would give; absent means no relationship.
-  caseAccess: new Map<string, Record<string, unknown>>(),
-}))
-
-vi.mock('@/db/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
-vi.mock('@/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
-vi.mock('@/lib/db/with-rls-context', async () => (await import('./native-route-harness')).rlsContextModule)
-vi.mock('@/lib/audit/atomic-audit', async () => ({ persistAtomicAudit: (await import('./native-route-harness')).recordAudit }))
-vi.mock('@/lib/api/with-api', async () => ({ withApi: (await import('./native-route-harness')).emulatedWithApi }))
-vi.mock('@/lib/services/case-access-service', () => {
-  const none = { isPrimaryOwner: false, isSecondaryCollaborator: false, accessRole: null, canViewCase: false, canEditCaseNotes: false, canUploadDocuments: false, canDraftActions: false, canViewPrivateDocuments: false, canManageAssignments: false }
-  return {
-    getEffectiveCaseAccess: async ({ userId, grievanceId }: { userId: string; grievanceId: string }) => ({ ...none, ...(state.caseAccess.get(`${userId}|${grievanceId}`) ?? {}) }),
-  }
-})
-
-const { harness } = await import('./native-route-harness')
-const { ApiError, ErrorCode } = await import('@/lib/api/errors')
-
 type Row = Record<string, unknown>
-type One = (ctx: unknown) => Promise<{ data: Row }>
-type Many = (ctx: unknown) => Promise<{ data: Row[] }>
-type Collection = { GET: Many; POST: One }
-type Item = { GET: One; PATCH: One; DELETE: One }
-
-const routes = URL
-  ? {
-      collection: await import('@/app/api/arbitrations/route'),
-      item: await import('@/app/api/arbitrations/[id]/route'),
-    }
-  : null
+type Answer = { status: number; body: Row }
 
 describe.skipIf(!URL)('arbitration case authority on the combined schema, as the real roles', () => {
   const tag = `arb${randomUUID().slice(0, 8)}`
   const ORG_A = randomUUID()
   const ORG_B = randomUUID()
-  let admin: pg.Client
+  let operator: pg.Client, runtime: pg.Client, system: pg.Client
+  let sessions: ReturnType<typeof openRuntimeSessionFactory> | undefined
+  let harness: ReturnType<typeof openGuardedSessionHarness> | undefined
+  let ends: Array<() => Promise<void>> = []
+  let { ErrorCode } = {} as typeof import('@/lib/api/errors')
 
-  const steward = { id: randomUUID(), organizationId: ORG_A, role: 'steward' }
-  const otherSteward = { id: randomUUID(), organizationId: ORG_A, role: 'steward' }
-  const stewardOrgB = { id: randomUUID(), organizationId: ORG_B, role: 'steward' }
-  // DELETE's own role floor is admin (crud-factory defaults deleteRole to 'admin' when writeRole is below it), so
-  // only an admin caller actually reaches retainOnDelete; a steward is refused by the role floor first.
-  const orgAdmin = { id: randomUUID(), organizationId: ORG_A, role: 'admin' }
+  let partyA: GuardedCaseParty, partyB: GuardedCaseParty
+  // steward: the case handler, primary assignee of the organization A case; stewardOrgB: the same for organization B.
+  let steward: GuardedActor, stewardOrgB: GuardedActor
+  // readOnlyCollaborator holds a live read-only grant on the organization A case; noStanding is an organization A steward with no relationship.
+  let readOnlyCollaborator: GuardedActor, noStanding: GuardedActor
+  // DELETE's own role floor is admin (crud-factory defaults deleteRole to 'admin' when writeRole is below it), so only an
+  // admin caller actually reaches retainOnDelete; a steward is refused by the role floor first.
+  let orgAdmin: GuardedActor
+  let caseOwned = '', caseOrgB = '', arbitrationOwned = '', arbitrationOrgB = ''
 
-  let caseOwned = ''
-  let caseReadOnly = ''
-  let caseNoStanding = ''
-  let caseOrgB = ''
-  let arbitrationOwned = ''
-  let arbitrationReadOnly = ''
-  let arbitrationNoStanding = ''
-  let arbitrationOrgB = ''
-
-  const call = <T,>(handler: (ctx: unknown) => Promise<T>, who: { id: string; organizationId: string }, options: { body?: unknown; id?: string } = {}) =>
-    handler({
-      request: new Request('http://localhost/api/test'),
-      organizationId: who.organizationId,
-      userId: who.id,
-      body: options.body,
-      params: options.id ? { id: options.id } : {},
+  const send = (actor: GuardedActor, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', options: { id?: string; body?: Row } = {}) =>
+    harness!.withinRequest(actor, async (): Promise<Answer> => {
+      const route: Record<string, (request: NextRequest, context: { params: Promise<Record<string, string>> }) => Promise<Response>> =
+        options.id === undefined ? await import('@/app/api/arbitrations/route') : await import('@/app/api/arbitrations/[id]/route')
+      const url = `http://127.0.0.1/api/arbitrations${options.id === undefined ? '' : `/${options.id}`}`
+      const init = options.body === undefined ? { method } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(options.body) }
+      const response = await route[method](new NextRequest(url, init), { params: Promise.resolve(options.id === undefined ? {} : { id: options.id }) })
+      return { status: response.status, body: (await response.json()) as Row }
     })
-  const rejection = async (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => error)
-
-  const newOrganization = (id: string, name: string) =>
-    admin.query(
-      `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
-       VALUES ($1,$2,$3,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`,
-      [id, name, `${name.toLowerCase().replace(/\W+/g, '-')}-${tag}-${id.slice(0, 6)}`],
-    )
-  const newOrgMember = (who: { id: string; organizationId: string; role: string }) =>
-    admin.query(
-      `INSERT INTO organization_members (exempt_from_per_capita, id, user_id, organization_id, name, email, role, status) VALUES (false, $1,$2,$3,$4,$5,$6,'active')`,
-      [who.id, who.id, who.organizationId, `Actor ${tag}`, `actor-${who.id}@${tag}.test`, who.role],
-    )
-  const newGrievance = async (organizationId: string, createdBy: string) => {
-    const id = randomUUID()
-    // The physical table is Django-managed and carries no database-level defaults (see grievances.ts's own
-    // comment), so a raw-SQL insert must supply every NOT NULL column explicitly, not only the ones this test cares about.
-    await admin.query(
-      `INSERT INTO grievances (id, organization_id, grievance_number, type, title, description, created_by) VALUES ($1,$2,$3,'individual',$4,$5,$6)`,
-      [id, organizationId, `GR-${tag}-${id.slice(0, 8)}`, `Grievance ${tag}`, 'd', createdBy],
-    )
-    return id
+  const payload = (answer: Answer) => {
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    const data = answer.body.data as Row
+    return (data && typeof data === 'object' && 'data' in data ? data.data : data) as Row | Row[]
   }
-  const newArbitration = async (organizationId: string, grievanceId: string, number: string) => {
-    const id = randomUUID()
-    // The real arbitrations table carries a NOT NULL organization_id (Django-managed, like grievances; see
-    // grievances.ts's own comment on raw-SQL inserts needing every NOT NULL column supplied explicitly).
-    await admin.query(
-      `INSERT INTO arbitrations (id, organization_id, grievance_id, arbitration_number, board_name, board_type, status) VALUES ($1,$2,$3,$4,'Board','grievance','pending')`,
-      [id, organizationId, grievanceId, number],
-    )
-    return id
+  const refusal = (answer: Answer) => {
+    expect(answer.status).not.toBe(200)
+    return answer.body.code
   }
-
-  const collection = () => routes!.collection as unknown as Collection
-  const item = () => routes!.item as unknown as Item
+  const listIds = async (actor: GuardedActor) => (payload(await send(actor, 'GET')) as Row[]).map((row) => row.id)
 
   beforeAll(async () => {
-    admin = await harness.start(URL!)
-    for (const who of [steward, otherSteward, stewardOrgB, orgAdmin]) harness.setRole(who.id, who.organizationId, who.role)
-    await newOrganization(ORG_A, `Org A ${tag}`)
-    await newOrganization(ORG_B, `Org B ${tag}`)
-    for (const who of [steward, otherSteward, stewardOrgB, orgAdmin]) await newOrgMember(who)
+    ;({ ErrorCode } = await import('@/lib/api/errors'))
+    // The source procedure fixture refuses to drive original routes while any outbound provider is configured
+    // (NATIVE_ROUTE_PROVIDER_CREDENTIALS_MUST_BE_ABSENT); none of these routes needs one.
+    for (const name of ['REDIS_URL', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'RESEND_API_KEY']) vi.stubEnv(name, '')
+    operator = new pg.Client({ connectionString: URL })
+    runtime = new pg.Client({ connectionString: nativeActionUrl('union_eyes_runtime') })
+    system = new pg.Client({ connectionString: nativeActionUrl('union_eyes_system') })
+    for (const client of [operator, runtime, system]) await client.connect()
+    sessions = openRuntimeSessionFactory(operator, process.env.AUTH_DATABASE_URL!, process.env.AUTH_SYSTEM_DATABASE_URL)
+    const plan = loadCurrentSecurityPlan(root)
+    for (const [id, name] of [[ORG_A, `Arbitration Alpha ${tag}`], [ORG_B, `Arbitration Beta ${tag}`]]) {
+      await insertOrganization(operator, tag, { id, name })
+      // Plain synthetic commercial metadata the procedure fixture's module admission reads; no authority is seeded here.
+      const account = randomUUID()
+      await operator.query(`INSERT INTO billing_accounts(id,organization_id,display_name,billing_email) VALUES($1,$2,$3,$4)`,
+        [account, id, `Synthetic billing ${tag}`, `billing-${id}@example.invalid`])
+      await operator.query(`INSERT INTO commercial_contracts(organization_id,billing_account_id,contract_number,name,status,effective_date,expiration_date)
+        VALUES($1,$2,$3,'Synthetic native contract','active',now()-interval '1 day',now()+interval '30 days')`, [id, account, `ARB-${tag}-${id.slice(0, 8)}`])
+    }
+    const guarded = await qualifyGuardedCaseRuntimeSecurity({ operator, runtime, system, sessions, plan, organizationIds: [ORG_A, ORG_B] })
+    expect(guarded.reports.filter((report) => report.status !== 'PASS').map((report) => `${report.table}:${report.failure}`)).toEqual([])
+    expect(guarded.parties).toHaveLength(2)
+    ;[partyA, partyB] = guarded.parties!
+    const input: WorkflowRuntimeInput = { operator, runtime, system, sessions, plan, guarded }
+    harness = openGuardedSessionHarness(input)
+    ends.push(harness.end)
+    // Each person's own directory profile, projected from their live canonical session exactly as the runtime qualification does.
+    for (const party of guarded.parties!) {
+      const people = [party.party.member, party.party.handler, party.party.officer, ...party.party.executives, party.party.classes[0], party.party.classes[1]]
+      for (const person of new Map(people.map((person) => [person.userId, person])).values()) await harness.projectOwnDirectory(person)
+    }
+    const procedure = await prepareProcedureRuntimeFixtures(input)
+    ends.push(procedure.end)
+    const arbitration = await prepareArbitrationRuntimeFixtures(input, procedure.sourceForCase)
+    ends.push(arbitration.end)
+    // The original create command, its ordered decisions and audit, the per-actor isolation and the audited update are all
+    // qualified by the source fixture itself before any route below is exercised.
+    const report = await arbitration.qualifyTable('arbitrations')
+    expect(report.failure).toBeUndefined()
+    expect(report.status).toBe('PASS')
+    const [ownedRow, orgBRow] = arbitration.seedRows.arbitrations!
+    steward = partyA.party.handler
+    stewardOrgB = partyB.party.handler
+    orgAdmin = partyA.party.classes[1]
+    caseOwned = partyA.caseId
+    caseOrgB = partyB.caseId
+    arbitrationOwned = String(ownedRow.id)
+    arbitrationOrgB = String(orgBRow.id)
+    expect(ownedRow.grievance_id).toBe(caseOwned)
+    expect(orgBRow.grievance_id).toBe(caseOrgB)
 
-    caseOwned = await newGrievance(ORG_A, steward.id)
-    caseReadOnly = await newGrievance(ORG_A, steward.id)
-    caseNoStanding = await newGrievance(ORG_A, steward.id)
-    caseOrgB = await newGrievance(ORG_B, stewardOrgB.id)
-
-    arbitrationOwned = await newArbitration(ORG_A, caseOwned, `OWN-${tag}`)
-    arbitrationReadOnly = await newArbitration(ORG_A, caseReadOnly, `RO-${tag}`)
-    arbitrationNoStanding = await newArbitration(ORG_A, caseNoStanding, `NONE-${tag}`)
-    arbitrationOrgB = await newArbitration(ORG_B, caseOrgB, `ORGB-${tag}`)
-
-    // steward: primary owner of caseOwned, read-only collaborator of caseReadOnly, no standing at all on caseNoStanding.
-    state.caseAccess.set(`${steward.id}|${caseOwned}`, { canViewCase: true, isPrimaryOwner: true, canEditCaseNotes: true })
-    state.caseAccess.set(`${steward.id}|${caseReadOnly}`, { canViewCase: true, isPrimaryOwner: false, canEditCaseNotes: false })
-    // otherSteward holds no relationship to any case; stewardOrgB owns caseOrgB in its own organization.
-    state.caseAccess.set(`${stewardOrgB.id}|${caseOrgB}`, { canViewCase: true, isPrimaryOwner: true, canEditCaseNotes: true })
-  }, 60_000)
+    readOnlyCollaborator = await createGuardedActor(operator, ORG_A, 'steward')
+    noStanding = await createGuardedActor(operator, ORG_A, 'steward')
+    const { grantCaseAccessGuarded } = await import('@/lib/services/case-access-service')
+    const granted = await harness.withinRequest(partyA.party.officer, () => grantCaseAccessGuarded({
+      organizationId: ORG_A, grievanceId: caseOwned, userId: readOnlyCollaborator.userId, grantedBy: partyA.party.officer.userId,
+      accessRole: 'read_only', expiresAt: new Date(Date.now() + 86_400_000),
+    }))
+    expect(granted).toMatchObject({ ok: true, access: { relation: 'collaborator', canEditCaseNotes: false } })
+  }, 900_000)
 
   afterAll(async () => {
-    await admin?.end()
-    await harness.stop()
+    for (const end of ends.reverse()) await end()
+    ends = []
+    await sessions?.dispose()
+    for (const client of [operator, runtime, system]) await client?.end()
+    vi.unstubAllEnvs()
   })
 
   it('the collection lists only arbitrations whose case the caller may read, counting only those', async () => {
-    const result = await call(collection().GET, steward)
-    const ids = result.data.map((row) => row.id)
+    const ids = await listIds(steward)
     expect(ids).toContain(arbitrationOwned)
-    expect(ids).toContain(arbitrationReadOnly)
-    expect(ids).not.toContain(arbitrationNoStanding)
     expect(ids).not.toContain(arbitrationOrgB)
+    expect(await listIds(readOnlyCollaborator)).toContain(arbitrationOwned)
+    expect(await listIds(noStanding)).not.toContain(arbitrationOwned)
+    expect(await listIds(stewardOrgB)).toEqual([arbitrationOrgB])
   })
 
   it('the item route answers not-found for a case the caller may not read, not forbidden', async () => {
-    const error = await rejection(call(item().GET, steward, { id: arbitrationNoStanding }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+    expect(refusal(await send(noStanding, 'GET', { id: arbitrationOwned }))).toBe(ErrorCode.NOT_FOUND)
   })
 
-  it('an organization never sees another organization\'s arbitration even with a matching case-access stub', async () => {
-    const error = await rejection(call(item().GET, steward, { id: arbitrationOrgB }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+  it('an organization never sees another organization\'s arbitration, even as the holder of a case there', async () => {
+    expect(refusal(await send(steward, 'GET', { id: arbitrationOrgB }))).toBe(ErrorCode.NOT_FOUND)
+    expect(refusal(await send(stewardOrgB, 'GET', { id: arbitrationOwned }))).toBe(ErrorCode.NOT_FOUND)
   })
 
   it('a read-only collaborator reads the arbitration but may not update it', async () => {
-    const read = await call(item().GET, steward, { id: arbitrationReadOnly })
-    expect(read.data.id).toBe(arbitrationReadOnly)
-    const error = await rejection(call(item().PATCH, steward, { id: arbitrationReadOnly, body: { boardName: 'Renamed' } }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.FORBIDDEN)
+    expect((payload(await send(readOnlyCollaborator, 'GET', { id: arbitrationOwned })) as Row).id).toBe(arbitrationOwned)
+    expect(refusal(await send(readOnlyCollaborator, 'PATCH', { id: arbitrationOwned, body: { boardName: 'Renamed' } }))).toBe(ErrorCode.FORBIDDEN)
   })
 
   it('the case owner may update their own arbitration', async () => {
-    const updated = await call(item().PATCH, steward, { id: arbitrationOwned, body: { boardName: 'Renamed Board' } })
-    expect(updated.data.boardName).toBe('Renamed Board')
+    const updated = payload(await send(steward, 'PATCH', { id: arbitrationOwned, body: { boardName: 'Renamed Board' } })) as Row
+    expect(updated.boardName).toBe('Renamed Board')
   })
 
   it('DELETE refuses every caller unconditionally, including the case owner, before any row is read', async () => {
-    const error = await rejection(call(item().DELETE, orgAdmin, { id: arbitrationOwned }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.CONFLICT)
-    const error2 = await rejection(call(item().DELETE, orgAdmin, { id: 'does-not-exist' }))
-    expect((error2 as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.CONFLICT)
+    expect(refusal(await send(orgAdmin, 'DELETE', { id: arbitrationOwned }))).toBe(ErrorCode.CONFLICT)
+    expect(refusal(await send(orgAdmin, 'DELETE', { id: 'does-not-exist' }))).toBe(ErrorCode.CONFLICT)
   })
 
   it('DELETE refuses a caller below its own role floor before retainOnDelete is ever reached', async () => {
-    const error = await rejection(call(item().DELETE, steward, { id: arbitrationOwned }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.FORBIDDEN)
+    // withApi's own minimum-role check answers before the handler, so retainOnDelete's 409 is never reached.
+    const answer = await send(steward, 'DELETE', { id: arbitrationOwned })
+    expect(answer.status).toBe(403)
+    expect(answer.body.code).toBe(ErrorCode.INSUFFICIENT_PERMISSIONS)
   })
 
   it('creating an arbitration requires edit authority on the named grievance, not only membership in its organization', async () => {
-    const body = { grievanceId: caseReadOnly, arbitrationNumber: `NEW-${tag}`, boardName: 'Board', boardType: 'grievance' }
-    const error = await rejection(call(collection().POST, steward, { body }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.FORBIDDEN)
-    const created = await call(collection().POST, steward, { body: { ...body, grievanceId: caseOwned, arbitrationNumber: `NEW2-${tag}` } })
-    expect(created.data.grievanceId).toBe(caseOwned)
+    const body = { grievanceId: caseOwned, arbitrationNumber: `NEW-${tag}`, boardName: 'Board', boardType: 'grievance' }
+    expect(refusal(await send(readOnlyCollaborator, 'POST', { body }))).toBe(ErrorCode.FORBIDDEN)
+    const created = payload(await send(steward, 'POST', { body: { ...body, arbitrationNumber: `NEW2-${tag}` } })) as Row
+    expect(created.grievanceId).toBe(caseOwned)
   })
 
   it('creating an arbitration against another organization\'s grievance is refused before any case-access check', async () => {
     const body = { grievanceId: caseOrgB, arbitrationNumber: `CROSS-${tag}`, boardName: 'Board', boardType: 'grievance' }
-    const error = await rejection(call(collection().POST, steward, { body }))
-    expect((error as InstanceType<typeof ApiError>)?.code).toBe(ErrorCode.NOT_FOUND)
+    expect(refusal(await send(steward, 'POST', { body }))).toBe(ErrorCode.NOT_FOUND)
   })
 })

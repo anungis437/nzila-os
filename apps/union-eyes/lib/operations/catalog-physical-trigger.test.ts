@@ -223,6 +223,7 @@ function scopedColumnContract() {
   const payload = {
     ...structuredClone(base.payload),
     currentFunctions: [],
+    currentFunctionExecutionAttributes: [],
     requiredContainedParentPolicies: [],
     requiredPhysicalTriggers: [],
     entries: base.payload.entries.map((entry) =>

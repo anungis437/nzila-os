@@ -34,33 +34,52 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APPLICATION_SOURCE: 6a60c95c9de17e9343e0414bb51766afbc190054
   SUBSCRIPTION: d562ba7f-d891-4504-a489-10917c0ebaaf
   STAGING_RG: nzila-canada-staging-rg
   REGISTRY: nzilaventuresacr
   IMAGE_REPOSITORY: nzila-os-union-eyes-v2
-  QUALIFIED_APPLICATION_IMAGE: nzilaventuresacr.azurecr.io/nzila-os-union-eyes-v2@sha256:2bf18216fda45d71395b6396ec65b3974745f5446696d378f6ea6d37fe2e67ef
   NODE_OPTIONS: --max-old-space-size=3072
 
 jobs:
   qualify:
     name: Native managed upgrade and preservation proof
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+    outputs:
+      application_source: ${{ steps.package.outputs.application_source }}
+      application_image_ref: ${{ steps.package.outputs.application_image_ref }}
+      operator_binding_sha256: ${{ steps.package.outputs.operator_binding_sha256 }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
+      - name: Refuse private baseline input outside the same repository
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ] && [ "$PR_HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]; then
+            echo '::error::UE_REVIEWED_BASELINE_SAME_REPOSITORY_REQUIRED'
+            exit 1
+          fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-monorepo
+        with:
+          node-version: '24'
       - name: Safety controls and semantic check
         env:
           TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
         run: |
           node tooling/scripts/generate-ue-v2-staging-candidate.mjs --check
           node --test tooling/scripts/lib/union-eyes-v2-staging-release.test.mjs
-          pnpm exec tsx --test tooling/scripts/lib/ue-v2-forward-upgrade.test.ts tooling/scripts/lib/ue-v2-retained-audit-acl.test.ts tooling/scripts/lib/ue-v2-navigation-source.test.ts
+          node --test tooling/scripts/lib/ue-v2-forward-operator-package-contract.test.mjs
+          pnpm exec tsx --test tooling/scripts/lib/ue-v2-initial-metadata-lease.test.ts tooling/scripts/lib/ue-v2-forward-upgrade.test.ts tooling/scripts/lib/ue-v2-retained-audit-acl.test.ts tooling/scripts/lib/ue-v2-navigation-source.test.ts tooling/scripts/lib/ue-observed-forward-baseline.test.ts tooling/scripts/lib/ue-reviewed-baseline-ci-input.test.ts
           python3 -m unittest discover -s tooling/scripts -p test_run_ue_v2_forward_upgrade_job.py -v
           pnpm exec tsc --project tooling/scripts/ue-v2-forward-upgrade.tsconfig.json
       - name: Hash-locked interpreter wheelhouse
@@ -99,27 +118,194 @@ jobs:
                <(sha256sum "$UE_V2_WHEELHOUSE/"*.whl | awk '{print $1}' | sort)
           pnpm --dir .ue-previous-source install --frozen-lockfile --ignore-scripts
           pnpm --dir .ue-previous-source exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-old-export"
-      - name: Qualify the current schema export and retained managed upgrade
+      # Retain the original cccfc8-to-6a historical owner/ACL/rollback cohort
+      # under its exact original engine. Its result is historical regression
+      # evidence only; it never qualifies the current candidate.
+      - name: Reproduce the frozen historical owner and ACL regression controls
+        env:
+          TSX_TSCONFIG_PATH: ${{ runner.temp }}/ue-historical-engine/apps/union-eyes/tsconfig.json
+          UE_V2_WHEELHOUSE: ${{ runner.temp }}/ue-historical-wheels
+        run: |
+          set -euo pipefail
+          git clone --shared --no-checkout "$GITHUB_WORKSPACE" "$RUNNER_TEMP/ue-historical-engine"
+          git -C "$RUNNER_TEMP/ue-historical-engine" checkout --detach 8b2583405b5265f78d5b627fafa79fe508f33b02
+          test "$(git -C "$RUNNER_TEMP/ue-historical-engine" rev-parse HEAD)" = 8b2583405b5265f78d5b627fafa79fe508f33b02
+          mkdir -p "$UE_V2_WHEELHOUSE"
+          docker run --rm --platform linux/amd64 \
+            -v "$RUNNER_TEMP/ue-historical-engine/apps/union-eyes/backend/requirements.lock:/req/requirements.lock:ro" \
+            -v "$UE_V2_WHEELHOUSE:/wheels" \
+            python:3.11-slim@sha256:e88e9763f943ec1834f992a4b51e0f24500486803e8bc534e5767af9ea65f6ce \
+            python -m pip download --quiet --disable-pip-version-check --no-cache-dir \
+            --require-hashes --no-deps --only-binary=:all: -r /req/requirements.lock -d /wheels
+          diff <(grep -o 'sha256:[0-9a-f]*' "$RUNNER_TEMP/ue-historical-engine/apps/union-eyes/backend/requirements.lock" | cut -d: -f2 | sort) \
+               <(sha256sum "$UE_V2_WHEELHOUSE/"*.whl | awk '{print $1}' | sort)
+          pnpm --dir "$RUNNER_TEMP/ue-historical-engine" install --frozen-lockfile --ignore-scripts
+          pnpm --dir "$RUNNER_TEMP/ue-historical-engine" exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-historical-export"
+          pnpm --dir "$RUNNER_TEMP/ue-historical-engine" exec tsx tooling/scripts/prove-ue-v2-forward-upgrade.cts \
+            --before "$RUNNER_TEMP/ue-old-export" --after "$RUNNER_TEMP/ue-historical-export" --out "$RUNNER_TEMP/ue-historical-upgrade-proof"
+
+      - name: Qualify the current schema export
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: pnpm exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-current-export"
+
+      - name: Verify the checked-in immutable source fixture
+        run: |
+          echo "66a3e5838541e3eb71a0fff796d6e34ff20c2faaf5c4fc026467463b53b6a422  tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip" | sha256sum --check --status
+
+      - name: Materialize the private reviewed baseline without copying a founder key
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+          UE_V2_REVIEWED_BASELINE_CI_INPUT: ${{ secrets.UE_V2_REVIEWED_BASELINE_CI_INPUT }}
+        run: |
+          node --import tsx tooling/scripts/prepare-ue-v2-reviewed-forward-baseline.cts \
+            --archive "$GITHUB_WORKSPACE/tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip" --out "$RUNNER_TEMP/ue-reviewed-baseline"
+
+      - name: Qualify the current source-authorized managed upgrade and preservation
         env:
           TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
         run: |
-          pnpm exec tsx tooling/scripts/export-ue-v2-staging-schema.cts --out "$RUNNER_TEMP/ue-current-export"
+          set -euo pipefail
+          umask 077
+          BASELINE_SHA="$(sha256sum "$RUNNER_TEMP/ue-reviewed-baseline/manifest.json" | cut -d' ' -f1)"
+          LAYOUT_SHA="$(sha256sum "$RUNNER_TEMP/ue-reviewed-baseline/layout.json" | cut -d' ' -f1)"
+          PLAN_SHA="$(sha256sum docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json | cut -d' ' -f1)"
+          set +e
           pnpm exec tsx tooling/scripts/prove-ue-v2-forward-upgrade.cts \
-            --before "$RUNNER_TEMP/ue-old-export" --after "$RUNNER_TEMP/ue-current-export" --out "$RUNNER_TEMP/ue-upgrade-proof"
+            --observed-baseline "$RUNNER_TEMP/ue-reviewed-baseline/manifest.json" --observed-baseline-sha256 "$BASELINE_SHA" \
+            --observed-baseline-layout "$RUNNER_TEMP/ue-reviewed-baseline/layout.json" --observed-baseline-layout-sha256 "$LAYOUT_SHA" \
+            --after "$RUNNER_TEMP/ue-current-export" \
+            --source-plan "$GITHUB_WORKSPACE/docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json" --source-plan-sha256 "$PLAN_SHA" \
+            --out "$RUNNER_TEMP/ue-upgrade-proof" > "$RUNNER_TEMP/ue-reviewed-baseline/qualification.private.log" 2>&1
+          result=$?
+          set -e
+          if [ "$result" != 0 ]; then
+            echo '::error::UE_REVIEWED_MANAGED_SOURCE_PROOF_FAILED'
+            exit "$result"
+          fi
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path')
+          const result = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP, 'ue-upgrade-proof/receipt.json')))
+          if (result.status !== 'PASS_DISPOSABLE_SOURCE_AUTHORIZED_MANAGED_FORWARD_UPGRADE' || !result.defaultPoolAdmission?.passed || !result.originalMetadataPreserved || result.historicalPrefixExecuted !== false) throw Error('UE_REVIEWED_MANAGED_SOURCE_RECEIPT_REQUIRED')
+          const lease=result.closedInitialMetadataLease
+          for (const key of ['originalAdminNoSuperuser','injectedNoBypassRollback','fullNoBypassRollback','forgedOpaqueLeaseRefused','replayedLeaseRefused','wrongMetadataDatabaseRefusedBeforeGrant','privilegedRuntimeLoginRefusedBeforeGrant','autocommitExecutorRefusedBeforeGrant','injectedMetadataReadFailureRolledBack','failedMetadataBackendClosed','initialBridgeRolledBackBeforeExecutor','finalOriginalAdminMetadataReadRolledBack','restrictedOriginalAdminCommitted','ownerDirectLedgerReadRefused','opaqueFinalMetadataReaderSucceeded']) if(lease?.[key]!==true) throw Error('UE_ORIGINAL_ADMIN_METADATA_LEASE_NATIVE_PROOF_REQUIRED:'+key)
+          console.log(JSON.stringify({status:result.status,historicalPrefixExecuted:false,stagingAcceptance:false}))
+          NODE
+
+      - name: Build and resolve the unadmitted package as its real container user
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')" -ge 3145728
+          pnpm exec tsx tooling/scripts/prepare-ue-v2-forward-upgrade.cts \
+            --qualification-only --export "$RUNNER_TEMP/ue-current-export" \
+            --baseline-binding "$RUNNER_TEMP/ue-reviewed-baseline/binding.json" \
+            --out "$RUNNER_TEMP/ue-unadmitted-context/forward-operator/assets"
+          OPERATOR_DIR="$RUNNER_TEMP/ue-unadmitted-context/forward-operator" node - <<'NODE'
+          const fs=require('node:fs'),path=require('node:path'),base=fs.realpathSync('node_modules/libpg-query'),dest=process.env.OPERATOR_DIR
+          fs.cpSync(base,path.join(dest,'node_modules/libpg-query'),{recursive:true,dereference:true})
+          fs.cpSync(path.join(base,'../@pgsql/types'),path.join(dest,'node_modules/@pgsql/types'),{recursive:true,dereference:true})
+          NODE
+          RUNTIME_IMAGE="$(node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),binding=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/ue-unadmitted-context/forward-operator/assets/operator-build-binding.json'))
+          assert.equal(binding.schema,'UE_STAGING_FORWARD_OPERATOR_QUALIFICATION_BINDING/1');assert.equal(binding.qualificationOnly,true)
+          assert.equal(binding.applicationImageRef,null);assert.equal(binding.sourceAdmissionSha256,null);assert.equal(binding.changeRecordSha256,null)
+          assert.match(binding.assemblyRuntimeBaseImage,/^node:[0-9]+(?:\.[0-9]+)*-slim@sha256:[a-f0-9]{64}$/)
+          console.log(binding.assemblyRuntimeBaseImage)
+          NODE
+          )"
+          PACKAGE_SOURCE="$(git rev-parse HEAD)"
+          PACKAGE_TAG="ue-forward-qualification:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          PACKAGE_OWNER="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          if docker image inspect "$PACKAGE_TAG" >/dev/null 2>&1; then echo '::error::UE_QUALIFICATION_IMAGE_MUST_BE_NEW'; exit 1; fi
+          docker build --target qualification --build-arg QUALIFIED_APPLICATION_IMAGE="$RUNTIME_IMAGE" \
+            --build-arg OPERATOR_SOURCE_SHA="$PACKAGE_SOURCE" --build-arg APPLICATION_SOURCE="$PACKAGE_SOURCE" \
+            --build-arg QUALIFICATION_OWNER="$PACKAGE_OWNER" \
+            -f tooling/docker/ue-v2-forward-upgrade.Dockerfile -t "$PACKAGE_TAG" "$RUNNER_TEMP/ue-unadmitted-context"
+          docker image inspect "$PACKAGE_TAG" > "$RUNNER_TEMP/qualification-package-image.json"
+          PACKAGE_SOURCE="$PACKAGE_SOURCE" PACKAGE_OWNER="$PACKAGE_OWNER" node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),image=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qualification-package-image.json'))[0]
+          assert.equal(image.Config.User,'1001:1001');assert.equal(image.Config.Labels['org.nzila.package-phase'],'UNADMITTED_QUALIFICATION_ONLY')
+          assert.equal(image.Config.Labels['org.nzila.application-source'],'UNADMITTED');assert.equal(image.Config.Labels['org.nzila.application-image'],'UNADMITTED')
+          assert.equal(image.Config.Labels['org.nzila.operator-source'],process.env.PACKAGE_SOURCE);assert.equal(image.Config.Labels['org.nzila.package-source'],process.env.PACKAGE_SOURCE)
+          assert.equal(image.Config.Labels['org.nzila.qualification-owner'],process.env.PACKAGE_OWNER)
+          NODE
+          timeout 180s docker run --name "ue-forward-qual-assets-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --label "org.nzila.qualification-owner=$PACKAGE_OWNER" --network none --memory 4g --cpus 2 --pids-limit 256 \
+            "$PACKAGE_TAG" --verify-package-assets > "$RUNNER_TEMP/qualification-package-assets.log" 2>&1
+          PACKAGE_SOURCE="$PACKAGE_SOURCE" node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),line=fs.readFileSync(process.env.RUNNER_TEMP+'/qualification-package-assets.log','utf8').split('\n').find(row=>row.startsWith('UE_UPGRADE_PACKAGE_ASSETS '))
+          assert(line);const receipt=JSON.parse(line.slice('UE_UPGRADE_PACKAGE_ASSETS '.length))
+          assert.equal(receipt.status,'PASS_UNADMITTED_PACKAGE_ASSEMBLY_ONLY');assert.equal(receipt.qualificationOnly,true);assert.equal(receipt.admitted,false)
+          assert.equal(receipt.applicationSourceSha,process.env.PACKAGE_SOURCE);assert.equal(receipt.operatorSourceSha,process.env.PACKAGE_SOURCE)
+          assert(receipt.sourceCommitments>0);for(const key of ['databaseQueried','ddlExecuted','stagingAcceptance','productionDeployment'])assert.equal(receipt[key],false)
+          NODE
+          set +e
+          timeout 30s docker run --name "ue-forward-qual-refusal-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --label "org.nzila.qualification-owner=$PACKAGE_OWNER" --network none --memory 4g --cpus 2 --pids-limit 256 \
+            -e UE_ENVIRONMENT=staging -e UE_UPGRADE_OPERATION=preflight \
+            "$PACKAGE_TAG" > "$RUNNER_TEMP/qualification-package-live-refusal.log" 2>&1
+          result=$?
+          set -e
+          test "$result" -eq 1
+          node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),line=fs.readFileSync(process.env.RUNNER_TEMP+'/qualification-package-live-refusal.log','utf8').split('\n').find(row=>row.startsWith('UE_UPGRADE_RECEIPT '))
+          assert(line);const receipt=JSON.parse(line.slice('UE_UPGRADE_RECEIPT '.length));assert.equal(receipt.failure,'UE_UPGRADE_SOURCE_NOT_ADMITTED');assert.equal(receipt.changesCommitted,false);assert.equal(receipt.productionDeployment,false)
+          NODE
+
+      - name: Retain qualification-only package resolution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ue-forward-unadmitted-package-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/qualification-package-image.json
+            ${{ runner.temp }}/qualification-package-assets.log
+            ${{ runner.temp }}/qualification-package-live-refusal.log
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Remove only the run-owned qualification containers and image
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+          for NAME in "ue-forward-qual-assets-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "ue-forward-qual-refusal-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"; do
+            if docker container inspect "$NAME" >/dev/null 2>&1; then
+              test "$(docker container inspect --format '{{ index .Config.Labels "org.nzila.qualification-owner" }}' "$NAME")" = "$OWNER"
+              docker rm -f "$NAME"
+            fi
+          done
+          TAG="ue-forward-qualification:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          if docker image inspect "$TAG" >/dev/null 2>&1; then
+            test "$(docker image inspect --format '{{ index .Config.Labels "org.nzila.qualification-owner" }}' "$TAG")" = "$OWNER"
+            docker image rm "$TAG"
+          fi
 
       # A PR proves its proposed schema in the disposable database. Live assets
       # additionally require the admitted application binding, which is checked
       # by the unchanged producer before a protected manual staging operation.
       - name: Package the admitted application for a protected staging operation
+        id: package
         if: github.event_name == 'workflow_dispatch'
         env:
           TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+          GH_TOKEN: ${{ github.token }}
         run: |
           pnpm exec tsx tooling/scripts/prepare-ue-v2-forward-upgrade.cts \
-            --export "$RUNNER_TEMP/ue-current-export" --out "$RUNNER_TEMP/forward-operator/assets"
-          pnpm exec esbuild tooling/scripts/ue-v2-staging-forward-upgrade.cts --bundle --platform=node --format=cjs \
-            --target=node22 --external:pg --external:libpg-query --tsconfig=apps/union-eyes/tsconfig.json \
-            --outfile="$RUNNER_TEMP/forward-operator/main.cjs"
+            --export "$RUNNER_TEMP/ue-current-export" --out "$RUNNER_TEMP/forward-operator/assets" \
+            --baseline-binding "$RUNNER_TEMP/ue-reviewed-baseline/binding.json" \
+            --source-admission "$GITHUB_WORKSPACE/ops/change-records/CHG-2026-0114.staging-source-admission.json"
+          node - <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),path=require('node:path')
+          const file=path.join(process.env.RUNNER_TEMP,'forward-operator/assets/operator-build-binding.json'),bytes=fs.readFileSync(file),binding=JSON.parse(bytes)
+          if(binding.operatorSourceSha!==process.env.GITHUB_SHA)throw Error('UE_OPERATOR_BUILD_SOURCE_MISMATCH')
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'application_source='+binding.applicationSourceSha+'\napplication_image_ref='+binding.applicationImageRef+'\noperator_binding_sha256='+crypto.createHash('sha256').update(bytes).digest('hex')+'\n')
+          NODE
           OPERATOR_DIR="$RUNNER_TEMP/forward-operator" node - <<'NODE'
           const fs = require('node:fs'), path = require('node:path')
           const base = fs.realpathSync('node_modules/libpg-query')
@@ -134,6 +320,24 @@ jobs:
           path: ${{ runner.temp }}/ue-upgrade-proof/receipt.json
           if-no-files-found: warn
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ue-historical-forward-upgrade-proof-${{ github.run_id }}
+          path: ${{ runner.temp }}/ue-historical-upgrade-proof/receipt.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove only the owned temporary private baseline
+        if: always()
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs'), path = require('node:path')
+          const owned = path.join(process.env.RUNNER_TEMP, 'ue-reviewed-baseline')
+          if (fs.existsSync(owned)) {
+            if (!fs.lstatSync(owned).isDirectory() || fs.readFileSync(path.join(owned, '.ue-reviewed-baseline-owner'), 'utf8') !== 'UE_REVIEWED_BASELINE_INPUT/1\n') throw Error('UE_BASELINE_CLEANUP_OWNER_REQUIRED')
+            fs.rmSync(owned, {recursive:true})
+          }
+          NODE
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
@@ -153,6 +357,9 @@ jobs:
       id-token: write
     outputs:
       image: ${{ steps.image.outputs.reference }}
+      application_source: ${{ needs.qualify.outputs.application_source }}
+      application_image_ref: ${{ needs.qualify.outputs.application_image_ref }}
+      operator_binding_sha256: ${{ needs.qualify.outputs.operator_binding_sha256 }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -168,14 +375,39 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Build and push immutable operations image
         id: image
+        env:
+          APPLICATION_SOURCE: ${{ needs.qualify.outputs.application_source }}
+          QUALIFIED_APPLICATION_IMAGE: ${{ needs.qualify.outputs.application_image_ref }}
+          OPERATOR_BINDING_SHA256: ${{ needs.qualify.outputs.operator_binding_sha256 }}
         run: |
           set -euo pipefail
           test "$(az account show --query id -o tsv)" = "$SUBSCRIPTION"
           az acr login --name "$REGISTRY" --only-show-errors
+          node - <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict')
+          const bytes=fs.readFileSync(process.env.RUNNER_TEMP+'/operator-context/forward-operator/assets/operator-build-binding.json'),b=JSON.parse(bytes)
+          assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),process.env.OPERATOR_BINDING_SHA256)
+          assert.equal(b.operatorSourceSha,process.env.GITHUB_SHA);assert.equal(b.applicationSourceSha,process.env.APPLICATION_SOURCE);assert.equal(b.applicationImageRef,process.env.QUALIFIED_APPLICATION_IMAGE)
+          assert.match(b.applicationImageRef,/^nzilaventuresacr\.azurecr\.io\/nzila-os-union-eyes-v2@sha256:[a-f0-9]{64}$/)
+          NODE
+          docker pull "$QUALIFIED_APPLICATION_IMAGE"
+          docker image inspect "$QUALIFIED_APPLICATION_IMAGE" --format '{{json .Config.Labels}}' > "$RUNNER_TEMP/qualified-application-labels.json"
+          node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),labels=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qualified-application-labels.json'))
+          assert.equal(labels['org.opencontainers.image.revision'],process.env.APPLICATION_SOURCE)
+          NODE
           TAG="$REGISTRY.azurecr.io/$IMAGE_REPOSITORY:forward-upgrade-$GITHUB_SHA"
           docker build -f tooling/docker/ue-v2-forward-upgrade.Dockerfile \
             --build-arg "QUALIFIED_APPLICATION_IMAGE=$QUALIFIED_APPLICATION_IMAGE" \
-            --build-arg "OPERATOR_SOURCE_SHA=$GITHUB_SHA" -t "$TAG" "$RUNNER_TEMP/operator-context"
+            --build-arg "OPERATOR_SOURCE_SHA=$GITHUB_SHA" --build-arg "APPLICATION_SOURCE=$APPLICATION_SOURCE" -t "$TAG" "$RUNNER_TEMP/operator-context"
+          docker image inspect "$TAG" --format '{{json .Config}}' > "$RUNNER_TEMP/operator-image-config.json"
+          node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),config=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/operator-image-config.json'))
+          assert.equal(config.User,'1001:1001');assert.equal(config.Labels['org.opencontainers.image.revision'],process.env.GITHUB_SHA)
+          assert.equal(config.Labels['org.nzila.operator-source'],process.env.GITHUB_SHA);assert.equal(config.Labels['org.nzila.application-source'],process.env.APPLICATION_SOURCE);assert.equal(config.Labels['org.nzila.application-image'],process.env.QUALIFIED_APPLICATION_IMAGE)
+          NODE
+          timeout 180s docker run --rm --network none --memory 4g --cpus 2 -e NODE_OPTIONS=--max-old-space-size=3072 "$TAG" --verify-package-assets > "$RUNNER_TEMP/operator-offline-assets.log" 2>&1
+          grep -Fq 'PASS_OFFLINE_PACKAGE_SOURCE_RESOLUTION_ONLY' "$RUNNER_TEMP/operator-offline-assets.log"
           # Exercise the actual packaged entrypoint with networking disabled.
           # Missing runtime modules must fail before publication or staging use.
           set +e
@@ -193,6 +425,15 @@ jobs:
           assert.equal(receipt.status, 'FAIL'); assert.equal(receipt.failure, 'UE_UPGRADE_STAGING_ONLY')
           assert.equal(receipt.changesCommitted, false); assert.equal(receipt.productionDeployment, false)
           NODE
+          set +e
+          docker run --rm --network none -e UE_UPGRADE_OPERATION=preflight -e UE_ENVIRONMENT=staging -e PGHOST=127.0.0.1 "$TAG" > "$RUNNER_TEMP/forward-image-wronghost.log" 2>&1
+          WRONG_HOST_STATUS=$?
+          set -e
+          test "$WRONG_HOST_STATUS" -eq 1
+          node - <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),line=fs.readFileSync(process.env.RUNNER_TEMP+'/forward-image-wronghost.log','utf8').split('\n').find(row=>row.startsWith('UE_UPGRADE_RECEIPT '))
+          assert(line);const result=JSON.parse(line.slice('UE_UPGRADE_RECEIPT '.length));assert.equal(result.failure,'UE_UPGRADE_STAGING_HOST_ONLY');assert.equal(result.changesCommitted,false)
+          NODE
           docker push "$TAG"
           DIGEST=$(az acr manifest show-metadata -r "$REGISTRY" -n "$IMAGE_REPOSITORY:forward-upgrade-$GITHUB_SHA" --query digest -o tsv)
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
@@ -208,20 +449,34 @@ jobs:
       contents: read
       id-token: write
       actions: read
+      checks: read
+      statuses: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: ./.github/actions/setup-monorepo
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ue-forward-operator-${{ github.run_id }}
+          path: ${{ runner.temp }}/staging-operator-binding
       - name: Verify current staging authority and explicit apply bindings
         env:
+          APPLICATION_SOURCE: ${{ needs.build.outputs.application_source }}
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+          GH_TOKEN: ${{ github.token }}
           OPERATION: ${{ inputs.operation }}
           EXPECTED_PLAN: ${{ inputs.expected_plan_digest }}
           EXPECTED_BEFORE: ${{ inputs.expected_before_digest }}
           REHEARSAL_RUN_ID: ${{ inputs.rehearsal_run_id }}
         run: |
           set -euo pipefail
-          node tooling/scripts/union-eyes-v2-staging-gate-cli.mjs --gate change-record \
-            --change-id CHG-2026-0114 --source-sha "$APPLICATION_SOURCE" --change-dir ops/change-records
+          node --import tsx tooling/scripts/union-eyes-v2-staging-gate-cli.mjs --gate change-record \
+            --change-id CHG-2026-0114 --source-sha "$APPLICATION_SOURCE" --change-dir ops/change-records \
+            --source-admission "$GITHUB_WORKSPACE/ops/change-records/CHG-2026-0114.staging-source-admission.json" --repo-root "$GITHUB_WORKSPACE"
           node - <<'NODE'
           const assert = require('node:assert/strict')
           assert(['preflight','rehearse','apply'].includes(process.env.OPERATION))
@@ -238,6 +493,8 @@ jobs:
       - name: Run one owned job inside the existing private staging network
         env:
           OPERATOR_IMAGE: ${{ needs.build.outputs.image }}
+          OPERATOR_BINDING_PATH: ${{ runner.temp }}/staging-operator-binding/assets/operator-build-binding.json
+          OPERATOR_BINDING_SHA256: ${{ needs.build.outputs.operator_binding_sha256 }}
           OPERATION: ${{ inputs.operation }}
           EXPECTED_PLAN: ${{ inputs.expected_plan_digest }}
           EXPECTED_BEFORE: ${{ inputs.expected_before_digest }}

@@ -21,6 +21,10 @@ const errorRate = new Rate('errors');
 const claimLatency = new Trend('claim_list_latency', true);
 const memberSearchLatency = new Trend('member_search_latency', true);
 const dashboardLatency = new Trend('dashboard_latency', true);
+// Diagnose the original public-path aggregate without changing its thresholds or excluding any request.
+const publicHealthLatency = new Trend('public_health_latency', true);
+const publicRootLatency = new Trend('public_root_latency', true);
+const publicFaviconLatency = new Trend('public_favicon_latency', true);
 
 // ---------------------------------------------------------------------------
 // Configuration
@@ -103,8 +107,8 @@ function get(path, latencyMetric, opts = {}) {
 
 export default function () {
   // Always test public health path and root path.
-  get('/api/health', null);
-  get('/', null, { okStatuses: [200, 301, 302, 307, 308] });
+  get('/api/health', publicHealthLatency);
+  get('/', publicRootLatency, { okStatuses: [200, 301, 302, 307, 308] });
   sleep(0.4);
 
   // Protected pilot/prod API paths are tested when AUTH_TOKEN is provided.
@@ -121,6 +125,6 @@ export default function () {
   }
 
   // Avoid hardcoded chunk names that change between builds.
-  get('/favicon.ico', null, { okStatuses: [200, 304, 404], requireBody: false });
+  get('/favicon.ico', publicFaviconLatency, { okStatuses: [200, 304, 404], requireBody: false });
   sleep(0.5);
 }

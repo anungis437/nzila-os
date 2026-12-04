@@ -110,10 +110,11 @@ describe('selectStaleModules', () => {
 
 describe('getStaleModules', () => {
   it('evaluates the recorded registry from the supplied instant', () => {
-    expect(getStaleModules(new Date('2026-08-26T00:00:00.000Z'))).toHaveLength(0)
+    // Re-verified 2026-11-23 (REFERENCE_MAINTENANCE_20261123.md); the 90-day threshold elapses on 2027-02-22.
     expect(getStaleModules(new Date('2026-11-24T00:00:00.000Z'))).toHaveLength(0)
-    expect(getStaleModules(AS_OF)).toHaveLength(DATA_VERSIONS.length)
-    expect(DATA_VERSIONS.every((module) => module.lastVerified === '2026-08-26')).toBe(true)
+    expect(getStaleModules(AS_OF)).toHaveLength(0)
+    expect(getStaleModules(new Date('2027-02-22T00:00:00.000Z'))).toHaveLength(DATA_VERSIONS.length)
+    expect(DATA_VERSIONS.every((module) => module.lastVerified === '2026-11-23')).toBe(true)
   })
 })
 

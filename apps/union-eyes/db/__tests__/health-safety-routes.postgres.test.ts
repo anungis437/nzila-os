@@ -87,7 +87,10 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
 
   const call = <T,>(handler: (ctx: unknown) => Promise<T>, who: { id: string; organizationId: string }, options: { body?: unknown; id?: string; query?: string } = {}) =>
     handler({
-      request: new Request(`http://localhost/api/test${options.query ?? ''}`),
+      request: new Request(`http://localhost/api/test${options.query ?? ''}`, {
+        method: Object.hasOwn(options, 'body') ? (options.id ? 'PATCH' : 'POST') : 'GET',
+        ...(Object.hasOwn(options, 'body') ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(options.body) } : {}),
+      }),
       organizationId: who.organizationId,
       userId: who.id,
       body: options.body,
@@ -96,7 +99,15 @@ describe.skipIf(!URL)('the CNESST and WCB routes on the combined schema, as the 
 
   const rowOf = async (table: string, id: string) => (await admin.query(`SELECT * FROM public.${table} WHERE id = $1`, [id])).rows[0] as Row | undefined
   const idsOf = (rows: Row[]) => rows.map((row) => row.id as string)
-  const rejection = async (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => error)
+  const rejection = async (promise: Promise<unknown>) => promise.then(async response => {
+    if (!(response instanceof Response)) return null
+    // Handler faults throw at this seam; schema faults are actual wrapper responses.
+    // Observe their status/code before presenting the same client-error contract to the assertions below.
+    expect(response.status).toBe(400)
+    const observed = await response.json() as { code: string; message: string; details?: Record<string, unknown> }
+    expect(observed.code).toBe(ErrorCode.VALIDATION_ERROR)
+    return ApiError.badRequest(observed.message, observed.details)
+  }, (error: unknown) => error)
 
   const newOrganization = (id: string, name: string) =>
     admin.query(

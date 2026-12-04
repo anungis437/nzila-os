@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import readContract from './__fixtures__/catalog-admission-pg16-read-contract.json'
 import { PGlite } from '@electric-sql/pglite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AUTH_EXECUTION_ROLES } from '@nzila/db/auth-storage-authority'
@@ -67,7 +69,7 @@ async function query(statement: string) {
 // These fixtures create no auth functions. Explicitly declare that source fact
 // for policy-only assessment; the immutable legacy production contract still
 // fails closed when it has no current function authority.
-const policyPayload = { ...historicalContract.payload, currentFunctions: [], requiredContainedParentPolicies: [], requiredPhysicalTriggers: [] }
+const policyPayload = { ...historicalContract.payload, currentFunctions: [], currentFunctionExecutionAttributes: [], requiredContainedParentPolicies: [], requiredPhysicalTriggers: [] }
 const policyContract = { payload: policyPayload, digest: catalogContractDigest(policyPayload) }
 async function assessFixture(execute: (statement: string) => Promise<CatalogRow[]>, canonical = false) {
   const snapshots: Record<string, CatalogRow[]> = {}
@@ -100,15 +102,30 @@ describe('catalog snapshot PostgreSQL semantics', () => {
     }
   }, 20_000)
 
-  it('executes the legacy plan without requiring the absent canonical schema', async () => {
+  it.each([false, true])('executes the legacy plan without canonical schema when the cluster packet role is present=%s', async packetRolePresent => {
     database = new PGlite()
     await database.exec('CREATE ROLE union_eyes_runtime NOLOGIN; CREATE ROLE union_eyes_system NOLOGIN')
+    // PostgreSQL roles are cluster-wide: a canonical database may have created
+    // this private role even though this legacy database has no auth schema.
+    if (packetRolePresent) await database.exec('CREATE ROLE ue_external_packet_reader NOLOGIN NOINHERIT')
     vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     const statements = admissionQueries.map(query => query.sql)
-    // The source contract added current function descriptor inspection.
-    // Existing core census plus the source-owned private execution role.
-    // Fifteen core reads include the independent current physical-trigger census.
-    expect(statements).toHaveLength(15)
+    // Four packet owner facets join the existing fifteen core reads. The
+    // independently reviewed read identities remain pinned in readContract.
+    expect(admissionQueries.map(query => query.name)).toEqual([
+      'roles', 'membership', 'externalReadRole', 'externalPacketRole',
+      'externalPacketSchemas', 'externalPacketObjectPrivileges', 'externalPacketOwnedFunctions',
+      'schemaUsage', 'schemaCreate', 'relations', 'policies', 'publicGrants',
+      'sequences', 'definers', 'currentFunctions', 'dedicatedRoles', 'columnGrants',
+      'defaults', 'physicalTriggers',
+    ])
+    expect(statements).toHaveLength(19)
+    if (packetRolePresent) {
+      const roleQuery = admissionQueries.find(item => item.name === 'externalPacketRole')!
+      const observed = await query(roleQuery.sql)
+      expect(observed).toHaveLength(1)
+      expect(observed[0]).toMatchObject({ auth_usage: false, auth_create: false, auth_grant_option: false })
+    }
     const serial = await evaluateCatalogAdmission(async statement => (await database!.query<CatalogRow>(statement)).rows)
     const envelope = (await database.query<CatalogRow>(compileCatalogSnapshot(statements))).rows
     expect(await evaluateCatalogAdmission(catalogSnapshotExecutor(statements, envelope))).toEqual(serial)
@@ -117,7 +134,7 @@ describe('catalog snapshot PostgreSQL semantics', () => {
     expect((await database.query("SELECT oid FROM pg_namespace WHERE nspname='user_management'")).rows).toEqual([])
   }, 20_000)
 
-  it('compares all 61 source PG16 catalog reads while preserving rejection of the actual unsupported PGlite version', async () => {
+  it('pins the exact reviewed PG16 reads and refuses the actual unsupported PGlite catalogue', async () => {
     database = new PGlite()
     // Disposable local PostgreSQL catalog only; no Azure/live database or auth mock.
     for (const role of [...Object.values(AUTH_EXECUTION_ROLES), 'union_eyes_runtime', 'union_eyes_system']) {
@@ -134,30 +151,22 @@ describe('catalog snapshot PostgreSQL semantics', () => {
     expect([15, 16]).not.toContain(Math.floor(version / 10000))
     await expect(evaluateCatalogAdmission(query)).rejects.toThrow('CANONICAL_POSTGRES_VERSION_UNSUPPORTED')
     const statements = [...admissionQueries.map(query => query.sql), ...canonicalAdmissionQueriesForMajor(16)]
-    // Fourteen core reads, thirty existing canonical reads, seven protected
-    // external reads and the additive contained-parent policy census.
-    // The new physical contract contributes four reads plus the core trigger census; the audit author
-    // guard (db/auth/audit-author-guards.ts) is a further physical contract with its own four reads.
-    expect(statements).toHaveLength(61)
-    const serialRows = new Map<string, CatalogRow[]>(), serialCalls: string[] = []
-    const serialReport = await assessFixture(async statement => {
-      serialCalls.push(statement)
-      const rows = (await database!.query<CatalogRow>(statement)).rows
-      serialRows.set(statement, rows)
-      return rows
-    }, true)
-    // The read-only inspector can request source identities in a different
-    // order than the batch pack. Preserve every identity and duplicate; the
-    // replay below still checks exact SQL/hash, every row and the full verdict.
-    expect([...serialCalls].sort()).toEqual([...statements].sort())
-    const envelope = (await database.query<CatalogRow>(compileCatalogSnapshot(statements))).rows
-    const replay = catalogSnapshotExecutor(statements, envelope)
-    for (const statement of statements) expect(await replay(statement)).toEqual(serialRows.get(statement))
-    const batchedReport = await assessFixture(replay, true)
-    expect(batchedReport).toEqual(serialReport)
-    // This intentionally incomplete local schema must remain inadmissible.
-    expect(serialReport.ok).toBe(false)
-    expect(batchedReport.violations).not.toHaveLength(0)
+    // This reviewed fixture is independent of the runtime pack/inspector enumeration.
+    // Pin every exact SQL identity and its multiplicity; a new family is reconciled
+    // explicitly, rather than incrementing a count derived from the same producer.
+    expect(readContract.contractVersion).toBe('UE_PG16_CATALOG_READS/1')
+    expect(readContract.postgresMajor).toBe(16)
+    expect(admissionQueries.map(query => query.name)).toEqual(readContract.coreReadNames)
+    expect(statements.map(statement => createHash('sha256').update(statement).digest('hex')).sort())
+      .toEqual(readContract.reads.map(read => read.sha256).sort())
+    expect(new Set(readContract.reads.map(read => read.identity)).size).toBe(readContract.reads.length)
+    // PG18 removed these PG16 catalogue columns. The full serial/batch proof
+    // now runs against real supported PostgreSQL in the native project and
+    // the owned prebuild probe; never spoof these columns in the app query.
+    const geometry=statements.find(statement=>statement.includes('db.daticulocale')&&statement.includes('"databaseCollation"'))
+    expect(geometry).toBeTypeOf('string')
+    await expect(query(geometry!)).rejects.toMatchObject({code:'42703'})
+
   }, 20_000)
 })
 
@@ -254,7 +263,7 @@ describe('factored canonical column privilege inspection', () => {
       CREATE TABLE public.platform_identity_bindings(zeta integer,alpha integer,middle integer);
       CREATE TABLE public.organization_members(zeta integer,alpha integer);
       CREATE TABLE public.excluded_public(zeta integer); CREATE VIEW user_management.excluded_view AS SELECT 1 AS zeta;`)
-    const check = async (name: string) => {
+    const check = async (name: string): Promise<CatalogRow[]> => {
       const legacy = await query(legacyColumnsQuery), actual = await query(CANONICAL_AUTH_QUERIES.columns)
       const complete = await query(completeColumnsQuery)
       expect(records(actual), `${name}: complete independent census`).toEqual(records(complete))

@@ -170,9 +170,34 @@ function renderMarkdown(snapshot) {
   return `${lines.join('\n')}\n`
 }
 
+// A fresh wrapper timestamp must not make a historical input a current metric.
+function currentWindowInput(input, kind, now = Date.now()) {
+  if (!input) return { data: null, reason: `No ${kind} export was collected.` }
+  const collected = Date.parse(input.collected_at ?? '')
+  const collectorFreshnessMs = 7 * 24 * 60 * 60 * 1000
+  const measurementWindowMs = 30 * 24 * 60 * 60 * 1000
+  if (!Number.isFinite(collected) || collected > now || now - collected > collectorFreshnessMs) {
+    return { data: null, reason: `Historical or invalid ${kind} export (${input.collected_at ?? 'missing collected_at'}); excluded from current 30-day values.` }
+  }
+  if (kind === 'DORA' && input.window_days !== 30) {
+    return { data: null, reason: 'DORA export does not describe the current 30-day metric window.' }
+  }
+  if (kind === 'cost') {
+    const period = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(input.period ?? '')
+    const periodStart = period ? Date.parse(period[1] + 'T00:00:00.000Z') : NaN
+    const periodEnd = period ? Date.parse(period[2] + 'T23:59:59.999Z') : NaN
+    if (!Number.isFinite(periodStart) || !Number.isFinite(periodEnd) || periodStart > periodEnd || periodEnd > now || now - periodEnd > measurementWindowMs) {
+      return { data: null, reason: 'Cost export period is historical or invalid; no current cost source was collected.' }
+    }
+  }
+  return { data: input, reason: `${kind} input collection/window is current.` }
+}
+
 async function main() {
-  const dora = readJsonIfExists(resolve(OPS_OUTPUTS, 'dora-metrics.json'))
-  const cost = readJsonIfExists(resolve(OPS_OUTPUTS, 'cost-allocation.json'))
+  const doraInput = currentWindowInput(readJsonIfExists(resolve(OPS_OUTPUTS, 'dora-metrics.json')), 'DORA')
+  const costInput = currentWindowInput(readJsonIfExists(resolve(OPS_OUTPUTS, 'cost-allocation.json')), 'cost')
+  const dora = doraInput.data
+  const cost = costInput.data
   const build = await fetchBuildMetricsFromGitHub()
 
   const deploysPerWeek = toNumber(dora?.metrics?.deployment_frequency?.value)
@@ -189,12 +214,13 @@ async function main() {
       generator: 'tooling/scripts/generate-ops-evidence.mjs',
       freshness_days: 7,
       window_days: 30,
+      source_qualification: `${build.source}. ${doraInput.reason} ${costInput.reason}`,
     },
     metrics: {
       deploy_frequency_30d: source(
         deploysPerWeek,
         dora ? 'ops/outputs/dora-metrics.json: metrics.deployment_frequency.value (deploys/week)' : 'ops/outputs/dora-metrics.json',
-        dora ? null : 'Run pnpm collect:dora to generate ops/outputs/dora-metrics.json.',
+        dora ? null : doraInput.reason,
       ),
       build_success_rate_30d: source(
         build.buildSuccessRate,
@@ -209,12 +235,12 @@ async function main() {
       change_failure_rate_30d: source(
         changeFailureRate,
         dora ? 'ops/outputs/dora-metrics.json: metrics.change_failure_rate.value' : 'ops/outputs/dora-metrics.json',
-        dora ? null : 'Run pnpm collect:dora to generate ops/outputs/dora-metrics.json.',
+        dora ? null : doraInput.reason,
       ),
       mttr_minutes: source(
         mttrMinutes,
         dora ? 'ops/outputs/dora-metrics.json: metrics.mttr.value (hours -> minutes)' : 'ops/outputs/dora-metrics.json',
-        mttrMinutes === null ? 'Incident tracker integration required; dora-metrics currently reports null mttr.' : null,
+        mttrMinutes === null ? (dora ? 'Incident tracker integration required; dora-metrics currently reports null mttr.' : doraInput.reason) : null,
       ),
       uptime_30d: source(
         null,
@@ -244,7 +270,7 @@ async function main() {
       monthly_infra_cost_estimate: source(
         costMonthly,
         cost ? 'ops/outputs/cost-allocation.json: total_monthly_cost_usd' : 'ops/outputs/cost-allocation.json',
-        costMonthly === null ? 'Run pnpm collect:cost with Azure API enabled to populate real monthly cost.' : null,
+        costMonthly === null ? costInput.reason : null,
       ),
       incidents_last_30d: source(
         null,

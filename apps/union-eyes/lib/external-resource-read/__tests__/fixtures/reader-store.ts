@@ -11,7 +11,7 @@ import * as authoritySchema from '@/db/schema/domains/ml/authority-kernel'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import { AUTHORITY_ISSUER_GUARDS } from '@/db/auth/authority-issuer-guards'
 import { applyPhysicalGuards, inspectPhysicalGuards, planPhysicalGuards } from '@/db/auth/physical-guard-catalog'
-import { compileAuthorityMembershipReaderSql, membershipSourceViaDefiner } from '@/lib/authority/store/platform-identity'
+import { membershipSourceViaDefiner } from '@/lib/authority/store/platform-identity'
 import { acceptInstrument, activateIssuanceRule, draftIssuanceRule, issueMandate, requestIssuanceApproval, requestRuleAdoption } from '@/lib/authority/store/lifecycle'
 import { openApprovalRequest, recordApprovalDecision } from '@/lib/authority/store/mutations'
 import { compileExternalReadSql, compileExternalReadRolePreparationSql, compileExternalReadRoleFinalizationSql, EXTERNAL_READ_COLUMN_GRANTS, EXTERNAL_READ_OWNER } from '../../source'
@@ -19,9 +19,10 @@ import { compileExternalAuthBridgeSql } from '../../auth-bridge'
 import { EXTERNAL_READ_AUTHORIZATION, EXTERNAL_READ_POWER, EXTERNAL_READ_QUALIFICATION, externalReadQualificationHash, parseExternalReadQualification, type ExternalReadQualification } from '../../qualification'
 
 export async function externalReaderFixture(options: { installerSemantics?: boolean; rolePreprovisioned?: boolean; institutionalApproval?: boolean;
-  actionRisk?: 'low' | 'medium' | 'high' | 'critical'; actionApprovals?: number } = {}) {
+  actionRisk?: 'low' | 'medium' | 'high' | 'critical'; actionApprovals?: number; canonicalMemberId?:string; businessPersonId?:string; documentLinkType?: 'case' | 'grievance' } = {}) {
   const base = await caseDomainFixture(false), { db, org, caseId, actor } = base
-  const member = randomUUID()
+  const member = options.canonicalMemberId??randomUUID()
+  const representedPerson=options.businessPersonId??member
   try {
     const representativeOrg = randomUUID(), recipient = 'external-recipient', outsider = 'other-recipient'
     const runtimeLogin = 'external_runtime_' + randomBytes(6).toString('hex'), operatorLogin = 'external_operator_' + randomBytes(6).toString('hex')
@@ -39,7 +40,6 @@ export async function externalReaderFixture(options: { installerSemantics?: bool
       await db.query("INSERT INTO user_management.users(user_id,email,email_verified,is_active,lifecycle_state) VALUES($1,$2,true,true,'active')", [who, who + '@example.invalid'])
       await db.query("INSERT INTO user_management.organization_users VALUES($1,$2,'president',true)", [who, org])
     }
-    await db.exec(compileAuthorityMembershipReaderSql())
     for (const table of Object.values(authoritySchema).map(table => getTableConfig(table).name)) {
       await db.exec(`GRANT SELECT ON public.${table} TO union_eyes_runtime`)
       if (!['ue_authority_resource_relationships','ue_authority_recusals','ue_authority_events','ue_authority_requests'].includes(table))
@@ -55,7 +55,8 @@ export async function externalReaderFixture(options: { installerSemantics?: bool
       documentVersions, documentPrivacyLabelEnum, documentRecordStatusEnum, documentLinkedEntityTypeEnum, externalReadConsents, externalReadQualifications }))
     for (const statement of [...ddl.filter(s => !s.startsWith('ALTER TABLE')), ...ddl.filter(s => s.startsWith('ALTER TABLE'))]) await db.exec(statement)
     await db.query(`INSERT INTO public.grievances(id,organization_id,represented_member_user_id,grievant_id,grievance_number,title,status,has_legal_implications,is_confidential)
-      VALUES($1,$2,$3::text,$3::text::uuid,'SYNTHETIC-EXTERNAL','Synthetic bounded matter','filed',false,false)`, [caseId, org, member])
+      VALUES($1,$2,$3::text,$4::uuid,'SYNTHETIC-EXTERNAL','Synthetic bounded matter','filed',false,false)`, [caseId, org, member,representedPerson])
+    if(options.businessPersonId)await db.query("INSERT INTO public.organization_members(id,organization_id,user_id,status) VALUES($1,$2,$3,'active')",[representedPerson,org,member])
     await db.query(`INSERT INTO public.case_authority_scopes(id,organization_id,case_id,claim_id,grievance_mirror_id,mirror_recorded_at,mirror_recorded_by)
       VALUES($1,$2,$3,$3,$3,now(),'synthetic-fixture')`, [randomUUID(), org, caseId])
     for (const who of [recipient, outsider]) {
@@ -77,8 +78,7 @@ export async function externalReaderFixture(options: { installerSemantics?: bool
       VALUES($1,$2,'Synthetic document','synthetic:fixture','application/octet-stream','application/octet-stream','fixture.bin',$3,'team_confidential')`, [documentId, org, actor])
     await db.query(`INSERT INTO public.document_versions(id,organization_id,document_id,version_no,storage_key,content_hash,uploaded_by)
       VALUES($1,$2,$3,2,$4,$5,$6)`, [versionId, org, documentId, storageKey, checksum, actor])
-    await db.query(`INSERT INTO public.document_links(organization_id,document_id,linked_entity_type,linked_entity_id,linked_by) VALUES($1,$2,'grievance',$3,$4)`, [org, documentId, caseId, actor])
-    const representedPerson = member
+    await db.query(`INSERT INTO public.document_links(organization_id,document_id,linked_entity_type,linked_entity_id,linked_by) VALUES($1,$2,$5,$3,$4)`, [org, documentId, caseId, actor, options.documentLinkType ?? 'grievance'])
     await db.query(`INSERT INTO public.representation_authorities(id,organization_id,matter_type,matter_id,represented_person_id,representative_user_id,representative_organization_id,
       scope,source,status,effective_at,expires_at,created_by) VALUES($1,$2,'grievance',$3,$4,$5,$6,ARRAY['view','documents'],'Synthetic existing authority','active',$7,$8,$9)`,
     [authorityId, org, caseId, representedPerson, recipient, representativeOrg, effective, expires, actor])

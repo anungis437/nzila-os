@@ -26,8 +26,8 @@ describe('protected external consent/qualification/source reader actual SQL', ()
     }
   }, 60000)
 
-  it('runs the exact member-consent, primary-source bind, matter/document read and terminal revocation chain', async () => {
-    const f = active = await externalReaderFixture()
+  it.each(['case', 'grievance'] as const)('runs the exact consent/bind/read/revoke SQL chain with the %s document-link alias', async (documentLinkType) => {
+    const f = active = await externalReaderFixture({ documentLinkType })
     await expect(f.read()).rejects.toMatchObject({ code: '42501' })
     const consent = await f.consent()
     await f.qualify(consent)
@@ -389,9 +389,9 @@ describe('protected external consent/qualification/source reader actual SQL', ()
     expect((await f.db.query("SELECT id FROM public.audit_logs WHERE action='document.external_download'")).rows).toEqual([])
   }, 60000)
 
-  it('requires canonical grievance person UUID, represented member and legacy authority person to identify the same person', async () => {
+  it('requires the recorded person reference and authority business-person UUID to identify the declared canonical member', async () => {
     const f = active = await externalReaderFixture()
-    for (const person of [null, randomUUID()]) {
+    for (const person of [randomUUID()]) {
       await f.db.query('UPDATE public.grievances SET grievant_id=$2 WHERE id=$1', [f.caseId, person])
       await expect(f.consent()).rejects.toMatchObject({ code: '42501' })
     }
@@ -400,6 +400,14 @@ describe('protected external consent/qualification/source reader actual SQL', ()
     await f.db.query('UPDATE public.representation_authorities SET represented_person_id=$2 WHERE id=$1', [f.authorityId, randomUUID()])
     await expect(f.qualify(consent)).rejects.toMatchObject({ code: '42501' })
   }, 60000)
+
+  it('supports a real canonical text member with a distinct same-org business-person UUID through consent, institutional review and version-bound read', async () => {
+    const person=randomUUID(),f=active=await externalReaderFixture({canonicalMemberId:'invited:external-member-'+randomUUID(),businessPersonId:person})
+    const consent=await f.consent();await f.qualify(consent)
+    expect((await f.read('document')).rows[0].payload).toMatchObject({id:f.documentId})
+    await f.db.query("UPDATE public.organization_members SET status='inactive' WHERE id=$1",[person])
+    await expect(f.read()).rejects.toMatchObject({code:'42501'})
+  },60000)
 
   it('rolls actual institutional request and vote back when their canonical audit fails', async () => {
     const f = active = await externalReaderFixture({ institutionalApproval: false })

@@ -4,7 +4,8 @@
  * Returns { total, reported, investigating, resolved, closed, avgResolutionTime }.
  */
 import { withApi, ApiError } from '@/lib/api/framework';
-import { db } from '@/db/db';
+import { assertIncidentOrganization, INCIDENT_SCOPE, requireIncidentProgram } from '@/lib/health-safety/incident-authority';
+import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { sql } from 'drizzle-orm';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 
@@ -23,23 +24,25 @@ function getStartDateISO(period: string): string {
 
 export const GET = withApi(
   {
-    auth: { required: true, minRole: 'member' },
+    auth: { required: true },
     openapi: {
       tags: ['Health-safety'],
       summary: 'Workplace incident summary statistics',
     },
   },
-  async ({ request, organizationId }) => {
+  async ({ request, organizationId, userId }) => {
     const url = new URL(request.url);
     const period = url.searchParams.get('period') || '30d';
     const startISO = getStartDateISO(period);
     // With no organization the query used to run unscoped (1=1) and count every tenant's rows; it now refuses.
-    if (!organizationId) throw ApiError.badRequest('Organization context required');
+    if (!organizationId || !userId) throw ApiError.forbidden('Organization context required');
+    assertIncidentOrganization(request, organizationId);
     const orgFilter = sql`organization_id = ${organizationId}`;
 
     const rows = Array.from(
-      await withRLSContext(async () =>
-        db.execute(sql`
+      await withRLSContext({ organizationId, userId }, async (tx) => {
+        await requireIncidentProgram(tx);
+        const rows = await tx.execute(sql`
           SELECT
             count(*)::int AS total,
             count(*) FILTER (WHERE status = 'reported')::int AS reported,
@@ -49,14 +52,17 @@ export const GET = withApi(
             avg(EXTRACT(EPOCH FROM (closed_date - reported_date)) / 86400.0)
               FILTER (WHERE closed_date IS NOT NULL) AS avg_resolution_days
           FROM workplace_incidents
-          WHERE ${orgFilter} AND status <> 'archived' AND incident_date >= ${startISO}::timestamptz
-        `)
-      )
+          WHERE ${orgFilter} AND public.ue_hs_incident_authorized(organization_id,id,'case:read_third_party_restricted') AND status <> 'archived' AND incident_date >= ${startISO}::timestamptz
+        `);
+        await persistAtomicAudit(tx, { organizationId, userId, action: 'health_safety.incident.stats_read', resourceType: 'workplace_incidents', details: { scope: INCIDENT_SCOPE } });
+        return rows;
+      })
     );
 
     const row = (rows[0] ?? {}) as Record<string, unknown>;
 
     return {
+      scope: INCIDENT_SCOPE,
       total: Number(row.total ?? 0),
       reported: Number(row.reported ?? 0),
       investigating: Number(row.investigating ?? 0),

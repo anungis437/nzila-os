@@ -155,7 +155,7 @@ describe.skipIf(!URL)('SCIM provisioning on the combined schema, as a session-le
   })
 
   it('has no other way in: no roster insert, no session-less tenant context, no tenant read, no directory delete, no event change and no definer function', async () => {
-    await expect(systemRows(sql`INSERT INTO organization_members (id, organization_id, user_id, name, email, role, status, is_primary, created_at, updated_at) VALUES (gen_random_uuid(), ${ORG_A}::uuid, 'x', 'x', 'x', 'member', 'active', false, now(), now())`)).rejects.toSatisfy((error) => codeOf(error) === '42501')
+    await expect(systemRows(sql`INSERT INTO organization_members (exempt_from_per_capita, id, organization_id, user_id, name, email, role, status, is_primary, created_at, updated_at) VALUES (false, gen_random_uuid(), ${ORG_A}::uuid, 'x', 'x', 'x', 'member', 'active', false, now(), now())`)).rejects.toSatisfy((error) => codeOf(error) === '42501')
     const { withRLSContext } = await import('@/lib/db/with-rls-context')
     expect(() => withRLSContext({ organizationId: ORG_A }, async () => 1)).toThrow('No authenticated user')
     // The tenant role has no privilege on either relation, so an organization's own session cannot read or forge the stream's directory or log.
@@ -329,8 +329,8 @@ describe.skipIf(!URL)('SCIM provisioning on the combined schema, as a session-le
     it('lists, finds and reads only the people the stream provisioned, never a roster member who has an account', async () => {
       const real = randomUUID()
       await admin.query(
-        `INSERT INTO organization_members (id, organization_id, user_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
-         VALUES ($1, $2, $3, 'Real Person', 'real.person@example.test', 'steward', 'active', false, now(), now(), '{}'::jsonb)`,
+        `INSERT INTO organization_members (exempt_from_per_capita, id, organization_id, user_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
+         VALUES (false, $1, $2, $3, 'Real Person', 'real.person@example.test', 'steward', 'active', false, now(), now(), '{}'::jsonb)`,
         [real, ORG_A, `user_native_${sfx}`],
       )
       const everyone = await list(ORG_A, tokenA)

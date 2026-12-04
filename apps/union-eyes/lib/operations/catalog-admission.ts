@@ -37,8 +37,22 @@ async function withPostgresMajor(execute: Execute, context: AdmissionContext): P
   return { ...context, postgresMajor: canonicalPostgresMajor(rows[0].server_version_num) }
 }
 
-async function appDatabaseExecutor(): Promise<Execute> {
+async function appDatabaseExecutor(canonical: boolean): Promise<Execute> {
   const { db } = await import('@nzila/db')
+  if (canonical) return async statement => db.transaction(async tx => {
+    // Purpose logins are NOINHERIT with SET-only membership. Enter only the
+    // existing runtime role for these source-owned catalogue reads. SET LOCAL
+    // and the read-only transaction prevent role leakage through the pool.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await tx.execute(sql.raw('SET LOCAL ROLE union_eyes_runtime') as any)
+    // The complete metadata snapshot crosses PostgreSQL's JIT threshold. Compile-time
+    // dominates this read; the transaction-local control preserves every query and row.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await tx.execute(sql.raw('SET LOCAL jit=off') as any)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const result = await tx.execute(sql.raw(statement) as any)
+    return Array.from(result as Iterable<QueryRow>)
+  }, { accessMode: 'read only' })
   return async statement => {
     // Cast needed: the health pool and this module can resolve different drizzle copies.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -72,6 +86,24 @@ async function inspectCatalogAdmission(
   return report
 }
 
+async function inspectCatalogAdmissionSnapshot(execute: Execute, capturedContext: AdmissionContext): Promise<CatalogAdmissionReport> {
+  const context = await withPostgresMajor(execute, capturedContext)
+  const statements = [
+    ...admissionQueries.map(query => query.sql),
+    ...(context.canonical ? canonicalAdmissionQueriesForMajor(context.postgresMajor) : []),
+  ]
+  const envelope = await execute(compileCatalogSnapshot(statements))
+  return inspectCatalogAdmission(catalogSnapshotExecutor(statements, envelope), context)
+}
+
+/** The same default snapshot pipeline, on one real caller-owned read transaction. No caller supplies a mode or witness. */
+export function evaluateCatalogAdmissionSnapshot(execute: Execute): Promise<CatalogAdmissionReport> {
+  return inspectCatalogAdmissionSnapshot(execute, {
+    canonical: process.env.UE_CANONICAL_BOOTSTRAP_V2 === '1',
+    environment: process.env.UE_ENVIRONMENT || process.env.NODE_ENV || 'unknown',
+  })
+}
+
 /** Coalesce only an overlapping default inspection. No settled success or
  * failure is cached; the next request inspects current privileges again.
  * Explicit executors can target another connection or transaction and never
@@ -89,16 +121,8 @@ export async function evaluateCatalogAdmission(execute?: Execute): Promise<Catal
   const inspections = inspectionGlobal[inFlightKey] ??= new Map()
   let pending = inspections.get(key)
   if (!pending) {
-    pending = appDatabaseExecutor()
-      .then(async executeDefault => {
-        const inspectedContext = await withPostgresMajor(executeDefault, context)
-        const statements = [
-          ...admissionQueries.map(query => query.sql),
-          ...(inspectedContext.canonical ? canonicalAdmissionQueriesForMajor(inspectedContext.postgresMajor) : []),
-        ]
-        const envelope = await executeDefault(compileCatalogSnapshot(statements))
-        return inspectCatalogAdmission(catalogSnapshotExecutor(statements, envelope), inspectedContext)
-      })
+    pending = appDatabaseExecutor(context.canonical)
+      .then(executeDefault => inspectCatalogAdmissionSnapshot(executeDefault, context))
       .finally(() => {
         if (inspections.get(key) === pending) inspections.delete(key)
       })

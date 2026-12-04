@@ -417,6 +417,19 @@ class Documents(BaseModel):
     class Meta:
         db_table = "documents"
         verbose_name = "Documents"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.expressions.RawSQL(
+                    '"org_id" IS NULL OR "org_id" = "organization_id"',
+                    (), output_field=models.BooleanField(),
+                ),
+                name='documents_org_id_mirrors_organization_id',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(external_document_id__isnull=True) | models.Q(source_system__isnull=False),
+                name="documents_external_document_names_source",
+            ),
+        ]
 
 
 class PublicContent(BaseModel):
@@ -534,6 +547,15 @@ class SignatureDocuments(BaseModel):
     class Meta:
         db_table = "signature_documents"
         verbose_name = "SignatureDocuments"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.expressions.RawSQL(
+                    '"provider_acknowledged_at" IS NULL OR ("provider_envelope_id" IS NOT NULL AND "provider"::text <> \'internal\')',
+                    (), output_field=models.BooleanField(),
+                ),
+                name="signature_documents_provider_ack_ck",
+            ),
+        ]
 
 
 class DocumentSigners(BaseModel):
@@ -1016,7 +1038,7 @@ class CaseStudies(BaseModel):
     outcome = models.TextField()
     metrics = models.JSONField()
     testimonial = models.JSONField(null=True, blank=True)
-    visibility = models.TextField(default='public')
+    visibility = models.TextField()
     featured = models.BooleanField(default=False)
     published_at = models.DateTimeField(null=True, blank=True)
 
@@ -1039,7 +1061,7 @@ class Testimonials(BaseModel):
     organization_type = models.TextField(null=True, blank=True)
     photo = models.TextField(null=True, blank=True)
     featured = models.BooleanField(default=False)
-    visibility = models.TextField(default="public")
+    visibility = models.TextField()
     created_at = models.DateTimeField()
     approved_at = models.DateTimeField(null=True, blank=True)
 

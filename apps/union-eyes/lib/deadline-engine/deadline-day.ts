@@ -39,7 +39,7 @@ export const PROVINCE_TIME_ZONES: Readonly<Record<string, string>> = {
 };
 
 /** Names (English and French, accents and punctuation ignored) a stored province may use instead of its code. */
-const PROVINCE_NAMES: Readonly<Record<string, string>> = {
+export const PROVINCE_NAMES: Readonly<Record<string, string>> = {
   ONTARIO: 'ON',
   QUEBEC: 'QC',
   'BRITISH COLUMBIA': 'BC',

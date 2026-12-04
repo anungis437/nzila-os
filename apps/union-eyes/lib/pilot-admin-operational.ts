@@ -204,42 +204,6 @@ export function unmeasuredProbes(): OperationalHealthCheck[] {
         'Wire a synthetic query as tenant B against tenant A rows; assert 0 rows returned.',
     }),
     unknownProbe({
-      capabilityId: 'UE-REDIS-PING',
-      name: 'Redis reachability',
-      expectedValue: 'PING → PONG',
-      dependency: 'redis',
-      evidenceReference: 'staging Container Apps env',
-      remediationGuidance:
-        'No Redis is currently deployed in nzila-canada-staging-rg (removed 2026-04-05). Provision Azure Cache for Redis or accept degraded rate-limiter state.',
-    }),
-    unknownProbe({
-      capabilityId: 'UE-DJANGO-SIDECAR-HEALTH',
-      name: 'Django sidecar health',
-      expectedValue: 'GET /api/auth_core/health/ returns 200',
-      dependency: 'django-sidecar container',
-      evidenceReference: 'apps/union-eyes/services/django/**',
-      remediationGuidance:
-        'Fetch the sidecar health URL from within the Node container; report status code and latency.',
-    }),
-    unknownProbe({
-      capabilityId: 'UE-QUEUE-DEPTH',
-      name: 'Job queue depth',
-      expectedValue: 'depth < 100 items and > 0 workers running',
-      dependency: 'queue infrastructure',
-      evidenceReference: 'apps/union-eyes/lib/workers/**',
-      remediationGuidance:
-        'Wire a queue backend (bullmq/pg-boss) and read depth per queue.',
-    }),
-    unknownProbe({
-      capabilityId: 'UE-WORKER-HEARTBEAT',
-      name: 'Worker heartbeat freshness',
-      expectedValue: 'at least one worker updated heartbeat in last 60s',
-      dependency: 'worker registry table',
-      evidenceReference: 'apps/union-eyes/lib/workers/**',
-      remediationGuidance:
-        'Have each worker upsert into `worker_heartbeats(worker_id, updated_at)`; query max(updated_at).',
-    }),
-    unknownProbe({
       capabilityId: 'UE-CRON-FRESHNESS',
       name: 'Cron freshness',
       expectedValue: 'each configured cron ran within 2× its interval',
@@ -264,24 +228,6 @@ export function unmeasuredProbes(): OperationalHealthCheck[] {
       dependency: 'twilio (or equivalent)',
       evidenceReference: 'not implemented',
       remediationGuidance: 'Choose SMS vendor, wire adapter, then implement probe.',
-    }),
-    unknownProbe({
-      capabilityId: 'UE-CLAMAV-PROBE',
-      name: 'Malware scanner reachability',
-      expectedValue: 'CLAMAV_URL /scan returns 200 for empty payload',
-      dependency: 'clamav sidecar',
-      evidenceReference: 'apps/union-eyes/lib/security/clamav.ts',
-      remediationGuidance:
-        'Provision ClamAV sidecar in nzila-canada-staging-env; set CLAMAV_URL secret.',
-    }),
-    unknownProbe({
-      capabilityId: 'UE-STORAGE-PROBE',
-      name: 'Blob storage reachability',
-      expectedValue: 'HEAD on a canary blob returns 200',
-      dependency: 'nzilacanadastore',
-      evidenceReference: 'apps/union-eyes/lib/blob-client.ts',
-      remediationGuidance:
-        'Wire an unauthenticated HEAD to a public canary blob or a managed-identity call.',
     }),
     unknownProbe({
       capabilityId: 'UE-PAYMENT-PROBE',
@@ -356,4 +302,83 @@ export function unmeasuredProbes(): OperationalHealthCheck[] {
         'Record `git_sha`, `image_digest`, `revision_name` at deploy time in `deployments` table; probe reads latest row and compares to the running container.',
     }),
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Measured dependency probes. The health and readiness routes already measure
+// these services (lib/operations/service-probes.ts); the operational view reuses
+// that one measurement. A service that is not configured is `unknown` here, never
+// `pass`, because the operator has not wired it.
+// ---------------------------------------------------------------------------
+
+export interface ServiceMeasurement {
+  state: 'ok' | 'degraded' | 'fail' | 'unknown'
+  ms?: number
+  note?: string
+}
+
+export function fromServiceMeasurement(
+  probe: { capabilityId: string; name: string; dependency: string; expectedValue: string; evidenceReference: string; remediationGuidance: string },
+  result: ServiceMeasurement,
+): OperationalHealthCheck {
+  const unconfigured = result.state === 'degraded' && /not configured/i.test(result.note ?? '')
+  const state: OperationalState = result.state === 'ok' ? 'pass' : result.state === 'fail' ? 'fail' : result.state === 'unknown' || unconfigured ? 'unknown' : 'warn'
+  return {
+    ...probe,
+    state,
+    severity: state === 'pass' ? 'info' : state === 'warn' ? 'warn' : 'error',
+    observedValue: { state: result.state, ms: result.ms ?? null, note: result.note ?? null },
+    measuredTimestamp: new Date().toISOString(),
+    remediationGuidance: state === 'pass' ? 'None — probe healthy.' : probe.remediationGuidance,
+  }
+}
+
+export interface ReminderBacklog {
+  /** Pending reminders whose scheduled time has passed. */
+  overdue: number
+  /** Minutes since the oldest overdue reminder was due, or null with none overdue. */
+  oldestOverdueMinutes: number | null
+  /** Minutes since the reminder worker last recorded an execution, or null if it never has. */
+  lastExecutionMinutes: number | null
+}
+
+/** Thresholds are operational defaults for the pilot, stated with every observation. */
+export const REMINDER_BACKLOG_THRESHOLDS = { warnOverdue: 50, failOverdue: 500, warnAgeMinutes: 15, failAgeMinutes: 120, workerStaleMinutes: 30 } as const
+
+/** Queue depth: overdue reminder deliveries waiting for the worker. */
+export function probeReminderQueueDepth(b: ReminderBacklog): OperationalHealthCheck {
+  const t = REMINDER_BACKLOG_THRESHOLDS
+  const age = b.oldestOverdueMinutes ?? 0
+  const state: OperationalState = b.overdue >= t.failOverdue || age >= t.failAgeMinutes ? 'fail' : b.overdue >= t.warnOverdue || age >= t.warnAgeMinutes ? 'warn' : 'pass'
+  return {
+    capabilityId: 'UE-QUEUE-DEPTH',
+    name: 'Deadline reminder queue depth',
+    state,
+    severity: state === 'pass' ? 'info' : state === 'warn' ? 'warn' : 'error',
+    observedValue: { overdue: b.overdue, oldestOverdueMinutes: b.oldestOverdueMinutes },
+    expectedValue: `fewer than ${t.warnOverdue} overdue and none older than ${t.warnAgeMinutes} min`,
+    measuredTimestamp: new Date().toISOString(),
+    dependency: 'deadline_reminders',
+    evidenceReference: 'SELECT status, scheduled_for FROM deadline_reminders WHERE status = \'pending\' AND scheduled_for <= now()',
+    remediationGuidance: state === 'pass' ? 'None — probe healthy.' : 'Check that the reminder worker is scheduled and running; inspect deadline_reminder_executions for failures.',
+  }
+}
+
+/** Worker heartbeat: work is waiting and the worker has not executed recently. Idle with nothing due is healthy. */
+export function probeReminderWorkerHeartbeat(b: ReminderBacklog): OperationalHealthCheck {
+  const t = REMINDER_BACKLOG_THRESHOLDS
+  const stale = b.lastExecutionMinutes === null || b.lastExecutionMinutes >= t.workerStaleMinutes
+  const state: OperationalState = b.overdue === 0 ? 'pass' : stale ? 'fail' : 'pass'
+  return {
+    capabilityId: 'UE-WORKER-HEARTBEAT',
+    name: 'Deadline reminder worker freshness',
+    state,
+    severity: state === 'pass' ? 'info' : 'error',
+    observedValue: { overdue: b.overdue, lastExecutionMinutes: b.lastExecutionMinutes },
+    expectedValue: `an execution within ${t.workerStaleMinutes} min whenever reminders are overdue`,
+    measuredTimestamp: new Date().toISOString(),
+    dependency: 'deadline_reminder_executions',
+    evidenceReference: 'SELECT max(attempted_at) FROM deadline_reminder_executions',
+    remediationGuidance: state === 'pass' ? 'None — probe healthy.' : 'Reminders are overdue and the worker has not run: restart or reschedule the reminder worker job.',
+  }
 }

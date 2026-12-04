@@ -707,42 +707,6 @@
    "table": "member_employment_details",
    "write_only": []
   },
-  "auth_core.serializers.MemberHistoryEventsSerializer": {
-   "read_only": [
-    "created_at",
-    "id",
-    "updated_at"
-   ],
-   "readable": [
-    "actor_id",
-    "actor_name",
-    "created_at",
-    "created_by",
-    "event_category",
-    "event_data",
-    "event_date",
-    "event_description",
-    "event_title",
-    "event_type",
-    "id",
-    "is_public",
-    "metadata",
-    "organization_id",
-    "updated_at",
-    "user_id",
-    "visible_to_member"
-   ],
-   "required": [
-    "event_category",
-    "event_date",
-    "event_title",
-    "event_type",
-    "organization_id",
-    "user_id"
-   ],
-   "table": "member_history_events",
-   "write_only": []
-  },
   "auth_core.serializers.MfaConfigurationsSerializer": {
    "read_only": [
     "created_at",
@@ -1861,6 +1825,8 @@
    "read_only": [
     "created_at",
     "id",
+    "incident_number",
+    "organization_id",
     "updated_at"
    ],
    "readable": [
@@ -1870,9 +1836,7 @@
     "organization_id",
     "updated_at"
    ],
-   "required": [
-    "organization_id"
-   ],
+   "required": [],
    "table": "workplace_incidents",
    "write_only": []
   },
@@ -2397,7 +2361,8 @@
     "author",
     "quote",
     "role",
-    "type"
+    "type",
+    "visibility"
    ],
    "table": "testimonials",
    "write_only": []

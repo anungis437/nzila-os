@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 
 const REPO_ROOT = resolve(join(__dirname, '..', '..', '..'))
 const ORACLE_PATH = join(REPO_ROOT, 'reports', 'union-eyes-runtime-schema-authority-oracle.json')
@@ -214,7 +215,8 @@ function main() {
     const curTables = Object.keys(current.tables || {}).sort()
     const nextTables = Object.keys(manifest.tables).sort()
     const drift =
-      curTables.length !== nextTables.length || curTables.some((t, i) => t !== nextTables[i])
+      curTables.length !== nextTables.length || curTables.some((t, i) => t !== nextTables[i]) ||
+      !isDeepStrictEqual(current.tables, manifest.tables)
     if (drift || current.publisherSecondSchemaAuthority !== false) {
       console.error('FAIL: published manifest drifted from oracle publisher output (or second authority flag set).')
       console.error(`  published=${curTables.length} oracle-derived=${nextTables.length}`)

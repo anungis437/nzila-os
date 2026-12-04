@@ -15,6 +15,57 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def literal_function_result(function):
+    """``(value,)`` for a zero-argument module function whose whole body is ``return <literal>``, else None (never executed)."""
+    if not inspect.isfunction(function) or function.__code__.co_argcount or function.__closure__:
+        return None
+    try:
+        tree = ast.parse(inspect.getsource(function).strip())
+    except (OSError, TypeError, SyntaxError):
+        return None
+    body = tree.body[0].body if tree.body and isinstance(tree.body[0], ast.FunctionDef) else []
+    if len(body) != 1 or not isinstance(body[0], ast.Return) or body[0].value is None:
+        return None
+    try:
+        return (ast.literal_eval(body[0].value),)
+    except ValueError:
+        return None
+
+
+def constant_server_default(field):
+    """The constant an omitted field is written with, typed for SQL, or None when the default is computed at write time.
+
+    Literal values, dict/list factories, the generated core.defaults constants and a function whose whole body returns a
+    literal are constants; timezone.now is the transaction clock; every other callable is computed and gets no default.
+    """
+    if not field.has_default() or getattr(field, "auto_now", False) or getattr(field, "auto_now_add", False):
+        return None
+    value = field.default
+    if value is uuid.uuid4:
+        return None
+    if callable(value):
+        from django.utils import timezone
+        if value is timezone.now:
+            # Insertion time: the server's transaction clock is the same default for every writer.
+            return {"kind": "now", "value": None}
+        if value in (dict, list) or getattr(value, "__module__", "") == "core.defaults":
+            value = value()
+        elif literal_function_result(value) is not None:
+            value = literal_function_result(value)[0]
+        else:
+            return None
+    value = getattr(value, "value", value)
+    if isinstance(value, bool):
+        return {"kind": "boolean", "value": value}
+    if isinstance(value, (int, float, Decimal)):
+        return {"kind": "number", "value": str(value)}
+    if isinstance(value, (dict, list, tuple)):
+        return {"kind": "structured", "value": list(value) if isinstance(value, tuple) else value}
+    if isinstance(value, str):
+        return {"kind": "text", "value": value}
+    return None
+
+
 def main():
     root = Path(sys.argv[1]).resolve()
     backend = root / "apps" / "union-eyes" / "backend"
@@ -132,6 +183,7 @@ def main():
                     "index": field.db_index,
                     "hasClientDefault": field.has_default(),
                     "clientDefault": field.default if field.has_default() and not callable(field.default) else None,
+                    "serverDefault": constant_server_default(field),
                     "defaultKind": (
                         "UUID4" if field.default is uuid.uuid4
                         else "AUDIT_NOW" if getattr(field, "auto_now", False) or getattr(field, "auto_now_add", False)

@@ -7,7 +7,13 @@ on:
       - 'tooling/scripts/ue-runtime-up.mjs'
       - 'tooling/scripts/lib/ue-disposable-container-ownership*.mjs'
       - 'tooling/scripts/lib/ue-native-*'
+      - 'tooling/scripts/lib/ue-historical-*'
+      - 'tooling/scripts/lib/ue-additional-historical-*'
+      - 'tooling/scripts/lib/ue-historical-profile-programmes/**'
+      - 'tooling/scripts/provision-ue-native-historical-contexts.mjs'
+      - 'tooling/scripts/ue-native-historical-*.mjs'
       - 'tooling/scripts/run-union-eyes-drizzle-bootstrap.mjs'
+      - 'services/clamav-adapter/**'
       - '.github/workflows/ue-native-postgres.yml'
   workflow_dispatch:
 
@@ -20,9 +26,9 @@ concurrency:
 
 jobs:
   combined-schema:
-    name: Combined Django + Drizzle PostgreSQL ${{ matrix.pg }}
+    name: ${{ matrix.pg == '15' && 'Unsupported PostgreSQL 15 canonical-version denial' || 'Canonical current Django + Drizzle PostgreSQL 16' }}
     runs-on: ubuntu-24.04 # pinned: ubuntu-latest moved to 26.04, where Playwright Chromium and setup-python 3.11.14 are unavailable
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +38,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+          fetch-depth: 0 # exact fbd697/6a60/3c57 source measurements and the historical source-to-schema ancestry check require full history
 
       - name: Verify JavaScript parser accepts runtime entrypoint before any dependencies or Docker
         run: |
@@ -39,23 +46,65 @@ jobs:
           node --check tooling/scripts/lib/ue-disposable-container-ownership.mjs
 
       - uses: ./.github/actions/setup-monorepo
+        with:
+          node-version: '24'
+
+      - name: Refuse unsupported PostgreSQL 15 before any owned resource exists
+        if: matrix.pg == '15'
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test ! -e .ue-runtime
+          test -z "$(docker ps -aq --filter name='^/ue-runtime-pg$')"
+          test -z "$(docker ps -aq --filter name='^/ue-runtime-redis$')"
+          mkdir -p artifacts/ue-native-pg
+          set +e
+          node --import tsx tooling/scripts/ue-runtime-up.mjs db --canonical-current --fresh --postgres-version 15 > artifacts/ue-native-pg/pg15-denial.private.log 2>&1
+          result=$?
+          set -e
+          test "$result" = 1
+          grep -Fq UE_CANONICAL_QA_POSTGRES16_REQUIRED artifacts/ue-native-pg/pg15-denial.private.log
+          test ! -e .ue-runtime
+          test -z "$(docker ps -aq --filter name='^/ue-runtime-pg$')"
+          test -z "$(docker ps -aq --filter name='^/ue-runtime-redis$')"
+          node --input-type=module <<'NODE'
+          import {writeFileSync,readFileSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          writeFileSync('artifacts/ue-native-pg/pg15-version-denial.json',JSON.stringify({
+            classification:'UNSUPPORTED_POSTGRES_VERSION_DENIAL_ONLY',sourceSha:process.env.SOURCE_SHA,
+            sourceFileSha256:createHash('sha256').update(readFileSync('tooling/scripts/ue-runtime-up.mjs')).digest('hex'),
+            requestedPostgresMajor:15,actualExitCode:1,exactMarker:'UE_CANONICAL_QA_POSTGRES16_REQUIRED',
+            stateDirectoryAbsent:true,ownedContainersAbsent:true,databaseOrSchemaConstructed:false,
+            positiveNativeOrDjangoAcceptance:false,releaseQualified:false,
+          },null,2)+'\n',{mode:0o600})
+          NODE
 
       - uses: actions/setup-python@v6
+        if: matrix.pg == '16'
         with:
           python-version: '3.11.14'
           cache: pip
           cache-dependency-path: apps/union-eyes/backend/requirements.lock
 
       - name: Install exact locked Django bootstrap dependencies
+        if: matrix.pg == '16'
         run: python -m pip install --require-hashes -r apps/union-eyes/backend/requirements.lock
 
       - name: Prove disposable Docker ownership contracts
         run: node --test tooling/scripts/lib/ue-disposable-container-ownership.test.mjs
 
+      - name: Prove managed admission transaction and refusal cleanup
+        run: node --test tooling/scripts/lib/ue-managed-read-admission.test.mjs
+
       - name: Prove the native results contract
         run: node --test tooling/scripts/lib/ue-native-results-contract.test.mjs
 
       - name: Prove runner is disposable and owns the selected Docker names
+        if: matrix.pg == '16'
         shell: bash
         run: |
           set -euo pipefail
@@ -64,12 +113,14 @@ jobs:
           test -z "$(docker ps -aq --filter name='^/ue-runtime-redis$')"
 
       - name: Build fresh combined Django and Drizzle schema (database only)
+        if: matrix.pg == '16'
         timeout-minutes: 35
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-        run: node tooling/scripts/ue-runtime-up.mjs db --fresh --postgres-version ${{ matrix.pg }}
+        run: TSX_TSCONFIG_PATH=apps/union-eyes/tsconfig.json node --import tsx tooling/scripts/ue-runtime-up.mjs db --canonical-current --fresh --redis --postgres-version 16
 
       - name: Verify that the native database is NOT publicly bound
+        if: matrix.pg == '16'
         shell: bash
         run: |
           set -euo pipefail
@@ -78,13 +129,16 @@ jobs:
             echo "::error::PostgreSQL published beyond loopback"
             exit 1
           }
+          test "$(docker port ue-runtime-redis 6379/tcp)" = 127.0.0.1:56379
+          test "$(docker exec ue-runtime-redis redis-cli ping)" = PONG
 
       - name: Set isolated database URLs without printing generated credentials
+        if: matrix.pg == '16'
         shell: bash
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync } from 'node:fs'
-          import { operatorDatabaseUrl } from './tooling/scripts/ue-runtime-up.mjs'
+          import { canonicalOperatorDatabaseUrl as operatorDatabaseUrl } from './tooling/scripts/ue-runtime-up.mjs'
           const connection = operatorDatabaseUrl()
           console.log('::add-mask::' + new URL(connection).password)
           const onDatabase = (database, host) => {
@@ -96,6 +150,8 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, [
             // The pristine converged database: every native test file runs in its own clone of it.
             'UE_NATIVE_TEMPLATE_URL=' + connection,
+            // Real rate limiting for the actual intake handler; no always-allow replacement.
+            'REDIS_URL=redis://127.0.0.1:56379/15',
             // The server, for the suites that create and drop their own databases.
             'UE_AUTHORITY_PG_URL=' + onDatabase('postgres'),
             // A scratch database for the legacy RLS-enforcement suites, which drop real table names: never the converged one.
@@ -105,28 +161,129 @@ jobs:
           NODE
 
       - name: Create the scratch database for the legacy RLS-enforcement suites
+        if: matrix.pg == '16'
         shell: bash
-        run: docker exec ue-runtime-pg psql -U uev2admin -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ue_rls_scratch'
+        run: docker exec ue-runtime-pg psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ue_rls_scratch'
 
-      # pgvector is an optional extension: the stock image does not carry it, so the database above was built without it and platform 0063 left
-      # knowledge_base.embedding out. semantic-search.postgres.test.ts proves that state first, then enables the extension in its own clone and proves
-      # semantic search where it exists. Installing the package makes the extension available to the server; nothing is created in the converged database.
-      - name: Offer the pgvector extension on the disposable server
+      # operational-controls and authority-platform-kind run on their per-file clone (UE_OPERATIONAL_NATIVE_URL and
+      # UE_GOVERNANCE_NATIVE_URL are set with the other clone URLs) and admit it against this six-table support policy
+      # context, projected from the checked-in whole-source constructor inputs without reading any database.
+      - name: Write the source-projected support policy context
+        if: matrix.pg == '16'
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: node --import tsx tooling/scripts/write-ue-support-policy-context.ts --out "$RUNNER_TEMP/ue-support-policy"
+
+      # The canonical fixture already uses the immutable PostgreSQL 16.12 / pgvector 0.8.1 image.
+      # Never install or upgrade packages in a running server: new libraries could diverge from its daemon.
+      # Check availability without creating the optional extension in the converged database.
+      - name: Verify the immutable PostgreSQL and pgvector fixture
+        if: matrix.pg == '16'
         shell: bash
         run: |
           set -euo pipefail
-          docker exec ue-runtime-pg bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "postgresql-${PG_MAJOR}-pgvector"'
-          version="$(docker exec ue-runtime-pg psql -U uev2admin -d postgres -Atc "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")"
-          test -n "$version"
-          echo "pgvector $version is available to the disposable server"
+          expected_image='pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337'
+          actual_image="$(docker inspect --format '{{.Config.Image}}' ue-runtime-pg)"
+          test "$actual_image" = "$expected_image"
+          docker exec -i ue-runtime-pg bash -euo pipefail <<'BASH'
+            running_version="$(psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -Atc "SHOW server_version_num")"
+            test "$running_version" = 160012
+            disk_version="$(postgres --version)"
+            config_version="$(pg_config --version)"
+            client_version="$(psql --version)"
+            disk_pattern='^postgres \(PostgreSQL\) 16\.12([[:space:]]|$)'
+            config_pattern='^PostgreSQL 16\.12([[:space:]]|$)'
+            client_pattern='^psql \(PostgreSQL\) 16\.12([[:space:]]|$)'
+            [[ "$disk_version" =~ $disk_pattern ]] || exit 1
+            [[ "$config_version" =~ $config_pattern ]] || exit 1
+            [[ "$client_version" =~ $client_pattern ]] || exit 1
+            vector_version="$(psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -Atc "SELECT default_version FROM pg_available_extensions WHERE name = 'vector'")"
+            test "$vector_version" = 0.8.1
+            psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -c 'DO $$ BEGIN PERFORM 1; END $$;'
+            printf "Immutable fixture verified: running=%s disk=%s config=%s client=%s vector=%s\n" "$running_version" "$disk_version" "$config_version" "$client_version" "$vector_version"
+          BASH
 
       # queued-case-mail.native.test.ts proves capability binding and writer/admission lock ordering on its own disposable
       # PostgreSQL 16 container, started with --pull never from this pinned image; pulling it here lets that proof run in this job.
       - name: Provide the pinned image of the queued case mail proof
+        if: matrix.pg == '16'
         shell: bash
         run: docker pull pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
 
+      - name: Build and start the actual document scanner on loopback
+        if: matrix.pg == '16'
+        timeout-minutes: 8
+        shell: bash
+        env:
+          SCANNER_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pg }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -z "$(docker ps -aq --filter name='^/ue-native-clamav$')"
+          docker build --tag "ue-native-clamav:$SCANNER_OWNER" services/clamav-adapter
+          docker run --detach --name ue-native-clamav --memory 2g --cpus 1 \
+            --label "nzila.native-scanner-owner=$SCANNER_OWNER" \
+            --publish 127.0.0.1:58084:8080 --env CLAMAV_NO_FRESHCLAMD=true \
+            "ue-native-clamav:$SCANNER_OWNER"
+          test "$(docker port ue-native-clamav 8080/tcp)" = 127.0.0.1:58084
+          echo 'CLAMAV_URL=http://127.0.0.1:58084' >> "$GITHUB_ENV"
+
+      - name: Require the real scanner to become healthy
+        if: matrix.pg == '16'
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { mkdirSync, writeFileSync } from 'node:fs'
+          import { setTimeout } from 'node:timers/promises'
+          const deadline = Date.now() + 180_000
+          while (Date.now() < deadline) {
+            try {
+              const response = await fetch(process.env.CLAMAV_URL + '/health', { signal: AbortSignal.timeout(3000) })
+              const health = await response.json()
+              if (response.status === 200 && health.status === 'ok' && health.clamd === true) {
+                mkdirSync('artifacts/ue-native-pg', { recursive: true })
+                writeFileSync('artifacts/ue-native-pg/scanner-health.json', JSON.stringify({
+                  observedAt: new Date().toISOString(), status: response.status, health,
+                  source: 'services/clamav-adapter', freshSignatureUpdates: false,
+                }, null, 2) + '\n')
+                process.exit(0)
+              }
+            } catch {}
+            await setTimeout(1000)
+          }
+          throw new Error('Actual ClamAV scanner did not become healthy; native admission cannot be qualified')
+          NODE
+
+      - name: Prove independent historical context composition and refusal controls
+        if: matrix.pg == '16'
+        run: node --test tooling/scripts/lib/ue-historical-native-bindings.test.mjs tooling/scripts/lib/ue-published-toolchain-config.test.mjs tooling/scripts/lib/ue-historical-source-schema-contract.test.mjs
+
+      - name: Materialize the existing reviewed managed predecessor input
+        if: matrix.pg == '16'
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+          UE_V2_REVIEWED_BASELINE_CI_INPUT: ${{ secrets.UE_V2_REVIEWED_BASELINE_CI_INPUT }}
+        run: |
+          node --import tsx tooling/scripts/prepare-ue-v2-reviewed-forward-baseline.cts \
+            --archive "$GITHUB_WORKSPACE/tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip" \
+            --out "$RUNNER_TEMP/ue-native-reviewed-baseline"
+
+      - name: Provision independently source-qualified historical protocol contexts
+        if: matrix.pg == '16'
+        timeout-minutes: 20
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: |
+          node --import tsx tooling/scripts/provision-ue-native-historical-contexts.mjs \
+            --out "$RUNNER_TEMP/ue-native-historical" \
+            --baseline-binding "$RUNNER_TEMP/ue-native-reviewed-baseline/binding.json" --port-base 55600
+
       - name: Run every native PostgreSQL test, each file in its own clone of the converged database
+        if: matrix.pg == '16'
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=6144
@@ -144,7 +301,18 @@ jobs:
             --reporter=default --reporter=json \
             --outputFile=../../artifacts/ue-native-pg/results.json
 
+      - name: Require fixed54, additional12 and separate library26 protocol results
+        if: matrix.pg == '16'
+        env:
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: |
+          node --import tsx tooling/scripts/provision-ue-native-historical-contexts.mjs --verify-results \
+            --bindings "$UE_NATIVE_HISTORICAL_CASE_BINDINGS" --bindings-sha256 "$UE_NATIVE_HISTORICAL_CASE_BINDINGS_SHA256" \
+            --results "$GITHUB_WORKSPACE/artifacts/ue-native-pg/results.json" \
+            --receipt "$GITHUB_WORKSPACE/artifacts/ue-native-pg/historical-protocol-results.json"
+
       - name: Verify every native test ran and passed, and write proof
+        if: matrix.pg == '16'
         shell: bash
         env:
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -168,45 +336,21 @@ jobs:
           UE_CASE_DOMAIN_NATIVE: '1'
         run: |
           set -euo pipefail
-          suites=(
-            db/__tests__/authority-case-projection.pglite.test.ts db/__tests__/authority-kernel-actor.pglite.test.ts
-            db/__tests__/authority-kernel-audit.pglite.test.ts db/__tests__/authority-kernel-case-backfill.pglite.test.ts
-            db/__tests__/authority-kernel-case-sources.pglite.test.ts db/__tests__/authority-kernel-counsel.pglite.test.ts
-            db/__tests__/authority-kernel-finance-sources.pglite.test.ts db/__tests__/authority-kernel-identity.pglite.test.ts
-            db/__tests__/authority-kernel-lifecycle.pglite.test.ts db/__tests__/authority-kernel-resources.pglite.test.ts
-            db/__tests__/authority-kernel-revocation.pglite.test.ts db/__tests__/authority-kernel-storage.pglite.test.ts
-            db/__tests__/review-intake.pglite.test.ts db/__tests__/review-visibility.pglite.test.ts
-            db/__tests__/workaid-union-side.pglite.test.ts lib/db/__tests__/case-read-batch.pglite.test.ts
-            lib/finance/finance-duties.pglite.test.ts lib/services/case-access-service.pglite.test.ts
-            db/auth/authority-physical-guards.pglite.test.ts db/auth/case-primary-domain-guards.pglite.test.ts
-            db/__tests__/message-authority-issuance.pglite.test.ts lib/auth/organization-admin.pglite.test.ts
-            lib/cases/assignment-profiles.pglite.test.ts lib/cases/automatic-assignment.pglite.test.ts
-            lib/cases/kernel-claims.pglite.test.ts
-          )
-          mkdir -p artifacts/ue-native-pg
-          for suite in "${suites[@]}"; do
-            name=$(basename "$suite" .pglite.test.ts)
-            pnpm --filter @nzila/union-eyes exec vitest run "$suite" --reporter=default --reporter=json \
-              --outputFile="../../artifacts/ue-native-pg/kernel-native-$name.json"
+          # Keep generated results outside the source snapshot while the runner
+          # verifies it. Copy the owned results into the existing artifact only
+          # after execution, retaining partial evidence if a suite fails.
+          authority_output="$(mktemp -d "${RUNNER_TEMP}/ue-native-authority.XXXXXX")"
+          authority_exit_code=0
+          node apps/union-eyes/scripts/runtime/run-authority-native-preflight.mjs --output "$authority_output" || authority_exit_code=$?
+          for result in "$authority_output"/*.json; do
+            if [[ -f "$result" ]]; then cp "$result" artifacts/ue-native-pg/; fi
           done
-          node --input-type=module <<'NODE'
-          import { readdirSync, readFileSync } from 'node:fs'
-          const dir = 'artifacts/ue-native-pg'
-          const files = readdirSync(dir).filter((f) => f.startsWith('kernel-native-'))
-          let total = 0
-          for (const f of files) {
-            const r = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'))
-            if (r.numFailedTests !== 0 || r.numPendingTests !== 0 || r.numTodoTests !== 0 || r.numTotalTests === 0)
-              throw new Error(`${f}: failed=${r.numFailedTests} skipped=${r.numPendingTests} todo=${r.numTodoTests} total=${r.numTotalTests}`)
-            total += r.numTotalTests
-          }
-          if (files.length !== 25) throw new Error(`expected 25 native suites, found ${files.length}`)
-          console.log(`authority kernel native: ${files.length} suites, ${total} tests, zero failures, zero skips`)
-          NODE
+          exit "$authority_exit_code"
 
       # The Django models are the ORM contract of every Django view, task and command, so they run against the schema the
       # platform migrations built, not the one Django's migrations alone describe: constraints, defaults and types are real.
       - name: Point Django at the converged database
+        if: matrix.pg == '16'
         shell: bash
         run: |
           node --input-type=module <<'NODE' >> "$GITHUB_ENV"
@@ -222,17 +366,35 @@ jobs:
           NODE
 
       - name: Run the Django suite against a clone of the converged database
+        if: matrix.pg == '16'
         shell: bash
         working-directory: apps/union-eyes/backend
         env:
           DJANGO_SETTINGS_MODULE: config.settings
           DJANGO_SECRET_KEY: ci-django-suite-only
           DJANGO_DEBUG: 'True'
-          REDIS_URL: redis://127.0.0.1:6379/15
+          REDIS_URL: redis://127.0.0.1:56379/15
         run: |
           set -euo pipefail
           python manage.py test --noinput --parallel 1
           python -m pytest auth_core/tests/test_health_contract.py -q -p no:cacheprovider
+
+      - name: Preserve this run's scanner diagnostics
+        if: (always()) && matrix.pg == '16'
+        shell: bash
+        env:
+          SCANNER_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pg }}
+        run: |
+          set -euo pipefail
+          if docker inspect ue-native-clamav >/dev/null 2>&1; then
+            owner="$(docker inspect --format '{{ index .Config.Labels "nzila.native-scanner-owner" }}' ue-native-clamav)"
+            test "$owner" = "$SCANNER_OWNER"
+            mkdir -p artifacts/ue-native-pg
+            docker logs ue-native-clamav > artifacts/ue-native-pg/scanner.log 2>&1
+            docker inspect --format '{{ .Image }}' ue-native-clamav > artifacts/ue-native-pg/scanner-image.txt
+            sha256sum services/clamav-adapter/Dockerfile services/clamav-adapter/server.js services/clamav-adapter/start.sh \
+              > artifacts/ue-native-pg/scanner-source-sha256.txt
+          fi
 
       - name: Upload exact-SHA, version-scoped evidence
         if: always()
@@ -242,3 +404,16 @@ jobs:
           path: artifacts/ue-native-pg/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Remove only this run's document scanner
+        if: (always()) && matrix.pg == '16'
+        shell: bash
+        env:
+          SCANNER_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.pg }}
+        run: |
+          set -euo pipefail
+          if docker inspect ue-native-clamav >/dev/null 2>&1; then
+            owner="$(docker inspect --format '{{ index .Config.Labels "nzila.native-scanner-owner" }}' ue-native-clamav)"
+            test "$owner" = "$SCANNER_OWNER"
+            docker rm --force ue-native-clamav
+          fi

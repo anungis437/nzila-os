@@ -7,9 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 
-const h = vi.hoisted(() => ({ push: vi.fn(), toast: vi.fn(), trackCaseCreated: vi.fn(), incrementPilotCaseCount: vi.fn() }))
+const h = vi.hoisted(() => ({ locale: 'en-CA', push: vi.fn(), toast: vi.fn(), trackCaseCreated: vi.fn(), incrementPilotCaseCount: vi.fn() }))
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'en-CA' }))
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => h.locale }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: h.push }) }))
 vi.mock('@nzila/platform-auth/entra/client', () => ({ useUser: () => ({ user: { id: 'user-1' } }) }))
 vi.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: h.toast }) }))
@@ -42,6 +42,7 @@ function fillAndSubmit(container: HTMLElement) {
 }
 
 beforeEach(() => {
+  h.locale = 'en-CA'
   h.push.mockReset()
   h.toast.mockReset()
   h.trackCaseCreated.mockReset()
@@ -59,7 +60,7 @@ describe('NewClaimForm', () => {
     intakeAnswers(filed({ success: true, claimId }))
     const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
     fillAndSubmit(container)
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Case was created but no case ID was returned' })))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'claims.submitUnconfirmed' })))
     expect(h.trackCaseCreated).not.toHaveBeenCalled()
     expect(h.push).not.toHaveBeenCalled()
   })
@@ -98,7 +99,7 @@ describe('NewClaimForm', () => {
     intakeAnswers(refused(500, {}))
     const second = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
     fillAndSubmit(second.container)
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Failed to create claim' })))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'The service is temporarily unavailable. Try again shortly.' })))
   })
 
   it('files the case for the signed-in member and follows the case id found at the top of the answer', async () => {
@@ -115,6 +116,26 @@ describe('NewClaimForm', () => {
     expect(h.incrementPilotCaseCount).toHaveBeenCalled()
   })
 
+  it('files once then stages and accepts the chosen evidence for that exact new public case', async () => {
+    const caseId = '11111111-1111-4111-8111-111111111111', intakeId = '22222222-2222-4222-8222-222222222222', documentId = '33333333-3333-4333-8333-333333333333'
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/auth/me') return session
+      if (url === '/api/cases/intake') return filed({ success: true, claimId: caseId })
+      if (url === '/api/documents/intakes') return filed({ success: true, data: { intakeId, operation: 'create_document', status: 'open', targetDocumentId: null, filename: 'original.txt', mimeType: 'text/plain', size: 1, checksum: 'a'.repeat(64), createdAt: '2026-11-29T12:00:00Z', expiresAt: '2026-11-29T13:00:00Z', acceptedDocumentId: null, acceptedVersionId: null } })
+      if (url === `/api/cases/${caseId}/evidence`) return filed({ success: true, data: { replay: false, attachment: { url: `/api/documents/${documentId}/download`, documentId, versionId: '44444444-4444-4444-8444-444444444444', retained: true, fileName: 'original.txt', fileSize: 1, fileType: 'text/plain', uploadedBy: 'user-1', uploadedAt: '2026-11-29T12:00:00Z', malwareScan: { status: 'clean', engine: 'clamav', scannedAt: '2026-11-29T12:00:00Z' } } } })
+      throw new Error(`Unexpected request: ${url}`)
+    })
+    const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase />)
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'original.txt', { type: 'text/plain' })] } })
+    fillAndSubmit(container)
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === `/api/cases/${caseId}/evidence`)).toBe(true))
+    const stagedCall = fetchMock.mock.calls.find(([url]) => url === '/api/documents/intakes')!
+    expect([...stagedCall[1].body.keys()]).toEqual(['file', 'operation', 'caseId'])
+    expect(stagedCall[1].body.get('caseId')).toBe(caseId)
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/cases/intake')).toHaveLength(1)
+    expect(h.toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'claims.attachmentsPartial' }))
+  })
+
   it('files anonymously only when the member ticks the box, and says who will still see them', async () => {
     intakeAnswers(filed({ success: true, claimId: 'claim-10', claimNumber: 'CASE-10', status: 'submitted', decision: 'allow' }))
     const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
@@ -128,11 +149,35 @@ describe('NewClaimForm', () => {
     expect(JSON.parse(init.body)).toMatchObject({ memberId: 'user-1', isAnonymous: true })
   })
 
-  it('says the case was filed without an id, instead of following nothing', async () => {
+  it('says the server did not confirm the case, instead of following nothing or claiming it failed outright', async () => {
     intakeAnswers(filed({ success: true, data: { claimId: 'claim-9' } }))
     const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
     fillAndSubmit(container)
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Case was created but no case ID was returned' })))
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'claims.submitUnconfirmed' })))
     expect(h.trackCaseCreated).not.toHaveBeenCalled()
+  })
+  it('words a refusal in French on a French page and never shows the route\'s English sentence', async () => {
+    h.locale = 'fr-CA'
+    intakeAnswers(refused(400, { code: 'VALIDATION_ERROR', message: 'Intake validation failed.' }))
+    const { container } = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
+    fillAndSubmit(container)
+    await waitFor(() => expect(h.toast).toHaveBeenCalled())
+    expect(h.toast).toHaveBeenCalledWith({ variant: 'destructive', title: 'claims.submitFailedTitle', description: 'Certaines informations n’ont pas pu être acceptées. Vérifiez-les, puis réessayez.' })
+    expect(JSON.stringify(h.toast.mock.calls)).not.toMatch(/Intake validation/)
+  })
+
+  it('words a refusal by its status in French, and a request that got no answer by the form\'s own message', async () => {
+    h.locale = 'fr-CA'
+    intakeAnswers(refused(403, { code: 'FORBIDDEN', message: 'Module access denied' }))
+    const first = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
+    fillAndSubmit(first.container)
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'Vous n’avez pas l’autorisation d’effectuer cette action.' })))
+    first.unmount()
+    h.toast.mockReset()
+    fetchMock.mockImplementation(async (url: string) => { if (url === '/api/auth/me') return session; throw new TypeError('Failed to fetch') })
+    const second = render(<NewClaimForm canUseVoice={false} landOnSubmittedCase returnPath="/dashboard/claims" />)
+    fillAndSubmit(second.container)
+    await waitFor(() => expect(h.toast).toHaveBeenCalledWith(expect.objectContaining({ description: 'claims.submitFailed' })))
+    expect(JSON.stringify(h.toast.mock.calls)).not.toMatch(/fetch/i)
   })
 })

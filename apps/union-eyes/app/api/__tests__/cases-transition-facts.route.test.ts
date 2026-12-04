@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // status bridge, fact loader and signal calculation all execute unchanged.
 const m = vi.hoisted(() => ({
   stored: {} as Record<string, unknown>,
+  procedure:vi.fn(),
   role: 'steward',
   update: vi.fn(),
   inserted: vi.fn(),
@@ -19,6 +20,9 @@ vi.mock('@/lib/cases/case-authorization', () => ({
   findReadableCase: m.authorized,
   caseAuthorizationResponse: () => null,
 }))
+// Model-parent validation is a separate storage boundary. Keep the actual transition fact loader and validator.
+vi.mock('@/lib/procedural-rules/case-source',()=>({loadProcedureParentIn:vi.fn(async()=>({kind:'claim',governedFormalMirror:false}))}));
+vi.mock('@/lib/procedural-rules/case-workflow',()=>({preparePrimaryCaseWorkflowIn:m.procedure}));
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (run: (tx: unknown) => unknown) =>
     run({
@@ -55,6 +59,7 @@ vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  m.procedure.mockResolvedValue({allowed:true,mode:'legacy',calculations:[]})
   m.role = 'steward'
   m.stored = {
     claimId: '22222222-2222-4222-8222-222222222222',

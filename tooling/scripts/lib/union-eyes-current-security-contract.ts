@@ -1,3 +1,4 @@
+import { sourceProjectionMemo } from '../../../apps/union-eyes/scripts/lib/source-projection-memo'
 import { createHash } from 'node:crypto'
 import { parseSql, type ParseNode } from '../../../apps/union-eyes/scripts/lib/sql-census/parse'
 
@@ -22,6 +23,9 @@ export interface CurrentFunctionDescriptor {
   config: string[] | null
   executeAcl: { role: string; grantable: boolean }[]
 }
+/** Exact source-created policy geometry for verifier scopes. Policy bodies remain fully bound, not names. */
+export interface CurrentPolicyDescriptor {schema: string; table: string; name: string; command: string; permissive: boolean; roles: readonly string[]; using: string | null; check: string | null}
+
 export interface CurrentColumnGrant {
   schema: string
   table: string
@@ -60,7 +64,11 @@ const modes: Record<string, string> = { FUNC_PARAM_DEFAULT: 'i', FUNC_PARAM_IN: 
  * existing admission contract. PostgreSQL's parser supplies identities and ACL
  * targets, so a same-name overload or a different body is not an exception.
  */
+const currentCompilerSecurity = sourceProjectionMemo(compileCurrentCompilerSecurity)
 export async function projectCurrentCompilerSecurity(programs: readonly string[], initialOwner = 'ue_v2_owner', options: { immutableReferenceOnly?: boolean } = {}) {
+  return currentCompilerSecurity(programs, initialOwner, options)
+}
+async function compileCurrentCompilerSecurity(programs: readonly string[], initialOwner = 'ue_v2_owner', options: { immutableReferenceOnly?: boolean } = {}) {
   const functions = new Map<string, CurrentFunctionDescriptor>()
   const columns = new Map<string, CurrentColumnGrant>()
   const tables = new Map<string, CurrentTableGrant>()

@@ -46,6 +46,8 @@ vi.mock('@nzila/cupe-vocabulary', () => ({
   validateIntakeRequest: m.validateIntakeRequest,
   getCaseTypeById: m.getCaseTypeById,
 }));
+// Intake procedural recording has its own real SQL/audit coverage; this suite isolates route serialization.
+vi.mock('@/lib/procedural-rules/grievance-procedure',()=>({recordIntakeProcedureReviewIn:vi.fn(async()=>undefined)}));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('@/db/queries/claims-queries', () => ({
   createClaim: m.createClaim,

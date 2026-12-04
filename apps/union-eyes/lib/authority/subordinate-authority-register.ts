@@ -154,7 +154,7 @@ export const SUBORDINATE_AUTHORITY_REGISTER: readonly SubordinateAuthorityRecord
     record: 'Internal document access (case-linked documents)',
     storage: ['documents', 'document_links'],
     consumers: ['apps/union-eyes/lib/authority/store/enforce.ts', 'apps/union-eyes/lib/authority/store/resources.ts'],
-    gate: 'enforceDocumentRead() delegates to the kernel case decision for the linked case; there is no separate document grant record.',
+    gate: 'enforceDocumentRead() delegates to the kernel case decision for every case the document is linked to (a document on several cases needs authority on each); there is no separate document grant record.',
     status: 'ENFORCED',
     proof: KERNEL_PROOF,
   },

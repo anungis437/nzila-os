@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sql } from 'drizzle-orm'
 import type { PGlite } from '@electric-sql/pglite'
-import { generateDrizzleJson, generateMigration } from 'drizzle-kit/api'
-import { auditLogs } from '@/db/schema/domains/infrastructure/audit'
 import { newUuid, ORG, ORG_B, seedMembership, U } from '@/db/__tests__/authority-kernel-harness'
 import { appDrizzle, freshDb, kit } from '@/db/__tests__/authority-kernel-testkit'
 import type { RLSTx } from '@/lib/db/with-rls-context'
@@ -26,12 +24,6 @@ beforeAll(async () => {
   pg = await freshDb(); k = kit(pg)
   await k.asAdmin(async () => {
     await seedMembership(pg, admin, ORG, 'admin')
-    await pg.exec(`CREATE TABLE public.organization_members(organization_id uuid,user_id text,role text,status text DEFAULT 'active',deleted_at timestamptz);
-      GRANT SELECT ON public.organization_members TO union_eyes_runtime;
-      SELECT ue_create_direct_org_rls_policy('organization_members'); CREATE SCHEMA audit_security;`)
-    for (const ddl of await generateMigration(generateDrizzleJson({}), generateDrizzleJson({ auditLogs }))) await pg.exec(ddl)
-    await pg.exec(`GRANT USAGE ON SCHEMA audit_security TO union_eyes_runtime;
-      GRANT INSERT,SELECT ON audit_security.audit_logs TO union_eyes_runtime;`)
   })
   await k.adoptDefaultRules(ORG, (domain, operation) => ['case_assignment','supervisory'].includes(domain) && ['issue','revoke'].includes(operation))
 })
@@ -51,7 +43,7 @@ describe('matching profile persistence and limits on real SQL', () => {
   it('persists a profile and its mandatory audit, then uses it for an actual governed match', async () => {
     const profile = await save()
     expect(profile).toMatchObject({ userId: person, specialization: 'safety', maxCaseload: 5, openCases: 0 })
-    const audit = await k.asAdmin(() => pg.query('SELECT metadata FROM audit_security.audit_logs WHERE resource_id=$1::uuid', [profile.id]))
+    const audit = await k.asAdmin(() => pg.query<{metadata: unknown}>('SELECT metadata FROM audit_security.audit_logs WHERE resource_id=$1::uuid', [profile.id]))
     expect(audit.rows[0]?.metadata).toMatchObject({ representativeUserId: person, specialization: 'safety', active: true })
     const matched = await as(U.officer, tx => automaticallyAssignRepresentative(tx, { userId: U.officer, organizationId: ORG }, caseId, 'workplace_safety'))
     expect(matched.assigneeId).toBe(person)
@@ -76,7 +68,7 @@ describe('matching profile persistence and limits on real SQL', () => {
       CREATE TRIGGER refuse_profile_audit BEFORE INSERT ON audit_security.audit_logs FOR EACH ROW EXECUTE FUNCTION refuse_profile_audit();`))
     try {
       await expect(save({ maxCaseload: 2 })).rejects.toThrow()
-      expect((await k.asAdmin(() => pg.query('SELECT max_caseload FROM stewards WHERE id=$1::uuid', [profile.id]))).rows[0]?.max_caseload).toBe(5)
+      expect((await k.asAdmin(() => pg.query<{max_caseload: number}>('SELECT max_caseload FROM stewards WHERE id=$1::uuid', [profile.id]))).rows[0]?.max_caseload).toBe(5)
     } finally { await k.asAdmin(() => pg.exec('DROP TRIGGER refuse_profile_audit ON audit_security.audit_logs; DROP FUNCTION refuse_profile_audit()')) }
   })
 })

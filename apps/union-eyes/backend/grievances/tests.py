@@ -33,7 +33,7 @@ from .models import (
     PackVerificationLog,
     Settlements,
 )
-from core.testing import create_valid
+from core.testing import create_valid, assert_canonical_write_refused
 
 # ---------------------------------------------------------------------------
 # Claims & related
@@ -114,19 +114,16 @@ class DeadlineRulesModelTest(TestCase):
 
 
 class ClaimDeadlinesModelTest(TestCase):
+    # A deadline belongs to its case in the case's own organization (composite key), so a deadline naming a case that
+    # organization does not hold is refused.
     def test_create(self):
-        obj = create_valid(ClaimDeadlines,
+        assert_canonical_write_refused(self, "claim_deadlines_claim_org_fk", lambda: create_valid(ClaimDeadlines,
             claim_id=uuid.uuid4(),
             organization_id=uuid.uuid4(),
-        )
-        self.assertIsNotNone(obj.id)
+        ))
 
     def test_str(self):
-        obj = create_valid(ClaimDeadlines,
-            claim_id=uuid.uuid4(),
-            organization_id=uuid.uuid4(),
-        )
-        self.assertIsInstance(str(obj), str)
+        self.assertIsInstance(str(ClaimDeadlines(claim_id=uuid.uuid4(), organization_id=uuid.uuid4())), str)
 
 
 class DeadlineExtensionsModelTest(TestCase):
@@ -260,25 +257,21 @@ class GrievanceResponsesModelTest(TestCase):
 
 
 class ArbitrationsModelTest(TestCase):
+    # Arbitration is a case decision: only the source-bound referral command, inside a real canonical session, may write
+    # it. A raw Django write is refused by the database.
     def test_create(self):
         grv = create_valid(Grievances,
             organization_id=uuid.uuid4(),
             grievance_number="GRV-ARB-001",
         )
-        obj = create_valid(Arbitrations,
+        assert_canonical_write_refused(self, "CASE_DECISION_COMMAND_REAL_SESSION_REQUIRED", lambda: create_valid(Arbitrations,
             grievance=grv,
             arbitration_number="ARB-001",
-        )
-        self.assertIsNotNone(obj.id)
-        self.assertEqual(obj.arbitration_number, "ARB-001")
+        ))
+        self.assertFalse(Arbitrations.objects.filter(arbitration_number="ARB-001").exists())
 
     def test_str(self):
-        grv = create_valid(Grievances,
-            organization_id=uuid.uuid4(),
-            grievance_number="GRV-ARB-002",
-        )
-        obj = create_valid(Arbitrations, grievance=grv)
-        self.assertIsInstance(str(obj), str)
+        self.assertIsInstance(str(Arbitrations(arbitration_number="ARB-002")), str)
 
 
 class SettlementsModelTest(TestCase):
@@ -295,19 +288,14 @@ class SettlementsModelTest(TestCase):
         self.assertEqual(obj.settlement_type, "monetary")
 
     def test_create_with_arbitration(self):
+        # The arbitration a settlement could name can only come from the referral command; a raw write is refused first.
         grv = create_valid(Grievances,
             organization_id=uuid.uuid4(),
             grievance_number="GRV-SET-003",
         )
-        arb = create_valid(Arbitrations,
+        assert_canonical_write_refused(self, "CASE_DECISION_COMMAND_REAL_SESSION_REQUIRED", lambda: create_valid(Arbitrations,
             grievance=grv, arbitration_number="ARB-SET-001"
-        )
-        obj = create_valid(Settlements,
-            grievance=grv,
-            arbitration=arb,
-            settlement_type="non_monetary",
-        )
-        self.assertEqual(obj.arbitration, arb)
+        ))
 
     def test_str(self):
         grv = create_valid(Grievances,
@@ -340,24 +328,19 @@ class GrievanceTimelineModelTest(TestCase):
 
 
 class GrievanceDeadlinesModelTest(TestCase):
+    # A grievance deadline must carry its calculation evidence, which only the deadline engine writes.
     def test_create(self):
         grv = create_valid(Grievances,
             organization_id=uuid.uuid4(),
             grievance_number="GRV-DL-001",
         )
-        obj = create_valid(GrievanceDeadlines,
+        assert_canonical_write_refused(self, "CASE_DEADLINE_CALCULATION_EVIDENCE_REQUIRED", lambda: create_valid(GrievanceDeadlines,
             grievance=grv,
             deadline_type="response",
-        )
-        self.assertIsNotNone(obj.id)
+        ))
 
     def test_str(self):
-        grv = create_valid(Grievances,
-            organization_id=uuid.uuid4(),
-            grievance_number="GRV-DL-002",
-        )
-        obj = create_valid(GrievanceDeadlines, grievance=grv)
-        self.assertIsInstance(str(obj), str)
+        self.assertIsInstance(str(GrievanceDeadlines(deadline_type="response")), str)
 
 
 # ---------------------------------------------------------------------------

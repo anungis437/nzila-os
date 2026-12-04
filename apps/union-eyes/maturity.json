@@ -12,7 +12,7 @@
   "revenue_status": "pilot-contracting",
   "last_validated": "2026-08-31",
   "runbooks": "complete",
-  "backup_restore": "complete",
+  "backup_restore": "partial",
   "analytics_readiness": "closed",
   "access_reviews": "partial",
   "orchestrator_integration": true,
@@ -41,14 +41,12 @@
       "severity": "high"
     },
     "backup_restore": {
-      "status": "closed",
+      "status": "partial",
       "owner": "sre-team",
-      "blocker": "Live staging drill completed 2026-05-01. Measured RTO: 41s. Evidence: reports\\db\\restore-drill-2026-05.json",
+      "blocker": "No measured restore of a current backup with data reconciliation is on file. The 2026-04-24 drill (reports/dr/restore-drill-2026-04-24.*) failed with RTO not measured. The 2026-05-01 run recorded as 'execute' applied migrations to an empty local database; it is not a staging drill and its 41s is not an RTO. The 2026-05-20 PITR capture proved provisioning only: the restored data was not reached or reconciled and RPO was not measured. A measured drill with row-count/checksum reconciliation is required; executing it is a founder-authorized step.",
       "target": "2026-04-27",
-      "severity": "none",
-      "evidence": "reports/dr/restore-drill-2026-04-24.json",
-      "rtoActual": "41s",
-      "drillDate": "2026-05-01"
+      "severity": "high",
+      "evidence": "reports/dr/restore-drill-2026-04-24.json"
     },
     "analytics_readiness": {
       "status": "closed",

@@ -43,7 +43,8 @@ function canonicalTx(failOnCall: number | null) {
   const execute = vi.fn(async () => {
     calls += 1
     if (failOnCall !== null && calls === failOnCall) throw new Error('canonical_audit_down')
-    return []
+    // Call 2 reads the canonical chain head, which always answers one row (null for an empty chain).
+    return calls === 2 ? [{ content_hash: null }] : []
   })
   const insert = vi.fn(() => {
     throw new Error('legacy insert must not run in canonical mode')

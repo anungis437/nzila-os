@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   write: vi.fn(),
   embed: vi.fn(),
   error: vi.fn(),
+  admit: vi.fn(),
 }))
 
 const tx = {
@@ -33,10 +34,13 @@ vi.mock('@/lib/ai/ai-client', () => ({ getAiClient: () => ({ embed: h.embed }), 
 vi.mock('@/lib/ai/knowledge-base-embeddings', () => ({ writeKnowledgeBaseEmbedding: h.write }))
 vi.mock('@/lib/ai/vector-readiness', () => ({ KNOWLEDGE_BASE_EMBEDDING: {}, vectorColumnReady: h.ready }))
 vi.mock('@/lib/logger', () => ({ logger: { error: h.error } }))
+vi.mock('@/lib/ai/ingest-target', () => ({ requireIngestTargetWriteIn: h.admit }))
 
 import { chunkIngestedText, indexIngestedDocument, INGEST_MAX_CHUNKS, IngestTooLargeToIndexError } from '../durable-ingest-index'
 
-const input = { organizationId: 'org_1', userId: 'u1', documentId: 'doc_1', title: 'doc.txt', content: 'hello world', source: 'manual-upload' }
+const CASE_ID = '22222222-2222-2222-2222-222222222222'
+const target = { type: 'grievance' as const, id: CASE_ID }
+const input = { organizationId: 'org_1', userId: 'u1', documentId: 'doc_1', title: 'doc.txt', content: 'hello world', source: 'manual-upload', target }
 
 // DEF-0B2-AI-RAG-INDEX-PROCESS-LOCAL
 describe('indexIngestedDocument', () => {
@@ -47,16 +51,18 @@ describe('indexIngestedDocument', () => {
     h.audit.mockResolvedValue(undefined)
     h.operation.mockImplementation(async (_op: unknown, fn: () => Promise<unknown>) => fn())
     h.embed.mockResolvedValue({ embeddings: [[0.1, 0.2]] })
+    h.admit.mockResolvedValue({ sourceType: 'grievance', sourceId: CASE_ID })
   })
 
-  it('stores the text as the organization\'s own, non-public knowledge rows with an audit record in the same transaction', async () => {
+  it('stores the text as the organization\'s own, non-public knowledge rows under the admitted target, with an audit record in the same transaction', async () => {
     h.ready.mockResolvedValue(false)
     const result = await indexIngestedDocument(input)
     expect(h.orgs[0]).toBe('org_1')
+    expect(h.admit).toHaveBeenCalledWith(tx, { organizationId: 'org_1', userId: 'u1' }, target)
     expect(h.inserted).toEqual([expect.objectContaining({
-      organizationId: 'org_1', sourceType: 'ai_ingest', sourceId: 'doc_1', isPublic: false, isActive: true, createdBy: 'u1', content: 'hello world',
+      organizationId: 'org_1', sourceType: 'grievance', sourceId: CASE_ID, isPublic: false, isActive: true, createdBy: 'u1', content: 'hello world',
     })])
-    expect(h.audit).toHaveBeenCalledWith(tx, expect.objectContaining({ action: 'ai.ingest.knowledge_base', organizationId: 'org_1' }))
+    expect(h.audit).toHaveBeenCalledWith(tx, expect.objectContaining({ action: 'ai.ingest.knowledge_base', organizationId: 'org_1', resourceId: 'doc_1' }))
     expect(result).toEqual({ status: 'stored_without_embedding', durable: true, documentId: 'doc_1', knowledgeBaseIds: ['kb_1'], chunkCount: 1, embedded: false })
     // No vector column: nothing is sent to the embedding service.
     expect(h.embed).not.toHaveBeenCalled()
@@ -84,6 +90,14 @@ describe('indexIngestedDocument', () => {
     await expect(indexIngestedDocument({ ...input, content })).rejects.toBeInstanceOf(IngestTooLargeToIndexError)
     expect(h.inserted).toHaveLength(0)
     expect(h.audit).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when the target\'s write authority is refused in the writing transaction (a relationship revoked after admission)', async () => {
+    h.admit.mockRejectedValueOnce(new Error('Case not found'))
+    await expect(indexIngestedDocument(input)).rejects.toThrow('Case not found')
+    expect(h.inserted).toHaveLength(0)
+    expect(h.audit).not.toHaveBeenCalled()
+    expect(h.embed).not.toHaveBeenCalled()
   })
 
   it('a failed audit record fails the whole write', async () => {

@@ -27,10 +27,23 @@ describe('native manifest measured authority', () => {
     ['timestamp', 'timestamp without time zone'],
     ['timestamp(6)[]', 'timestamp(6) without time zone[]'],
     ['timestamptz', 'timestamp with time zone'],
+    ['timestamp (3) with time zone', 'timestamp(3) with time zone'],
+    ['timestamp (6) with time zone', 'timestamp(6) with time zone'],
+    ['timestamp\t(3) without time zone[]', 'timestamp(3) without time zone[]'],
+    ['timestamptz (6)[]', 'timestamp(6) with time zone[]'],
     ['"public"."status_enum"', 'status_enum'],
     ['varchar(20)', 'character varying(20)'],
   ])('normalizes PostgreSQL type aliases %s without changing semantics', (declared, native) => {
     expect(normalizeDeclaredType(declared)).toBe(normalizeDeclaredType(native))
+  })
+  it.each([
+    ['timestamp (3) with time zone','timestamp(6) with time zone'],
+    ['timestamp (6) with time zone','timestamp with time zone'],
+    ['timestamp (3) with time zone','timestamp(3) without time zone'],
+    ['timestamp (3) with time zone[]','timestamp(3) with time zone'],
+    ['timestamp (7) with time zone','timestamp(6) with time zone'],
+  ])('retains timestamp precision timezone and array distinctions %s versus %s',(declared,native)=>{
+    expect(normalizeDeclaredType(declared)).not.toBe(normalizeDeclaredType(native))
   })
   it('binds first observed execution, never sorted inventory position or later grant order', () => {
     expect(

@@ -171,6 +171,12 @@ export interface CrudOptions {
    * tenancy, lifecycle or unknown column can be mass-assigned.
    */
   preprocessCreateBody?: (body: unknown) => unknown;
+  /** Runs inside the actual audited INSERT transaction; failures roll back both the business write and audit. */
+  lockedCreateCheck?: (
+    values: Readonly<Record<string, unknown>>,
+    ctx: { organizationId?: string | null; userId?: string | null },
+    tx: RLSTx,
+  ) => Promise<void>;
   beforeCreate?: (
     values: Record<string, unknown>,
     ctx: { organizationId?: string | null; userId?: string | null },
@@ -212,7 +218,7 @@ export interface CrudOptions {
    */
   beforeUpdate?: (
     updates: Record<string, unknown>,
-    ctx: { id: string; organizationId?: string | null; userId?: string | null; existing: Record<string, unknown> },
+    ctx: { id: string; organizationId?: string | null; userId?: string | null; existing: Record<string, unknown>; tx: RLSTx },
   ) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /**
    * JSONB column names whose PATCH value should be MERGED into the
@@ -835,6 +841,7 @@ export function crudRoutes(opts: CrudOptions): CollectionHandlers | ItemHandlers
         const writeValues = normalizeWriteValues(finalValues, table);
 
         const createAudited = () => audited(organizationId, anonymous ? ANONYMOUS_ACTOR : userId, 'create', Object.keys(finalValues), async (tx) => {
+          await opts.lockedCreateCheck?.(Object.freeze({ ...writeValues }), { organizationId, userId }, tx);
           if (parentColumn && parentKeyColumn && parentOrgColumn && opts.parentScope) {
             // An indirect reference is checked like a direct one: the named parent must belong to the caller's organization.
             const parentId = finalValues[opts.parentScope.column];
@@ -992,6 +999,7 @@ export function crudRoutes(opts: CrudOptions): CollectionHandlers | ItemHandlers
                 organizationId,
                 userId,
                 existing: existingRow as Record<string, unknown>,
+                tx,
               });
               // A normalizer must not reintroduce a primary key, owner, parent or other
               // server-managed field after the first sanitization step.

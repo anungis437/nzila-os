@@ -80,7 +80,16 @@ test('PR native preservation proof stays separate from admitted live-operator pa
   const proof = steps.find((step: { run?: string }) => step.run?.includes('prove-ue-v2-forward-upgrade.cts'))
   assert(proof && !proof.if)
   assert(!proof.run.includes('prepare-ue-v2-forward-upgrade.cts'))
-  const assets = steps.find((step: { run?: string }) => step.run?.includes('prepare-ue-v2-forward-upgrade.cts'))
+  const prepares = steps.filter((step: { run?: string }) => step.run?.includes('prepare-ue-v2-forward-upgrade.cts'))
+  // Pull requests may build only the explicitly unadmitted qualification package.
+  const unadmitted = prepares.filter((step: { run: string }) => step.run.includes('--qualification-only'))
+  assert.equal(unadmitted.length, 1)
+  assert(!unadmitted[0].run.includes('--source-admission'))
+  assert(unadmitted[0].run.includes('ue-unadmitted-context'))
+  const admitted = prepares.filter((step: { run: string }) => !step.run.includes('--qualification-only'))
+  assert.equal(admitted.length, 1)
+  const assets = admitted[0]
+  assert(assets.run.includes('--source-admission'))
   assert.equal(assets.if, "github.event_name == 'workflow_dispatch'")
   const upload = steps.find((step: { with?: { name?: string } }) => step.with?.name?.startsWith('ue-forward-operator-'))
   assert.equal(upload.if, "github.event_name == 'workflow_dispatch'")

@@ -21,7 +21,17 @@ import {
   FRAMEWORK_ROLES,
   PLATFORM_METADATA_MODEL_OWNERS,
 } from './framework-contract'
+import { sourceForeignKeyColumns, type SourceForeignKey } from './foreign-key-groups'
+import { assertDrizzleFamilyReachability, assertDrizzleFamilyForeignKeys } from './declared-family-projection'
+import { tenantExitRequests,tenantExitArtifacts } from '../../db/schema/tenant-exit-schema'
+import { MEMBER_LIFECYCLE_TABLE_DECLARATIONS } from './member-lifecycle-storage-contract'
+import { assertOperationalSchemaFamily } from './operational-schema-family'
+import { CURRENT_WORKFLOW_STORE_FAMILIES, assertWorkflowFamilyExports, assertWorkflowFamilyForeignKeys } from './workflow-source-families'
+import { protectedWorkflowSourcePaths } from './protected-workflow-source'
 import { assertNoProtectedConstraintDrop } from '../lib/protected-physical-constraints'
+import { sourceIndexSemantics, currentUniqueConstraintIndexes, classifySupplementalIndex, omitRedundantCurrentNonuniqueStatements } from './current-index-semantics'
+import { collectCurrentUniqueCallerClosure, implicitCurrentUniqueBaseline } from './current-unique-caller-contract'
+import { currentUniqueOwnerPromotions } from './current-unique-owner-promotion'
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 export const folder = path.join(root, 'docs', 'union-eyes', 'bootstrap-v2')
@@ -63,6 +73,8 @@ export interface CurrentColumn {
   hasClientDefault: boolean
   clientDefault: unknown
   defaultKind?: 'UUID4' | 'AUDIT_NOW' | 'CALLABLE' | 'SCALAR' | 'NONE'
+  /** The constant an omitted field is written with (current_models.py constant_server_default); absent when computed. */
+  serverDefault?: { kind: 'boolean' | 'number' | 'text' | 'structured' | 'now'; value: unknown } | null
   choices: unknown[]
   enumType?: string | null
   enumValues?: string[] | null
@@ -142,6 +154,60 @@ export function currentModelEnumTypes(
   return types
 }
 
+const sqlText = (value: string) => `'${value.replaceAll("'", "''")}'`
+
+/**
+ * Columns that record a decision separate from creating the row: consent given, eligibility determined, verification
+ * passed, dues-deduction authorization, employer/union access permission, communication opt-in, public disclosure. Such a
+ * decision is never implied by omission, so neither the model nor the server carries a default for it and every writer
+ * must state it. A model default reintroduced on one of these columns is refused here rather than silently propagated.
+ */
+export const DECISION_COLUMNS_WITHOUT_DEFAULTS: ReadonlySet<string> = new Set([
+  'user_consents.status', 'user_consents.granted_at', 'voter_eligibility.is_eligible', 'member_certifications.verified',
+  'member_employment.checkoff_authorized', 'data_classification_policy.allow_bargaining_unit_roster',
+  'data_classification_policy.allow_greivance_participation', 'data_classification_registry.accessible_by_union',
+  'defensibility_packs.verification_status', 'communication_preferences.email_enabled',
+  'communication_preferences.newsletter_enabled', 'communication_preferences.push_enabled', 'award_history.visibility',
+  'case_studies.visibility', 'testimonials.visibility', 'knowledge_base_articles.visibility', 'arbitration_precedents.sharing_level',
+])
+
+/** A typed SQL literal equal to the model's constant default for this column, or null when no faithful literal exists. */
+export function currentModelConstantDefault(column: CurrentColumn, table?: string): string | null {
+  const constant = column.serverDefault
+  if (table && DECISION_COLUMNS_WITHOUT_DEFAULTS.has(`${table}.${column.name}`) && (constant || column.hasClientDefault))
+    throw new Error(`UE_V2_DECISION_COLUMN_DEFAULT_REFUSED:${table}.${column.name}`)
+  if (!constant) return null
+  const type = column.type
+  const array = /\[\]$/.test(type)
+  if (constant.kind === 'now') return type.startsWith('timestamp') ? 'CURRENT_TIMESTAMP' : type === 'date' ? 'CURRENT_DATE' : null
+  if (constant.kind === 'boolean') return type === 'boolean' && typeof constant.value === 'boolean' ? String(constant.value) : null
+  if (constant.kind === 'number') {
+    const text = String(constant.value)
+    if (!/^-?\d+(\.\d+)?$/.test(text)) return null
+    return /^(smallint|integer|bigint|real|double precision|numeric(\(\d+, ?\d+\))?)$/.test(type) ? text : null
+  }
+  if (constant.kind === 'text') {
+    if (typeof constant.value !== 'string' || array) return null
+    if (type === 'jsonb' || type === 'json') return `${sqlText(JSON.stringify(constant.value))}::${type}`
+    return `${sqlText(constant.value)}::${type}`
+  }
+  if (!Array.isArray(constant.value) && (typeof constant.value !== 'object' || constant.value === null)) return null
+  if (type === 'jsonb' || type === 'json') return `${sqlText(JSON.stringify(constant.value))}::${type}`
+  if (array && Array.isArray(constant.value)) {
+    // PostgreSQL renders an integer array default as ARRAY[...]; the same spelling keeps one form across sources.
+    if (/^(smallint|integer|bigint)\[\]$/.test(type) && constant.value.length && constant.value.every((item) => Number.isSafeInteger(item)))
+      return `ARRAY[${constant.value.join(',')}]`
+    const elements = constant.value.map((item) => {
+      if (typeof item === 'number' && Number.isFinite(item)) return String(item)
+      if (typeof item === 'string') return `"${item.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+      return null
+    })
+    if (elements.some((item) => item === null)) return null
+    return `${sqlText(`{${elements.join(',')}}`)}::${type}`
+  }
+  return null
+}
+
 export function currentModelServerDefaults(model: CurrentModel): string[] {
   return model.columns.flatMap((column) => {
     const expression =
@@ -149,7 +215,7 @@ export function currentModelServerDefaults(model: CurrentModel): string[] {
         ? 'gen_random_uuid()'
         : column.defaultKind === 'AUDIT_NOW' && column.type.startsWith('timestamp')
           ? 'CURRENT_TIMESTAMP'
-          : null
+          : currentModelConstantDefault(column, model.table)
     return expression
       ? [
           `ALTER TABLE public.${quote(model.table)} ALTER COLUMN ${quote(column.name)} SET DEFAULT ${expression};`,
@@ -212,6 +278,55 @@ export function retainCurrentModelChecks(
   )
 }
 
+
+export interface CurrentUniqueConstraint { name: string; columns: string[]; nullsNotDistinct?: boolean }
+
+/** Preserve an already source-created named UNIQUE only when its complete representable semantics match. */
+export function retainCurrentModelUniqueConstraints(constraints: Record<string, CurrentUniqueConstraint>, model: CurrentModel) {
+  return Object.fromEntries(Object.entries(constraints).filter(([name, declaration]) => {
+    const canonical = model.databaseConstraints?.find(constraint => constraint.name === name)
+    if (!canonical) {
+      if (model.constraints.some(constraint => JSON.stringify(constraint).includes(`"${name}"`)))
+        throw new Error(`UE_V2_CURRENT_CONSTRAINT_SQL_REQUIRED:${model.table}:${name}`)
+      return false
+    }
+    const expected = `UNIQUE${declaration.nullsNotDistinct ? ' NULLS NOT DISTINCT' : ''} (${declaration.columns.map(quote).join(', ')})`
+    // Explicit NULLS DISTINCT is PostgreSQL's default. Do not normalize order, expressions,
+    // deferral, predicates or NULLS NOT DISTINCT: those change physical uniqueness semantics.
+    const canonicalSql = canonical.sql.replace(/\bUNIQUE\s+NULLS\s+DISTINCT\b/i, 'UNIQUE')
+    if (canonical.kind !== 'UniqueConstraint' || canonical.deferredUniqueIndex ||
+      checkExpression(canonicalSql, model.table) !== checkExpression(expected, model.table))
+      throw new Error(`UE_V2_CURRENT_UNIQUE_CONSTRAINT_DECLARATION_CONFLICT:${model.table}:${name}`)
+    return true
+  }))
+}
+
+/** Validate the full intersecting declaration family before compiling any per-table delta. */
+export function assertCurrentModelConstraintDeclarations(entries: readonly {
+  symbol: string; model: CurrentModel; checks: Record<string, { name: string; value: string }>; uniqueConstraints?: Record<string, CurrentUniqueConstraint>
+}[]): void {
+  const conflicts: { table: string; constraint: string; symbol: string; error: string }[] = []
+  for (const { symbol, model, checks, uniqueConstraints } of entries) {
+    for (const [name, declaration] of Object.entries(checks)) {
+      try {
+        retainCurrentModelChecks({ [name]: declaration }, model)
+      } catch (error) {
+        if (!(error instanceof Error) || !/^UE_V2_CURRENT_CONSTRAINT_(?:DECLARATION_CONFLICT|SQL_REQUIRED):/.test(error.message)) throw error
+        conflicts.push({ table: model.table, constraint: name, symbol, error: error.message })
+      }
+    }
+    for (const [name, declaration] of Object.entries(uniqueConstraints ?? {})) {
+      try {
+        retainCurrentModelUniqueConstraints({ [name]: declaration }, model)
+      } catch (error) {
+        if (!(error instanceof Error) || !/^UE_V2_CURRENT_(?:UNIQUE_CONSTRAINT_DECLARATION_CONFLICT|CONSTRAINT_SQL_REQUIRED):/.test(error.message)) throw error
+        conflicts.push({ table: model.table, constraint: name, symbol, error: error.message })
+      }
+    }
+  }
+  if (conflicts.length) throw new Error('UE_V2_CURRENT_CONSTRAINT_DECLARATION_CONFLICTS:' + JSON.stringify(conflicts))
+}
+
 export function runCurrentSourcePython(
   wheelhouse: string,
   collector: 'current_models.py' | 'current_application.py',
@@ -234,6 +349,9 @@ exec(compile(open("/workspace/repo/apps/union-eyes/scripts/bootstrap-v2/"+sys.ar
       'docker',
       [
         'run',
+        // requirements.lock contains the canonical Linux x64 wheel hashes.
+        '--platform',
+        'linux/amd64',
         '-d',
         '--rm',
         '--name',
@@ -362,7 +480,7 @@ export interface SourceTable {
   authority: StorageAuthorityEntry | null
   source: string
   sourceDigest: string
-  foreignKeys: { column: string; table: string; referencedColumn: string }[]
+  foreignKeys: SourceForeignKey[]
 }
 export interface V2Plan {
   contractVersion: '2.0'
@@ -449,7 +567,7 @@ interface DrizzleSnapshotJson {
           unknown
         >
       >
-      uniqueConstraints: Record<string, unknown>
+      uniqueConstraints: Record<string, CurrentUniqueConstraint>
       checkConstraints: Record<string, { name: string; value: string }>
     } & Record<string, unknown>
   >
@@ -619,8 +737,7 @@ export async function buildCurrentExternalReadSource() {
       foreignKeys: config.foreignKeys.flatMap(key => {
         const reference = key.reference(), parent = getTableConfig(reference.foreignTable)
         if (parent.schema && parent.schema !== 'public') throw new Error('UE_V2_EXTERNAL_READ_STORAGE_PARENT_REQUIRED')
-        return reference.columns.map((column, index) => ({ column: column.name, table: parent.name,
-          referencedColumn: reference.foreignColumns[index].name }))
+        return sourceForeignKeyColumns(reference.columns.map(column => column.name), reference.foreignColumns.map(column => column.name), parent.name)
       }),
       authority: externalReadStorageAuthority(config.name, source) }
   })
@@ -637,11 +754,17 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     drizzleKit.generateDrizzleJson(input as never) as unknown as DrizzleSnapshotJson
   const generateMigration = (from: DrizzleSnapshotJson, to: DrizzleSnapshotJson) =>
     drizzleKit.generateMigration(from as never, to as never) as Promise<string[]>
-  const currentModels = collectModels(wheelhouse)
   const loadSchema = createRequire(import.meta.url)
   const applicationSchema: Record<string, unknown> = {
     ...loadSchema(path.join(root, 'apps', 'union-eyes', 'db', 'schema', 'index.ts')),
   }
+  assertWorkflowFamilyExports(applicationSchema)
+  // Source-declared contained stores still need their exact physical constraints;
+  // reachability and declaration convergence confer no runtime authority.
+  const workflowDeclarationNames = new Set<string>(CURRENT_WORKFLOW_STORE_FAMILIES.flatMap(family => family.declarations.map(table => getTableConfig(table).name)))
+  assertDrizzleFamilyReachability('tenant-exit', [tenantExitRequests,tenantExitArtifacts], applicationSchema)
+  assertDrizzleFamilyReachability('member-lifecycle', MEMBER_LIFECYCLE_TABLE_DECLARATIONS, applicationSchema)
+  const currentModels = collectModels(wheelhouse)
   const operationalSources = [
     {
       declaration: 'apps/union-eyes/db/schema/mobile-devices-schema.ts',
@@ -706,6 +829,9 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/db/schema-authority/runtime-drift-dispositions.json',
     'apps/union-eyes/scripts/rls-enforcement/enforcement-geometry-overrides.ts',
     'apps/union-eyes/scripts/bootstrap-v2/current_models.py',
+    'apps/union-eyes/scripts/bootstrap-v2/current-index-semantics.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/current-unique-caller-contract.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/current-unique-owner-promotion.ts',
     'apps/union-eyes/scripts/bootstrap-v2/current_application.py',
     'apps/union-eyes/scripts/bootstrap-v2/framework_application.py',
     'apps/union-eyes/scripts/bootstrap-v2/backend-application.ts',
@@ -716,7 +842,62 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/scripts/bootstrap-v2/manifest-defaults.ts',
     'apps/union-eyes/scripts/lib/sql-census/parse.ts',
     'apps/union-eyes/scripts/bootstrap-v2/source.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/declared-family-projection.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/operational-schema-family.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/source-schema-shape.ts',
+    'apps/union-eyes/scripts/lib/source-projection-memo.ts',
+    'apps/union-eyes/db/schema/domains/infrastructure/alerting.ts',
+    'apps/union-eyes/db/schema/domains/infrastructure/operational-controls.ts',
+    // Read at runtime by db/auth/operational-controls-authority.ts and support-grant-current-programme.ts.
+    'apps/union-eyes/db/migrations-cache/0080_operational_controls_rls_closure.sql',
+    'apps/union-eyes/db/migrations-platform/0115_support_grant_authority_closure.sql',
+    'apps/union-eyes/backend/auth_core/member_lifecycle_models.py',
+    'apps/union-eyes/db/schema/tenant-exit-schema.ts',
+    'apps/union-eyes/db/auth/tenant-exit-guards.ts',
+    'apps/union-eyes/db/auth/tenant-exit-storage-contract.ts',
+    'apps/union-eyes/db/rls-storage-authority/tenant-exit.ts',
+    'apps/union-eyes/lib/tenant-exit/contract.ts',
+    'apps/union-eyes/lib/tenant-exit/artifact-envelope.ts',
+    'apps/union-eyes/lib/tenant-exit/receipt-proof.ts',
+    'apps/union-eyes/lib/tenant-exit/payload-verification.ts',
+    'apps/union-eyes/lib/tenant-exit/case-projection.ts',
+    'apps/union-eyes/lib/tenant-exit/service.ts',
+    'apps/union-eyes/lib/tenant-exit/candidates.ts',
+    'apps/union-eyes/lib/tenant-exit/client.ts',
+    'apps/union-eyes/lib/tenant-exit/http.ts',
+    'apps/union-eyes/lib/tenant-exit/storage-policy.ts',
+    'apps/union-eyes/components/tenant-exit/tenant-exit-panel.tsx',
+    'apps/union-eyes/app/[locale]/dashboard/settings/tenant-exit/page.tsx',
+    'apps/union-eyes/app/api/tenant-exit/candidates/route.ts',
+    'apps/union-eyes/app/api/tenant-exit/requests/route.ts',
+    'apps/union-eyes/app/api/tenant-exit/requests/[id]/route.ts',
+    'apps/union-eyes/app/api/tenant-exit/requests/[id]/cancel/route.ts',
+    'apps/union-eyes/app/api/tenant-exit/requests/[id]/prepare/route.ts',
+    'apps/union-eyes/app/api/tenant-exit/requests/[id]/receipt/route.ts',
+    'apps/union-eyes/app/api/tenant-exit/requests/[id]/artifact/route.ts',
+    'apps/union-eyes/db/schema/member-lifecycle-schema.ts',
+    'apps/union-eyes/db/auth/member-lifecycle-guards.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/member-lifecycle-storage-contract.ts',
+    'apps/union-eyes/db/migrations-platform/0108_member_lifecycle_facts.sql',
+    'apps/union-eyes/db/migrations-cache/0079_member_lifecycle_rls_closure.sql',
+    'apps/union-eyes/lib/import/strict-csv.ts',
+    'apps/union-eyes/lib/membership/lifecycle/api.ts',
+    'apps/union-eyes/lib/membership/lifecycle/contract.ts',
+    'apps/union-eyes/lib/membership/lifecycle/errors.ts',
+    'apps/union-eyes/lib/membership/lifecycle/identity-reviews.ts',
+    'apps/union-eyes/lib/membership/lifecycle/import-authority.ts',
+    'apps/union-eyes/lib/membership/lifecycle/service.ts',
+    'apps/union-eyes/lib/membership/lifecycle/transfers.ts',
+    'apps/union-eyes/app/api/members/import/route.ts',
+    'apps/union-eyes/app/api/grievances/import/route.ts',
+    'apps/union-eyes/app/api/members/[id]/lifecycle/route.ts',
+    'apps/union-eyes/app/api/membership-transfers/route.ts',
+    'apps/union-eyes/app/api/membership-transfers/[id]/route.ts',
+    'apps/union-eyes/app/api/member-identity-reviews/route.ts',
+    'apps/union-eyes/app/api/member-identity-reviews/[id]/route.ts',
     'apps/union-eyes/scripts/bootstrap-v2/security.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/foreign-key-groups.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/declared-constraint-identities.ts',
     'apps/union-eyes/scripts/bootstrap-v2/contained-parent-policies.ts',
     'apps/union-eyes/scripts/bootstrap-v2/physical-trigger-source.ts',
     'apps/union-eyes/scripts/bootstrap-v2/external-read-installer-bridge.ts',
@@ -724,6 +905,36 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/db/auth/business-session-event-guard.ts',
     'apps/union-eyes/db/auth/messaging-physical-guards.ts',
     'apps/union-eyes/db/auth/authority-physical-guards.ts',
+    'apps/union-eyes/db/auth/enterprise-workflow-guards.ts',
+    'apps/union-eyes/db/auth/retained-evidence-guards.ts',
+    'apps/union-eyes/db/auth/document-admission-guards.ts',
+    'apps/union-eyes/db/auth/notification-provider-identity.ts',
+    'apps/union-eyes/db/auth/security-companions.ts',
+    'apps/union-eyes/db/auth/external-packet-companion.ts',
+    'apps/union-eyes/db/auth/catalog-installed-profile-source.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/external-packet-installer-bridge.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/execution-roles.ts',
+    'apps/union-eyes/db/rls-storage-authority/external-packet.ts',
+    'apps/union-eyes/db/auth/external-packet-authority.ts',
+    'apps/union-eyes/db/auth/external-packet-party.ts',
+    'apps/union-eyes/db/auth/external-packet-prepare-identity.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-owner.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-current-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-source-policies.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-institution-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-prepare-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-lifecycle-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-read-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-document-program.ts',
+    'apps/union-eyes/lib/ingestion/document-admission-contract.ts',
+    'apps/union-eyes/lib/representation-workflows/external-packet-choice-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-recipient-code-program.ts',
+    'apps/union-eyes/lib/representation-workflows/external-recipient-link-program.ts',
+    'apps/union-eyes/db/auth/member-access-projection.ts',
+    'tooling/scripts/lib/union-eyes-security-companion-contract.ts',
+    'apps/union-eyes/db/auth/notification-provider-legacy-guard.ts',
+    'tooling/scripts/lib/union-eyes-base-integrity-upgrade.ts',
     'apps/union-eyes/db/auth/case-scope-physical-guards.ts',
     'apps/union-eyes/db/auth/case-primary-domain-guards.ts',
     'apps/union-eyes/db/auth/reward-nomination-guards.ts',
@@ -779,6 +990,84 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/scripts/bootstrap-v2/current-authority.ts',
     'apps/union-eyes/db/auth/authority-issuer-guards.ts',
     'apps/union-eyes/db/auth/queued-case-mail.ts',
+    'apps/union-eyes/db/auth/deadline-reminder-authority.ts',
+    'apps/union-eyes/lib/deadline-engine/recipient-authority.ts',
+    'apps/union-eyes/lib/procedural-rules/case-source.ts',
+    'apps/union-eyes/lib/cases/formalization.ts',
+    'apps/union-eyes/lib/cases/formal-continuation.ts',
+    'apps/union-eyes/lib/membership/history-instant.ts',
+    'apps/union-eyes/lib/membership/history-integrity.ts',
+    'apps/union-eyes/lib/cases/formal-continuation-read.ts',
+    'apps/union-eyes/lib/cases/case-matter-state.ts',
+    'apps/union-eyes/lib/cases/case-matter-rollup.ts',
+    'apps/union-eyes/app/api/analytics/operational/derived-case-metrics/route.ts',
+    'apps/union-eyes/app/api/pilot/current/route.ts',
+    'apps/union-eyes/lib/pilot/pilot-measurements.ts',
+    'apps/union-eyes/actions/analytics-actions.ts',
+    'apps/union-eyes/lib/services/lro-metrics.ts',
+    'apps/union-eyes/app/api/organizations/[id]/analytics/route.ts',
+    'apps/union-eyes/app/api/organizations/current/route.ts',
+    'apps/union-eyes/app/api/organizations/[id]/route.ts',
+    'apps/union-eyes/app/api/members/[id]/history/route.ts',
+    'apps/union-eyes/lib/deadline-engine/reminder-cancellation.ts',
+    'apps/union-eyes/lib/documents/case-document-read.ts',
+    'apps/union-eyes/lib/documents/case-document-target.ts',
+    'apps/union-eyes/lib/documents/case-document-write.ts',
+    'apps/union-eyes/lib/documents/formal-case-document.ts',
+    'apps/union-eyes/lib/documents/formal-case-document-contract.ts',
+    'apps/union-eyes/lib/documents/download-issuance.ts',
+    'apps/union-eyes/lib/documents/document-read-lock.ts',
+    'apps/union-eyes/app/api/documents/intakes/route.ts',
+    'apps/union-eyes/app/api/documents/repository/route.ts',
+    'apps/union-eyes/app/api/documents/repository/[id]/route.ts',
+    'apps/union-eyes/app/api/documents/repository/[id]/versions/route.ts',
+    'apps/union-eyes/lib/documents/case-submission-contract.ts',
+    'apps/union-eyes/lib/documents/case-submission-source.ts',
+    'apps/union-eyes/lib/documents/case-submission.ts',
+    'apps/union-eyes/lib/documents/case-submission-client.ts',
+    'apps/union-eyes/lib/documents/document-repository-client.ts',
+    'apps/union-eyes/lib/cba/source-client.ts',
+    'apps/union-eyes/components/bargaining/agreement-source-console.tsx',
+    'apps/union-eyes/components/documents/ocr-upload.tsx',
+    'apps/union-eyes/lib/representation-workflows/service.ts',
+    'apps/union-eyes/lib/representation-workflows/handoff-packet.ts',
+    'apps/union-eyes/lib/representation-workflows/definition-schema.ts',
+    'apps/union-eyes/lib/representation-workflows/packet-recipient.ts',
+    'apps/union-eyes/lib/representation-workflows/packet-documents.ts',
+    'apps/union-eyes/lib/representation-workflows/packet-digest.ts',
+    'apps/union-eyes/lib/representation-workflows/handoff-archive-format.ts',
+    'apps/union-eyes/lib/representation-workflows/handoff-archive-contract.ts',
+    'apps/union-eyes/lib/representation-workflows/handoff-archive.ts',
+    'apps/union-eyes/app/api/grievances/[id]/handoff-packets/received/route.ts',
+    'apps/union-eyes/app/api/grievances/[id]/handoff-packets/[packetId]/download/route.ts',
+    'apps/union-eyes/components/inbox/inbox-console.tsx',
+    'apps/union-eyes/components/claims/claim-list-table.tsx',
+    'apps/union-eyes/lib/dashboard-metrics.ts',
+    'apps/union-eyes/app/api/dashboard/stats/route.ts',
+    'apps/union-eyes/app/api/claims/route.ts',
+    'apps/union-eyes/components/workbench/workbench-console.tsx',
+    'apps/union-eyes/lib/cases/workbench-projection.ts',
+    'apps/union-eyes/lib/cases/case-list.ts',
+    'apps/union-eyes/components/member/member-home.tsx',
+    'apps/union-eyes/components/claims/member-case-list.tsx',
+    'apps/union-eyes/components/claims/claim-row.ts',
+    'apps/union-eyes/lib/cases/assignment-deadline-convergence.ts',
+    'apps/union-eyes/lib/cases/assignment-capacity.ts',
+    'apps/union-eyes/lib/deadline-engine/delivery-intent.ts',
+    'apps/union-eyes/lib/deadline-engine/email-adapter.ts',
+    'apps/union-eyes/lib/email-service.ts',
+    'apps/union-eyes/lib/deadline-engine/reminder-recovery.ts',
+    'apps/union-eyes/lib/procedural-rules/grievance-procedure.ts',
+    'apps/union-eyes/lib/procedural-rules/case-workflow.ts',
+    'apps/union-eyes/lib/procedural-rules/agreement-edition.ts',
+    'apps/union-eyes/lib/cases/case-deadlines.ts',
+    'apps/union-eyes/lib/services/case-access-service.ts',
+    'apps/union-eyes/lib/cases/automatic-assignment.ts',
+    'apps/union-eyes/lib/services/deadline-confirmation-service.ts',
+    'apps/union-eyes/lib/deadline-engine/recipient-resolver.ts',
+    'apps/union-eyes/lib/deadline-engine/reminder-scheduler.ts',
+    'apps/union-eyes/lib/deadline-engine/reminder-worker.ts',
+    'apps/union-eyes/lib/deadline-engine/assignment-sync.ts',
     'apps/union-eyes/lib/authority/store/case-scope.ts',
     'apps/union-eyes/lib/authority/store/queued-case-mail.ts',
     'apps/union-eyes/db/auth/physical-guard-catalog.ts',
@@ -792,6 +1081,15 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/db/migrations-cache/0019_deadline_reassignment_convergence.sql',
     'apps/union-eyes/scripts/bootstrap-v2/clean-room.ts',
     'apps/union-eyes/scripts/bootstrap-v2/runtime-security.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-member-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-operational-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-sensitive-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-procedure-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-source-family-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-document-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-deadline-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-external-packet-fixtures.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/runtime-arbitration-fixtures.ts',
     'apps/union-eyes/scripts/bootstrap-v2/runtime-report-order.ts',
     'apps/union-eyes/scripts/bootstrap-v2/runtime-guarded-case-fixtures.ts',
     'apps/union-eyes/scripts/bootstrap-v2/runtime-workflow-fixtures.ts',
@@ -824,6 +1122,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/lib/canonical-evidence.ts',
     'apps/union-eyes/lib/evidence-settlement.ts',
     'apps/union-eyes/lib/authority/store/resources.ts',
+    'apps/union-eyes/lib/documents/case-link.ts',
     'apps/union-eyes/lib/services/grievance-read-scope.ts',
     'apps/union-eyes/lib/cases/member-grievance-view.ts',
     'apps/union-eyes/app/api/grievances/[id]/route.ts',
@@ -841,6 +1140,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/lib/organization-middleware.ts',
     'apps/union-eyes/lib/audit-logger.ts',
     'apps/union-eyes/lib/audit/canonical-audit-chain.ts',
+    'apps/union-eyes/lib/db/result-rows.ts',
     'apps/union-eyes/lib/auth/canonical-context.ts',
     'apps/union-eyes/lib/auth/canonical-request-scope.ts',
     'apps/union-eyes/lib/authority/store/enforce.ts',
@@ -873,6 +1173,8 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'packages/db/src/client.ts',
   ])
     commitments[file] = hash(readFileSync(path.join(root, ...file.split('/')), 'utf8'))
+  for (const file of protectedWorkflowSourcePaths(root))
+    commitments[file] = hash(readFileSync(path.join(root, file), 'utf8'))
   // Bind the admitted source bytes. A later route change must fail the source
   // commitment check rather than leaving a deliberately stale qualification.
   commitments['apps/union-eyes/app/api/organizations/switch/route.ts'] = hash(
@@ -1036,12 +1338,12 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     })
   }
   decisions.push({
-    disposition: 'CURRENT_CANONICAL_UUID_AND_AUDIT_SERVER_DEFAULTS',
+    disposition: 'CURRENT_CANONICAL_UUID_AUDIT_AND_CONSTANT_SERVER_DEFAULTS',
     source: 'apps/union-eyes/scripts/bootstrap-v2/current_models.py',
     sourceDigest: commitments['apps/union-eyes/scripts/bootstrap-v2/current_models.py'],
     count: currentModels.models.flatMap(currentModelServerDefaults).length,
     rationale:
-      'Canonical source UUID4 and auto-managed timestamp fields need server initialization for non-Django callers, including required audit columns omitted from their projections. Client-only Django defaults are not assumed to exist in PostgreSQL; no update trigger or arbitrary callable default is inferred.',
+      'Canonical source UUID4 and auto-managed timestamp fields need server initialization for non-Django callers, including required audit columns omitted from their projections. A constant model default (literal, dict/list factory or generated core.defaults constant) is also the column default, so every writer that omits the column stores what the Django model writes: Drizzle emits DEFAULT for a declared default, and the physical-parity contract refuses a divergence. No update trigger or computed callable default is inferred.',
   })
   for (const entry of operationalSources) {
     commitments[entry.caller] = hash(
@@ -1093,6 +1395,29 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     commitments[caller] = hash(readFileSync(path.join(root, ...caller.split('/')), 'utf8'))
   const exclusions: V2Plan['exclusions'] = []
   const securityBlockers: V2Plan['securityBlockers'] = []
+  // Registration binds every programme producer automatically; a new entry cannot
+  // silently compile from a file absent from the exact-source plan commitment set.
+  const { SECURITY_COMPANIONS } = await import('../../db/auth/security-companions')
+  for (const companion of SECURITY_COMPANIONS) {
+    if (path.isAbsolute(companion.source) || companion.source.split('/').includes('..'))
+      throw new Error(`UE_SECURITY_COMPANION_SOURCE_PATH_REQUIRED:${companion.id}`)
+    commitments[companion.source] = hash(readFileSync(path.join(root, companion.source), 'utf8'))
+  }
+  // These existing companion UNIQUE owners must precede caller composite FKs.
+  // The same named descriptors remain authoritative during physical installation.
+  const { CASE_SCOPE_PHYSICAL_GUARDS } = await import('../../db/auth/case-scope-physical-guards')
+  const uniqueOwnerPromotions = await currentUniqueOwnerPromotions({
+    contract: CASE_SCOPE_PHYSICAL_GUARDS,
+    sourceDigest: commitments[CASE_SCOPE_PHYSICAL_GUARDS.source],
+    selectedTables: ['claims', 'grievances'], models: currentModels.models,
+    baseProgrammes: currentModels.ddl.map(entry => entry.sql),
+  })
+  statements.push(...uniqueOwnerPromotions)
+  for (const owner of uniqueOwnerPromotions) decisions.push({
+    disposition: 'CURRENT_PHYSICAL_UNIQUE_OWNER_ORDERED_BEFORE_CALLERS',
+    canonicalId: owner.canonicalId, source: owner.source, sourceDigest: owner.sourceDigest,
+    rationale: 'Unchanged companion named UNIQUE descriptor, constructed after current model columns and before caller indexes/FKs. Installer source projector converges on the same owner rather than adding a duplicate.',
+  })
   const seven = new Set<string>(V2_EXPLICIT_OPERAND_TABLES)
   const driftDispositions = JSON.parse(
     readFileSync(
@@ -1114,12 +1439,14 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
       .filter((entry) => !entry.requiredNow)
       .map((entry) => `${entry.schema}.${entry.table}.${entry.column}`),
   )
-  const canonicalIndexNames = new Set(
-    currentModels.ddl.flatMap((entry) => {
-      const name = entry.sql.match(/\bCREATE\s+(?:UNIQUE\s+)?INDEX\s+"([^"]+)"/)?.[1]
-      return name ? [name] : []
-    }),
-  )
+  const canonicalDdl = [...currentModels.ddl.map(entry => entry.sql), ...uniqueOwnerPromotions.map(entry => entry.sql)]
+  const canonicalIndexes = [...await sourceIndexSemantics(canonicalDdl), ...await currentUniqueConstraintIndexes(canonicalDdl)]
+  const uniqueCallerClosure = collectCurrentUniqueCallerClosure(root)
+  for (const caller of uniqueCallerClosure.sources) commitments[caller.source] = caller.digest
+  decisions.push({ disposition: 'CURRENT_UNIQUE_CALLER_SOURCE_CLOSURE',
+    version: uniqueCallerClosure.version, roots: uniqueCallerClosure.roots,
+    sources: uniqueCallerClosure.sources.map(({source,digest}) => ({source,digest})),
+  })
   const exported = Object.entries(applicationSchema).filter((entry): entry is [string, PgTable] =>
     is(entry[1], PgTable),
   )
@@ -1163,14 +1490,30 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
       }),
     ),
   )
+  const declarationSnapshots = new Map<string, DrizzleSnapshotJson>()
+  const modelCheckDeclarations: Parameters<typeof assertCurrentModelConstraintDeclarations>[0][number][] = []
+  for (const [symbol, table] of exported) {
+    const config = getTableConfig(table)
+    const existing = tables.find((entry) => entry.name === config.name)
+    const authority = storageAuthorityManifest.find((entry) => entry.table === config.name)
+    if (!existing || (!seven.has(config.name) && !isCurrentOperationalAuthority(authority) && !workflowDeclarationNames.has(config.name))) continue
+    const model = currentModels.models.find((entry) => entry.table === existing.name)
+    if (!model) throw new Error(`UE_V2_CURRENT_CONSTRAINT_OWNER_REQUIRED:${existing.name}`)
+    const snapshot = generateDrizzleJson({ ...enumExports, [symbol]: table })
+    const key = `${config.schema ?? 'public'}.${config.name}`
+    if (!snapshot.tables[key]) throw new Error(`UE_V2_DECLARATION_SNAPSHOT_MISSING:${key}`)
+    declarationSnapshots.set(symbol, snapshot)
+    modelCheckDeclarations.push({ symbol, model, checks: snapshot.tables[key].checkConstraints, uniqueConstraints: snapshot.tables[key].uniqueConstraints })
+  }
+  assertCurrentModelConstraintDeclarations(modelCheckDeclarations)
   for (const [symbol, table] of exported.sort(([a], [b]) => a.localeCompare(b))) {
     const config = getTableConfig(table)
     const key = `${config.schema ?? 'public'}.${config.name}`
     const existing = tables.find((entry) => entry.name === config.name)
     const authority = storageAuthorityManifest.find((entry) => entry.table === config.name)
-    const activeCurrentTable = isCurrentOperationalAuthority(authority)
+    const activeCurrentTable = isCurrentOperationalAuthority(authority) || workflowDeclarationNames.has(config.name)
     if (existing && !seven.has(config.name) && !activeCurrentTable) continue
-    const snapshot = generateDrizzleJson({ ...enumExports, [symbol]: table })
+    const snapshot = declarationSnapshots.get(symbol) ?? generateDrizzleJson({ ...enumExports, [symbol]: table })
     const definition = snapshot.tables[key]
     if (!definition) throw new Error(`UE_V2_DECLARATION_SNAPSHOT_MISSING:${key}`)
     snapshot.enums = {}
@@ -1205,13 +1548,24 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
         )
       )
         delete definition.indexes[name]
+    // Render with the same producer used below: full PostgreSQL AST semantics,
+    // including expressions, predicates, INCLUDE, opclass, ordering and collation.
+    const callerIndexes = Object.keys(definition.indexes).length
+      ? await sourceIndexSemantics(await generateMigration(generateDrizzleJson({}), snapshot))
+      : []
     for (const [name, index] of Object.entries(definition.indexes)) {
+      const caller = callerIndexes.find(entry => entry.name === index.name && entry.table === key)
+      if (!caller) throw new Error(`UE_V2_CALLER_INDEX_SOURCE_REQUIRED:${key}:${index.name}`)
+      const assessment = classifySupplementalIndex(canonicalIndexes, caller)
       delete definition.indexes[name]
-      if (canonicalIndexNames.has(index.name)) {
-        decisions.push({
-          relation: config.name,
-          disposition: 'CURRENT_DJANGO_INDEX_PRECEDENCE',
-          index: index.name,
+      if (assessment.disposition !== 'RETAIN_SUPPLEMENTAL') {
+        decisions.push({ relation: config.name,
+          disposition: 'CURRENT_DJANGO_INDEX_STRUCTURAL_PRECEDENCE', index: index.name,
+          retainedIndex: assessment.retained!.identity,
+          retainedConstraint: assessment.retained!.constraintOwned ? assessment.retained!.identity : null,
+          sourceStatement: assessment.retained!.statement,
+          completeSemantics: caller.semantics,
+          rationale: 'Prospective redundant supplemental index, or exact same physical identity. Earlier immediate source-owned UNIQUE arbiters and nonunique owners remain; no live index is dropped.',
         })
         continue
       }
@@ -1221,7 +1575,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     for (const [name, fk] of Object.entries(definition.foreignKeys))
       if (
         fk.columnsFrom.some((column) => !definition.columns[column]) ||
-        existing?.foreignKeys.some((current) => fk.columnsFrom.includes(current.column))
+        (fk.columnsFrom.length === 1 && existing?.foreignKeys.some((current) => !current.constraintColumns && fk.columnsFrom.includes(current.column)))
       )
         delete definition.foreignKeys[name]
     const types = new Set(
@@ -1232,6 +1586,19 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     snapshot.enums = Object.fromEntries(
       Object.entries(snapshot.enums).filter(([, value]) => types.has(value.name)),
     )
+    if (existing) {
+      const model = currentModels.models.find(entry => entry.table === existing.name)
+      if (!model) throw new Error(`UE_V2_CURRENT_UNIQUE_OWNER_REQUIRED:${existing.name}`)
+      for (const [name, declaration] of Object.entries(definition.uniqueConstraints)) {
+        const assessment = await implicitCurrentUniqueBaseline(model, declaration, canonicalIndexes, uniqueCallerClosure)
+        if (assessment.disposition !== 'OMIT_REDUNDANT_IMPLICIT_UNIQUE') continue
+        delete definition.uniqueConstraints[name]
+        decisions.push({ relation: config.name, disposition: assessment.disposition,
+          omittedConstraint: declaration.name, retainedConstraint: assessment.owner,
+          source: model.source, sourceDigest: model.sourceDigest, rationale: assessment.reason,
+          nonConsumerReferences: assessment.nonConsumerReferences })
+      }
+    }
     const shape = JSON.stringify(definition)
     if (seen.has(key)) {
       if (seen.get(key) !== shape) throw new Error(`UE_V2_DUPLICATE_LIVE_DECLARATION:${key}`)
@@ -1295,7 +1662,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
       retainCurrentModelBaseline(baseline.tables[key].columns, existing.columns)
       baseline.tables[key].indexes = {}
       baseline.tables[key].foreignKeys = {}
-      baseline.tables[key].uniqueConstraints = {}
+      baseline.tables[key].uniqueConstraints = retainCurrentModelUniqueConstraints(baseline.tables[key].uniqueConstraints, canonicalModel)
       baseline.tables[key].checkConstraints = retainCurrentModelChecks(
         baseline.tables[key].checkConstraints,
         canonicalModel,
@@ -1335,14 +1702,9 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
           })
       existing.foreignKeys.push(
         ...Object.values(definition.foreignKeys).flatMap((foreignKey) =>
-          foreignKey.columnsFrom.map((column, index) => ({
-            column,
-            table:
-              foreignKey.schemaTo && foreignKey.schemaTo !== 'public'
-                ? `${foreignKey.schemaTo}.${foreignKey.tableTo}`
-                : foreignKey.tableTo,
-            referencedColumn: foreignKey.columnsTo[index],
-          })),
+          sourceForeignKeyColumns(foreignKey.columnsFrom, foreignKey.columnsTo,
+            foreignKey.schemaTo && foreignKey.schemaTo !== 'public'
+              ? `${foreignKey.schemaTo}.${foreignKey.tableTo}` : foreignKey.tableTo),
         ),
       )
     }
@@ -1369,14 +1731,9 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
         source,
         sourceDigest: commitments[source],
         foreignKeys: Object.values(definition.foreignKeys).flatMap((foreignKey) =>
-          foreignKey.columnsFrom.map((column, index) => ({
-            column,
-            table:
-              foreignKey.schemaTo && foreignKey.schemaTo !== 'public'
-                ? `${foreignKey.schemaTo}.${foreignKey.tableTo}`
-                : foreignKey.tableTo,
-            referencedColumn: foreignKey.columnsTo[index],
-          })),
+          sourceForeignKeyColumns(foreignKey.columnsFrom, foreignKey.columnsTo,
+            foreignKey.schemaTo && foreignKey.schemaTo !== 'public'
+              ? `${foreignKey.schemaTo}.${foreignKey.tableTo}` : foreignKey.tableTo),
         ),
       })
   }
@@ -1472,6 +1829,20 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
       sourceDigest: matches[0].sourceDigest, rationale: matches[0].authority.reason })
   }
 
+  assertOperationalSchemaFamily(applicationSchema,tables)
+  assertWorkflowFamilyForeignKeys(tables)
+  assertDrizzleFamilyForeignKeys('tenant-exit', [tenantExitRequests,tenantExitArtifacts], tables)
+  assertDrizzleFamilyForeignKeys('member-lifecycle', MEMBER_LIFECYCLE_TABLE_DECLARATIONS, tables)
+
+  const coherentIndexes = await omitRedundantCurrentNonuniqueStatements(statements)
+  for (const omission of coherentIndexes.omitted) decisions.push({
+    disposition: 'CURRENT_NONUNIQUE_SOURCE_INDEX_ALIAS',
+    omittedProducer: omission.omitted.canonicalId,
+    retainedProducer: omission.retained.canonicalId,
+    completeSemantics: omission.semantics,
+    rationale: 'Fresh source construction only: the earlier equivalent nonunique producer remains. No named constraint, unique arbiter or live index is removed.',
+  })
+
   return {
     contractVersion: '2.0',
     lineage: 'PROSPECTIVE_UE_BOOTSTRAP_V2',
@@ -1491,7 +1862,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
           ]
         : []),
       ...enumStatements,
-      ...statements,
+      ...coherentIndexes.statements,
     ],
     tables,
     decisions,

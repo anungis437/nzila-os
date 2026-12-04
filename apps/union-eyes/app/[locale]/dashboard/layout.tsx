@@ -7,6 +7,7 @@ import { RetiredCapabilityNotice } from '@/components/system/retired-capability-
  */
 import React, { ReactNode } from "react";
 import { auth, currentUser } from '@nzila/platform-auth/entra/server';
+import { AuthOrgBindingError } from '@nzila/platform-auth/org-binding';
 import { redirect } from "next/navigation";
 import { logger } from "@/lib/logger";
 import { getOrganizationIdForUser, DEFAULT_ORGANIZATION_ID } from "@/lib/organization-utils";
@@ -39,7 +40,16 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   if (currentStateContextEnabled()) {
     // Canonical membership is live authority. The legacy billing profile is not an
     // identity prerequisite, and email must never relink a profile or membership.
-    const context = await getCanonicalOrganizationContext({ expectedActorUserId: userId });
+    let context: Awaited<ReturnType<typeof getCanonicalOrganizationContext>>;
+    try {
+      context = await getCanonicalOrganizationContext({ expectedActorUserId: userId });
+    } catch (error) {
+      // The existing access-request flow handles a missing/revoked membership or an ineligible stored role.
+      // Infrastructure, session and actor failures keep their original error semantics.
+      if (error instanceof AuthOrgBindingError && (error.code === 'MEMBERSHIP_REQUIRED' || error.code === 'ROLE_REQUIRED'))
+        return redirect('/pilot-request');
+      throw error;
+    }
     const organizationProvince = await readOrganizationProvince(context.organizationId);
     return <OperationalShell userEmail={context.email}
       userRole={context.role} organizationProvince={organizationProvince}>

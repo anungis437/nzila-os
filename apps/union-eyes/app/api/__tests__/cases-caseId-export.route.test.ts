@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
   recordUnionEyesEvidenceExport: vi.fn(),
   db: { select: vi.fn(), execute: vi.fn() },
   findReadableCase: vi.fn(),
+  decideCase: vi.fn(),
 }));
 
 const mockQuery = {
@@ -49,6 +50,11 @@ vi.mock('drizzle-orm', async (importOriginal) => {
 });
 
 
+vi.mock('@/lib/authority/store/route-adapter', async (original) => ({
+  ...(await original<typeof import('@/lib/authority/store/route-adapter')>()),
+  decideCase: m.decideCase,
+}));
+
 vi.mock('@/lib/cases/case-authorization', async (original) => ({
   ...(await original<typeof import('@/lib/cases/case-authorization')>()),
   findReadableCase: m.findReadableCase,
@@ -78,6 +84,7 @@ describe('cases/[caseId]/export route', () => {
     m.auditCaseExport.mockResolvedValue(undefined);
     m.recordUnionEyesEvidenceExport.mockReturnValue(Promise.resolve(undefined));
     m.db.select.mockReturnValue(mockQuery);
+    m.decideCase.mockResolvedValue({ effect: 'allow' });
   });
 
   it('returns 401 when the user is not authenticated', async () => {
@@ -186,4 +193,43 @@ describe('cases/[caseId]/export route', () => {
     expect(m.buildEvidencePackage).toHaveBeenCalledWith(expect.objectContaining({auditTrail:[canonicalRecord],organizationId:'org-1',caseId:'case-1'}));
   });
 
+  describe('classified case documents', () => {
+    const restricted = '66666666-6666-4666-8666-666666666666';
+    const working = '77777777-7777-4777-8777-777777777777';
+    const restrictedAttachment = { documentId: restricted, fileName: 'Restricted medical evaluation.pdf', url: `/api/documents/${restricted}/download` };
+    const workingAttachment = { documentId: working, fileName: 'Working file.pdf', url: `/api/documents/${working}/download` };
+    const legacyAttachment = { fileName: 'legacy-scan.pdf', url: 'https://blob.example/legacy-scan.pdf' };
+    async function exportWith(deniedAction: string | null) {
+      m.findReadableCase.mockResolvedValueOnce({ claimId: 'case-1', visibility: 'internal' });
+      mockQuery.limit.mockResolvedValueOnce([{ claimId: 'case-1', attachments: [restrictedAttachment, workingAttachment, legacyAttachment] }] as any);
+      m.db.execute.mockResolvedValueOnce([
+        { id: restricted, uploaded_by: 'member-9', privacy_label: 'team_confidential', contains_legal_privilege: false, third_party_sensitive: true },
+        { id: working, uploaded_by: 'staff-2', privacy_label: 'team_confidential', contains_legal_privilege: false, third_party_sensitive: false },
+      ]);
+      m.decideCase.mockImplementation(async (_tx: unknown, input: { action: string }) => ({ effect: input.action === deniedAction ? 'deny' : 'allow' }));
+      const { GET } = await loadRoute();
+      const response = await GET(new Request('http://localhost/api/cases/case-1/export?envelope=true'), { params: Promise.resolve({ caseId: 'case-1' }) });
+      expect(response.status).toBe(200);
+      return m.buildEvidencePackage.mock.calls[0][0];
+    }
+
+    it('withholds a medical-flagged document from an exporter without class authority and records it by id, class and reason only', async () => {
+      const input = await exportWith('case:read_third_party_restricted');
+      expect(m.decideCase).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ caseId: 'case-1', userId: 'user-1', action: 'case:read_third_party_restricted' }));
+      expect(input.caseRecord.attachments).toEqual([workingAttachment, legacyAttachment]);
+      expect(input.classWithholding).toEqual({
+        documentClassPolicy: { version: 'ue-document-class/provisional-1', approvedBy: null },
+        included: [{ documentId: working, class: 'union_working' }, { documentId: 'legacy-attachment:2', class: 'union_working' }],
+        withheld: [{ documentId: restricted, class: 'third_party_restricted', reason: 'recipient_lacks_class_authority', requiredAuthority: 'case:read_third_party_restricted' }],
+      });
+      expect(JSON.stringify(input)).not.toContain('Restricted medical evaluation');
+    });
+
+    it('includes the same document for an exporter who holds the class authority', async () => {
+      const input = await exportWith(null);
+      expect(input.caseRecord.attachments).toEqual([restrictedAttachment, workingAttachment, legacyAttachment]);
+      expect(input.classWithholding.withheld).toEqual([]);
+      expect(input.classWithholding.included).toContainEqual({ documentId: restricted, class: 'third_party_restricted' });
+    });
+  });
 });

@@ -18,6 +18,8 @@ vi.mock('@/lib/cases/case-authorization', async (original) => ({
 }));
 
 vi.mock('@nzila/platform-auth/entra/server', () => ({ auth: m.auth }));
+// Model-parent validation is a separate storage boundary. Keep the actual transition fact loader and validator.
+vi.mock('@/lib/procedural-rules/case-source',()=>({loadProcedureParentIn:vi.fn(async()=>({kind:'claim',governedFormalMirror:false}))}));
 vi.mock('@/lib/db/with-rls-context', () => ({ withRLSContext: m.withRLSContext }));
 vi.mock('@/lib/organization-utils', () => ({
   getOrganizationIdForUser: m.getOrganizationIdForUser,

@@ -1,0 +1,1603 @@
+{
+  "contextSha256": "b10afa278ed3b8c5c394b12401a6908e38094062a6f934416e5a5be74a1a3d4f",
+  "scopes": [
+    "audit_logs",
+    "case_authority_scopes",
+    "case_respondents",
+    "claims",
+    "document_links",
+    "document_versions",
+    "documents",
+    "external_document_access_grants",
+    "external_matter_access_grants",
+    "grievance_handoff_packets",
+    "grievance_representation_records",
+    "grievances",
+    "organization_members",
+    "representation_authorities",
+    "ue_authority_acceptances",
+    "ue_authority_approval_decisions",
+    "ue_authority_approval_requests",
+    "ue_authority_events",
+    "ue_authority_issuance_rules",
+    "ue_authority_mandates",
+    "ue_authority_recusals",
+    "ue_authority_requests",
+    "ue_external_read_consents",
+    "ue_external_read_qualifications"
+  ],
+  "columnGrantsWith112": [
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "action",
+        "created_at",
+        "details",
+        "id",
+        "organization_id",
+        "resource_id",
+        "resource_type",
+        "user_id",
+        "xmin"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "role": "ue_external_read_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "action",
+        "audit_id",
+        "changes",
+        "content_hash",
+        "created_at",
+        "details",
+        "id",
+        "organization_id",
+        "previous_hash",
+        "resource_id",
+        "resource_type",
+        "updated_at",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "action",
+        "content_hash",
+        "correlation_id",
+        "created_at",
+        "details",
+        "id",
+        "organization_id",
+        "previous_hash",
+        "resource_id",
+        "resource_type",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_authority_scopes",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "case_id",
+        "claim_id",
+        "grievance_id",
+        "grievance_mirror_id",
+        "id",
+        "mirror_recorded_at",
+        "mirror_recorded_by",
+        "organization_id",
+        "territory_id",
+        "unit_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_authority_scopes",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "case_id",
+        "id",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_respondents",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "organization_id",
+        "recorded_at",
+        "respondent_user_id",
+        "revoked_at",
+        "revoked_by",
+        "revoked_proposal_id",
+        "scope_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_respondents",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "id",
+        "organization_id",
+        "recorded_at",
+        "recorded_by",
+        "respondent_user_id",
+        "revoked_at",
+        "revoked_by",
+        "revoked_proposal_id",
+        "scope_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "claims",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "claim_id",
+        "created_at",
+        "id",
+        "member_id",
+        "metadata",
+        "organization_id",
+        "status"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "document_links",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "document_id",
+        "id",
+        "linked_entity_id",
+        "linked_entity_type",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "document_versions",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "content_hash",
+        "document_id",
+        "id",
+        "organization_id",
+        "storage_key",
+        "version_no"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "documents",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "contains_legal_privilege",
+        "contains_medical_sensitive",
+        "created_at",
+        "deleted_at",
+        "document_type",
+        "filename",
+        "id",
+        "medical_sensitive",
+        "mime_type",
+        "name",
+        "organization_id",
+        "privacy_label",
+        "status",
+        "title",
+        "uploaded_at"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "external_document_access_grants",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "authority_id",
+        "can_download",
+        "can_view",
+        "document_id",
+        "document_version_no",
+        "expires_at",
+        "granted_at",
+        "granted_by",
+        "id",
+        "matter_grant_id",
+        "matter_id",
+        "matter_type",
+        "organization_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by",
+        "status",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "external_matter_access_grants",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "authority_id",
+        "can_download_documents",
+        "can_view",
+        "can_view_documents",
+        "expires_at",
+        "granted_at",
+        "granted_by",
+        "id",
+        "matter_id",
+        "matter_type",
+        "organization_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by",
+        "status",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "grievance_handoff_packets",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "case_kind",
+        "claim_id",
+        "grievance_id",
+        "handoff_record_id",
+        "id",
+        "organization_id",
+        "packet_sha256",
+        "recipient_user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "grievance_representation_records",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "actor_office",
+        "case_kind",
+        "claim_id",
+        "grievance_id",
+        "id",
+        "organization_id",
+        "parent_record_id",
+        "payload",
+        "record_kind",
+        "recorded_at",
+        "recorded_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "grievances",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "created_at",
+        "created_by",
+        "grievant_id",
+        "has_legal_implications",
+        "id",
+        "is_confidential",
+        "organization_id",
+        "represented_member_user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "grievances",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "filed_date",
+        "grievance_number",
+        "grievant_id",
+        "has_legal_implications",
+        "id",
+        "organization_id",
+        "represented_member_user_id",
+        "response_deadline",
+        "status",
+        "step",
+        "title"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "representation_authorities",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "created_by",
+        "effective_at",
+        "evidence_document_id",
+        "expires_at",
+        "id",
+        "matter_id",
+        "matter_type",
+        "organization_id",
+        "representative_organization_id",
+        "representative_user_id",
+        "represented_person_id",
+        "revoked_at",
+        "revoked_by",
+        "scope",
+        "source",
+        "status",
+        "superseded_by_authority_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_acceptances",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "accepted_at",
+        "accepted_by",
+        "instrument_id",
+        "instrument_type",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_acceptances",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "accepted_at",
+        "accepted_by",
+        "id",
+        "instrument_id",
+        "instrument_type",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_approval_decisions",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "approval_request_id",
+        "approver_user_id",
+        "authority_line_user_id",
+        "decided_at",
+        "decision",
+        "delegation_id",
+        "id",
+        "organization_id",
+        "rationale"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_approval_requests",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "adverse_user_ids",
+        "created_at",
+        "decided_at",
+        "eligible_capacities",
+        "id",
+        "named_approver_ids",
+        "organization_id",
+        "proposed_by",
+        "required_approvals",
+        "risk_class",
+        "status",
+        "subject_author_id",
+        "subject_id",
+        "subject_type"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "actor_user_id",
+        "operation",
+        "organization_id",
+        "row_after",
+        "row_before",
+        "source_id",
+        "source_table"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "event_seq",
+        "id",
+        "organization_id",
+        "row_after",
+        "source_id",
+        "source_table",
+        "txid"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "actor_user_id",
+        "event_seq",
+        "id",
+        "occurred_at",
+        "operation",
+        "organization_id",
+        "row_after",
+        "row_before",
+        "source_id",
+        "source_table",
+        "txid"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_issuance_rules",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "activated_at",
+        "allowed_powers",
+        "approved_by",
+        "created_at",
+        "domain",
+        "drafted_by",
+        "id",
+        "issuer_capacities",
+        "issuer_mandate_kind",
+        "issuer_mandate_power",
+        "max_term_days",
+        "operation",
+        "organization_id",
+        "required_independent_approvals",
+        "requires_acceptance",
+        "retired_at",
+        "source_instrument",
+        "status",
+        "version"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_mandates",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "approved_by",
+        "effective_at",
+        "expires_at",
+        "granted_by",
+        "id",
+        "justification",
+        "kind",
+        "organization_id",
+        "powers",
+        "principal_user_id",
+        "requires_acceptance",
+        "revoked_at",
+        "scope",
+        "source_instrument",
+        "status"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_mandates",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "approval_request_id",
+        "approved_by",
+        "created_at",
+        "currency",
+        "effective_at",
+        "expires_at",
+        "granted_by",
+        "id",
+        "issuance_rule_id",
+        "justification",
+        "kind",
+        "monetary_limit_minor",
+        "organization_id",
+        "powers",
+        "principal_user_id",
+        "requires_acceptance",
+        "revoked_at",
+        "revoked_by",
+        "scope",
+        "source_instrument",
+        "status",
+        "supersedes_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_recusals",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "declared_at",
+        "id",
+        "lifted_at",
+        "lifted_by",
+        "organization_id",
+        "principal_user_id",
+        "reason",
+        "resource_id",
+        "resource_type"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_recusals",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "created_at",
+        "declared_at",
+        "id",
+        "lifted_at",
+        "lifted_by",
+        "organization_id",
+        "principal_user_id",
+        "reason",
+        "resource_id",
+        "resource_type"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_requests",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "actor",
+        "idempotency_key",
+        "operation",
+        "organization_id",
+        "request_hash",
+        "result"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_requests",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "actor",
+        "created_at",
+        "id",
+        "idempotency_key",
+        "operation",
+        "organization_id",
+        "request_hash",
+        "result"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_consents",
+      "role": "ue_external_read_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "consent_text",
+        "consent_text_sha256",
+        "effective_at",
+        "expires_at",
+        "granted_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload_hash",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_consents",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "consent_text",
+        "consent_text_sha256",
+        "effective_at",
+        "expires_at",
+        "granted_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload_hash",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_consents",
+      "role": "ue_external_read_reader",
+      "privilege": "UPDATE",
+      "columns": [
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_qualifications",
+      "role": "ue_external_read_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "consent_id",
+        "effective_at",
+        "expires_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload",
+        "payload_hash",
+        "qualified_at",
+        "qualified_by",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_qualifications",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "consent_id",
+        "effective_at",
+        "expires_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload",
+        "payload_hash",
+        "qualified_at",
+        "qualified_by",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_qualifications",
+      "role": "ue_external_read_reader",
+      "privilege": "UPDATE",
+      "columns": [
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    }
+  ],
+  "columnGrants": [
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "action",
+        "created_at",
+        "details",
+        "organization_id",
+        "resource_id",
+        "resource_type",
+        "user_id",
+        "xmin"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "role": "ue_external_read_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "action",
+        "audit_id",
+        "changes",
+        "content_hash",
+        "created_at",
+        "details",
+        "id",
+        "organization_id",
+        "previous_hash",
+        "resource_id",
+        "resource_type",
+        "updated_at",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "audit_logs",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "action",
+        "content_hash",
+        "correlation_id",
+        "created_at",
+        "details",
+        "id",
+        "organization_id",
+        "previous_hash",
+        "resource_id",
+        "resource_type",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_authority_scopes",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "case_id",
+        "claim_id",
+        "grievance_id",
+        "grievance_mirror_id",
+        "id",
+        "mirror_recorded_at",
+        "mirror_recorded_by",
+        "organization_id",
+        "territory_id",
+        "unit_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_authority_scopes",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "case_id",
+        "id",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_respondents",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "organization_id",
+        "recorded_at",
+        "respondent_user_id",
+        "revoked_at",
+        "revoked_by",
+        "revoked_proposal_id",
+        "scope_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "case_respondents",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "id",
+        "organization_id",
+        "recorded_at",
+        "recorded_by",
+        "respondent_user_id",
+        "revoked_at",
+        "revoked_by",
+        "revoked_proposal_id",
+        "scope_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "claims",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "claim_id",
+        "created_at",
+        "id",
+        "member_id",
+        "metadata",
+        "organization_id",
+        "status"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "document_links",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "document_id",
+        "id",
+        "linked_entity_id",
+        "linked_entity_type",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "document_versions",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "content_hash",
+        "document_id",
+        "id",
+        "organization_id",
+        "storage_key",
+        "version_no"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "documents",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "contains_legal_privilege",
+        "contains_medical_sensitive",
+        "created_at",
+        "deleted_at",
+        "document_type",
+        "filename",
+        "id",
+        "medical_sensitive",
+        "mime_type",
+        "name",
+        "organization_id",
+        "privacy_label",
+        "status",
+        "title",
+        "uploaded_at"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "external_document_access_grants",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "authority_id",
+        "can_download",
+        "can_view",
+        "document_id",
+        "document_version_no",
+        "expires_at",
+        "granted_at",
+        "granted_by",
+        "id",
+        "matter_grant_id",
+        "matter_id",
+        "matter_type",
+        "organization_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by",
+        "status",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "external_matter_access_grants",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "authority_id",
+        "can_download_documents",
+        "can_view",
+        "can_view_documents",
+        "expires_at",
+        "granted_at",
+        "granted_by",
+        "id",
+        "matter_id",
+        "matter_type",
+        "organization_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by",
+        "status",
+        "user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "grievances",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "created_at",
+        "created_by",
+        "grievant_id",
+        "has_legal_implications",
+        "id",
+        "is_confidential",
+        "organization_id",
+        "represented_member_user_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "grievances",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "filed_date",
+        "grievance_number",
+        "grievant_id",
+        "has_legal_implications",
+        "id",
+        "organization_id",
+        "represented_member_user_id",
+        "response_deadline",
+        "status",
+        "step",
+        "title"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "representation_authorities",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "created_by",
+        "effective_at",
+        "evidence_document_id",
+        "expires_at",
+        "id",
+        "matter_id",
+        "matter_type",
+        "organization_id",
+        "representative_organization_id",
+        "representative_user_id",
+        "represented_person_id",
+        "revoked_at",
+        "revoked_by",
+        "scope",
+        "source",
+        "status",
+        "superseded_by_authority_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_acceptances",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "accepted_at",
+        "accepted_by",
+        "instrument_id",
+        "instrument_type",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_acceptances",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "accepted_at",
+        "accepted_by",
+        "id",
+        "instrument_id",
+        "instrument_type",
+        "organization_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_approval_decisions",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "approval_request_id",
+        "approver_user_id",
+        "authority_line_user_id",
+        "decided_at",
+        "decision",
+        "delegation_id",
+        "id",
+        "organization_id",
+        "rationale"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_approval_requests",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "adverse_user_ids",
+        "created_at",
+        "decided_at",
+        "eligible_capacities",
+        "id",
+        "named_approver_ids",
+        "organization_id",
+        "proposed_by",
+        "required_approvals",
+        "risk_class",
+        "status",
+        "subject_author_id",
+        "subject_id",
+        "subject_type"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "actor_user_id",
+        "operation",
+        "organization_id",
+        "row_after",
+        "row_before",
+        "source_id",
+        "source_table"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "event_seq",
+        "id",
+        "organization_id",
+        "row_after",
+        "source_id",
+        "source_table",
+        "txid"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_events",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "actor_user_id",
+        "event_seq",
+        "id",
+        "occurred_at",
+        "operation",
+        "organization_id",
+        "row_after",
+        "row_before",
+        "source_id",
+        "source_table",
+        "txid"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_issuance_rules",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "activated_at",
+        "allowed_powers",
+        "approved_by",
+        "created_at",
+        "domain",
+        "drafted_by",
+        "id",
+        "issuer_capacities",
+        "issuer_mandate_kind",
+        "issuer_mandate_power",
+        "max_term_days",
+        "operation",
+        "organization_id",
+        "required_independent_approvals",
+        "requires_acceptance",
+        "retired_at",
+        "source_instrument",
+        "status",
+        "version"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_mandates",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "effective_at",
+        "expires_at",
+        "granted_by",
+        "id",
+        "kind",
+        "organization_id",
+        "powers",
+        "principal_user_id",
+        "requires_acceptance",
+        "revoked_at",
+        "scope",
+        "source_instrument",
+        "status"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_mandates",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "approval_request_id",
+        "approved_by",
+        "created_at",
+        "currency",
+        "effective_at",
+        "expires_at",
+        "granted_by",
+        "id",
+        "issuance_rule_id",
+        "justification",
+        "kind",
+        "monetary_limit_minor",
+        "organization_id",
+        "powers",
+        "principal_user_id",
+        "requires_acceptance",
+        "revoked_at",
+        "revoked_by",
+        "scope",
+        "source_instrument",
+        "status",
+        "supersedes_id"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_recusals",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "declared_at",
+        "id",
+        "lifted_at",
+        "lifted_by",
+        "organization_id",
+        "principal_user_id",
+        "reason",
+        "resource_id",
+        "resource_type"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_recusals",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "created_at",
+        "declared_at",
+        "id",
+        "lifted_at",
+        "lifted_by",
+        "organization_id",
+        "principal_user_id",
+        "reason",
+        "resource_id",
+        "resource_type"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_requests",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "actor",
+        "idempotency_key",
+        "operation",
+        "organization_id",
+        "request_hash",
+        "result"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_authority_requests",
+      "role": "nzila_auth_org_authority_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "actor",
+        "created_at",
+        "id",
+        "idempotency_key",
+        "operation",
+        "organization_id",
+        "request_hash",
+        "result"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_consents",
+      "role": "ue_external_read_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "consent_text",
+        "consent_text_sha256",
+        "effective_at",
+        "expires_at",
+        "granted_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload_hash",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_consents",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "consent_text",
+        "consent_text_sha256",
+        "effective_at",
+        "expires_at",
+        "granted_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload_hash",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_consents",
+      "role": "ue_external_read_reader",
+      "privilege": "UPDATE",
+      "columns": [
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_qualifications",
+      "role": "ue_external_read_reader",
+      "privilege": "INSERT",
+      "columns": [
+        "consent_id",
+        "effective_at",
+        "expires_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload",
+        "payload_hash",
+        "qualified_at",
+        "qualified_by",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_qualifications",
+      "role": "ue_external_read_reader",
+      "privilege": "SELECT",
+      "columns": [
+        "consent_id",
+        "effective_at",
+        "expires_at",
+        "id",
+        "matter_id",
+        "member_user_id",
+        "organization_id",
+        "payload",
+        "payload_hash",
+        "qualified_at",
+        "qualified_by",
+        "recipient_user_id",
+        "representative_organization_id",
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    },
+    {
+      "schema": "public",
+      "table": "ue_external_read_qualifications",
+      "role": "ue_external_read_reader",
+      "privilege": "UPDATE",
+      "columns": [
+        "revoked_at",
+        "revoked_by"
+      ],
+      "grantable": false
+    }
+  ],
+  "tableGrants": [],
+  "externalTables": [
+    "ue_external_read_consents",
+    "ue_external_read_qualifications",
+    "representation_authorities",
+    "external_matter_access_grants",
+    "external_document_access_grants",
+    "grievances",
+    "documents",
+    "document_versions",
+    "document_links",
+    "ue_authority_issuance_rules",
+    "ue_authority_mandates",
+    "ue_authority_approval_requests",
+    "ue_authority_approval_decisions",
+    "ue_authority_acceptances",
+    "ue_authority_events",
+    "ue_authority_recusals",
+    "case_authority_scopes",
+    "case_respondents",
+    "audit_logs"
+  ],
+  "externalTriggers": [
+    {
+      "table": "ue_authority_approval_requests",
+      "name": "a_ue_external_approval_source",
+      "fn": "ue_external_guard_approval",
+      "events": "INSERT"
+    },
+    {
+      "table": "ue_authority_approval_decisions",
+      "name": "a_ue_external_approval_source",
+      "fn": "ue_external_guard_approval",
+      "events": "INSERT"
+    },
+    {
+      "table": "ue_authority_issuance_rules",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_authority_mandates",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_authority_approval_requests",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_authority_approval_decisions",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_authority_acceptances",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "case_authority_scopes",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_authority_recusals",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "INSERT OR UPDATE OR DELETE"
+    },
+    {
+      "table": "case_respondents",
+      "name": "a_ue_external_institution_lock",
+      "fn": "ue_external_lock_institution",
+      "events": "INSERT OR UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_external_read_consents",
+      "name": "ue_external_protected_record",
+      "fn": "ue_external_guard_record",
+      "events": "INSERT OR UPDATE OR DELETE"
+    },
+    {
+      "table": "ue_external_read_qualifications",
+      "name": "ue_external_protected_record",
+      "fn": "ue_external_guard_record",
+      "events": "INSERT OR UPDATE OR DELETE"
+    },
+    {
+      "table": "representation_authorities",
+      "name": "ue_external_qualified_immutable",
+      "fn": "ue_external_guard_legacy",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "external_matter_access_grants",
+      "name": "ue_external_qualified_immutable",
+      "fn": "ue_external_guard_legacy",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "external_document_access_grants",
+      "name": "ue_external_qualified_immutable",
+      "fn": "ue_external_guard_legacy",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "grievances",
+      "name": "ue_external_source_lock",
+      "fn": "ue_external_lock_source",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "documents",
+      "name": "ue_external_source_lock",
+      "fn": "ue_external_lock_source",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "document_versions",
+      "name": "ue_external_source_lock",
+      "fn": "ue_external_lock_source",
+      "events": "UPDATE OR DELETE"
+    },
+    {
+      "table": "document_links",
+      "name": "ue_external_source_lock",
+      "fn": "ue_external_lock_source",
+      "events": "UPDATE OR DELETE"
+    }
+  ]
+}

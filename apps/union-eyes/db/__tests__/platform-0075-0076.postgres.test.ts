@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { verifyHistoricalCaseContext } from './fixtures/historical-protocol-context'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 const DB = join(__dirname, '..')
@@ -32,6 +33,7 @@ describe.skipIf(!URL)('the enhanced RBAC migrations roll back and apply again', 
   let admin: pg.Client
   const ORG = randomUUID()
   let member: string
+  let historicalContext: Awaited<ReturnType<typeof verifyHistoricalCaseContext>>
 
   // A whole migration file runs as one multi-statement script, one implicit transaction: a refusal leaves nothing half done.
   const run = (sql: string) => admin.query(sql)
@@ -61,6 +63,7 @@ describe.skipIf(!URL)('the enhanced RBAC migrations roll back and apply again', 
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
+    historicalContext = await verifyHistoricalCaseContext(admin, 'platform-0075-0076.postgres.test.ts')
     await admin.query(
       `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
        VALUES ($1,'RB Org',$2,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`,
@@ -68,8 +71,8 @@ describe.skipIf(!URL)('the enhanced RBAC migrations roll back and apply again', 
     )
     member = (
       await one<{ id: string }>(
-        `INSERT INTO organization_members (id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
-         VALUES (gen_random_uuid(), $1, $2, 'RB Member', $3, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
+        `INSERT INTO organization_members (exempt_from_per_capita, id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
+         VALUES (false, gen_random_uuid(), $1, $2, 'RB Member', $3, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
         [`rb-${randomUUID().slice(0, 8)}`, ORG, `rb-${randomUUID().slice(0, 8)}@example.test`],
       )
     ).id
@@ -88,9 +91,15 @@ describe.skipIf(!URL)('the enhanced RBAC migrations roll back and apply again', 
     // migrations own the rest, and those are exactly what they declare.
     const all = await policies()
     expect(all.filter((p) => !p.includes('.ue_v2_'))).toEqual(FULL_POLICIES)
-    expect(all.filter((p) => p.includes('.ue_v2_'))).toEqual(['member_roles', 'permission_exceptions', 'rbac_audit_log'].map((t) => `${t}.ue_v2_verified_business_session`))
+    if (historicalContext) expect(all.filter((p) => p.includes('.ue_v2_'))).toEqual([])
+    else {
+      expect(all.filter((p) => p.includes('.ue_v2_'))).toEqual(['member_roles', 'permission_exceptions', 'rbac_audit_log'].map((t) => `${t}.ue_v2_verified_business_session`))
+    }
     const v2 = (await admin.query(`SELECT DISTINCT permissive FROM pg_policies WHERE schemaname = 'public' AND tablename = ANY($1) AND policyname LIKE 'ue\\_v2\\_%'`, [['member_roles', 'permission_exceptions', 'rbac_audit_log']])).rows
-    expect(v2).toEqual([{ permissive: 'RESTRICTIVE' }])
+    if (historicalContext) expect(v2).toEqual([])
+    else {
+      expect(v2).toEqual([{ permissive: 'RESTRICTIVE' }])
+    }
   })
 
   describe('0076, the catalog and the guards', () => {

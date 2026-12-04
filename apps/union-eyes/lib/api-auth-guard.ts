@@ -1001,6 +1001,11 @@ export async function isCongressOrg(organizationId: string): Promise<boolean> {
  * Require authenticated user - throws if not authenticated
  */
 export async function requireUser(): Promise<UnifiedUserContext> {
+  if (currentStateContextEnabled()) {
+    const user = await getUserContext();
+    if (!user) throw new Error('Forbidden');
+    return user;
+  }
   const { userId } = await auth();
 
   if (!userId) {
@@ -1022,6 +1027,11 @@ export async function requireUserForOrganization(
   organizationId: string,
   userIdOverride?: string
 ): Promise<UnifiedUserContext> {
+  if (currentStateContextEnabled()) {
+    const user = await getUserContextForOrganization(organizationId, userIdOverride);
+    if (!user) throw new Error('Forbidden');
+    return user;
+  }
   const userId = userIdOverride || (await auth()).userId;
 
   if (!userId) {

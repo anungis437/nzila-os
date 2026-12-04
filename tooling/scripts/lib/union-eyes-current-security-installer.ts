@@ -30,6 +30,7 @@ import { buildCurrentCatalogOverlay } from '../write-union-eyes-current-catalog'
 import baseContract from '../../../apps/union-eyes/lib/operations/catalog-authority-contract.json'
 import { inspectFrameworkPrivileges } from '../../../apps/union-eyes/scripts/bootstrap-v2/framework-privileges'
 import { AUTHORITY_PHYSICAL_GUARDS } from '../../../apps/union-eyes/db/auth/authority-physical-guards'
+import { currentEnterpriseWorkflowGuards } from '../../../apps/union-eyes/db/auth/enterprise-workflow-guards'
 import { inspectPhysicalGuards, planPhysicalGuards, physicalGuardViolations } from '../../../apps/union-eyes/db/auth/physical-guard-catalog'
 import {
   MESSAGING_GUARD_FUNCTIONS, inspectMessagingPhysicalCatalog,
@@ -805,7 +806,8 @@ async function validateCurrent(client: pg.Client, root: string, plan: V2Plan, pr
   const currentSecurity = { ...(await buildCurrentCatalogOverlay(plan)).currentSecurity }
   const failures = await inspectCanonicalAuthCatalog(execute, { postgresMajor: major, currentSecurity })
   failures.push(...(await inspectFrameworkPrivileges(client, { postgresMajor: major })).failures)
-  for (const contract of CURRENT_CASE_GUARDS) failures.push(...await physicalGuardViolations(contract, execute))
+  for (const contract of [...CURRENT_CASE_GUARDS, ...currentEnterpriseWorkflowGuards(plan.tables)])
+    failures.push(...await physicalGuardViolations(contract, execute))
   failures.push(...messagingPhysicalGuardViolations(await inspectMessagingPhysicalCatalog(execute)))
   if (failures.length) throw new Error('Current source security validation failed: ' + failures.join('; '))
   const admitted = await verifyCurrentCatalogAuthority(client, { repoRoot: root, currentContract, environment: 'bootstrap-current-security' })
@@ -875,6 +877,12 @@ export async function installUnionEyesCurrentSecurity(client: pg.Client, options
   const functionRows = await execute(functionQuery)
   const frameworkReplacements = await planLegacyFrameworkFunctionReplacement(options.repoRoot, projection.programs.framework, functionRows)
   const authorityAdoption = await planLegacyPhysicalFunctionAdoption(options.repoRoot, AUTHORITY_PHYSICAL_GUARDS, functionRows, trustedOwner)
+  const enterpriseGuards = currentEnterpriseWorkflowGuards(plan.tables)
+  // Migration-born functions are admitted only after the existing verifier proves
+  // exact immutable source bodies, signatures, owner and ACLs. Adoption changes
+  // metadata only; a matching name never authorizes replacing a function body.
+  const enterpriseAdoptions = await Promise.all(enterpriseGuards.map(contract =>
+    planLegacyPhysicalFunctionAdoption(options.repoRoot, contract, functionRows, trustedOwner)))
   const metadataPolicySql: string[] = []
   const scopePolicySql: string[] = []
   const securityFunctionSql: string[] = []
@@ -900,7 +908,9 @@ export async function installUnionEyesCurrentSecurity(client: pg.Client, options
     && !EXTERNAL_READ_STORAGE_TABLES.some(name => name === table.name)) }, relations, await execute(CURRENT_SECURITY_QUERIES.sequences), trustedOwner)
   const schemaSql = await schemaOwnerSql(await execute(CURRENT_SECURITY_QUERIES.schemas), trustedOwner)
   // Reject unrecognized current-function fragments before any convergence write.
-  const admittedExistingNames = new Set([...MESSAGING_GUARD_FUNCTIONS.map(fn => `public.${fn.name}`), ...authorityAdoption.adoptedNames, 'public.ue_claims_stamp_status_changed', 'public.ue_claims_record_status_transition', 'user_management.ue_framework_actor_authorized', 'user_management.ue_framework_admin_authorized'])
+  const admittedExistingNames = new Set([...MESSAGING_GUARD_FUNCTIONS.map(fn => `public.${fn.name}`), ...authorityAdoption.adoptedNames,
+    ...enterpriseAdoptions.flatMap(adoption => adoption.adoptedNames),
+    'public.ue_claims_stamp_status_changed', 'public.ue_claims_record_status_transition', 'user_management.ue_framework_actor_authorized', 'user_management.ue_framework_admin_authorized'])
   assertNoPartialCurrentSecurityFunctions(projection.functions, functionRows, admittedExistingNames)
   const messagingMetadata: string[] = []
   for (const fn of MESSAGING_GUARD_FUNCTIONS) {
@@ -941,6 +951,7 @@ export async function installUnionEyesCurrentSecurity(client: pg.Client, options
   }
   for (const sql of schemaSql) await execute(sql)
   for (const sql of authorityAdoption.statements) await execute(sql)
+  for (const adoption of enterpriseAdoptions) for (const sql of adoption.statements) await execute(sql)
   for (const sql of messagingMetadata) await execute(sql)
   for (const sql of ownership.statements) await execute(sql)
   const asRole = async (role: string, sql: string) => {
@@ -973,7 +984,7 @@ export async function installUnionEyesCurrentSecurity(client: pg.Client, options
   await executeCurrentSourceProgram('external read', (await compilerTexts(projection.programs.externalRead.install)).map(entry => entry.sql), executeSource)
   await executeCurrentSourceProgram('external auth bridge', (await compilerTexts(projection.programs.externalRead.authBridge)).map(entry => entry.sql), executeSource)
   for (const sql of activationTransition.statements) await execute(sql)
-  for (const contract of CURRENT_CASE_GUARDS) {
+  for (const contract of [...CURRENT_CASE_GUARDS, ...enterpriseGuards]) {
     const guards = planPhysicalGuards(contract, await inspectPhysicalGuards(contract, execute))
     for (const sql of guards.statements) await executeSource(sql)
   }

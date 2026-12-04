@@ -70,6 +70,10 @@ export async function getTrustMetrics(organizationId: string): Promise<TrustMetr
  * tables the role has no privilege on, which would report a protected table as unprotected). Only the history tables that exist are counted:
  * a table the schema does not have is neither protected nor unprotected.
  */
+// A trigger name cannot establish full-table rejection: several audit guards
+// protect only a particular action. Count only enabled BEFORE guards with no
+// row/column condition and a body that unconditionally raises an exception.
+// Other guard forms remain unverified here even when they protect some rows.
 export async function getImmutabilityMetrics(organizationId: string): Promise<ImmutabilityMetric> {
   try {
     const rows = (await withRLSContext({ organizationId }, (tx) =>
@@ -82,8 +86,16 @@ export async function getImmutabilityMetrics(organizationId: string): Promise<Im
         LEFT JOIN pg_trigger t
           ON t.tgrelid = c.oid
           AND NOT t.tgisinternal
-          AND t.tgenabled <> 'D'
-          AND t.tgname ILIKE '%immutab%'
+          AND t.tgenabled IN ('O', 'A')
+          AND (t.tgtype & 2) <> 0
+          AND t.tgqual IS NULL
+          AND t.tgattr::text = ''
+          AND EXISTS (
+            SELECT 1 FROM pg_proc guard
+            JOIN pg_language language ON language.oid = guard.prolang
+            WHERE guard.oid = t.tgfoid AND language.lanname = 'plpgsql'
+              AND guard.prosrc ~* '^[[:space:]]*BEGIN[[:space:]]+RAISE[[:space:]]+EXCEPTION[[:space:]]+[^;]+;[[:space:]]*END[[:space:]]*;?[[:space:]]*$'
+          )
         WHERE c.relkind IN ('r', 'p')
           AND c.relname IN (${sql.join(HISTORY_TABLES.map((table) => sql`${table}`), sql`, `)})
         GROUP BY c.relname

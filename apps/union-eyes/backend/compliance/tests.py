@@ -106,7 +106,7 @@ from .models import (
     UserConsents,
     WorkplaceIncidents,
 )
-from core.testing import create_valid
+from core.testing import create_valid, assert_canonical_write_refused
 
 
 # ---------------------------------------------------------------------------
@@ -1439,15 +1439,15 @@ class TestCouncilElectionsStr(TestCase):
 
 # ===== 78–88. Health & Safety models (UUID org required) =====
 class TestWorkplaceIncidentsCreate(TestCase):
+    # A health-and-safety incident is written only by a live, authorized health-and-safety actor through the
+    # application; a raw Django write is refused by the database.
     def test_create(self):
-        obj = create_valid(WorkplaceIncidents, organization_id=uuid.uuid4())
-        self.assertIsNotNone(obj.id)
+        assert_canonical_write_refused(self, "LIVE_HS_ACTOR_REQUIRED", lambda: create_valid(WorkplaceIncidents, organization_id=uuid.uuid4()))
 
 
 class TestWorkplaceIncidentsStr(TestCase):
     def test_str(self):
-        obj = create_valid(WorkplaceIncidents, organization_id=uuid.uuid4())
-        self.assertIsInstance(str(obj), str)
+        self.assertIsInstance(str(WorkplaceIncidents(organization_id=uuid.uuid4())), str)
 
 
 class TestSafetyInspectionsCreate(TestCase):

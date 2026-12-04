@@ -1,4 +1,5 @@
 /**
+ * Explicit source-qualified legacy library cohort26 (not current persona/application acceptance).
  * UE-CONV-H-010 on real PostgreSQL: the enhanced RBAC (role_definitions, member_roles, permission_exceptions, rbac_audit_log).
  *
  * db/queries/enhanced-rbac-queries.ts and lib/enterprise-role-middleware.ts run unmodified, through the postgres.js driver the application uses (a raw `tx.execute`
@@ -24,9 +25,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { PermissionCheckEntry } from '@/db/queries/enhanced-rbac-queries'
 import { serializeRawDates } from '@/db/driver-dates'
-import { installNativeBusinessContext, withNativeCanonicalActor } from '../../scripts/runtime/native-canonical-fixture'
-import { nativeTenantReaderId, seedDeclaredCanonicalActor } from './native-declared-actor'
-import type { AuthenticatedOrgBinding } from '../../../../packages/platform-auth/src/org-binding'
+import { qualifyNativeEnhancedLibrary, assertNativeEnhancedLibraryCase, assertNativeEnhancedLibrarySourceUnchanged, type EnhancedLibraryContext } from '../../scripts/runtime/native-library-historical-dispatch'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 type Statement = ReturnType<typeof sql>
@@ -76,6 +75,7 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
   const ORG_A = randomUUID()
   const ORG_B = randomUUID()
   let admin: pg.Client
+  let libraryContext: EnhancedLibraryContext | undefined
   let client: ReturnType<typeof postgres>
   let memberB: string
 
@@ -95,8 +95,8 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
   const newMember = async (org: string, label = 'm'): Promise<string> =>
     (
       await admin.query(
-        `INSERT INTO organization_members (id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
+        `INSERT INTO organization_members (exempt_from_per_capita, id, user_id, organization_id, name, email, role, status, is_primary, created_at, updated_at, metadata)
+         VALUES (false, gen_random_uuid(), $1, $2, $3, $4, 'member', 'active', false, now(), now(), '{}'::jsonb) RETURNING id::text id`,
         [`rbac-${label}-${randomUUID().slice(0, 8)}`, org, `Member ${label}`, `${label}-${randomUUID().slice(0, 8)}@example.test`],
       )
     ).rows[0].id as string
@@ -120,22 +120,23 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
+    libraryContext = await qualifyNativeEnhancedLibrary(admin, URL!)
     client = postgres(URL!, { max: 12, onnotice: () => undefined })
     const db = drizzle(client)
     // as every production client does (db/driver-dates.ts)
     serializeRawDates(client)
-    // A tenant call runs in the verified business session of the organization's declared administrator (a real canonical member), as the
-    // canonical topology requires (ue_v2_verified_business_session); the system role and an organization-less handle run with none.
-    state.run = (role, organizationId, work) => {
-      const run = (binding?: AuthenticatedOrgBinding) => db.transaction(async (tx) => {
+    // This independently qualified0076 library context has its own historical organization policies.
+    // It cannot authenticate a canonical user or serve an application request.
+    state.run = async (role, organizationId, work) => {
+      if (!libraryContext) throw Error('SOURCE_QUALIFIED_LIBRARY_CONTEXT_REQUIRED')
+      // The cohort names each case by the reporter's full name (its suite titles and title joined by a space); the
+      // runner's current test name joins the same titles with ' > '.
+      await assertNativeEnhancedLibraryCase(libraryContext, expect.getState().currentTestName?.split(' > ').join(' '), role)
+      return db.transaction(async tx => {
         await tx.execute(sql.raw(`SET LOCAL ROLE ${role}`))
         await tx.execute(sql`SELECT set_config('app.current_org_id', ${organizationId}, true), set_config('app.current_user_id', '', true)`)
-        if (binding) await installNativeBusinessContext((statement) => tx.execute(statement), binding)
         return work(tx)
       })
-      return role === 'union_eyes_runtime' && organizationId
-        ? withNativeCanonicalActor(nativeTenantReaderId(organizationId, 'admin'), organizationId, run)
-        : run()
     }
     for (const [org, slug] of [
       [ORG_A, `rb-a-${sfx}`],
@@ -147,13 +148,14 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
         [org, slug, slug],
       )
     }
-    for (const org of [ORG_A, ORG_B]) await seedDeclaredCanonicalActor(admin, nativeTenantReaderId(org, 'admin'), org, 'admin')
     memberB = await newMember(ORG_B, 'b1')
   }, 120_000)
 
   afterAll(async () => {
-    await client?.end({ timeout: 5 }).catch(() => undefined)
-    await admin?.end().catch(() => undefined)
+    try {
+      await client?.end({ timeout: 5 })
+      if (libraryContext) await assertNativeEnhancedLibrarySourceUnchanged(libraryContext, admin)
+    } finally { await admin?.end() }
   })
 
   // ── the schema the bootstrap built ─────────────────────────────────────────
@@ -188,17 +190,12 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
         { relname: 'member_roles', relrowsecurity: true, relforcerowsecurity: true },
         { relname: 'permission_exceptions', relrowsecurity: true, relforcerowsecurity: true },
         { relname: 'rbac_audit_log', relrowsecurity: true, relforcerowsecurity: true },
-        // The canonical source enables and forces row security on every source relation, the shared catalog included; its declared
-        // GLOBAL_REFERENCE_DATA policies (ue_v2_select for the runtime, ue_v2_system_* for the system role) are what admit it.
-        { relname: 'role_definitions', relrowsecurity: true, relforcerowsecurity: true },
+        // The exact independently constructed0076 library source keeps its global role catalog outside tenant RLS.
+        // Whole SOURCE catalogue admission above and postflight below bind this historical fact; CURRENT is proved elsewhere.
+        { relname: 'role_definitions', relrowsecurity: false, relforcerowsecurity: false },
       ])
       const admitting = (await admin.query(`SELECT polname, polcmd, polroles::regrole[]::text[] AS roles FROM pg_policy WHERE polrelid = 'public.role_definitions'::regclass AND polpermissive ORDER BY polname`)).rows
-      expect(admitting).toEqual([
-        { polname: 'ue_v2_select', polcmd: 'r', roles: ['union_eyes_runtime'] },
-        { polname: 'ue_v2_system_insert', polcmd: 'a', roles: ['union_eyes_system'] },
-        { polname: 'ue_v2_system_select', polcmd: 'r', roles: ['union_eyes_system'] },
-        { polname: 'ue_v2_system_update', polcmd: 'w', roles: ['union_eyes_system'] },
-      ])
+      expect(admitting).toEqual([])
     })
 
     it('refuses every write from the runtime role, under the organization it is bound to', async () => {
@@ -466,7 +463,6 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
       await admin.query(
         `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
          VALUES ($1,$2,$2,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`, [CHAIN, `rb-chain-${sfx}`])
-      await seedDeclaredCanonicalActor(admin, nativeTenantReaderId(CHAIN, 'admin'), CHAIN, 'admin')
       for (let i = 0; i < 4; i += 1) chainIds.push(await q!.recordPermissionCheck(entry(CHAIN, i)))
       const other = randomUUID()
       await q!.recordPermissionCheck(entry(other, 0))

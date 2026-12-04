@@ -431,6 +431,104 @@
         "status": "UNQUALIFIED",
         "introducedBy": "fix/ue-step1-integration-20261118",
         "note": "Forward-only database defaults for the Django BaseModel id/created_at/updated_at fields of the four case-scope relations (gen_random_uuid(), CURRENT_TIMESTAMP), exactly as the canonical V2 source plan installs them. Future inserts only; no row is changed."
+      },
+      {
+        "tag": "0063_inbound_integration_rls_closure",
+        "sha256": "a40156fcfe6de8411ada4f07aa28da947eb8d66c14a90f4d5bd328fd643cdf09",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-durable-inbound-execution",
+        "note": "Row security for the durable inbound integration relations (platform 0090): FORCE RLS + the direct-org tenant policy on all five, same helper as 0059/0060. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
+      },
+      {
+        "tag": "0064_ingestion_provenance_rls_closure",
+        "sha256": "a0ecbc5718777ddddcab4446283fe718362e0ca6a38e4c6c7ef3d142be85d4e1",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-migration-provenance",
+        "note": "Row security for the ingestion provenance relations (platform 0091): FORCE RLS + the direct-org tenant policy on all four. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
+      },
+      {
+        "tag": "0065_inbound_signed_delivery_rls_closure",
+        "sha256": "747240d52e045a296f1ba2799cc5c3471f50a3c8bfd390b404c77bf004806c98",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-inbound-signed-delivery",
+        "note": "Row security for the signed-delivery relations (platform 0092): FORCE RLS + the direct-org tenant policy (runtime) and the system full-access policy on all four. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
+      },
+      {
+        "tag": "0066_governance_instrument_versions_rls_closure",
+        "sha256": "e800c1d5ae75da2510d6ddc34d4f5d5140bbcf51d6cc01bbb5d5127a7e44b4eb",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-instrument-versions",
+        "note": "Forward RLS for ue_governance_instrument_versions (platform 0093) via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
+      },
+      {
+        "tag": "0067_procedural_rules_rls_closure",
+        "sha256": "6dbd1b5fb56cba73ae63898d9d597009573b0e06ecaa308cdac7370a6a96c2be",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-procedural-rules-engine",
+        "note": "Forward RLS for the seven procedural rule tables of platform 0090 via ue_create_direct_org_rls_policy (ENABLE + FORCE RLS, runtime org-isolation policies, system policy). Fail-closed prerequisite checks. No DML grants."
+      },
+      {
+        "tag": "0068_representation_workflows_rls_closure",
+        "sha256": "ce3790caabfe452518374ecbb0528ddf62641e21e77e578eadc98d0f4a92079b",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-representation-workflows",
+        "note": "Forward RLS for the two representation workflow tables of platform 0091 via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
+      },
+      {
+        "tag": "0070_grievance_handoff_packets_rls_closure",
+        "sha256": "14e81a90a1829e541513b92572ebeaf5f0c8bce32e0fad0ae573b374b205951e",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-handoff-packets",
+        "note": "Forward RLS for grievance_handoff_packets (platform 0097) via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
+      },
+      {
+        "tag": "0071_import_person_identity_rls_closure",
+        "sha256": "73a5c1ae1a16c17474c69885628bea20df5e7e348276769b01086f8ea6aa3ae6",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-import-dryrun-identity",
+        "note": "Row security for the import person identity relations (platform 0098): FORCE RLS + the direct-org tenant policy on all three. Fails closed when a relation is absent, its organization_id is not uuid NOT NULL, or a runtime role owns it."
+      },
+      {
+        "tag": "0072_governance_trusteeships_rls_closure",
+        "sha256": "43fead2f0de27e3e2e634434e5177a0b0fb5b5d4cf3e20cd43aa2b1b64cee1ac",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-trusteeship",
+        "note": "Forward RLS for ue_governance_trusteeships (platform 0099) via ue_create_direct_org_rls_policy. Fail-closed prerequisite checks. No DML grants."
+      },
+      {
+        "tag": "0073_support_access_grants_rls_closure",
+        "sha256": "c858858deca9a122d9dfeefa67b37ef8224ce68b0f87109ee9888da36b77abad",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-operational-assurance",
+        "note": "Row security for ue_support_access_grants (platform 0100): FORCE RLS + the direct-org tenant policy, same helper as 0059."
+      },
+      {
+        "tag": "0076_integration_provenance_rls_forward_closure",
+        "sha256": "1a0423fb1867210abfe7547e07e9d3ef34982660e72e93c20b3d26e644d3e409",
+        "status": "UNQUALIFIED",
+        "introducedBy": "codex/ue-migration-convergence",
+        "note": "Forward repair: invoke the existing direct-organization RLS helper separately for nine integration and historical-import relations; immutable original migrations retained; no DML grants; rollback refuses isolation downgrade."
+      },
+      {
+        "tag": "0077_member_history_integrity_rls_closure",
+        "sha256": "1d2ce53c1eba768df0492b0fa0296fbaf24fc79885535abebe40c5b25807c0cd",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Preserve existing FORCE tenant RLS and separate owner; revoke destructive history grants, no per-member database privacy claim."
+      },
+      {
+        "tag": "0078_case_procedure_sources_rls_closure",
+        "sha256": "f112398e30cdf33b10d332e5dff0a49a5b07b1cc389112bf54f515605b58c64e",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Verify existing FORCE RLS and separate ownership for typed case, deadline and convergence sources; no policy widening."
+      },
+      {
+        "tag": "0079_member_lifecycle_rls_closure",
+        "sha256": "dcc6c884b8d278b9c974800bcc1334fe1e970b88b54385e5dfef8f8748490e41",
+        "status": "UNQUALIFIED",
+        "introducedBy": "codex/ue-case-procedure-sources",
+        "note": "Exact own/admin/import and source/destination actor purposes for three append-only member evidence stores; FORCE RLS, runtime SELECT/INSERT only, no SYSTEM grant; environment qualification pending."
       }
     ],
     "platform": [
@@ -951,6 +1049,125 @@
         "status": "UNQUALIFIED",
         "introducedBy": "a6ed0264eb6a9be1c0c791a4574e3d7c6a264fff",
         "note": "Inventory reconciliation only: existing founder-authored November 9 baseline ancestor source was present on main but absent from the additions registry. Its exact SQL bytes remain unchanged. Registration confers no runtime proof, no positive financial capability or release acceptance; the current base-release finance containment remains in force."
+      },
+      {
+        "tag": "0089_member_external_identity",
+        "sha256": "531e32bc553ed27e12d0858fb073d9c0eadd427d886267bf49c799e11379a457",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-member-import-identity",
+        "note": "Adds nullable external_member_source and external_member_id to organization_members, a whole-key CHECK and a partial unique index per (organization, source, external id) that is also the concurrency guard for imports. Invents no value for existing rows. Rollback refuses while a membership holds an external identity. Registration confers no runtime proof."
+      },
+      {
+        "tag": "0090_inbound_integration_execution",
+        "sha256": "cde13b77efc3324dfd8201c67ace34184dd5a7dc56d341f5a97c972c9fbad89d",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-durable-inbound-execution",
+        "note": "INT-01..16: durable inbound integration storage. ue_integration_sources (terminal revocation), ue_integration_mapping_versions (immutable, numbered), ue_integration_inbound_receipts (unique (organization, source, idempotency key) claim with fencing token and lease; terminal receipts immutable; a claim on a revoked source refused by trigger), ue_integration_identity_links (never retargeted or deleted, only marked stale) and ue_integration_outbox (published once). Composite (organization_id, source_id) keys bind every row to its organization's source. RLS is scoped (cache) 0063."
+      },
+      {
+        "tag": "0091_ingestion_provenance_and_manifests",
+        "sha256": "b907c1cc703893c4aa35d1356f217fe135493bec335dbce4ae8cadfef6154a8c",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-migration-provenance",
+        "note": "MIG-02/03/05/07/09/11: immutable tenant-bound expected source manifests; one sealed manifest per import batch, chained to its predecessor (one root and one successor per batch); append-only per-record provenance with raw source values, mapped values, the exact record fingerprint and the import observation time; imported document evidence (declared digest, verification state, scan state) verified once. RLS is scoped (cache) 0064."
+      },
+      {
+        "tag": "0092_inbound_signed_delivery",
+        "sha256": "2873f18a9a93f2bd1d0a9c846d87e5a81c99d153d27203b97b5ec5007bf2d4cd",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-inbound-signed-delivery",
+        "note": "INT-04/10/12 and signed machine delivery: source signing credentials (key id + env:// managed secret reference, never the secret; terminal revocation), mapping adoptions (only an adopted version runs), the verified-delivery inbox (written by the signed route as the system principal only after every check; executed by an authorized operator) and quarantine resolutions (one audited decision per quarantined receipt). Guard triggers keep decisions immutable. RLS is scoped (cache) 0065."
+      },
+      {
+        "tag": "0093_governance_instrument_versions",
+        "sha256": "9e8b01f8038368664d8b0c510d9e4eb1366a1a5893e15582611c9291f7a60f02",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-instrument-versions",
+        "note": "Append-only versions of an organization's representation protocol, policies and authorized interpretations (lane D, GOV-03/GOV-17): next-version and unapproved on insert, approve-once by someone other than the author, no approval of a version older than an approved one, no delete (triggers). No DML grants. RLS is scoped (cache) 0066."
+      },
+      {
+        "tag": "0094_procedural_rules",
+        "sha256": "42d6117ab33f06664610d4c1201fadd83e0928faf93eb6d2392516e2922be495",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-procedural-rules-engine",
+        "note": "Versioned procedural intelligence (lane C, P1): seven new tenant tables for rule sources, versioned rule sets, versioned holiday calendars, append-only lifecycle events, grievance procedure bindings, grievance procedural facts and reviewable procedural exceptions, with lifecycle/append-only/void-only/same-organization triggers. No DML grants. RLS is scoped (cache) 0063. Registration confers no runtime proof."
+      },
+      {
+        "tag": "0095_representation_workflows",
+        "sha256": "40ae6b8d382098aaeafe7cc14e50398670b1eb01a9961f5312476391dfc68446",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-representation-workflows",
+        "note": "Representation workflows (lane C, P5): grievance_group_participants (per-member consent and employer portion, withdraw-once) and grievance_representation_records (append-only employer-initiated and policy filings, approvals, final-level handoff and receipt, abandonment and beyond-control findings), with same-organization triggers. No record changes a grievance. No DML grants. RLS is scoped (cache) 0064."
+      },
+      {
+        "tag": "0097_grievance_handoff_packets",
+        "sha256": "bccd668a5920eed621672a4b21152388fe9f27e5792044a1179f234601637b61",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-handoff-packets",
+        "note": "Final-level handoff packets (lane C, REP-16/REP-17): append-only grievance_handoff_packets holding the manifest (section and packet SHA-256 digests, withheld documents by id/class/reason only) and the content assembled for a named recipient, with same-organization and same-grievance handoff triggers and recipient-is-not-assembler CHECK. No DML grants. RLS is scoped (cache) 0070. Number pre-assigned by the lead (batch 2)."
+      },
+      {
+        "tag": "0098_import_person_identity",
+        "sha256": "0459f4f7aa688d2fd8abfb8ade4424c13d973c972c33ce739e028e0583f5ea91",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-import-dryrun-identity",
+        "note": "MIG-06: an administrator-declared person crosswalk (source person id -> directory user; more than one declaration makes the id ambiguous), append-only per-case person resolutions, and append-only quarantined records (reason only) for people that do not resolve to exactly one active member. Immutable via the 0091 guard. RLS is scoped (cache) 0071."
+      },
+      {
+        "tag": "0099_governance_trusteeships",
+        "sha256": "f7eff935e7f291a245e9ce6fd7b3f941fd2e6f83cc251502cb20512af55421a9",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-governance-trusteeship",
+        "note": "Trusteeships (lane D, GOV-16/GOV-20/PSAC-05): temporary authority over an organization with an effective period and the officer mandates it suspends; activation and ending are kernel-approved, and ending must restore or revoke every suspended mandate explicitly (state CHECK). One live trusteeship per organization; transition-only updates; no delete. No DML grants. RLS is scoped (cache) 0072."
+      },
+      {
+        "tag": "0100_support_access_grants",
+        "sha256": "9b056bb5f959830e405ec14fd38fa5f66449572b1946b7ee2462003f17290e7b",
+        "status": "UNQUALIFIED",
+        "introducedBy": "feat/ue-operational-assurance",
+        "note": "OPS-02: new table ue_support_access_grants (support/break-glass access: an organization administrator requests read access for a named platform staff grantee, a second administrator decides, the grant ends at a database-clock expiry or on revocation; never deleted). RLS scoped 0073."
+      },
+      {
+        "tag": "0103_member_history_integrity",
+        "sha256": "04dfaa96b3b870a979e4a886465ee6d36313ff80e28c8da4b7bfce05345bfec2",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Append-only canonical member observations and corrections preserve unresolved legacy identity; environment qualification pending."
+      },
+      {
+        "tag": "0104_case_procedure_sources",
+        "sha256": "0c062fdce555e45c612660ad4e643e5efcfdedac89426d3aa4c767fff862c0d2",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Primary and formal existing case stores, deadline convergence and bounded reminder delivery; environment qualification pending."
+      },
+      {
+        "tag": "0105_member_submission_retention",
+        "sha256": "7a718742ca632a7f5bd5890f4107fa9e59d0dfa763c7f3aad76967073e1a89ce",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Preserve admitted member originals and restore complete intake/transcript source invariants; environment qualification pending."
+      },
+      {
+        "tag": "0106_retained_evidence_guard_convergence",
+        "sha256": "c916aa88e854610dc6704b6b1f70b0d5b5952517b9d33d52720e4e675ef40afb",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Preserving exact retained evidence guard convergence for anchored databases; environment qualification pending."
+      },
+      {
+        "tag": "0107_base_integrity_source_convergence",
+        "sha256": "fe05a077776da4641ddc88328ae61e12a6c818b17f7cf7aae1ced021abf33c35",
+        "status": "UNQUALIFIED",
+        "introducedBy": "fix/ue-enterprise-convergence",
+        "note": "Preserve provider event ownership/identity and tenant employer parent integrity; environment qualification pending."
+      },
+      {
+        "tag": "0108_member_lifecycle_facts",
+        "sha256": "ff8bb0a78cedd9f5937d8a7cecaec80316494dc76df16a2015cb39104bf4022f",
+        "status": "UNQUALIFIED",
+        "introducedBy": "codex/ue-case-procedure-sources",
+        "note": "Documentary membership facets, two-sided transfers and identity reviews; environment qualification pending."
       }
     ]
   }

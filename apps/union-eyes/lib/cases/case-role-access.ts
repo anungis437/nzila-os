@@ -1,4 +1,5 @@
 import { UserRole } from '../auth/roles'
+import { capacitiesForRole } from '../authority/capacity'
 
 /** Eligibility for the staff case surface; every record/action still requires
  * live case authority. Seniority and platform titles confer no case access. */
@@ -15,4 +16,11 @@ export const CASE_HANDLER_ROLES: readonly UserRole[] = [
 
 export function isCaseHandlerRole(role: string): boolean {
   return (CASE_HANDLER_ROLES as readonly string[]).includes(role)
+}
+
+/** Page eligibility only. The API still decides every case read and action
+ * against current membership, case relationships and content classification. */
+export function caseSurfaceForRoles(roles: readonly string[]): 'staff' | 'member' | null {
+  if (roles.some(isCaseHandlerRole)) return 'staff'
+  return roles.some(role => capacitiesForRole(role).includes('member')) ? 'member' : null
 }

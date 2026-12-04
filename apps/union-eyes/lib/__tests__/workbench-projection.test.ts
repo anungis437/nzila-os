@@ -23,3 +23,10 @@ describe('workbench projection uses explicit kernel decisions', () => {
     expect(workbenchCapabilities([{ canAssign: true }, { canAssign: false }]).canAssign).toBe(true);
   });
 });
+
+it('never leaks a formal continuation through triage and disables primary mutation after referral',()=>{
+  const referred={...row,resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-1',formalGrievanceStatus:'filed',formalResolvedAt:null,canTransition:true,canClose:true}
+  expect(projectWorkbenchRow(referred,'case',true)).toMatchObject({canAssign:false,canTransition:false,canClose:false,formalGrievanceId:'formal-1'})
+  const triage=projectWorkbenchRow(referred,'triage',true)
+  for(const key of ['resolutionOutcome','formalGrievanceId','formalGrievanceStatus','formalResolvedAt'])expect(triage).not.toHaveProperty(key)
+})

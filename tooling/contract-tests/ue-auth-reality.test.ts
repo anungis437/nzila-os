@@ -40,7 +40,19 @@ const SEARCH_PATTERNS = [
 
 // These files exercise the union's Clerk occupation, not the removed identity
 // provider. Keep provider-specific checks active even in these domain files.
+const ADDITIONAL_UNION_ROLE_FILES = [
+  'apps/union-eyes/app/[locale]/dashboard/claims/case-pages.test.tsx',
+  'apps/union-eyes/lib/authority/__tests__/clerk-capacity.test.ts',
+  'apps/union-eyes/lib/authority/capacity.ts',
+  'apps/union-eyes/lib/cases/case-permissions.ts',
+  'apps/union-eyes/lib/cases/case-role-access.test.ts',
+  'apps/union-eyes/lib/membership/lifecycle/import-authority.ts',
+  'apps/union-eyes/lib/operations/catalog-v2-decisions.json',
+  'apps/union-eyes/tests/fixtures/base-release-personas.test.ts',
+  'apps/union-eyes/tests/fixtures/test-users.ts',
+] as const
 const UNION_ROLE_FILES = new Set([
+  ...ADDITIONAL_UNION_ROLE_FILES,
   'apps/union-eyes/app/api/__tests__/correspondence-cancel.route.test.ts',
   'apps/union-eyes/app/api/__tests__/correspondence-clerk-auth.route.test.ts',
   'apps/union-eyes/app/api/__tests__/correspondence-id.route.test.ts',
@@ -225,6 +237,25 @@ describe('UE_AUTH_REALITY_001 — Clerk stale reference regression guard', () =>
     '// Clerk authentication provider handles sign in',
   ])('still rejects provider use in a union-role file: %s', (text) => {
     expect(scanContent('apps/union-eyes/lib/api/with-api.ts', text)).toHaveLength(1)
+  })
+
+  it.each(ADDITIONAL_UNION_ROLE_FILES)('classifies the actual union-role references in %s while retaining provider checks', (rel) => {
+    const actual = readFileContent(join(ROOT, rel))
+    expect(actual).toMatch(/\b(?:Clerk|clerk|CLERK)\b/)
+    expect(isAllowed(rel)).toBe(false)
+    expect(scanContent(rel, actual)).toEqual([])
+    for (const provider of [
+      "import { auth } from '@clerk/nextjs'",
+      "import { createClerkClient } from '@clerk/backend'",
+      'const secret = process.env.CLERK_SECRET_KEY',
+      'const key = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY',
+      'const webhook = process.env.CLERK_WEBHOOK_SECRET',
+      'export default clerkMiddleware()',
+      'const client = clerkClient()',
+      'return <ClerkProvider>{children}</ClerkProvider>',
+      'ClerkExpressRequireAuth()',
+      '// Clerk authentication provider handles sign in',
+    ]) expect(scanContent(rel, `${actual}\n${provider}`)).toHaveLength(1)
   })
 
   it('finds no Clerk references in active UE runtime files', () => {

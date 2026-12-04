@@ -1,3 +1,4 @@
+import { registeredSecurityCompanions } from '../auth/security-companions'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
@@ -108,12 +109,14 @@ describe('absent current shared identity uses the canonical source producer', ()
   let producer: Awaited<ReturnType<typeof buildCurrentPlatformIdentitySource>>
   beforeAll(async () => { producer = await buildCurrentPlatformIdentitySource() })
   const existing = () => [{ schema: 'user_management', table: 'users', relkind: 'r', owner: 'original_operator' }]
-  const fixture = () => ({
-    contractVersion: '2.0', lineage: 'PROSPECTIVE_UE_BOOTSTRAP_V2', scope: 'UE_OPERATIONAL',
-    statements: structuredClone(producer.statements),
-    tables: [structuredClone(producer.table), { name: 'user_management.users' }],
-    securityBlockers: [], sourceCommitments: { [producer.source]: producer.sourceDigest },
-  }) as V2Plan
+  const fixture = (): V2Plan => {
+    const current = JSON.parse(readFileSync(new URL('../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json', import.meta.url), 'utf8')) as V2Plan
+    const users = current.tables.find(table => table.name === 'user_management.users')
+    if (!users) throw new Error('Canonical source users table is required')
+    return {...current, statements: structuredClone(producer.statements),
+      tables: [structuredClone(producer.table), structuredClone(users)],
+      securityBlockers: [], sourceCommitments: {[producer.source]: producer.sourceDigest}}
+  }
 
   it('preserves the existing canonical IDs, declaration metadata and exact DDL bytes', () => {
     const current = JSON.parse(readFileSync(new URL('../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json', import.meta.url), 'utf8')) as V2Plan
@@ -670,22 +673,47 @@ describe('all current-source RLS metadata converges without replaying legacy res
 describe('UE case-reader public namespace is an explicit bounded source dependency', () => {
   it('every actual common-reader companion emits only its declared namespace USAGE without grant options', async () => {
     const plan = JSON.parse(readFileSync(new URL('../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json', import.meta.url), 'utf8')) as V2Plan
-    const programs = currentSecurityPrograms(plan, { postgresMajor: 15 }).companions.slice(1)
-    expect(programs).toHaveLength(4)
+    const companions = registeredSecurityCompanions(plan.tables)
+    const programs = currentSecurityPrograms(plan, { postgresMajor: 16 }).companions
+    expect(programs).toEqual(companions.map(companion => companion.compile()))
     const expected = await parseSql(compileCaseAuthorityReaderSchemaSql())
     if (!expected.ok) throw new Error(expected.message)
-    for (const program of programs) {
+    const commonReaders: string[] = []
+    for (const [index, program] of programs.entries()) {
       const parsed = await parseSql(program)
       if (!parsed.ok) throw new Error(parsed.message)
-      expect(parsed.texts.filter(sql => sql === expected.texts[0])).toHaveLength(1)
-      const usage = parsed.statements.filter(node => node.GrantStmt?.objtype === 'OBJECT_SCHEMA'
+      const namespace = parsed.statements.filter(node => node.GrantStmt?.objtype === 'OBJECT_SCHEMA'
         && node.GrantStmt.objects?.some((item: Record<string, { sval?: string }>) => item.String?.sval === 'public')
-        && node.GrantStmt.privileges?.some((item: Record<string, { priv_name?: string }>) => item.AccessPriv?.priv_name === 'usage'))
+        && node.GrantStmt.grantees?.some((item: Record<string, { rolename?: string }>) => item.RoleSpec.rolename === CASE_AUTHORITY_READER_ROLE))
+      const finalPrivileges = new Set<string>()
+      for (const node of namespace) {
+        const statement = node.GrantStmt
+        expect(statement.grant_option).not.toBe(true)
+        expect(statement.grantees.map((item: Record<string, { rolename?: string }>) => item.RoleSpec.rolename)).toEqual([CASE_AUTHORITY_READER_ROLE])
+        const privileges = statement.privileges?.map((item: Record<string, { priv_name?: string }>) => item.AccessPriv.priv_name) ?? []
+        if (!privileges.length) {
+          expect(statement.is_grant).toBe(false)
+          finalPrivileges.clear()
+        }
+        for (const privilege of privileges) {
+          if (typeof privilege !== 'string') throw new Error('Exact source namespace privilege required')
+          expect(['usage','create']).toContain(privilege)
+          if (statement.is_grant) finalPrivileges.add(privilege)
+          else finalPrivileges.delete(privilege)
+        }
+      }
+      // Compilers temporarily create their fixed functions as the bounded owner;
+      // every such CREATE grant must be revoked by the same complete programme.
+      expect(finalPrivileges.has('create'),companions[index].id).toBe(false)
+      const usage = namespace.filter(node => node.GrantStmt.is_grant &&
+        node.GrantStmt.privileges?.some((item: Record<string, { priv_name?: string }>) => item.AccessPriv.priv_name === 'usage'))
+      if (!usage.length) continue
+      commonReaders.push(companions[index].id)
+      expect(parsed.texts.filter(sql => sql === expected.texts[0])).toHaveLength(1)
       expect(usage).toHaveLength(1)
-      expect(usage[0].GrantStmt.grantees.map((item: Record<string, { rolename?: string }>) => item.RoleSpec.rolename)).toEqual([CASE_AUTHORITY_READER_ROLE])
-      expect(usage[0].GrantStmt.grant_option).not.toBe(true)
-      expect(usage[0].GrantStmt.privileges.map((item: Record<string, { priv_name?: string }>) => item.AccessPriv.priv_name)).toEqual(['usage'])
+      expect([...finalPrivileges]).toEqual(['usage'])
     }
+    expect(commonReaders.sort()).toEqual(['canonical-audit-hash-head', 'case-assignee', 'case-domain', 'conversation-assignee', 'formal-person-identity', 'packet-receipt', 'queued-case-mail', 'survey-anonymity'])
   })
 
   it.each([

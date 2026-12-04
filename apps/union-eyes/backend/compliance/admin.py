@@ -556,6 +556,22 @@ class WorkplaceIncidentsAdmin(admin.ModelAdmin):
     list_display = ['id']
     search_fields = ['incident_number']
     ordering = ['-created_at']
+    fields = ['id', 'organization_id', 'incident_number', 'created_at', 'updated_at']
+    readonly_fields = fields
+    actions = ()
+
+    def get_queryset(self, request):
+        from .incident_boundary import scoped_incidents
+        return scoped_incidents(request, super().get_queryset(request))
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(SafetyInspections)

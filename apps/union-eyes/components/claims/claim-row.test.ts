@@ -27,6 +27,7 @@ describe('readClaimRow', () => {
       claimType: 'grievance_pay',
       status: 'under_review',
       priority: 'critical',
+      resolutionOutcome: null, formalGrievanceId: null, formalGrievanceStatus: null, formalResolvedAt: null,
       incidentDate: new Date('2026-01-02T14:00:00.000Z'),
       createdAt: new Date('2026-01-03T15:00:00.000Z'),
       assigned: true,
@@ -65,3 +66,10 @@ describe('readClaimRow', () => {
     expect(() => readClaimRow('not a row')).toThrow(/case is not a record/);
   });
 });
+
+it('carries verified continuation fields while suppressing all of them for triage', () => {
+  const data={...full,status:'resolved',resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-1',formalGrievanceStatus:'filed',formalResolvedAt:null}
+  expect(readClaimRow(data)).toMatchObject({resolutionOutcome:'escalated_to_grievance',formalGrievanceId:'formal-1',formalGrievanceStatus:'filed'})
+  expect(readClaimRow({...data,triageOnly:true})).toMatchObject({resolutionOutcome:null,formalGrievanceId:null,formalGrievanceStatus:null,formalResolvedAt:null})
+  expect(readClaimRow({...data,resolutionOutcome:null})).toMatchObject({formalGrievanceId:null})
+})

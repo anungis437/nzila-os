@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { AUTH_MANDATORY_AUDIT_SERVICES, BALLOT_SECRECY_EXEMPT_ROUTES, COMPUTE_ONLY_ROUTES, READ_ONLY_POST_ROUTES, UNATTRIBUTABLE_WRITE_ROUTES, KERNEL_AUDITED_CALLS, auditGap, kernelPending, scanRoutes, summarize } from '../../scripts/lib/route-coverage-scan'
+import { AUTH_MANDATORY_AUDIT_SERVICES, BALLOT_SECRECY_EXEMPT_ROUTES, COMPUTE_ONLY_ROUTES, READ_ONLY_POST_ROUTES, UNATTRIBUTABLE_WRITE_ROUTES, KERNEL_AUDITED_CALLS, KERNEL_GOVERNANCE_AUDITED_CALLS, KERNEL_AUDITED_WRITERS, delegatedRouteBoundaries, auditGap, kernelPending, scanRoutes, summarize } from '../../scripts/lib/route-coverage-scan'
 
 /**
  * Route-coverage manifest and ratchets (UE-CONV-K-008). Every app/api route is recorded with how it authenticates,
@@ -13,6 +14,22 @@ const REGISTER = join(ROOT, '..', '..', 'docs', 'union-eyes', 'convergence', 're
 const manifest = JSON.parse(readFileSync(join(REGISTER, 'ue-route-coverage-manifest.json'), 'utf8')) as { routes: ReturnType<typeof scanRoutes>; summary: ReturnType<typeof summarize> }
 const baselines = JSON.parse(readFileSync(join(REGISTER, 'ue-route-coverage-baselines.json'), 'utf8')) as { auditGap: string[]; kernelPending: string[] }
 const fresh = scanRoutes(ROOT)
+
+/** Exact declaration bodies prevent a later unrelated function from satisfying a boundary proof. */
+const sourceOf = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+function functionBody(source: string, name: string) {
+  const file = ts.createSourceFile('boundary.ts', source, ts.ScriptTarget.Latest, true)
+  const declaration = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name)
+  expect(declaration, name).toBeDefined()
+  return declaration!.getText(file).replace(/\s+/g, ' ')
+}
+function procedureParentProof() {
+  const parent = functionBody(sourceOf('lib/procedural-rules/case-source.ts'), 'requireProcedureCaseIn')
+  expect(parent.match(/action: 'case:read'/g)).toHaveLength(2)
+  expect(parent).toContain("loadProcedureParentIn(tx, actor.organizationId, id, caseKindOf(actor), action === 'case:transition')")
+  expect(parent).toContain('decideCase(tx, { ...actor, caseId: id, action })')
+  expect(parent).toContain("throw ApiError.forbidden('This action is not permitted for this case.')")
+}
 
 /** Mutating routes that are deliberately reachable without a session. Each is bounded by something other than identity. */
 const PUBLIC_BY_DESIGN: Record<string, string> = {
@@ -134,8 +151,111 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
   it('treats a route as kernel-decided only when it imports the kernel or the kernel-backed case access service', () => {
     for (const e of fresh.filter((r) => r.kernel && r.guard !== 'DELEGATED')) {
       const source = readFileSync(join(ROOT, 'app', 'api', e.route), 'utf8')
-      expect(source).toMatch(/lib\/authority|case-access-service|download-issuance|ocr-authority|intake-lifecycle|route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(|(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(/)
+      if (delegatedRouteBoundaries(source).some(boundary => boundary.kernel)) continue
+      expect(source).toMatch(/lib\/authority|case-access-service|download-issuance|ocr-authority|intake-lifecycle|route-adapter|findReadableCase\(|requireCaseFilingCapacity\(|hasCaseFilingCapacity\(|requireKernelCaseAction\(|(?:listCaseDeadlines|createCaseDeadline|changeCaseDeadline)\(|(?:readGrievanceProcedure|recordProcedureBinding|recordProceduralFact|voidProceduralFact|computeGrievanceDeadline|resolveProceduralException|readGroupParticipants|addGroupParticipant|withdrawGroupParticipant|recordRepresentation|readRepresentationRecords|assembleHandoffPacket|listHandoffPackets)\(/)
     }
+  })
+
+  it('recognizes procedural entry points through the typed physical parent and current kernel action', () => {
+    const service = sourceOf('lib/procedural-rules/grievance-procedure.ts')
+    procedureParentProof()
+    expect(functionBody(service, 'requireGrievance')).toContain('await requireProcedureCaseIn(tx, actor, grievanceId, action)')
+    expect(functionBody(service, 'readGrievanceProcedure')).toContain("await requireProcedureCaseIn(tx, actor, grievanceId, 'case:read_internal')")
+    for (const name of ['recordProcedureBinding', 'recordProceduralFact', 'voidProceduralFact', 'computeGrievanceDeadline', 'resolveProceduralException']) {
+      const entry = functionBody(service, name)
+      const body = name === 'recordProceduralFact' ? entry + functionBody(service, 'recordProceduralFactIn') : entry
+      expect(body, name).toContain("await requireGrievance(tx, actor, grievanceId, 'case:transition')")
+      expect(entry, name).toContain('withRLSContext({ organizationId: actor.organizationId }')
+    }
+    for (const name of ['recordProcedureBindingIn', 'recordProceduralFactIn', 'voidProceduralFact', 'computeGrievanceDeadlineIn', 'resolveProceduralException'])
+      expect(functionBody(service, name), name).toContain('persistAtomicAudit(tx,')
+  })
+
+  it('recognizes representation entry points through the same typed formal parent and kernel action', () => {
+    const service = sourceOf('lib/representation-workflows/service.ts')
+    procedureParentProof()
+    expect(functionBody(service, 'requireGrievance')).toContain("await requireProcedureCaseIn(tx, { ...actor, caseKind: 'grievance' }, grievanceId, action)")
+    for (const [name, action] of [['readGroupParticipants', 'case:read_internal'], ['addGroupParticipant', 'case:transition'], ['withdrawGroupParticipant', 'case:transition'], ['recordRepresentation', 'case:transition'], ['readRepresentationRecords', 'case:read_internal']]) {
+      const body = functionBody(service, name)
+      expect(body, name).toContain(`await requireGrievance(tx, actor, grievanceId, '${action}')`)
+      expect(body, name).toContain('withRLSContext({ organizationId: actor.organizationId }')
+      if (action === 'case:transition') expect(body, name).toContain('await persistAtomicAudit(tx,')
+    }
+  })
+
+  it('recognizes packet assembly through the actual assembler and the bounded pure-kernel recipient purpose', () => {
+    const service = sourceOf('lib/representation-workflows/handoff-packet.ts')
+    expect(functionBody(service, 'assembleHandoffPacket')).toContain('await buildHandoffPacketIn(tx, actor, grievanceId, input)')
+    const build = functionBody(service, 'buildHandoffPacketIn')
+    expect(build).toContain('await authorizePacketRecipientIn(tx, actor, grievanceId, input.recipientUserId)')
+    expect(build).toContain('await persistAtomicAudit(')
+    const recipient = functionBody(sourceOf('lib/representation-workflows/packet-recipient.ts'), 'authorizePacketRecipientIn')
+    expect(recipient).toContain('(await sessionActor(exec)) !== actor.userId')
+    expect(recipient).toContain("decideCase(tx, { ...actor, caseId, action: 'case:export_sealed_evidence' })")
+    expect(recipient).toContain('principalUserId: recipientUserId')
+    expect(recipient).toContain("if (!may('case:read'))")
+    expect(recipient).toContain('decide({ ...request, action }, currentFacts, loaded?.resource, new Date())')
+    expect(recipient).toContain('await lockAuthorityReadSet(exec,')
+  })
+
+  it('recognizes institution-exit only through its authenticated tenant transaction and mandatory audit', () => {
+    const http = sourceOf('lib/institution-exit/http.ts')
+    expect(functionBody(http, 'institutionExitRoute')).toContain('withApi({ auth: { required: true }, bodyLimitBytes: 16384 }')
+    const handler = functionBody(http, 'institutionExitHandler')
+    expect(handler).toContain('if (!ctx.userId || !ctx.organizationId) throw ApiError.unauthorized()')
+    expect(handler).toContain('withRLSContext( { organizationId: actor.organizationId, userId: actor.userId }')
+    const service = sourceOf('lib/institution-exit/service.ts')
+    expect(functionBody(service, 'audit')).toContain('await persistAtomicAudit(tx,')
+    for (const row of fresh.filter(row => row.route.startsWith('institution-exit/'))) {
+      expect(row).toMatchObject({ guard: 'WITH_API', data: 'TENANT_TX' })
+      if (row.mutating) expect(row.audit).toBe('ATOMIC_SERVICE')
+    }
+  })
+
+  it('recognizes formal document acceptance only through its typed case write authority and same-transaction audit', () => {
+    const service = functionBody(sourceOf('lib/documents/formal-case-document.ts'), 'acceptFormalCaseDocumentIntake')
+    expect(service).toContain("requireDocumentCaseWriteIn(tx, actor, { kind: 'grievance', id: grievanceId })")
+    expect(service).toContain('withRLSContext({ organizationId: actor.organizationId }')
+    expect(service).toContain('await persistAtomicAudit(tx,')
+    const gate = functionBody(sourceOf('lib/documents/case-document-write.ts'), 'requireDocumentCaseWriteIn')
+    expect(gate).toContain("action: 'case:read'")
+    expect(gate).toContain("operation === 'upload' ? 'case:upload_evidence' : 'case:modify_document'")
+    expect(gate).toContain('loadProcedureParentIn(tx, actor.organizationId, target.id, target.kind, true)')
+    expect(fresh.find(row => row.route === 'grievances/[id]/documents/route.ts')).toMatchObject({ kernel: true, data: 'TENANT_TX', audit: 'ATOMIC_SERVICE' })
+  })
+
+  it('recognizes external-recipient intents through actual-session sealed-export authority and same-transaction audit', () => {
+    const source = sourceOf('lib/representation-workflows/external-recipient-link-service.ts')
+    expect(source).toContain('withRLSContext({organizationId:actor.organizationId},tx=>recordExternalRecipientLinkIn(tx,actor,caseId,input))')
+    expect(functionBody(source, 'actorIn')).toContain('await bindSessionActor(exec,actor.userId)')
+    const record = functionBody(source, 'recordExternalRecipientLinkIn')
+    expect(record).toContain('public.ue_external_recipient_link_v1(')
+    expect(record).toContain('await auditExternalRecipientCodeIn(tx,actor,result.receiptId,result.source)')
+    expect(functionBody(sourceOf('lib/representation-workflows/external-recipient-service.ts'), 'auditExternalRecipientCodeIn')).toContain('await persistAtomicAudit(tx,')
+    expect(sourceOf('db/auth/external-recipient-source.ts')).toContain('public.ue_external_packet_actual_export_v1(org,case_id) IS NOT TRUE')
+    expect(sourceOf('db/auth/external-recipient-actor.ts')).toContain("requested_action CONSTANT text:='case:export_sealed_evidence'")
+    expect(sourceOf('db/auth/external-recipient-actor.ts')).toContain('EXTERNAL_RECIPIENT_ACTUAL_EXPORT_BODY=CASE_DOMAIN_AUTHORIZED_BODY')
+    expect(fresh.find(row => row.route === 'grievances/[id]/external-recipients/route.ts')).toMatchObject({ kernel: true, data: 'TENANT_TX', audit: 'ATOMIC_SERVICE' })
+  })
+
+  it('recognizes packet lifecycle mutations through current case actions and mandatory atomic append', () => {
+    const source = sourceOf('lib/representation-workflows/packet-lifecycle.ts')
+    expect(functionBody(source, 'packetContextIn')).toContain("action: 'case:read_internal'")
+    expect(functionBody(source, 'packetContextIn')).toContain('await lockAuthorityReadSet(exec,')
+    for (const [name, inner] of [['attestPacket', 'attestPacketIn'], ['acknowledgePacket', 'acknowledgePacketIn']]) {
+      expect(functionBody(source, name)).toContain(`withRLSContext({ organizationId: actor.organizationId }, tx => ${inner}(tx, actor, caseId, packetId, input))`)
+      expect(functionBody(source, inner)).toContain('await packetContextIn(tx, actor, caseId, packetId)')
+      expect(functionBody(source, inner)).toContain('await appendIn(tx, actor, caseId,')
+    }
+    const attest = functionBody(source, 'attestPacketIn'), receipt = functionBody(source, 'acknowledgePacketIn')
+    expect(attest).toContain("action: 'case:transition'")
+    expect(attest).toContain("action: 'case:export_sealed_evidence'")
+    expect(receipt).toContain('actor.userId !== row.recipient_user_id')
+    expect(receipt).toContain('public.ue_packet_receipt_authorized(')
+    expect(receipt).toContain('await verifiedDownloadIn(tx, actor, row, attestation.id, signed)')
+    expect(functionBody(source, 'appendIn')).toContain('await persistAtomicAudit(tx,')
+    for (const suffix of ['attestation', 'receipt']) expect(fresh.find(row => row.route === `grievances/[id]/handoff-packets/[packetId]/${suffix}/route.ts`))
+      .toMatchObject({ kernel: true, data: 'TENANT_TX', audit: 'ATOMIC_SERVICE' })
   })
 
   it('recognizes the deadline boundary only while both writes require case-specific kernel authority and mandatory audit', () => {
@@ -179,6 +299,28 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
     expect(lifecycle).toMatch(/export async function assignCase[\s\S]*?return insertRelationship\(/)
     expect(lifecycle).toMatch(/export async function revokeCaseAssignment[\s\S]*?await revokeRelationship\(/)
     expect(KERNEL_AUDITED_CALLS.length).toBeGreaterThan(0)
+  })
+
+  it('counts a governance lifecycle call as audited only while it reaches a writer that audits on the same executor', () => {
+    const store = join(__dirname, '..', 'authority', 'store')
+    const body = (file: string, name: string) => {
+      const text = readFileSync(join(store, file), 'utf8')
+      const start = text.indexOf(`export async function ${name}(`)
+      expect(start, `${file}:${name}`).toBeGreaterThan(-1)
+      const next = text.indexOf('\nexport ', start + 1)
+      return text.slice(start, next === -1 ? undefined : next)
+    }
+    for (const writer of KERNEL_AUDITED_WRITERS) expect(body('mutations.ts', writer), writer).toContain('auditAuthorityMutation(exec')
+    for (const [name, { file, reaches }] of Object.entries(KERNEL_GOVERNANCE_AUDITED_CALLS)) {
+      expect(KERNEL_AUDITED_CALLS, name).toContain(name)
+      for (const call of reaches) {
+        const callee = call.replace('(exec', '').replace('revokeDelegationRow', 'revokeDelegation')
+        expect(['auditAuthorityMutation', ...KERNEL_AUDITED_WRITERS, ...Object.keys(KERNEL_GOVERNANCE_AUDITED_CALLS)], `${name} -> ${callee}`).toContain(callee)
+        expect(body(file, name), `${name} must call ${call}`).toContain(call)
+      }
+    }
+    // revokeDelegationRow is lifecycle.ts's import alias of mutations.ts's revokeDelegation.
+    expect(readFileSync(join(store, 'lifecycle.ts'), 'utf8')).toMatch(/revokeDelegation as revokeDelegationRow,/)
   })
 
   it('exempts from per-ballot audit only the ballot-casting routes, and only while they cast a secret ballot', () => {
@@ -244,8 +386,22 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
 
   it('counts the shared download-issuance core as kernel-decided only while it asks the kernel-backed case access service', () => {
     const core = readFileSync(join(ROOT, 'lib', 'documents', 'download-issuance.ts'), 'utf8')
-    expect(core).toMatch(/from '@\/lib\/services\/case-access-service'/)
-    expect(core).toMatch(/getEffectiveCaseAccess\(/)
+    // Issuance and the byte route share one locator; the kernel decides every case-linked document there.
+    expect(functionBody(core, 'issueDocumentDownload')).toContain('await locateDocumentDownload(tx, input)')
+    expect(functionBody(core, 'locateDocumentDownload')).toContain('await loadDocumentReadScopeIn(tx, { organizationId, userId }, [row.id])')
+    expect(functionBody(core, 'locateDocumentDownload')).toContain('decideDocumentRead(scope, row,')
+    // The one read decision sends every document that names a case to the kernel, on all of its links.
+    const scope = sourceOf('lib/documents/document-read-scope.ts')
+    expect(functionBody(scope, 'loadDocumentReadScopeIn')).toContain('await caseDocumentReadDecisionsIn(tx, actor, [...caseBound])')
+    expect(functionBody(scope, 'decideDocumentRead')).toContain("scope.caseReads.get(document.id)?.effect === 'allow'")
+    const reader = sourceOf('lib/documents/case-document-read.ts')
+    expect(functionBody(reader, 'caseDocumentReadAllowedIn')).toContain('await caseDocumentReadDecisionsIn(tx, actor, [documentId])')
+    const decisions = functionBody(reader, 'caseDocumentReadDecisionsIn')
+    expect(decisions).toContain('await lockAuthorityReadSet(exec,')
+    expect(decisions).toContain('await enforceDocumentRead(exec, { memberships: activeMembershipSource }')
+    const enforce = functionBody(sourceOf('lib/authority/store/enforce.ts'), 'enforceDocumentRead')
+    expect(enforce).toContain('await enforceAuthority(')
+    expect(enforce).toContain("actionForClass(classify(''))")
     expect(core).toMatch(/persistAtomicAudit\(/)
     // Every route that delegates to the core must not issue a link by any other path.
     for (const route of ['documents/repository/downloads/route.ts', 'documents/[id]/download/route.ts']) {
@@ -253,5 +409,9 @@ describe('route coverage manifest (UE-CONV-K-008)', () => {
       expect(source, route).toMatch(/issueDocumentDownload\(/)
       expect(source, route).not.toMatch(/generateSasUrl|fileUrl/)
     }
+    // The byte route re-decides through the same locator before and after storage I/O, and never signs storage.
+    const content = readFileSync(join(ROOT, 'app', 'api', 'documents/[id]/content/route.ts'), 'utf8')
+    expect(content.match(/locateDocumentDownload\(tx, /g)?.length).toBe(2)
+    expect(content).not.toMatch(/generateSasUrl|fileUrl/)
   })
 })

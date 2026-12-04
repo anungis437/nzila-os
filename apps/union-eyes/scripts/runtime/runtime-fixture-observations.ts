@@ -39,3 +39,25 @@ export async function financeBoundarySnapshot() {
     await client.end()
   }
 }
+
+/** Metadata-only readback for the existing primary QA actors; never returns incident content. */
+export async function healthSafetyBoundarySnapshot() {
+  const organizationId=UE_TEST_USERS.memberPrimary.orgId
+  if(UE_TEST_USERS.adminPrimary.orgId!==organizationId)throw new Error('Exact primary QA actor tuple required')
+  const actors=[UE_TEST_USERS.memberPrimary.userId,UE_TEST_USERS.adminPrimary.userId]
+  const client=new pg.Client({connectionString:ownedRuntimeOperatorUrl()})
+  await client.connect()
+  try{
+    await client.query('BEGIN READ ONLY')
+    const counts=(await client.query<{incidents:number;bindings:number}>(`SELECT
+      (SELECT count(*)::int FROM public.workplace_incidents WHERE organization_id=$1) AS incidents,
+      (SELECT count(*)::int FROM public.ue_health_safety_incident_bindings WHERE organization_id=$1) AS bindings`,[organizationId])).rows[0]
+    const listAudits=(await client.query<{id:string;user_id:string;details:unknown;content_hash:string}>(`SELECT id::text,user_id,details,content_hash FROM public.audit_logs
+      WHERE organization_id=$1 AND user_id=ANY($2::text[]) AND action='health_safety.incident.list_read' ORDER BY id`,[organizationId,actors])).rows
+    const itemAudits=(await client.query<{count:number}>(`SELECT count(*)::int AS count FROM public.audit_logs
+      WHERE organization_id=$1 AND user_id=ANY($2::text[]) AND action='health_safety.incident.read'
+        AND resource_id='00000000-0000-4000-8000-000000000001'`,[organizationId,actors])).rows[0].count
+    await client.query('COMMIT')
+    return {organizationId,incidents:counts.incidents,bindings:counts.bindings,listAudits,itemAudits}
+  }finally{await client.end()}
+}

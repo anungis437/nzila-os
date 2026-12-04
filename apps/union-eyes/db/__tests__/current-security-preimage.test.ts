@@ -5,11 +5,15 @@ import {
   planLegacyAuthPolicyReplacement, planLegacyJournalReplacement, readLegacySecurityReferences,
   planLegacyFrameworkFunctionReplacement, planExistingFrameworkPolicies,
   planLegacyFrameworkLedgerPolicy, frameworkPolicyPreimageQuery,
-  planLegacyPhysicalFunctionAdoption,
+  planLegacyPhysicalFunctionAdoption, sourceQuarantinedPhysicalDescriptor,physicalQuarantineAnchorDescriptor,
   type LegacyAuthPolicy, type LegacyJournalFunction, type LegacyJournalTrigger,
 } from '../../../../tooling/scripts/lib/union-eyes-current-security-preimage'
 import { projectCurrentCompilerSecurity } from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
 import { AUTHORITY_PHYSICAL_GUARDS } from '../auth/authority-physical-guards'
+import { ENTERPRISE_WORKFLOW_GUARDS } from '../auth/enterprise-workflow-guards'
+import {createHash} from 'node:crypto'
+import { compileGuardFunction, type PhysicalGuardContract } from '../auth/physical-guard-catalog'
+import {compileAuthBootstrapSql} from '../../scripts/bootstrap-v2/auth-sql'
 import {parseSql} from '../../scripts/lib/sql-census/parse'
 
 const root = path.resolve(import.meta.dirname, '../../../..')
@@ -151,5 +155,101 @@ describe('exact released legacy security preimages', () => {
       await expect(planLegacyPhysicalFunctionAdoption(root,AUTHORITY_PHYSICAL_GUARDS,changed,owner)).rejects.toThrow(/preimage/)
     }
     await expect(planLegacyPhysicalFunctionAdoption(root,AUTHORITY_PHYSICAL_GUARDS,actual.concat({...target,signature:'public.'+target.name+'(uuid)'}),owner)).rejects.toThrow(/preimage/)
+  })
+
+  it('adopts migration-born workflow functions only from exact released declarations and refuses partial current-only programmes', async () => {
+    const adopted:string[] = []
+    for (const contract of ENTERPRISE_WORKFLOW_GUARDS) {
+      const sources = contract.references.map(ref => readFileSync(path.join(root, ref.path), 'utf8'))
+      const projected = await projectCurrentCompilerSecurity(sources, owner, { immutableReferenceOnly: true })
+      const bodies = new Map<string, string>()
+      for (const sql of sources) {
+        const parsed = await parseSql(sql)
+        if (!parsed.ok) throw new Error('Immutable workflow reference must parse')
+        for (const node of parsed.statements) {
+          const fn = node.CreateFunctionStmt
+          if (fn) bodies.set(fn.funcname.at(-1).String.sval,
+            fn.options.find((option: Record<string, Record<string, unknown>>) => option.DefElem.defname === 'as').DefElem.arg.List.items[0].String.sval)
+        }
+      }
+      const actual = projected.functions.map(fn => ({ ...fn, body: bodies.get(fn.name)! }))
+      const plan = await planLegacyPhysicalFunctionAdoption(root, contract, actual, owner)
+      // Released top-level declarations may be adopted. Current-only functions,
+      // including declarations constructed inside a preserving programme, cannot.
+      const releasedNames = new Set(projected.functions.map(fn => `${fn.schema}.${fn.name}`))
+      const expected = contract.functions.map(fn => `public.${fn.name}`).filter(name => releasedNames.has(name))
+      expect(plan.adoptedNames.sort()).toEqual(expected.sort())
+      for (const fn of contract.functions.filter(fn => !releasedNames.has(`public.${fn.name}`))) {
+        const current = await projectCurrentCompilerSecurity(compileGuardFunction(fn))
+        await expect(planLegacyPhysicalFunctionAdoption(root, contract,
+          [...actual, { ...current.functions[0], body: fn.body }], owner)).rejects.toThrow('Partial current physical guard installation refused')
+      }
+      if (!expected.length) {
+        expect(plan.statements).toEqual([])
+        continue
+      }
+      expect(plan.statements.every(sql => /^(ALTER FUNCTION|REVOKE ALL ON FUNCTION|GRANT EXECUTE ON FUNCTION)/.test(sql))).toBe(true)
+      adopted.push(...plan.adoptedNames)
+      // Shared migration references also declare siblings outside this contract.
+      // Mutate an adopted function so every negative case reaches its preimage check.
+      const target = actual.find(row => plan.adoptedNames.includes(`${row.schema}.${row.name}`))!
+      expect(target).toBeDefined()
+      for (const change of [{ body: 'BEGIN RETURN NULL; END;' }, { owner: 'untrusted' },
+        { config: ['search_path=public'] }, { executeAcl: [{ role: 'PUBLIC', grantable: true }] }]) {
+        await expect(planLegacyPhysicalFunctionAdoption(root, contract,
+          actual.map(row => row === target ? { ...row, ...change } : row), owner)).rejects.toThrow(/preimage/)
+      }
+      await expect(planLegacyPhysicalFunctionAdoption(root, contract,
+        actual.concat({ ...target, signature: `public.${target.name}(uuid)` }), owner)).rejects.toThrow(/preimage/)
+    }
+    expect(new Set(adopted).size).toBe(adopted.length)
+    for(const name of ["grievance_handoff_packet_append_only", "grievance_handoff_packet_guard", "procedural_append_only", "procedural_exception_guard", "procedural_grievance_same_org", "procedural_versioned_rule_guard", "procedural_void_only", "representation_append_only", "representation_grievance_same_org", "representation_participant_withdraw_only", "ue_governance_instrument_version_approve_once", "ue_governance_instrument_version_insert", "ue_governance_trusteeship_transition", "ue_imported_document_evidence_guard", "ue_ingestion_batch_manifest_guard", "ue_ingestion_immutable_guard", "ue_integration_credential_guard", "ue_integration_decision_guard", "ue_integration_delivery_guard", "ue_integration_identity_link_guard", "ue_integration_immutable_guard", "ue_integration_outbox_guard", "ue_integration_quarantine_resolution_insert_guard", "ue_integration_receipt_guard", "ue_integration_source_guard"]) expect(adopted).toContain('public.'+name)
+  })
+})
+
+
+async function releasedIntakeFixture() {
+  const file='apps/union-eyes/db/migrations-platform/0022_document_intake_and_transcription.sql'
+  const source=readFileSync(path.join(root,file),'utf8'),parsed=await parseSql(source)
+  if(!parsed.ok)throw new Error('Released source must parse')
+  const declaration=parsed.statements.find(node=>node.CreateFunctionStmt?.funcname.at(-1).String.sval==='ue_document_intakes_guard')!.CreateFunctionStmt
+  const body=declaration.options.find((entry:Record<string,Record<string,unknown>>)=>entry.DefElem.defname==='as').DefElem.arg.List.items[0].String.sval
+  const contract:PhysicalGuardContract={source:file,references:[{path:file,sha256:createHash('sha256').update(source).digest('hex')}],tables:['document_intakes'],constraints:[],triggers:[],functions:[{name:'ue_document_intakes_guard',body,returns:'trigger',args:'',volatility:'v',language:'plpgsql',path:'pg_catalog,public',callable:false}]}
+  const expected=(await projectCurrentCompilerSecurity([source],owner,{immutableReferenceOnly:true})).functions.find(fn=>fn.name==='ue_document_intakes_guard')!
+  const original={...expected,body}
+  const quarantined={...original,executeAcl:[{role:owner,grantable:false}]}
+  const anchor=await physicalQuarantineAnchorDescriptor(),auth=await parseSql(compileAuthBootstrapSql({rolesPreprovisioned:true,postgresMajor:16}))
+  if(!auth.ok)throw new Error('Canonical auth source must parse')
+  const anchorDeclaration=auth.statements.find(node=>node.CreateFunctionStmt?.funcname.map((item:Record<string,Record<string,unknown>>)=>item.String.sval).join('.')==='user_management.auth_business_org_authorized')!.CreateFunctionStmt
+  const anchorBody=anchorDeclaration.options.find((entry:Record<string,Record<string,unknown>>)=>entry.DefElem.defname==='as').DefElem.arg.List.items[0].String.sval
+  return {contract,original,quarantined,anchor:{...anchor,body:anchorBody}}
+}
+
+describe('source-derived retained physical function quarantine',()=>{
+  it('adopts only exact quarantined legacy metadata behind the full source canonical anchor',async()=>{
+    const f=await releasedIntakeFixture()
+    expect(sourceQuarantinedPhysicalDescriptor(f.original).executeAcl).toEqual([{role:owner,grantable:false}])
+    expect(f.anchor.executeAcl).toEqual([{role:'nzila_auth_org_authority_reader',grantable:false},{role:'ue_external_read_reader',grantable:false},{role:'union_eyes_runtime',grantable:false}])
+    const plan=await planLegacyPhysicalFunctionAdoption(root,f.contract,[f.quarantined,f.anchor],owner)
+    expect(plan.adoptedNames).toEqual(['public.ue_document_intakes_guard'])
+    expect(plan.statements.every(statement=>/^(ALTER FUNCTION|REVOKE ALL ON FUNCTION)/.test(statement))).toBe(true)
+    await expect(planLegacyPhysicalFunctionAdoption(root,f.contract,[f.quarantined],owner)).rejects.toThrow(/preimage/)
+  })
+  it('rejects forged or overloaded anchors and every changed retained function descriptor',async()=>{
+    const f=await releasedIntakeFixture()
+    for(const delta of [{body:'BEGIN RETURN false; END;'}, {owner:'untrusted'}, {config:['search_path=public']}, {executeAcl:[{role:'PUBLIC',grantable:true}]}])
+      await expect(planLegacyPhysicalFunctionAdoption(root,f.contract,[f.quarantined,{...f.anchor,...delta}],owner)).rejects.toThrow(/anchor preimage/)
+    await expect(planLegacyPhysicalFunctionAdoption(root,f.contract,[f.quarantined,f.anchor,{...f.anchor,signature:'user_management.auth_business_org_authorized(uuid)'}],owner)).rejects.toThrow(/anchor preimage/)
+    for(const delta of [{body:'BEGIN RETURN NEW; END;'}, {owner:'untrusted'}, {config:['search_path=public']},
+      {executeAcl:[{role:owner,grantable:false},{role:'PUBLIC',grantable:false}]},{executeAcl:[{role:owner,grantable:false},{role:'union_eyes_runtime',grantable:false}]},
+      {executeAcl:[{role:owner,grantable:true}]},{strict:true},{definer:true}])
+      await expect(planLegacyPhysicalFunctionAdoption(root,f.contract,[{...f.quarantined,...delta},f.anchor],owner)).rejects.toThrow(/preimage/)
+    await expect(planLegacyPhysicalFunctionAdoption(root,f.contract,[f.quarantined,f.anchor,{...f.quarantined,signature:'public.ue_document_intakes_guard(uuid)'}],owner)).rejects.toThrow(/preimage/)
+  },60000)
+  it('removes only source-declared quarantine recipients and never edits observed or unrelated ACLs',async()=>{
+    const f=await releasedIntakeFixture(),source={...f.original,executeAcl:[{role:owner,grantable:false},{role:'PUBLIC',grantable:false},{role:'union_eyes_system',grantable:false},{role:'ue_v2_owner',grantable:false},{role:'unrelated_source_grantee',grantable:false}]}
+    const before=structuredClone(source)
+    expect(sourceQuarantinedPhysicalDescriptor(source).executeAcl).toEqual([{role:owner,grantable:false},{role:'ue_v2_owner',grantable:false},{role:'unrelated_source_grantee',grantable:false}])
+    expect(source).toEqual(before)
   })
 })

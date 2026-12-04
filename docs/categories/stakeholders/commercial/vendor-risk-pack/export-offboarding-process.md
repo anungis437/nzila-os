@@ -7,11 +7,11 @@ Export posture:
 
 Offboarding posture:
 
-- Data export path is available for customer transition.
-- Retention/deletion execution follows contractual terms and lifecycle controls.
+- An individual member can request a bounded export of their own account data (privacy request workflow).
+- A complete tenant-level export with a digest/manifest, transfer to a successor system, legal-hold enforcement and verified tenant deletion are not yet implemented in the product. Until they are, tenant exit is handled as a manual, operator-run process agreed per contract; the draft runbook is ops/runbooks/platform/tenant-offboarding.md.
 
 Evidence pointers:
 
-- docs/commercial/security-one-pager.md
-- docs/procurement/dpa.md
-- reports/union-eyes/claims-ledger.md
+- [security-one-pager.md](security-one-pager.md)
+- [DPA template](../../../platform-and-operations/procurement/dpa.md)
+- [claims-ledger.md](../claims-ledger.md)

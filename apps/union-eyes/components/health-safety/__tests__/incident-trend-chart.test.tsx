@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+vi.mock('next-intl', () => ({ useLocale: () => 'en' }));
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() } }));
 // The chart library measures the page, which jsdom cannot; what is drawn is checked through the data it is given.
@@ -28,7 +29,7 @@ interface Answer {
 
 const point = (overrides: Record<string, unknown> = {}) => ({ date: '2026-02-03', minor: 1, major: 2, critical: 0, total: 3, ...overrides });
 // withApi wraps the route's array as { success, data: [...] }.
-const trend = (rows: unknown[]): Answer => ({ status: 200, body: { success: true, data: rows, timestamp: '2026-03-04T00:00:00.000Z' } });
+const trend = (rows: unknown[]): Answer => ({ status: 200, body: { success: true, data: { scope: 'current_restricted_case_authority', points: rows }, timestamp: '2026-03-04T00:00:00.000Z' } });
 
 const requested: string[] = [];
 let answer: (url: string) => Answer | Promise<Answer>;
@@ -59,7 +60,7 @@ describe('IncidentTrendChart', () => {
   it('says no incident was recorded in the period only when the route sends no point', async () => {
     answer = () => trend([]);
     render(<IncidentTrendChart organizationId="org-1" />);
-    expect(await screen.findByText('No incidents were recorded in this period')).toBeInTheDocument();
+    expect(await screen.findByText('No accessible case-linked incidents were recorded in this period')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -70,7 +71,7 @@ describe('IncidentTrendChart', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('The incident trends could not be loaded.');
     expect(alert).toHaveTextContent("Requires at least 'member' role");
-    expect(screen.queryByText('No incidents were recorded in this period')).toBeNull();
+    expect(screen.queryByText('No accessible case-linked incidents were recorded in this period')).toBeNull();
 
     answer = () => trend([point()]);
     await user.click(screen.getByRole('button', { name: 'Try again' }));
@@ -80,14 +81,14 @@ describe('IncidentTrendChart', () => {
 
   it.each([
     ['rows that are not under data', { success: true, data: { data: [point()] } }],
-    ['a point without its date', { success: true, data: [point({ date: undefined })] }],
-    ['a point whose count is not a number', { success: true, data: [point({ critical: '1' })] }],
+    ['a point without its date', { success: true, data: { scope: 'current_restricted_case_authority', points: [point({ date: undefined })] } }],
+    ['a point whose count is not a number', { success: true, data: { scope: 'current_restricted_case_authority', points: [point({ critical: '1' })] } }],
     ['no body data', {}],
   ])('treats %s as an error, never as an empty chart', async (_label, body) => {
     answer = () => ({ status: 200, body });
     render(<IncidentTrendChart organizationId="org-1" />);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
-    expect(screen.queryByText('No incidents were recorded in this period')).toBeNull();
+    expect(screen.queryByText('No accessible case-linked incidents were recorded in this period')).toBeNull();
   });
 
   it('reads again for another period and does not draw the old period meanwhile', async () => {

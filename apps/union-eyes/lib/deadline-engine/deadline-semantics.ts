@@ -11,10 +11,10 @@
  *   I1  override_due_date IS NOT NULL  =>  due_date = override_due_date
  *   I2  superseded_at IS NOT NULL      =>  status IN ('completed', 'cancelled')
  */
-export const TERMINAL_DEADLINE_STATUSES = ['completed', 'cancelled'] as const;
+export const TERMINAL_DEADLINE_STATUSES = ['completed', 'cancelled', 'met', 'waived', 'superseded'] as const;
 
 export function isTerminalDeadlineStatus(status: string | null | undefined): boolean {
-  return status === 'completed' || status === 'cancelled';
+  return status === 'completed' || status === 'cancelled' || status === 'met' || status === 'waived' || status === 'superseded';
 }
 
 /**

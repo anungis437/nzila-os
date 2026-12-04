@@ -27,6 +27,7 @@ vi.mock('@/components/onboarding/onboarding-provider', () => ({ OnboardingProvid
 vi.mock('@/components/compliance/qc-bilingual-banner', () => ({ QcBilingualBanner: () => null }))
 
 import DashboardLayout from '../layout'
+import {AuthOrgBindingError} from '@nzila/platform-auth/org-binding'
 
 describe('canonical dashboard admission', () => {
   beforeEach(() => {
@@ -40,7 +41,11 @@ describe('canonical dashboard admission', () => {
   })
 
   it('renders an explicitly bound member without a legacy billing profile or email relinking', async () => {
-    expect(await DashboardLayout({ children: 'native-member-content' })).toBeTruthy()
+    const rendered=await DashboardLayout({ children: 'native-member-content' })
+    expect(rendered).toEqual(expect.objectContaining({props:expect.objectContaining({
+      userRole:'member',userEmail:'owned@example.test',organizationProvince:'ON',
+      children:expect.objectContaining({props:expect.objectContaining({enabled:true,scopeKey:'actual-org:platform-member'})}),
+    })}))
     expect(mocks.binding).toHaveBeenCalledWith({ expectedActorUserId: 'platform-member' })
     expect(mocks.rls).toHaveBeenCalledWith({ organizationId: 'actual-org' }, expect.any(Function))
     expect(mocks.legacySelect).not.toHaveBeenCalled()
@@ -55,6 +60,24 @@ describe('canonical dashboard admission', () => {
     expect(mocks.rls).not.toHaveBeenCalled()
     expect(mocks.legacySelect).not.toHaveBeenCalled()
   })
+
+  it.each(['MEMBERSHIP_REQUIRED','ROLE_REQUIRED'] as const)('redirects a real %s eligibility refusal to the existing access request flow without provisioning', async (code) => {
+    mocks.binding.mockRejectedValue(new AuthOrgBindingError(code))
+    await expect(DashboardLayout({children:'protected'})).rejects.toThrow('REDIRECT:/pilot-request')
+    expect(mocks.rls).not.toHaveBeenCalled()
+    expect(mocks.legacySelect).not.toHaveBeenCalled()
+    expect(mocks.currentUser).not.toHaveBeenCalled()
+  })
+
+  it.each(['ACTOR_MISMATCH','SESSION_AUTHORITY_REQUIRED','INVALID_ORGANIZATION','UNAUTHENTICATED'] as const)(
+    'propagates real %s instead of disguising it as a membership request',async(code)=>{
+      const failure=new AuthOrgBindingError(code)
+      mocks.binding.mockRejectedValue(failure)
+      await expect(DashboardLayout({children:'protected'})).rejects.toBe(failure)
+      expect(mocks.rls).not.toHaveBeenCalled()
+      expect(mocks.legacySelect).not.toHaveBeenCalled()
+    },
+  )
 
   it('propagates a scoped organization query failure without opening the legacy provisioning path', async () => {
     mocks.rls.mockRejectedValueOnce(new Error('database unavailable'))

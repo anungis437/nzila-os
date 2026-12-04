@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { projectCurrentCompilerSecurity } from '../../../../tooling/scripts/lib/union-eyes-current-security-contract'
-import { currentSecurityPrograms, currentSecurityProjection } from '../../../../tooling/scripts/lib/union-eyes-current-security-programs'
+import { currentSecurityPrograms, currentSecurityProjection, currentSecurityInspectionSource } from '../../../../tooling/scripts/lib/union-eyes-current-security-programs'
 import { buildCurrentCatalogOverlay } from '../../../../tooling/scripts/write-union-eyes-current-catalog'
 import { reconcileCurrentAuthority } from '../../scripts/bootstrap-v2/current-authority'
+import { EXTERNAL_PACKET_OWNER } from '../../lib/representation-workflows/external-packet-owner'
+import { EXTERNAL_READ_OWNER } from '../../lib/external-resource-read/source'
+import { compileExternalPacketCurrentInstallationSql } from '../auth/external-packet-companion'
 import historical from '../../lib/operations/catalog-authority-contract.json'
 import type { V2Plan } from '../../scripts/bootstrap-v2/source'
 
@@ -40,6 +43,11 @@ describe('current security source projection', () => {
     await expect(projectCurrentCompilerSecurity([source])).rejects.toThrow()
   })
 
+  it('refuses table grant options for either exact isolated owner in real compiler SQL', async () => {
+    for (const role of [EXTERNAL_PACKET_OWNER, EXTERNAL_READ_OWNER])
+      await expect(projectCurrentCompilerSecurity([compileExternalPacketCurrentInstallationSql(), `GRANT SELECT ON public.ue_external_packet_requests TO ${role} WITH GRANT OPTION;`])).rejects.toThrow('must not delegate grant options')
+  })
+
   it('tracks column privileges separately from whole table revocation', async () => {
     const projected = await projectCurrentCompilerSecurity([
       'GRANT SELECT (user_id,is_active) ON user_management.users TO nzila_auth_org_authority_reader;',
@@ -67,11 +75,22 @@ describe('current security source projection', () => {
     // never writes a plan or bypasses the installer's source commitment check.
     for (const table of plan.tables) {
       const model = plan.currentModels.models.find(model => model.table === table.name)
-      if (model) table.authority = reconcileCurrentAuthority(model, table.authority ?? null) ?? undefined
+      if (model) table.authority = reconcileCurrentAuthority(model, table.authority ?? null) ?? null
     }
     const projected = await currentSecurityProjection(plan)
     expect(projected.tableGrants.find(grant => grant.table === 'auth_user' && grant.role === 'ue_framework_admin')?.privileges).toEqual(['DELETE','INSERT','SELECT','UPDATE'])
     expect(projected.functions.some(fn => fn.name.startsWith('ue_v2_visible_parent_'))).toBe(true)
+    const inspection = currentSecurityInspectionSource(plan, projected)
+    const isolated = projected.tableGrants.filter(grant => grant.role === EXTERNAL_PACKET_OWNER || grant.role === EXTERNAL_READ_OWNER)
+    expect(isolated).toEqual(['ue_external_packet_events', 'ue_external_packet_requests'].map(table => ({ schema: 'public', table, role: EXTERNAL_PACKET_OWNER, privileges: ['INSERT', 'SELECT'] })))
+    const historicalDomains = projected.tableGrants.filter(grant => /^(nzila_auth_|ue_framework_)/.test(grant.role))
+    const ordered = [...historicalDomains, ...isolated].sort((a,b) => `${a.schema}.${a.table}:${a.role}`.localeCompare(`${b.schema}.${b.table}:${b.role}`))
+    expect(inspection.dedicatedRolePrivileges).toEqual(ordered)
+    expect(inspection.approvedColumnGrants).toEqual(projected.columnGrants)
+    for (const role of [EXTERNAL_PACKET_OWNER + '_lookalike', EXTERNAL_READ_OWNER + '_lookalike', 'untrusted_reader', 'union_eyes_runtime', 'union_eyes_system']) {
+      const untrusted = { schema: 'public', table: 'ue_external_packet_requests', role, privileges: ['SELECT'] }
+      expect(currentSecurityInspectionSource(plan, { ...projected, tableGrants: [...projected.tableGrants, untrusted] }).dedicatedRolePrivileges).toEqual(ordered)
+    }
     const before = JSON.stringify(historical)
     const overlay = await buildCurrentCatalogOverlay(plan)
     expect(overlay.entries.find(entry => entry.table === 'donations')).toMatchObject({classification:'CONTAINED_NO_AUTHORITY',runtime:[],system:[]})

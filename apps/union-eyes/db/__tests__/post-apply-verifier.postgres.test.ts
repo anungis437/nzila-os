@@ -11,6 +11,11 @@
  * scratch database on the same server. Not a staging pass.
  */
 import pg from 'pg'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { assertCurrentSourceCommitments, type V2Plan } from '../../scripts/bootstrap-v2/source'
+import { assessCurrentPhysicalCoverage } from './canonical-post-apply-source-accounting'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { storageAuthorityManifest } from '../rls-storage-authority/index'
 import {
@@ -83,7 +88,26 @@ describe.skipIf(!URL)('post-apply verifier on real PostgreSQL catalogs', () => {
     // Platform 0061 created the twelve row-security relations that neither Django nor an earlier migration had; an entry with no table must be
     // created or retired, not listed here.
     const report = await verifyEntries(admin, storageAuthorityManifest)
-    expect(report.skipped).toEqual([])
+    if (process.env.UE_CANONICAL_BOOTSTRAP_V2 !== '1') {
+      expect(report.skipped).toEqual([])
+      return
+    }
+    const plan = JSON.parse(readFileSync(resolve(__dirname, '../../../../docs/union-eyes/bootstrap-v2/UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8')) as V2Plan
+    assertCurrentSourceCommitments(plan)
+    expect(createHash('sha256').update(JSON.stringify(plan)).digest('hex')).toBe(catalogDecisions.currentSecurity.sourcePlanDigest)
+    const physical = (await admin.query<{table: string}>(`SELECT n.nspname||'.'||c.relname AS table
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+      WHERE c.relkind IN('r','p') AND n.nspname NOT IN('pg_catalog','information_schema')
+        AND n.nspname NOT LIKE 'pg_toast%' AND n.nspname NOT LIKE 'pg_temp%' ORDER BY 1`)).rows.map(row => row.table)
+    const coverage = assessCurrentPhysicalCoverage({ plannedTables: plan.tables.map(table => table.name),
+      physicalTables: physical, legacySkipped: report.skipped, decisions: catalogDecisions.entries })
+    // Keep the entire legacy missing list. A contained/unselected store may be
+    // absent from this constructor; its product capability is still unassessed.
+    console.warn('[ue-current-physical-coverage]', JSON.stringify(coverage))
+    expect(coverage.selectedCount).toBeGreaterThan(800)
+    expect(plan.tables.map(table => table.name)).toEqual(expect.arrayContaining(['grievances','documents','user_management.users']))
+    expect(coverage.selectedMissing).toEqual([])
+    expect(coverage.unexpected).toEqual([])
   })
 
   describe('detection and clearance, against a scratch database', () => {

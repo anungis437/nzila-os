@@ -19,22 +19,47 @@ const APP = 'union-eyes'
 const logger = createLogger('union-eyes.health')
 
 /**
- * Catalog admission inspects the live catalog (hundreds of relations and grants), roughly 0.7 s in a production build. Probes call
- * health constantly, so a passing evaluation is shared for 30 s and concurrent probes wait on one evaluation. A failing result is
- * never reused: every probe re-evaluates it, and a newly non-compliant catalog surfaces within 30 s.
+ * Catalog admission inspects the live catalog (hundreds of relations and grants) and takes seconds under load. Probes call health
+ * constantly, so a passing evaluation is shared for 30 s and concurrent probes wait on one evaluation. From 30 s to 60 s the last
+ * passing result answers immediately while a single re-evaluation runs, so probes never queue behind a routine refresh. A failing
+ * result is never reused: once a re-evaluation fails, every probe waits on a fresh evaluation, and no passing result older than
+ * 60 s is ever served.
  */
 const CATALOG_ADMISSION_REUSE_MS = 30_000
-let catalogAdmission: { at: number; report: Promise<Awaited<ReturnType<typeof evaluateCatalogAdmission>>> } | null = null
-function currentCatalogAdmission() {
-  const now = Date.now()
-  if (catalogAdmission && now - catalogAdmission.at < CATALOG_ADMISSION_REUSE_MS) return catalogAdmission.report
-  const report = evaluateCatalogAdmission()
-  catalogAdmission = { at: now, report }
-  report.then(
-    (result) => { if (!result.ok && catalogAdmission?.report === report) catalogAdmission = null },
-    () => { if (catalogAdmission?.report === report) catalogAdmission = null },
-  )
-  return report
+const CATALOG_ADMISSION_STALE_MS = 60_000
+type CatalogAdmissionReport = Awaited<ReturnType<typeof evaluateCatalogAdmission>>
+let passingAdmission: { at: number; report: CatalogAdmissionReport } | null = null
+let pendingAdmission: Promise<CatalogAdmissionReport> | null = null
+function evaluateSharedAdmission(): Promise<CatalogAdmissionReport> {
+  if (pendingAdmission) return pendingAdmission
+  const startedAt = Date.now()
+  const pending: Promise<CatalogAdmissionReport> = evaluateCatalogAdmission()
+    .then(
+      (result) => {
+        passingAdmission = result.ok ? { at: startedAt, report: result } : null
+        return result
+      },
+      (error: unknown) => {
+        passingAdmission = null
+        throw error
+      },
+    )
+    .finally(() => {
+      if (pendingAdmission === pending) pendingAdmission = null
+    })
+  pendingAdmission = pending
+  return pending
+}
+function currentCatalogAdmission(): Promise<CatalogAdmissionReport> {
+  const passing = passingAdmission
+  const age = passing ? Date.now() - passing.at : Number.POSITIVE_INFINITY
+  if (passing && age < CATALOG_ADMISSION_REUSE_MS) return Promise.resolve(passing.report)
+  if (passing && age < CATALOG_ADMISSION_STALE_MS) {
+    // The refresh outcome is applied by evaluateSharedAdmission; a failure is logged by the probe that next observes it.
+    evaluateSharedAdmission().catch(() => {})
+    return Promise.resolve(passing.report)
+  }
+  return evaluateSharedAdmission()
 }
 
 async function checkCatalogAuthority(): Promise<{ state: HealthCheckState; ms: number; error?: string; note?: string }> {

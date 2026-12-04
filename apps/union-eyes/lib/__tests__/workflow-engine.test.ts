@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 /* ── hoisted mocks ─────────────────────────────────────────────────────────── */
 const mocks = vi.hoisted(() => ({
   mockSelect: vi.fn(),
+  procedure:vi.fn(),
   mockUpdate: vi.fn(),
   mockInsert: vi.fn(),
   mockWithRLS: vi.fn(),
@@ -55,8 +56,8 @@ vi.mock('@/lib/db/with-rls-context', () => ({
   }),
 }));
 
-vi.mock('@/db/schema/claims-schema', () => ({
-  claims: {}, claimUpdates: {},
+vi.mock('@/db/schema/claims-schema', async original => ({
+  ...(await original<typeof import('@/db/schema/claims-schema')>()),
 }));
 vi.mock('@/db/schema/organization-members-schema', () => ({
   organizationMembers: {},
@@ -66,7 +67,7 @@ vi.mock('@/db/schema/user-management-schema', () => ({
 }));
 vi.mock('@/lib/services/claim-workflow-fsm', () => ({
   validateClaimTransition: (...a: any[]) => mocks.mockValidateTransition(...a),
-  getAllowedClaimTransitions: (...a: any[]) => mocks.mockGetAllowedTransitions(...a),
+  getAllowedClaimTransitions: mocks.mockGetAllowedTransitions,
 }));
 // The core mutator now shares the canonical lifecycle policy with the route.
 // Full real-policy guards are covered by claim-transition-policy and the
@@ -92,10 +93,13 @@ vi.mock('@/lib/services/satisfaction-service', () => ({
 }));
 // The history reference is a SQL sub-select in production; this suite mocks drizzle-orm without sql, so it is passed through.
 vi.mock('@/lib/cases/claim-history-reference', () => ({ claimHistoryReference: (id: string) => id }))
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (original) => ({
+  ...(await original<typeof import('drizzle-orm')>()),
   eq: vi.fn(), and: vi.fn(), relations: vi.fn(() => ({})),
 }));
 
+vi.mock('@/lib/procedural-rules/case-source',()=>({loadProcedureParentIn:vi.fn(async()=>({kind:'claim',governedFormalMirror:false}))}));
+vi.mock('@/lib/procedural-rules/case-workflow',()=>({preparePrimaryCaseWorkflowIn:mocks.procedure}));
 vi.mock('@/lib/cases/case-authorization', () => ({ getCaseActor: mocks.actor, findReadableCase: mocks.findReadable,
   caseReadScope: vi.fn(), requireKernelCaseAction: mocks.requireAction }));
 vi.mock('@/lib/authority/store/route-adapter', () => ({ decideCase: mocks.decideCase,decideCaseCapabilitiesBatch:mocks.batch }));
@@ -123,6 +127,7 @@ import {
 describe('workflow-engine', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.procedure.mockResolvedValue({allowed:true,mode:'legacy',calculations:[]});
     mocks.batch.mockImplementation(async(_tx,input)=>new Map(input.caseIds.map((id:string)=>[id,{'case:read':{effect:'allow',scope:{visibility:'internal'}}}])));
     mocks.actor.mockResolvedValue({userId:'user1',organizationId:'org1',role:'steward'});
     mocks.findReadable.mockResolvedValue({claimId:'uuid-1',visibility:'internal'});

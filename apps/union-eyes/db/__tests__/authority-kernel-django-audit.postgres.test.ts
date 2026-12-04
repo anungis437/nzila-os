@@ -13,7 +13,7 @@
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ORG, installAuthoritySchema, newUuid, seedCast, U, type Db } from './authority-kernel-harness'
 import { kit } from './authority-kernel-testkit'
 import { reconcileAuthorityAudit } from '../../lib/authority/store/audit'
@@ -47,7 +47,11 @@ describe.skipIf(!ENABLED)('authority audit against the real Django audit_logs', 
   }
   const dbUrl = () => { const u = new globalThis.URL(URL!); u.pathname = `/${dbName}`; return u.toString() }
 
+  // This suite owns a component schema, not the surrounding project's current application clone.
+  // Its real PostgreSQL/auth/audit assertions remain unchanged and are not staging evidence.
+  afterAll(() => vi.unstubAllEnvs())
   beforeAll(async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     admin = new pg.Client({ connectionString: URL })
     await admin.connect()
     await admin.query(`CREATE DATABASE ${dbName}`)

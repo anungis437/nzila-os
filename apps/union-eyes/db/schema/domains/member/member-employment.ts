@@ -163,7 +163,7 @@ export const memberEmployment = pgTable("member_employment", {
   probationEndDate: date("probation_end_date"),
   
   // Union-specific
-  checkoffAuthorized: boolean("checkoff_authorized").default(true), // Dues deduction authorization
+  checkoffAuthorized: boolean("checkoff_authorized"), // Dues deduction authorization
   checkoffDate: date("checkoff_date"), // Date authorization signed
   randExempt: boolean("rand_exempt").default(false), // Rand Formula exempt
   

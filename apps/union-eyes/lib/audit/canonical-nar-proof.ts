@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import { databaseResultRows } from '@/lib/db/result-rows'
 import type { DecisionProofAdapter } from '@nzila/decision-core'
 import { createNarRecord, getNarSigningSecret, verifyNarRecord, type NarRecord } from '@nzila/nar'
 import { withRLSContext, type RLSTx } from '@/lib/db/with-rls-context'
@@ -19,10 +20,10 @@ export function createCanonicalNarProofAdapter(tx: RLSTx): DecisionProofAdapter 
       // Share the audit writer's lock, holding it through head read, signing and append.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(
         hashtextextended(${`audit_logs:${decision.organizationId}`}, 0))`)
-      const previous = (await tx.execute(sql`SELECT details->'narRecord' AS record
+      const previous = databaseResultRows<{ record: NarRecord }>(await tx.execute(sql`SELECT details->'narRecord' AS record
         FROM public.audit_logs WHERE organization_id=${decision.organizationId}::uuid
         AND action='nar.decision.proof' ORDER BY created_at DESC, id DESC LIMIT 1`
-      )) as unknown as { record: NarRecord }[]
+      ))
       const secret = await getNarSigningSecret()
       const head = previous[0]?.record
       if (head && (head.organizationId !== decision.organizationId || !(await verifyNarRecord(head, secret)).valid))
@@ -38,10 +39,10 @@ export function createCanonicalNarProofAdapter(tx: RLSTx): DecisionProofAdapter 
         userId: decision.actor.id,
         details: { narRecord: record, proofStorage: 'canonical_append_only_audit_log' },
       })
-      const [stored] = (await tx.execute(sql`SELECT id, details->'narRecord' AS record
+      const [stored] = databaseResultRows<{ id: string; record: NarRecord }>(await tx.execute(sql`SELECT id, details->'narRecord' AS record
         FROM public.audit_logs WHERE organization_id=${decision.organizationId}::uuid
         AND content_hash=${contentHash} AND action='nar.decision.proof'`
-      )) as unknown as { id: string; record: NarRecord }[]
+      ))
       if (!stored || stored.record.id !== record.id || stored.record.seal.hash !== record.seal.hash ||
         !(await verifyNarRecord(stored.record, secret)).valid)
         throw new Error('UE_NAR_CANONICAL_READBACK_FAILED')

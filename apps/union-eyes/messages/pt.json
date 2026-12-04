@@ -251,7 +251,28 @@
     "voiceToText": "Voz para Texto",
     "useVoiceRecorder": "Usar Gravador de Voz",
     "hideVoiceRecorder": "Ocultar Gravador de Voz",
-    "voiceDescription": "Prefere falar? Use a gravação de voz para transcrever automaticamente sua descrição."
+    "voiceDescription": "Prefere falar? Use a gravação de voz para transcrever automaticamente sua descrição.",
+    "dataTable": {
+      "searchPlaceholder": "Pesquisar...",
+      "clearSearch": "Limpar pesquisa",
+      "filters": "Filtros",
+      "filterColumns": "Filtrar colunas",
+      "filterColumn": "Filtrar {column}...",
+      "export": "Exportar",
+      "exportCsv": "Exportar em CSV",
+      "exportExcel": "Exportar em Excel",
+      "columns": "Colunas",
+      "toggleColumns": "Mostrar colunas",
+      "selection": "{selected} linha(s) selecionada(s) de {total}",
+      "clearSelection": "Limpar seleção",
+      "noResults": "Nenhum resultado.",
+      "rowsPerPage": "Linhas por página",
+      "page": "Página {page} de {total}",
+      "firstPage": "Ir para a primeira página",
+      "previousPage": "Ir para a página anterior",
+      "nextPage": "Ir para a página seguinte",
+      "lastPage": "Ir para a última página"
+    }
   },
   "navigation": {
     "home": "Início",
@@ -652,7 +673,36 @@
       "updateSuccess": "Caso atualizado com sucesso",
       "deleteSuccess": "Caso deletado com sucesso",
       "loadError": "Falha ao carregar casos"
-    }
+    },
+    "table": {
+      "selectAll": "Selecionar tudo",
+      "selectRow": "Selecionar a linha",
+      "claimNumber": "Caso n.º",
+      "member": "Membro",
+      "type": "Tipo",
+      "status": "Estado",
+      "priority": "Prioridade",
+      "incidentDate": "Data do incidente",
+      "assignedTo": "Responsável",
+      "created": "Criação",
+      "triageQueue": "Fila de triagem",
+      "anonymous": "Anónimo",
+      "unassigned": "Não atribuído",
+      "assigned": "Atribuído",
+      "openMenu": "Abrir menu",
+      "actions": "Ações",
+      "viewDetails": "Ver detalhes",
+      "edit": "Editar",
+      "markReview": "Marcar como em análise",
+      "markResolved": "Marcar como resolvido",
+      "delete": "Eliminar",
+      "searchMembers": "Pesquisar por nome do membro..."
+    },
+    "loadDetailFailed": "Não foi possível carregar este caso. Tente novamente.",
+    "submitFailedTitle": "Seu caso não foi enviado",
+    "submitFailed": "Nada foi registrado. Verifique seus dados e sua conexão e tente novamente.",
+    "signInRequired": "Entre novamente antes de enviar um caso.",
+    "submitUnconfirmed": "O servidor não confirmou seu caso. Verifique seus casos antes de enviar novamente para evitar duplicidade."
   },
   "members": {
     "title": "Membros",
@@ -4080,6 +4130,7 @@
       "bulk": "Operações em Massa"
     },
     "repository": {
+      "contextChanged": "A organização mudou. Recarregue antes de continuar este envio.",
       "privacyNotice": "O rótulo de privacidade é obrigatório para cada upload. A visibilidade é aplicada por acesso ao caso, função e concessões explícitas.",
       "searchPlaceholder": "Pesquisar por título, nome do arquivo, tipo",
       "allLabels": "Todos os rótulos",
@@ -4096,13 +4147,34 @@
         "mimeType": "Tipo MIME",
         "documentType": "Tipo de documento",
         "contentHash": "Hash de conteúdo",
-        "linkedEntityId": "ID de queixa/caso vinculado (opcional)"
+        "linkedEntityId": "ID de queixa/caso vinculado (opcional)",
+        "linkedEntityType": "Modelo do caso vinculado"
       },
       "defaults": {
         "documentType": "documento",
         "privacyLabel": "confidencial_da_equipa",
         "unlinked": "não vinculado"
-      }
+      },
+      "fileNote": "Escolha um arquivo de até 50 MB (10 MB quando vinculado a um caso) e a classificação de privacidade. O servidor verifica conteúdo e autorização antes de salvar. Um salvamento incerto usa o mesmo recibo na nova tentativa.",
+      "uploadFile": "Arquivo do novo documento",
+      "privacyLabel": "Classificação de privacidade",
+      "retryCreate": "Tentar novamente com o recibo guardado",
+      "createPending": "Um recibo está guardado. Verifique ou tente novamente sem enviar outra cópia.",
+      "createReadbackFailed": "O recibo foi aceito, mas o documento e a versão não foram verificados na visualização atual. Guarde o recibo e tente novamente; não envie outra cópia.",
+      "linkKinds": {
+        "case": "Caso inicial",
+        "grievance": "Reclamação formal"
+      },
+      "privacyLabels": {
+        "public_internal": "Público interno",
+        "team_confidential": "Confidencial à equipe",
+        "lro_confidential": "Confidencial ao representante",
+        "privileged": "Privilegiado",
+        "case_restricted": "Restrito ao caso",
+        "highly_sensitive": "Altamente sensível"
+      },
+      "createUnconfirmed": "Não foi possível confirmar o salvamento. O arquivo pode já estar salvo; tente novamente apenas com o recibo guardado.",
+      "listRefreshFailed": "Documento e versão verificados, mas a lista não foi atualizada. Recarregue antes de continuar."
     },
     "approvals": {
       "documentName": "Fluxo de Trabalho de Aprovação"
@@ -6776,7 +6848,14 @@
     "harassmentSexual": "Assédio — Sexual",
     "contractDispute": "Disputa de Contrato",
     "retaliation": "Retaliação",
-    "other": "Outro"
+    "other": "Outro",
+    "wageDispute": "Salário e horário",
+    "safety": "Segurança",
+    "discipline": "Disciplina",
+    "discrimination": "Discriminação",
+    "harassment": "Assédio",
+    "benefitsDenial": "Benefícios",
+    "contracting": "Condições de trabalho"
   },
   "grievance": {
     "title": "Reclamações",
@@ -7835,21 +7914,21 @@
       },
       "accessibility": {
         "pageTitle": "Acessibilidade | UnionEyes",
-        "pageDescription": "Nosso compromisso em tornar o UnionEyes acessível a todos os usuários, incluindo aqueles com deficiências.",
+        "pageDescription": "A abordagem do UnionEyes à acessibilidade e o que foi e não foi verificado.",
         "heading": "Declaração de Acessibilidade",
-        "intro": "O UnionEyes está comprometido em garantir a acessibilidade digital para pessoas de todas as habilidades. Estamos continuamente melhorando a experiência do usuário para todos e aplicando os padrões de acessibilidade relevantes.",
-        "standardsTitle": "Conformidade com Padrões",
-        "standardsDesc": "Nosso objetivo é estar em conformidade com as Diretrizes de Acessibilidade para Conteúdo da Web (WCAG) 2.1 Nível AA e cumprir com a Lei de Acessibilidade do Canadá (ACA). Nossa plataforma é regularmente auditada para conformidade com a acessibilidade.",
-        "featuresTitle": "Recursos de Acessibilidade",
-        "feature1": "Suporte completo à navegação por teclado",
-        "feature2": "Compatibilidade com leitores de tela (NVDA, JAWS, VoiceOver)",
-        "feature3": "Modo de alto contraste e esquemas de cores personalizáveis",
-        "feature4": "Texto redimensionável sem perda de funcionalidade",
-        "feature5": "Texto alternativo para todas as imagens significativas",
-        "feature6": "Marcos ARIA e estrutura HTML semântica",
-        "feature7": "Suporte bilíngue (Inglês e Francês)",
+        "intro": "O UnionEyes pretende ser utilizável por pessoas de todas as capacidades. Esta declaração apresenta o nosso objetivo e o que foi e ainda não foi verificado.",
+        "standardsTitle": "Normas e estado da avaliação",
+        "standardsDesc": "Utilizamos as Diretrizes de Acessibilidade para Conteúdo da Web (WCAG) 2.1 Nível AA como meta de design e de testes. O UnionEyes não foi avaliado de forma independente quanto à acessibilidade. Não declaramos conformidade com as WCAG nem cumprimento da Lei de Acessibilidade do Canadá.",
+        "featuresTitle": "O que foi verificado até agora",
+        "feature1": "Verificações automáticas de acessibilidade (axe-core) estão sendo adicionadas aos nossos testes de navegador para um conjunto limitado de jornadas principais. Não cobrem todas as telas.",
+        "feature2": "A navegação por teclado e a visibilidade do foco são testadas apenas nessas jornadas. As outras telas não foram verificadas para uso por teclado.",
+        "feature3": "A estrutura das páginas (marcos, títulos e rótulos de formulário) é verificada por testes automáticos nas mesmas jornadas.",
+        "feature4": "Não foram realizados testes com leitores de tela específicos (como NVDA, JAWS ou VoiceOver).",
+        "feature5": "O contraste de cores é verificado pelos testes automáticos nas jornadas cobertas; as outras telas não foram verificadas.",
+        "feature6": "O redimensionamento de texto e a exibição em alto contraste não foram testados formalmente.",
+        "feature7": "A interface está disponível em inglês e francês.",
         "limitationsTitle": "Limitações Conhecidas",
-        "limitationsDesc": "Embora busquemos a acessibilidade total, alguns componentes de terceiros podem ter limitações. Estamos trabalhando ativamente com nossos fornecedores para melhorar essas áreas.",
+        "limitationsDesc": "As limitações conhecidas ainda não foram totalmente catalogadas, e algumas telas e componentes de terceiros não foram testados. Se encontrar uma barreira, informe-nos para que possamos registrá-la e trabalhar nela.",
         "feedbackTitle": "Feedback",
         "feedbackDesc": "Agradecemos seu feedback sobre a acessibilidade do UnionEyes. Por favor, entre em contato conosco em"
       }
@@ -9966,664 +10045,666 @@
     }
   },
   "vendorList": {
-      "title": "Fornecedores",
-      "description": "Gerenciar diretório de fornecedores",
-      "addVendor": "Adicionar Fornecedor",
-      "searchFilter": "Buscar e Filtrar",
-      "searchPlaceholder": "Buscar fornecedores...",
+    "title": "Fornecedores",
+    "description": "Gerenciar diretório de fornecedores",
+    "addVendor": "Adicionar Fornecedor",
+    "searchFilter": "Buscar e Filtrar",
+    "searchPlaceholder": "Buscar fornecedores...",
+    "allStatuses": "Todos os Status",
+    "statuses": {
+      "active": "Ativo",
+      "inactive": "Inativo",
+      "suspended": "Suspenso",
+      "archived": "Arquivado"
+    },
+    "search": "Buscar",
+    "directoryTitle": "Diretório de Fornecedores",
+    "found": "{count} fornecedor encontrado",
+    "foundPlural": "{count} fornecedores encontrados",
+    "loading": "Carregando fornecedores...",
+    "empty": "Nenhum fornecedor encontrado",
+    "loadError": "Falha ao carregar fornecedores",
+    "errorTitle": "Erro",
+    "table": {
+      "vendorNumber": "Fornecedor #",
+      "name": "Nome",
+      "type": "Tipo",
+      "contact": "Contato",
+      "paymentTerms": "Condições de Pagamento",
+      "ytdSpending": "Gastos YTD",
+      "balance": "Saldo",
+      "status": "Status",
+      "actions": "Ações"
+    }
+  },
+  "expenseApproval": {
+    "title": "Fila de Aprovação de Despesas",
+    "description": "Revisar e aprovar solicitações de despesas pendentes",
+    "pendingTitle": "Aprovações Pendentes",
+    "pending": "{count} despesa aguardando sua aprovação",
+    "pendingPlural": "{count} despesas aguardando sua aprovação",
+    "loading": "Carregando...",
+    "empty": "Nenhuma aprovação pendente",
+    "loadError": "Falha ao carregar despesas pendentes",
+    "actionFailed": "Falha ao {action} despesa",
+    "successTitle": "Sucesso",
+    "approvedSuccess": "Despesa aprovada com sucesso",
+    "rejectedSuccess": "Despesa rejeitada com sucesso",
+    "errorTitle": "Erro",
+    "table": {
+      "requestNumber": "Solicitação #",
+      "date": "Data",
+      "vendor": "Fornecedor",
+      "description": "Descrição",
+      "category": "Categoria",
+      "amount": "Valor",
+      "status": "Status",
+      "actions": "Ações"
+    },
+    "actions": {
+      "review": "Revisar",
+      "approve": "Aprovar",
+      "reject": "Rejeitar"
+    },
+    "dialog": {
+      "approveTitle": "Aprovar Solicitação de Despesa",
+      "rejectTitle": "Rejeitar Solicitação de Despesa",
+      "requestPrefix": "Solicitação #{number}",
+      "amount": "Valor",
+      "date": "Data",
+      "description": "Descrição",
+      "comments": "Comentários",
+      "commentsRequired": "Comentários *",
+      "rejectPlaceholder": "Por favor, explique por que isso está sendo rejeitado...",
+      "approvePlaceholder": "Comentários de aprovação opcionais...",
+      "cancel": "Cancelar",
+      "confirmApprove": "Aprovar Despesa",
+      "confirmReject": "Rejeitar Despesa"
+    }
+  },
+  "freshnessDashboard": {
+    "statuses": {
+      "fresh": "Fresco",
+      "aging": "Envelhecendo",
+      "stale": "Obsoleto",
+      "expired": "Expirado",
+      "unknown": "Desconhecido"
+    },
+    "neverChecked": "Nunca verificado",
+    "today": "Hoje",
+    "dayAgo": "1 dia atrás",
+    "daysAgo": "{count} dias atrás",
+    "never": "Nunca",
+    "distribution": "Distribuição",
+    "noData": "Nenhum dado disponível",
+    "sourceFreshness": "Frescura da Fonte",
+    "sourceDescription": "Horários da última verificação e obsolescência do documento por fonte",
+    "loading": "Carregando dados de frescura...",
+    "loadError": "Falha ao carregar frescura",
+    "noSources": "Nenhuma fonte ativa",
+    "table": {
+      "source": "Fonte",
+      "freshness": "Frescura",
+      "lastSuccess": "Último Sucesso",
+      "documents": "Documentos",
+      "staleDocs": "Docs Obsoletos"
+    }
+  },
+  "bargainingTeam": {
+    "title": "Equipe de Negociação",
+    "description": "Membros do comitê participando das negociações",
+    "chiefNegotiator": "Negociador Chefe",
+    "committeeMembers": "Membros do Comitê ({count})",
+    "noMembers": "Nenhum membro da equipe atribuído",
+    "addMembersHint": "Adicione membros ao seu comitê de negociação",
+    "roles": {
+      "chief_negotiator": "Negociador Chefe",
+      "committee_member": "Membro do Comitê",
+      "researcher": "Pesquisador",
+      "note_taker": "Tomador de Notas",
+      "subject_expert": "Especialista no Assunto",
+      "observer": "Observador",
+      "legal_counsel": "Consultor Jurídico",
+      "financial_advisor": "Consultor Financeiro"
+    }
+  },
+  "negotiationTimeline": {
+    "title": "Cronograma de Negociação",
+    "description": "Visão cronológica de todas as atividades de negociação",
+    "empty": "Ainda não há eventos no cronograma",
+    "emptyHint": "Os eventos aparecerão à medida que as sessões e propostas forem adicionadas",
+    "sessionTitle": "Sessão {number}: {title}",
+    "proposalTitle": "Proposta: {title}",
+    "agreementTitle": "Acordo Provisório: {title}",
+    "proposalDescription": "{type} - {status}",
+    "agreementCategory": "Categoria: {category}",
+    "types": {
+      "session": "sessão",
+      "proposal": "proposta",
+      "agreement": "acordo",
+      "milestone": "marco"
+    }
+  },
+  "grievanceQueue": {
+    "columns": {
+      "caseNumber": "Caso #",
+      "grievance": "Queixa",
+      "status": "Status",
+      "priority": "Prioridade",
+      "employer": "Empregador",
+      "steward": "Representante",
+      "deadline": "Prazo",
+      "updated": "Atualizado"
+    },
+    "unassigned": "Não atribuído",
+    "daysOverdue": "{days}d em atraso",
+    "daysLeft": "{days}d restantes",
+    "actions": {
+      "viewDetails": "Ver detalhes",
+      "assignSteward": "Atribuir representante",
+      "contactEmployer": "Contatar empregador",
+      "escalate": "Escalar",
+      "sendArbitration": "Enviar para arbitragem",
+      "resolve": "Resolver / Fechar"
+    },
+    "empty": "Nenhuma queixa corresponde aos seus filtros.",
+    "searchPlaceholder": "Pesquisar queixas…"
+  },
+  "campaignDashboard": {
+    "title": "Campanhas de Organização",
+    "description": "Gerencie campanhas de organização sindical e de certificação",
+    "newCampaign": "Nova Campanha",
+    "stats": {
+      "totalCampaigns": "Total de Campanhas",
+      "activeCampaigns": "Campanhas Ativas",
+      "totalContacts": "Total de Contatos",
+      "cardsSigned": "Cartões Assinados",
+      "avgProgress": "Progresso Médio",
+      "upcomingElections": "Próximas Eleições"
+    },
+    "filters": {
+      "searchPlaceholder": "Pesquisar campanhas, empregadores, códigos...",
+      "statusPlaceholder": "Status",
+      "priorityPlaceholder": "Prioridade",
       "allStatuses": "Todos os Status",
-      "statuses": {
-        "active": "Ativo",
-        "inactive": "Inativo",
-        "suspended": "Suspenso",
-        "archived": "Arquivado"
+      "allPriorities": "Todas as Prioridades",
+      "export": "Exportar"
+    },
+    "statuses": {
+      "planning": "Planejamento",
+      "active": "Ativa",
+      "card_signing": "Assinatura de Cartões",
+      "filing_pending": "Arquivo Pendente",
+      "election_scheduled": "Eleição Agendada",
+      "won": "Ganhou",
+      "lost": "Perdeu",
+      "withdrawn": "Retirada"
+    },
+    "priorities": {
+      "low": "Baixa",
+      "medium": "Média",
+      "high": "Alta",
+      "critical": "Crítica"
+    },
+    "viewDetails": "Ver Detalhes",
+    "card": {
+      "cardSigningProgress": "Progresso da Assinatura de Cartões",
+      "progressOf": "{signed} / {target} ({percent}%)",
+      "unitSize": "Tamanho da Unidade",
+      "contacts": "Contatos",
+      "committed": "Comprometido",
+      "leadOrganizer": "Organizador Principal",
+      "cardDeadline": "Prazo do Cartão",
+      "electionScheduled": "Eleição Agendada"
+    },
+    "empty": {
+      "title": "Nenhuma campanha encontrada",
+      "description": "Tente ajustar seus filtros ou crie uma nova campanha",
+      "createCampaign": "Criar Campanha"
+    }
+  },
+  "grievanceWorkspaceTabs": {
+    "ariaLabel": "Espaço de trabalho de queixas",
+    "tabs": {
+      "overview": "Visão geral",
+      "timeline": "Linha do tempo",
+      "documents": "Documentos",
+      "clauses": "Cláusulas",
+      "employer": "Empregador",
+      "ai": "Assistência de IA",
+      "audit": "Auditoria / Histórico"
+    }
+  },
+  "relatedDocuments": {
+    "title": "Documentos Relacionados",
+    "suggestions": "{count} sugestões autorizadas",
+    "loading": "Carregando documentos relacionados…",
+    "empty": "Nenhum documento relacionado encontrado.",
+    "emptyHint": "Carregue ou vincule documentos para melhorar as sugestões.",
+    "documentDefault": "documento",
+    "finalScore": "Pontuação final {score}",
+    "view": "Visualizar",
+    "openRepository": "Abrir no repositório",
+    "linkToCase": "Vincular ao caso",
+    "updated": "Atualizado {date}",
+    "notAvailable": "n/d"
+  },
+  "sessionNotes": {
+    "title": "Notas da Sessão",
+    "description": "Notas detalhadas das sessões de negociação",
+    "addNote": "Adicionar Nota",
+    "loading": "Carregando notas...",
+    "empty": "Ainda não há notas da sessão",
+    "emptyHint": "Adicione notas das sessões de negociação para acompanhar as discussões",
+    "loadFailed": "Não foi possível carregar as notas da sessão.",
+    "noAgreement": "Esta negociação não tem um acordo associado, por isso não há notas da sessão para mostrar.",
+    "showing": "A mostrar as {shown} notas mais recentes de {total}",
+    "attendees": "{count} participantes",
+    "view": "Visualizar",
+    "sessionTypes": {
+      "negotiation": "Negociação",
+      "ratification": "Ratificação",
+      "strategy": "Estratégia",
+      "grievance_meeting": "Reunião de Queixa"
+    }
+  },
+  "proposalComparison": {
+    "title": "Comparação de Propostas",
+    "description": "Compare as demandas sindicais com as ofertas da administração",
+    "allCategories": "Todas as Categorias",
+    "uncategorized": "Sem Categoria",
+    "unionDemands": "Demandas Sindicais ({count})",
+    "managementOffers": "Ofertas da Administração ({count})",
+    "noUnionDemands": "Sem demandas sindicais",
+    "noManagementOffers": "Sem ofertas da administração",
+    "summary": "Resumo da Comparação",
+    "totalUnionDemands": "Total de Demandas Sindicais",
+    "totalManagementOffers": "Total de Ofertas da Administração",
+    "acceptedProposals": "Propostas Aceitas",
+    "underReview": "Em Revisão"
+  },
+  "grievanceIntakeStepper": {
+    "ariaLabel": "Progresso da entrada de queixas",
+    "stepLabel": "Etapa {n}: {title}",
+    "completedSuffix": " (concluído)",
+    "optional": "Opcional",
+    "stepOf": "Etapa {current} de {total}"
+  },
+  "caseIntelligence": {
+    "title": "Inteligência de Casos",
+    "description": "Relevância governada, casos semelhantes, precedentes e contexto gráfico",
+    "filterByReason": "Filtrar por motivo",
+    "allPrivacyLabels": "Todas as etiquetas de privacidade",
+    "humanReviewNotice": "Apenas apoio à interpretação da continuidade. Use este contexto para a continuidade do acompanhamento e a legibilidade da governação e submeta as decisões finais a revisão humana.",
+    "loadFailed": "Não foi possível carregar o contexto do caso, pelo que as listas abaixo não estão disponíveis. Isso não significa que não exista material relacionado."
+  },
+  "clcRemittance": {
+    "totalDue": "Total Devido",
+    "affiliates": "{count} afiliados",
+    "totalCollected": "Total Coletado",
+    "collectionRate": "{rate}% taxa de coleta",
+    "outstanding": "Pendente",
+    "outstandingDetail": "{partial} parcial, {overdue} atrasado",
+    "complianceRate": "Taxa de Conformidade",
+    "fullyPaid": "{percent}% totalmente pago",
+    "tableTitle": "Remessas de Afiliados - {period}",
+    "tableDescription": "Rastreamento de remessas per capita para todos os afiliados",
+    "columns": {
+      "affiliate": "Afiliado",
+      "province": "Província",
+      "members": "Membros",
+      "rate": "Taxa",
+      "due": "Devido",
+      "paid": "Pago",
+      "status": "Status",
+      "dueDate": "Data de Vencimento"
+    },
+    "status": {
+      "paid": "Pago",
+      "partial": "Parcial",
+      "overdue": "Atrasado",
+      "pending": "Pendente"
+    }
+  },
+  "nextActions": {
+    "title": "Próximas Ações Recomendadas",
+    "actions": {
+      "assign_steward": {
+        "label": "Atribuir Representante",
+        "description": "Atribuir um representante para representar o reclamante."
       },
-      "search": "Buscar",
-      "directoryTitle": "Diretório de Fornecedores",
-      "found": "{count} fornecedor encontrado",
-      "foundPlural": "{count} fornecedores encontrados",
-      "loading": "Carregando fornecedores...",
-      "empty": "Nenhum fornecedor encontrado",
-      "loadError": "Falha ao carregar fornecedores",
-      "errorTitle": "Erro",
-      "table": {
-        "vendorNumber": "Fornecedor #",
-        "name": "Nome",
-        "type": "Tipo",
-        "contact": "Contato",
-        "paymentTerms": "Condições de Pagamento",
-        "ytdSpending": "Gastos YTD",
-        "balance": "Saldo",
-        "status": "Status",
-        "actions": "Ações"
+      "contact_employer": {
+        "label": "Contatar Empregador",
+        "description": "Enviar notificação formal ou solicitar uma resposta do empregador."
+      },
+      "request_docs": {
+        "label": "Solicitar Documentação",
+        "description": "Pedir ao reclamante ou empregador documentos adicionais de suporte."
+      },
+      "follow_up": {
+        "label": "Acompanhamento (Atrasado)",
+        "description": "Envie um acompanhamento — o prazo de resposta foi ultrapassado."
+      },
+      "escalate": {
+        "label": "Escalar para o Próximo Passo",
+        "description": "Mova esta queixa para o próximo passo no processo."
+      },
+      "arbitration": {
+        "label": "Enviar para Arbitragem",
+        "description": "Encaminhe este caso para arbitragem."
+      },
+      "add_note": {
+        "label": "Adicionar Nota",
+        "description": "Documente uma observação ou nota interna sobre este caso."
+      },
+      "resolve": {
+        "label": "Resolver / Fechar Caso",
+        "description": "Marque esta queixa como resolvida e feche-a."
       }
+    }
+  },
+  "clcSync": {
+    "totalAffiliates": "Total de Afiliados",
+    "activeConnections": "Conexões de sincronização ativas",
+    "successful": "Bem-sucedido",
+    "successRate": "{rate}% de taxa de sucesso",
+    "inProgress": "Em Progresso",
+    "currentlySyncing": "Sincronizando atualmente",
+    "failed": "Falhou",
+    "requiresAttention": "Requer atenção",
+    "tableTitle": "Status de Sincronização de Afiliados",
+    "tableDescription": "Status de sincronização em tempo real para todos os afiliados do CLC",
+    "lastSync": "Última sincronização: {date}",
+    "nextSync": "Próxima sincronização: {date}",
+    "recordsProcessed": "Registros processados: {count}",
+    "errors": "Erros:",
+    "syncTypes": {
+      "full": "Completa",
+      "membership": "Associação",
+      "financial": "Financeira",
+      "grievances": "Reclamações"
     },
-    "expenseApproval": {
-      "title": "Fila de Aprovação de Despesas",
-      "description": "Revisar e aprovar solicitações de despesas pendentes",
-      "pendingTitle": "Aprovações Pendentes",
-      "pending": "{count} despesa aguardando sua aprovação",
-      "pendingPlural": "{count} despesas aguardando sua aprovação",
-      "loading": "Carregando...",
-      "empty": "Nenhuma aprovação pendente",
-      "loadError": "Falha ao carregar despesas pendentes",
-      "actionFailed": "Falha ao {action} despesa",
-      "successTitle": "Sucesso",
-      "approvedSuccess": "Despesa aprovada com sucesso",
-      "rejectedSuccess": "Despesa rejeitada com sucesso",
-      "errorTitle": "Erro",
-      "table": {
-        "requestNumber": "Solicitação #",
-        "date": "Data",
-        "vendor": "Fornecedor",
-        "description": "Descrição",
-        "category": "Categoria",
-        "amount": "Valor",
-        "status": "Status",
-        "actions": "Ações"
-      },
-      "actions": {
-        "review": "Revisar",
-        "approve": "Aprovar",
-        "reject": "Rejeitar"
-      },
-      "dialog": {
-        "approveTitle": "Aprovar Solicitação de Despesa",
-        "rejectTitle": "Rejeitar Solicitação de Despesa",
-        "requestPrefix": "Solicitação #{number}",
-        "amount": "Valor",
-        "date": "Data",
-        "description": "Descrição",
-        "comments": "Comentários",
-        "commentsRequired": "Comentários *",
-        "rejectPlaceholder": "Por favor, explique por que isso está sendo rejeitado...",
-        "approvePlaceholder": "Comentários de aprovação opcionais...",
-        "cancel": "Cancelar",
-        "confirmApprove": "Aprovar Despesa",
-        "confirmReject": "Rejeitar Despesa"
-      }
-    },
-    "freshnessDashboard": {
-      "statuses": {
-        "fresh": "Fresco",
-        "aging": "Envelhecendo",
-        "stale": "Obsoleto",
-        "expired": "Expirado",
-        "unknown": "Desconhecido"
-      },
-      "neverChecked": "Nunca verificado",
-      "today": "Hoje",
-      "dayAgo": "1 dia atrás",
-      "daysAgo": "{count} dias atrás",
-      "never": "Nunca",
-      "distribution": "Distribuição",
-      "noData": "Nenhum dado disponível",
-      "sourceFreshness": "Frescura da Fonte",
-      "sourceDescription": "Horários da última verificação e obsolescência do documento por fonte",
-      "loading": "Carregando dados de frescura...",
-      "loadError": "Falha ao carregar frescura",
-      "noSources": "Nenhuma fonte ativa",
-      "table": {
-        "source": "Fonte",
-        "freshness": "Frescura",
-        "lastSuccess": "Último Sucesso",
-        "documents": "Documentos",
-        "staleDocs": "Docs Obsoletos"
-      }
-    },
-    "bargainingTeam": {
-      "title": "Equipe de Negociação",
-      "description": "Membros do comitê participando das negociações",
-      "chiefNegotiator": "Negociador Chefe",
-      "committeeMembers": "Membros do Comitê ({count})",
-      "noMembers": "Nenhum membro da equipe atribuído",
-      "addMembersHint": "Adicione membros ao seu comitê de negociação",
-      "roles": {
-        "chief_negotiator": "Negociador Chefe",
-        "committee_member": "Membro do Comitê",
-        "researcher": "Pesquisador",
-        "note_taker": "Tomador de Notas",
-        "subject_expert": "Especialista no Assunto",
-        "observer": "Observador",
-        "legal_counsel": "Consultor Jurídico",
-        "financial_advisor": "Consultor Financeiro"
-      }
-    },
-    "negotiationTimeline": {
-      "title": "Cronograma de Negociação",
-      "description": "Visão cronológica de todas as atividades de negociação",
-      "empty": "Ainda não há eventos no cronograma",
-      "emptyHint": "Os eventos aparecerão à medida que as sessões e propostas forem adicionadas",
-      "sessionTitle": "Sessão {number}: {title}",
-      "proposalTitle": "Proposta: {title}",
-      "agreementTitle": "Acordo Provisório: {title}",
-      "proposalDescription": "{type} - {status}",
-      "agreementCategory": "Categoria: {category}",
-      "types": {
-        "session": "sessão",
-        "proposal": "proposta",
-        "agreement": "acordo",
-        "milestone": "marco"
-      }
-    },
-    "grievanceQueue": {
-      "columns": {
-        "caseNumber": "Caso #",
-        "grievance": "Queixa",
-        "status": "Status",
-        "priority": "Prioridade",
-        "employer": "Empregador",
-        "steward": "Representante",
-        "deadline": "Prazo",
-        "updated": "Atualizado"
-      },
-      "unassigned": "Não atribuído",
-      "daysOverdue": "{days}d em atraso",
-      "daysLeft": "{days}d restantes",
-      "actions": {
-        "viewDetails": "Ver detalhes",
-        "assignSteward": "Atribuir representante",
-        "contactEmployer": "Contatar empregador",
-        "escalate": "Escalar",
-        "sendArbitration": "Enviar para arbitragem",
-        "resolve": "Resolver / Fechar"
-      },
-      "empty": "Nenhuma queixa corresponde aos seus filtros.",
-      "searchPlaceholder": "Pesquisar queixas…"
-    },
-    "campaignDashboard": {
-      "title": "Campanhas de Organização",
-      "description": "Gerencie campanhas de organização sindical e de certificação",
-      "newCampaign": "Nova Campanha",
-      "stats": {
-        "totalCampaigns": "Total de Campanhas",
-        "activeCampaigns": "Campanhas Ativas",
-        "totalContacts": "Total de Contatos",
-        "cardsSigned": "Cartões Assinados",
-        "avgProgress": "Progresso Médio",
-        "upcomingElections": "Próximas Eleições"
-      },
-      "filters": {
-        "searchPlaceholder": "Pesquisar campanhas, empregadores, códigos...",
-        "statusPlaceholder": "Status",
-        "priorityPlaceholder": "Prioridade",
-        "allStatuses": "Todos os Status",
-        "allPriorities": "Todas as Prioridades",
-        "export": "Exportar"
-      },
-      "statuses": {
-        "planning": "Planejamento",
-        "active": "Ativa",
-        "card_signing": "Assinatura de Cartões",
-        "filing_pending": "Arquivo Pendente",
-        "election_scheduled": "Eleição Agendada",
-        "won": "Ganhou",
-        "lost": "Perdeu",
-        "withdrawn": "Retirada"
-      },
-      "priorities": {
-        "low": "Baixa",
-        "medium": "Média",
-        "high": "Alta",
-        "critical": "Crítica"
-      },
-      "viewDetails": "Ver Detalhes",
-      "card": {
-        "cardSigningProgress": "Progresso da Assinatura de Cartões",
-        "progressOf": "{signed} / {target} ({percent}%)",
-        "unitSize": "Tamanho da Unidade",
-        "contacts": "Contatos",
-        "committed": "Comprometido",
-        "leadOrganizer": "Organizador Principal",
-        "cardDeadline": "Prazo do Cartão",
-        "electionScheduled": "Eleição Agendada"
-      },
-      "empty": {
-        "title": "Nenhuma campanha encontrada",
-        "description": "Tente ajustar seus filtros ou crie uma nova campanha",
-        "createCampaign": "Criar Campanha"
-      }
-    },
-    "grievanceWorkspaceTabs": {
-      "ariaLabel": "Espaço de trabalho de queixas",
-      "tabs": {
-        "overview": "Visão geral",
-        "timeline": "Linha do tempo",
-        "documents": "Documentos",
-        "clauses": "Cláusulas",
-        "employer": "Empregador",
-        "ai": "Assistência de IA",
-        "audit": "Auditoria / Histórico"
-      }
-    },
-    "relatedDocuments": {
-      "title": "Documentos Relacionados",
-      "suggestions": "{count} sugestões autorizadas",
-      "loading": "Carregando documentos relacionados…",
-      "empty": "Nenhum documento relacionado encontrado.",
-      "emptyHint": "Carregue ou vincule documentos para melhorar as sugestões.",
-      "documentDefault": "documento",
-      "finalScore": "Pontuação final {score}",
-      "view": "Visualizar",
-      "openRepository": "Abrir no repositório",
-      "linkToCase": "Vincular ao caso",
-      "updated": "Atualizado {date}",
-      "notAvailable": "n/d"
-    },
-    "sessionNotes": {
-      "title": "Notas da Sessão",
-      "description": "Notas detalhadas das sessões de negociação",
-      "addNote": "Adicionar Nota",
-      "loading": "Carregando notas...",
-      "empty": "Ainda não há notas da sessão",
-      "emptyHint": "Adicione notas das sessões de negociação para acompanhar as discussões",
-      "loadFailed": "Não foi possível carregar as notas da sessão.",
-      "noAgreement": "Esta negociação não tem um acordo associado, por isso não há notas da sessão para mostrar.",
-      "showing": "A mostrar as {shown} notas mais recentes de {total}",
-      "attendees": "{count} participantes",
-      "view": "Visualizar",
-      "sessionTypes": {
-        "negotiation": "Negociação",
-        "ratification": "Ratificação",
-        "strategy": "Estratégia",
-        "grievance_meeting": "Reunião de Queixa"
-      }
-    },
-    "proposalComparison": {
-      "title": "Comparação de Propostas",
-      "description": "Compare as demandas sindicais com as ofertas da administração",
-      "allCategories": "Todas as Categorias",
-      "uncategorized": "Sem Categoria",
-      "unionDemands": "Demandas Sindicais ({count})",
-      "managementOffers": "Ofertas da Administração ({count})",
-      "noUnionDemands": "Sem demandas sindicais",
-      "noManagementOffers": "Sem ofertas da administração",
-      "summary": "Resumo da Comparação",
-      "totalUnionDemands": "Total de Demandas Sindicais",
-      "totalManagementOffers": "Total de Ofertas da Administração",
-      "acceptedProposals": "Propostas Aceitas",
-      "underReview": "Em Revisão"
-    },
-    "grievanceIntakeStepper": {
-      "ariaLabel": "Progresso da entrada de queixas",
-      "stepLabel": "Etapa {n}: {title}",
-      "completedSuffix": " (concluído)",
-      "optional": "Opcional",
-      "stepOf": "Etapa {current} de {total}"
-    },
-    "caseIntelligence": {
-      "title": "Inteligência de Casos",
-      "description": "Relevância governada, casos semelhantes, precedentes e contexto gráfico",
-      "filterByReason": "Filtrar por motivo",
-      "allPrivacyLabels": "Todas as etiquetas de privacidade"
-    },
-    "clcRemittance": {
-      "totalDue": "Total Devido",
-      "affiliates": "{count} afiliados",
-      "totalCollected": "Total Coletado",
-      "collectionRate": "{rate}% taxa de coleta",
-      "outstanding": "Pendente",
-      "outstandingDetail": "{partial} parcial, {overdue} atrasado",
-      "complianceRate": "Taxa de Conformidade",
-      "fullyPaid": "{percent}% totalmente pago",
-      "tableTitle": "Remessas de Afiliados - {period}",
-      "tableDescription": "Rastreamento de remessas per capita para todos os afiliados",
-      "columns": {
-        "affiliate": "Afiliado",
-        "province": "Província",
-        "members": "Membros",
-        "rate": "Taxa",
-        "due": "Devido",
-        "paid": "Pago",
-        "status": "Status",
-        "dueDate": "Data de Vencimento"
-      },
-      "status": {
-        "paid": "Pago",
-        "partial": "Parcial",
-        "overdue": "Atrasado",
-        "pending": "Pendente"
-      }
-    },
-    "nextActions": {
-      "title": "Próximas Ações Recomendadas",
-      "actions": {
-        "assign_steward": {
-          "label": "Atribuir Representante",
-          "description": "Atribuir um representante para representar o reclamante."
-        },
-        "contact_employer": {
-          "label": "Contatar Empregador",
-          "description": "Enviar notificação formal ou solicitar uma resposta do empregador."
-        },
-        "request_docs": {
-          "label": "Solicitar Documentação",
-          "description": "Pedir ao reclamante ou empregador documentos adicionais de suporte."
-        },
-        "follow_up": {
-          "label": "Acompanhamento (Atrasado)",
-          "description": "Envie um acompanhamento — o prazo de resposta foi ultrapassado."
-        },
-        "escalate": {
-          "label": "Escalar para o Próximo Passo",
-          "description": "Mova esta queixa para o próximo passo no processo."
-        },
-        "arbitration": {
-          "label": "Enviar para Arbitragem",
-          "description": "Encaminhe este caso para arbitragem."
-        },
-        "add_note": {
-          "label": "Adicionar Nota",
-          "description": "Documente uma observação ou nota interna sobre este caso."
-        },
-        "resolve": {
-          "label": "Resolver / Fechar Caso",
-          "description": "Marque esta queixa como resolvida e feche-a."
-        }
-      }
-    },
-    "clcSync": {
-      "totalAffiliates": "Total de Afiliados",
-      "activeConnections": "Conexões de sincronização ativas",
-      "successful": "Bem-sucedido",
-      "successRate": "{rate}% de taxa de sucesso",
-      "inProgress": "Em Progresso",
-      "currentlySyncing": "Sincronizando atualmente",
+    "status": {
+      "success": "Sucesso",
       "failed": "Falhou",
-      "requiresAttention": "Requer atenção",
-      "tableTitle": "Status de Sincronização de Afiliados",
-      "tableDescription": "Status de sincronização em tempo real para todos os afiliados do CLC",
-      "lastSync": "Última sincronização: {date}",
-      "nextSync": "Próxima sincronização: {date}",
-      "recordsProcessed": "Registros processados: {count}",
-      "errors": "Erros:",
-      "syncTypes": {
-        "full": "Completa",
-        "membership": "Associação",
-        "financial": "Financeira",
-        "grievances": "Reclamações"
+      "in-progress": "Em Progresso",
+      "pending": "Pendente"
+    }
+  },
+  "stewardLoad": {
+    "workloadSuffix": "Carga de Trabalho",
+    "loadLevels": {
+      "light": "Leve",
+      "moderate": "Moderada",
+      "heavy": "Pesada"
+    },
+    "metrics": {
+      "activeCases": "Casos Ativos",
+      "overdue": "Atrasado",
+      "avgDays": "Média de Dias no Estado",
+      "assignedThisWeek": "Atribuído Esta Semana"
+    },
+    "active": "{count} ativo",
+    "overdueBadge": "{count} atrasado",
+    "noAssignments": "Nenhuma atribuição ativa de {role}.",
+    "activeCaseCount": "{count} caso ativo",
+    "activeCaseCountPlural": "{count} casos ativos"
+  },
+  "leadershipExport": {
+    "export": "Exportar",
+    "pdfSummary": "Resumo do Conselho em PDF",
+    "csvDetail": "Exportação Detalhada em CSV"
+  },
+  "caseSignals": {
+    "ariaLabel": "Sinais de ML",
+    "title": "Sinais de ML",
+    "unavailable": "Sinais de ML temporariamente indisponíveis.",
+    "predictedPriority": "Prioridade prevista",
+    "slaRisk": "Risco de violação do SLA",
+    "noInferenceYet": "Nenhuma inferência executada ainda.",
+    "runLabel": "Executar:",
+    "lastUpdated": "Última atualização: {date}",
+    "footerNote": "Os sinais são previsões de ML e não substituem o julgamento da equipe."
+  },
+  "clcDashboard": {
+    "greetings": {
+      "morning": "Bom dia",
+      "afternoon": "Boa tarde",
+      "evening": "Boa noite"
+    },
+    "fallbackName": "Equipe",
+    "defaultOrgName": "Congresso Canadense do Trabalho",
+    "loadFailed": "Não foi possível carregar as organizações afiliadas.",
+    "subtitle": "Operações Nacionais",
+    "kpis": {
+      "affiliates": {
+        "title": "Organizações Afiliadas",
+        "change": "em todo o Canadá"
       },
-      "status": {
-        "success": "Sucesso",
-        "failed": "Falhou",
-        "in-progress": "Em Progresso",
-        "pending": "Pendente"
+      "members": {
+        "title": "Total de Membros",
+        "change": "membros afiliados"
+      },
+      "perCapita": {
+        "title": "Coleta Per Capita",
+        "change": "período atual"
+      },
+      "outstanding": {
+        "title": "Remessas Pendentes",
+        "change": "pendente"
+      },
+      "campaigns": {
+        "title": "Campanhas Ativas",
+        "change": "campanhas nacionais"
+      },
+      "compliance": {
+        "title": "Taxa de Conformidade",
+        "change": "afiliados relatando"
       }
     },
-    "stewardLoad": {
-      "workloadSuffix": "Carga de Trabalho",
-      "loadLevels": {
-        "light": "Leve",
-        "moderate": "Moderada",
-        "heavy": "Pesada"
-      },
-      "metrics": {
-        "activeCases": "Casos Ativos",
-        "overdue": "Atrasado",
-        "avgDays": "Média de Dias no Estado",
-        "assignedThisWeek": "Atribuído Esta Semana"
-      },
-      "active": "{count} ativo",
-      "overdueBadge": "{count} atrasado",
-      "noAssignments": "Nenhuma atribuição ativa de {role}.",
-      "activeCaseCount": "{count} caso ativo",
-      "activeCaseCountPlural": "{count} casos ativos"
-    },
-    "leadershipExport": {
-      "export": "Exportar",
-      "pdfSummary": "Resumo do Conselho em PDF",
-      "csvDetail": "Exportação Detalhada em CSV"
-    },
-    "caseSignals": {
-      "ariaLabel": "Sinais de ML",
-      "title": "Sinais de ML",
-      "unavailable": "Sinais de ML temporariamente indisponíveis.",
-      "predictedPriority": "Prioridade prevista",
-      "slaRisk": "Risco de violação do SLA",
-      "noInferenceYet": "Nenhuma inferência executada ainda.",
-      "runLabel": "Executar:",
-      "lastUpdated": "Última atualização: {date}",
-      "footerNote": "Os sinais são previsões de ML e não substituem o julgamento da equipe."
-    },
-    "clcDashboard": {
-      "greetings": {
-        "morning": "Bom dia",
-        "afternoon": "Boa tarde",
-        "evening": "Boa noite"
-      },
-      "fallbackName": "Equipe",
-      "defaultOrgName": "Congresso Canadense do Trabalho",
-      "loadFailed": "Não foi possível carregar as organizações afiliadas.",
-      "subtitle": "Operações Nacionais",
-      "kpis": {
-        "affiliates": {
-          "title": "Organizações Afiliadas",
-          "change": "em todo o Canadá"
-        },
-        "members": {
-          "title": "Total de Membros",
-          "change": "membros afiliados"
-        },
-        "perCapita": {
-          "title": "Coleta Per Capita",
-          "change": "período atual"
-        },
-        "outstanding": {
-          "title": "Remessas Pendentes",
-          "change": "pendente"
-        },
-        "campaigns": {
-          "title": "Campanhas Ativas",
-          "change": "campanhas nacionais"
-        },
-        "compliance": {
-          "title": "Taxa de Conformidade",
-          "change": "afiliados relatando"
-        }
-      },
-      "sectionTitle": "Operações Nacionais",
-      "open": "Abrir",
-      "movementHealth": {
-        "title": "Saúde do Movimento",
-        "description": "Tendências agregadas entre afiliados",
-        "rows": {
-          "membershipGrowth": "Crescimento de Membros",
-          "grievanceSuccess": "Taxa de Sucesso de Queixas",
-          "cbaRenewalQueue": "Fila de Renovação de CBA",
-          "avgResolutionTime": "Tempo Médio de Resolução"
-        }
-      },
-      "alerts": {
-        "title": "Alertas Nacionais",
-        "description": "Questões que requerem atenção",
-        "noUrgent": "Sem itens urgentes",
-        "willAppear": "Alertas nacionais aparecerão aqui"
-      },
-      "actions": {
-        "clcDashboard": {
-          "title": "Painel CLC",
-          "description": "Visão geral nacional"
-        },
-        "affiliates": {
-          "title": "Gestão de Afiliados",
-          "description": "Visualizar e gerenciar afiliados"
-        },
-        "crossUnion": {
-          "title": "Análise Inter-Sindical",
-          "description": "Tendências de todo o movimento"
-        },
-        "precedents": {
-          "title": "Banco de Dados de Precedentes",
-          "description": "Biblioteca nacional de precedentes"
-        },
-        "clauseLibrary": {
-          "title": "Biblioteca de Cláusulas Compartilhadas",
-          "description": "Linguagem e cláusulas modelo"
-        },
-        "sectorAnalytics": {
-          "title": "Análise Setorial",
-          "description": "Desempenho a nível setorial"
-        },
-        "compliance": {
-          "title": "Relatórios de Conformidade",
-          "description": "Status de conformidade dos afiliados"
-        },
-        "staffOps": {
-          "title": "Operações de Pessoal CLC",
-          "description": "Ferramentas e fluxos de trabalho para pessoal"
-        }
+    "sectionTitle": "Operações Nacionais",
+    "open": "Abrir",
+    "movementHealth": {
+      "title": "Saúde do Movimento",
+      "description": "Tendências agregadas entre afiliados",
+      "rows": {
+        "membershipGrowth": "Crescimento de Membros",
+        "grievanceSuccess": "Taxa de Sucesso de Queixas",
+        "cbaRenewalQueue": "Fila de Renovação de CBA",
+        "avgResolutionTime": "Tempo Médio de Resolução"
       }
     },
-    "federationDashboard": {
-      "greetings": {
-        "morning": "Bom dia",
-        "afternoon": "Boa tarde",
-        "evening": "Boa noite"
+    "alerts": {
+      "title": "Alertas Nacionais",
+      "description": "Questões que requerem atenção",
+      "noUrgent": "Sem itens urgentes",
+      "willAppear": "Alertas nacionais aparecerão aqui"
+    },
+    "actions": {
+      "clcDashboard": {
+        "title": "Painel CLC",
+        "description": "Visão geral nacional"
       },
-      "fallbackName": "Equipe",
-      "defaultProvince": "Federação Provincial",
-      "loadFailed": "Não foi possível carregar os locais afiliados.",
-      "subtitle": "Operações da Federação",
-      "kpis": {
-        "locals": {
-          "title": "Locais Afiliados",
-          "change": "na província"
-        },
-        "members": {
-          "title": "Total de Membros",
-          "change": "membros provinciais"
-        },
-        "collected": {
-          "title": "Remessas Coletadas",
-          "change": "período atual"
-        },
-        "outstanding": {
-          "title": "Pendente",
-          "change": "pendente"
-        },
-        "cbas": {
-          "title": "CBAs Ativos",
-          "change": "acordos ativos"
-        },
-        "compliance": {
-          "title": "Taxa de Conformidade",
-          "change": "locais reportando"
-        }
+      "affiliates": {
+        "title": "Gestão de Afiliados",
+        "description": "Visualizar e gerenciar afiliados"
       },
-      "sectionTitle": "Operações da Federação",
-      "open": "Abrir",
-      "actions": {
-        "dashboard": {
-          "title": "Painel da Federação",
-          "description": "Visão geral regional"
-        },
-        "unions": {
-          "title": "Sindicatos Afiliados",
-          "description": "Gerenciar afiliados locais"
-        },
-        "remittances": {
-          "title": "Rastreamento de Remessas",
-          "description": "Rastreamento de per capita e contribuições"
-        },
-        "analytics": {
-          "title": "Análises Provinciais",
-          "description": "Tendências e métricas regionais"
-        },
-        "precedents": {
-          "title": "Banco de Dados de Precedentes",
-          "description": "Precedentes provinciais"
-        },
-        "clauses": {
-          "title": "Biblioteca de Cláusulas Compartilhadas",
-          "description": "Modelo de linguagem contratual"
-        },
-        "calendar": {
-          "title": "Calendário CBA",
-          "description": "Datas de renovação e expiração"
-        },
-        "reports": {
-          "title": "Relatórios Provinciais",
-          "description": "Relatórios de conformidade e arquivamento"
-        }
+      "crossUnion": {
+        "title": "Análise Inter-Sindical",
+        "description": "Tendências de todo o movimento"
       },
-      "overview": {
-        "title": "Visão Geral Regional",
-        "description": "Tendências agregadas provinciais",
-        "rows": {
-          "membershipGrowth": "Crescimento de Membros",
-          "avgResolution": "Resolução Média de Queixas",
-          "cbaRenewals": "Próximas Renovações de CBA",
-          "compliance": "Conformidade Provincial"
-        }
+      "precedents": {
+        "title": "Banco de Dados de Precedentes",
+        "description": "Biblioteca nacional de precedentes"
       },
-      "alerts": {
-        "title": "Alertas Provinciais",
-        "description": "Itens que requerem atenção",
-        "noUrgent": "Nenhum item urgente",
-        "willAppear": "Alertas provinciais aparecerão aqui"
+      "clauseLibrary": {
+        "title": "Biblioteca de Cláusulas Compartilhadas",
+        "description": "Linguagem e cláusulas modelo"
+      },
+      "sectorAnalytics": {
+        "title": "Análise Setorial",
+        "description": "Desempenho a nível setorial"
+      },
+      "compliance": {
+        "title": "Relatórios de Conformidade",
+        "description": "Status de conformidade dos afiliados"
+      },
+      "staffOps": {
+        "title": "Operações de Pessoal CLC",
+        "description": "Ferramentas e fluxos de trabalho para pessoal"
+      }
+    }
+  },
+  "federationDashboard": {
+    "greetings": {
+      "morning": "Bom dia",
+      "afternoon": "Boa tarde",
+      "evening": "Boa noite"
+    },
+    "fallbackName": "Equipe",
+    "defaultProvince": "Federação Provincial",
+    "loadFailed": "Não foi possível carregar os locais afiliados.",
+    "subtitle": "Operações da Federação",
+    "kpis": {
+      "locals": {
+        "title": "Locais Afiliados",
+        "change": "na província"
+      },
+      "members": {
+        "title": "Total de Membros",
+        "change": "membros provinciais"
+      },
+      "collected": {
+        "title": "Remessas Coletadas",
+        "change": "período atual"
+      },
+      "outstanding": {
+        "title": "Pendente",
+        "change": "pendente"
+      },
+      "cbas": {
+        "title": "CBAs Ativos",
+        "change": "acordos ativos"
+      },
+      "compliance": {
+        "title": "Taxa de Conformidade",
+        "change": "locais reportando"
       }
     },
-    "cbaExpiryTracker": {
-      "title": "Rastreador de Expiração de CBA",
-      "loadingDescription": "Carregando dados de expiração...",
-      "description": "Monitore as próximas expirações de acordos e planeje negociações",
-      "error": "Erro: {error}",
-      "timeframes": {
-        "30d": "30 Dias",
-        "60d": "60 Dias",
-        "90d": "90 Dias",
-        "180d": "6 Meses",
-        "365d": "1 Ano"
+    "sectionTitle": "Operações da Federação",
+    "open": "Abrir",
+    "actions": {
+      "dashboard": {
+        "title": "Painel da Federação",
+        "description": "Visão geral regional"
       },
-      "alertTitle": "Ação Necessária",
-      "alertMessage": "{count} acordo{plural} expirando em 30 dias afetando {members} membros",
-      "summary": {
-        "expiring": "Expirando",
-        "expiringIn": "nos próximos {timeframe}",
-        "members": "Membros",
-        "totalAffected": "total afetado",
-        "critical": "Crítico",
-        "urgentActions": "ações urgentes"
+      "unions": {
+        "title": "Sindicatos Afiliados",
+        "description": "Gerenciar afiliados locais"
       },
-      "cbaCard": {
-        "expiryDate": "Data de Expiração",
-        "daysUntilExpiry": "Dias Até a Expiração",
-        "members": "Membros",
-        "status": "Status",
-        "bargainingStarted": "Negociação iniciada: {date}"
+      "remittances": {
+        "title": "Rastreamento de Remessas",
+        "description": "Rastreamento de per capita e contribuições"
       },
-      "badges": {
-        "urgent": "Urgente",
-        "soon": "Em breve",
-        "upcoming": "Próximo",
-        "negotiating": "Negociando"
+      "analytics": {
+        "title": "Análises Provinciais",
+        "description": "Tendências e métricas regionais"
       },
-      "empty": "Nenhum CBA expirando no período selecionado"
-    },
-    "cbaClauseAnalytics": {
-      "title": "Análise de Inteligência de CBA",
-      "description": "Extração de cláusulas assistida por IA e correspondência de precedentes — todos os resultados são consultivos e sujeitos a revisão",
-      "refresh": "Atualizar",
-      "export": "Exportar",
-      "totalClausesExtracted": "Total de Cláusulas Extraídas",
-      "acrossTypes": "Em {count} tipos de cláusulas",
-      "aiAccuracy": "Precisão da Extração por IA",
-      "last30Days": "Média dos últimos 30 dias",
-      "precedentMatches": "Correspondências de Precedentes",
-      "avgConfidence": "Confiança média: {percent}%",
-      "clauseDistribution": {
-        "title": "Distribuição por Tipo de Cláusula",
-        "description": "Divisão das cláusulas extraídas por categoria"
+      "precedents": {
+        "title": "Banco de Dados de Precedentes",
+        "description": "Precedentes provinciais"
       },
-      "aiPerformance": {
-        "title": "Métricas de Desempenho de IA",
-        "description": "Tendências de precisão de extração e classificação"
+      "clauses": {
+        "title": "Biblioteca de Cláusulas Compartilhadas",
+        "description": "Modelo de linguagem contratual"
       },
-      "precedentJurisdiction": {
-        "title": "Correspondências de Precedentes por Jurisdição",
-        "description": "Distribuição de correspondências de precedentes entre jurisdições trabalhistas"
+      "calendar": {
+        "title": "Calendário CBA",
+        "description": "Datas de renovação e expiração"
+      },
+      "reports": {
+        "title": "Relatórios Provinciais",
+        "description": "Relatórios de conformidade e arquivamento"
       }
     },
+    "overview": {
+      "title": "Visão Geral Regional",
+      "description": "Tendências agregadas provinciais",
+      "rows": {
+        "membershipGrowth": "Crescimento de Membros",
+        "avgResolution": "Resolução Média de Queixas",
+        "cbaRenewals": "Próximas Renovações de CBA",
+        "compliance": "Conformidade Provincial"
+      }
+    },
+    "alerts": {
+      "title": "Alertas Provinciais",
+      "description": "Itens que requerem atenção",
+      "noUrgent": "Nenhum item urgente",
+      "willAppear": "Alertas provinciais aparecerão aqui"
+    }
+  },
+  "cbaExpiryTracker": {
+    "title": "Rastreador de Expiração de CBA",
+    "loadingDescription": "Carregando dados de expiração...",
+    "description": "Monitore as próximas expirações de acordos e planeje negociações",
+    "error": "Erro: {error}",
+    "timeframes": {
+      "30d": "30 Dias",
+      "60d": "60 Dias",
+      "90d": "90 Dias",
+      "180d": "6 Meses",
+      "365d": "1 Ano"
+    },
+    "alertTitle": "Ação Necessária",
+    "alertMessage": "{count} acordo{plural} expirando em 30 dias afetando {members} membros",
+    "summary": {
+      "expiring": "Expirando",
+      "expiringIn": "nos próximos {timeframe}",
+      "members": "Membros",
+      "totalAffected": "total afetado",
+      "critical": "Crítico",
+      "urgentActions": "ações urgentes"
+    },
+    "cbaCard": {
+      "expiryDate": "Data de Expiração",
+      "daysUntilExpiry": "Dias Até a Expiração",
+      "members": "Membros",
+      "status": "Status",
+      "bargainingStarted": "Negociação iniciada: {date}"
+    },
+    "badges": {
+      "urgent": "Urgente",
+      "soon": "Em breve",
+      "upcoming": "Próximo",
+      "negotiating": "Negociando"
+    },
+    "empty": "Nenhum CBA expirando no período selecionado"
+  },
+  "cbaClauseAnalytics": {
+    "title": "Análise de Inteligência de CBA",
+    "description": "Extração de cláusulas assistida por IA e correspondência de precedentes — todos os resultados são consultivos e sujeitos a revisão",
+    "refresh": "Atualizar",
+    "export": "Exportar",
+    "totalClausesExtracted": "Total de Cláusulas Extraídas",
+    "acrossTypes": "Em {count} tipos de cláusulas",
+    "aiAccuracy": "Precisão da Extração por IA",
+    "last30Days": "Média dos últimos 30 dias",
+    "precedentMatches": "Correspondências de Precedentes",
+    "avgConfidence": "Confiança média: {percent}%",
+    "clauseDistribution": {
+      "title": "Distribuição por Tipo de Cláusula",
+      "description": "Divisão das cláusulas extraídas por categoria"
+    },
+    "aiPerformance": {
+      "title": "Métricas de Desempenho de IA",
+      "description": "Tendências de precisão de extração e classificação"
+    },
+    "precedentJurisdiction": {
+      "title": "Correspondências de Precedentes por Jurisdição",
+      "description": "Distribuição de correspondências de precedentes entre jurisdições trabalhistas"
+    }
+  },
   "analyticsDashboard": {
     "title": "Painel de Análise",
     "subtitle": "Monitore métricas e insights chave para sua organização",
@@ -11715,5 +11796,20 @@
     "requestsBody": "Pode pedir ao seu sindicato uma cópia da sua informação, pedir uma correção ou retirar um consentimento. O pedido é tratado pelo seu sindicato.",
     "selfServiceUnavailable": "O autosserviço online para estes pedidos ainda não está disponível. Uma mensagem segura é o meio suportado para fazer um.",
     "sendRequest": "Enviar um pedido de privacidade"
+  },
+  "grievanceDetailConsole": {
+    "uploadNote": "Selecione um arquivo. O conteúdo e a sua autorização no caso são verificados antes de salvar. Se a confirmação for interrompida, tente novamente com o mesmo recibo.",
+    "uploadFile": "Arquivo de prova (máximo de 10 MB)",
+    "uploadNeedsFile": "Escolha um arquivo antes de adicionar o documento.",
+    "uploadInvalidFile": "Escolha um arquivo compatível, não vazio, de até 10 MB.",
+    "uploadInvalidMetadata": "Verifique o título, o tipo e a classificação de privacidade.",
+    "uploadStagingFailed": "O envio não foi confirmado. Nenhuma aceitação do documento foi submetida.",
+    "uploadConfirmationFailed": "A aceitação não foi confirmada. Guarde o recibo e tente novamente.",
+    "uploadUnknown": "A resposta ao salvamento foi interrompida. Tente novamente com o mesmo recibo.",
+    "uploadReadbackFailed": "O recibo foi aceito, mas o documento não foi verificado na visualização atual. Guarde o recibo e tente novamente; não envie outra cópia.",
+    "uploadReceiptPending": "Um recibo está guardado. A nova tentativa usa o mesmo arquivo e os mesmos metadados.",
+    "retryUpload": "Tentar novamente com o recibo guardado",
+    "downloadDocument": "Baixar {name}",
+    "documentDownloadFailed": "Não foi emitido um link de download autorizado. Nenhum arquivo foi aberto."
   }
 }

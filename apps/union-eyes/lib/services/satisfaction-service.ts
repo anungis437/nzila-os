@@ -15,6 +15,7 @@ import { satisfactionSurveys, satisfactionSurveyResponded } from '@/db/schema';
 import { eq, and, avg, count, desc, sql, inArray } from 'drizzle-orm';
 import { logger } from '@/lib/logger';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
+import { ApiError } from '@/lib/api/errors';
 import type { RLSTx } from '@/lib/db/with-rls-context';
 import type { NewSatisfactionSurvey, SatisfactionSurvey } from '@/db/schema';
 
@@ -211,6 +212,8 @@ export async function submitSatisfactionRatings(
     if (!survey || (organizationId && survey.organizationId !== organizationId)) throw new Error('Survey not found');
     if (survey.memberId !== memberId) throw new Error('Not authorized to submit this survey');
     if (survey.status === 'completed') throw new Error('Survey already completed');
+    // A survey offered anonymously stays anonymous unless the member explicitly chooses a named response.
+    const anonymous = ratings.isAnonymous ?? survey.isAnonymous === true;
 
     // Calculate overall score
     const ratingValues = [
@@ -234,7 +237,7 @@ export async function submitSatisfactionRatings(
           overallScore,
           feedback: ratings.feedback,
           wouldRecommend: ratings.wouldRecommend,
-          isAnonymous: ratings.isAnonymous ?? false,
+          isAnonymous: anonymous,
           status: 'completed',
           completedAt: new Date(),
           updatedAt: new Date(),
@@ -252,20 +255,26 @@ export async function submitSatisfactionRatings(
         )
         .returning();
       if (!row) throw new Error('Survey already completed');
+      // The database unlinks and re-keys a completed anonymous response (platform 0050, db/auth/survey-anonymity-authority.ts).
+      // A database that returns it still linked has no such protection, so the answer is refused and rolled back.
+      if (anonymous && (row.memberId !== null || row.claimId !== null || row.id === surveyId)) {
+        throw ApiError.capabilityUnavailable('Anonymous responses require the database anonymity protection, which is not installed.');
+      }
 
-      // The record names the survey and its outcome, not the ratings or the free text.
+      // The record names the survey and its outcome, not the ratings or the free text. An anonymous answer names neither the
+      // survey nor the claim, so the record cannot lead back from the held response to the member.
       await persistAtomicAudit(tx as unknown as RLSTx, {
         organizationId: survey.organizationId,
         userId: memberId,
         action: 'satisfaction.survey.submit',
         resourceType: 'satisfaction_surveys',
-        resourceId: surveyId,
-        details: { claimId: survey.claimId },
+        resourceId: anonymous ? null : surveyId,
+        details: anonymous ? { anonymous: true } : { claimId: survey.claimId },
       });
       return row;
     });
 
-    logger.info('Satisfaction survey completed', { surveyId, overallScore });
+    logger.info('Satisfaction survey completed', anonymous ? { anonymous: true } : { surveyId, overallScore });
     return updated;
   } catch (error) {
     logger.error('Error submitting satisfaction ratings', { error, surveyId });

@@ -21,7 +21,9 @@
 import { randomUUID } from 'crypto';
 import { eq, and, desc } from 'drizzle-orm';
 import { withRLSContext } from '@/lib/db/with-rls-context';
-import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
+import { ApiError } from '@/lib/api/errors';
+import { requireCaseReadForAi } from '@/lib/ai/target-authorization';
+import { RETRIEVED_CONTENT_RULES, renderRetrievedRecords } from '@/lib/ai/retrieved-content';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
 import { performAuditedOperation } from '@/lib/audit/operation-audit';
 import { buildOrgAiTrace, toGatewayDataClass, getAiClient, UE_APP_KEY, UE_PROFILES, UE_SYSTEM_ORG_ID } from '@/lib/ai/ai-client';
@@ -92,8 +94,8 @@ export async function analyzeGrievance(
 ): Promise<AiResponseEnvelope<TriageResult>> {
   const { grievanceId, organizationId, userId } = input;
 
-  const access = await getEffectiveCaseAccess({ organizationId, grievanceId, userId });
-  if (!access.canViewCase) throw new Error('Case access denied');
+  // The kernel decides the case for this caller before anything about it is read; a denied case is answered as not found.
+  await requireCaseReadForAi({ organizationId, userId, caseId: grievanceId });
 
   // 1. Fetch grievance, in the organization's own context and before the provider is called
   const grievance = await withRLSContext({ organizationId }, (tx) =>
@@ -103,7 +105,7 @@ export async function analyzeGrievance(
   );
 
   if (!grievance) {
-    throw new Error(`Grievance ${grievanceId} not found in org ${organizationId}`);
+    throw ApiError.notFound('Grievance');
   }
 
   // 2. Call AI. The provider call cannot share a database transaction: its intent is recorded first and the call is
@@ -129,8 +131,10 @@ export async function analyzeGrievance(
       }),
   );
 
-  // 3. Parse AI response
+  // 3. Parse AI response. The model is given no other grievance, so any "similar grievance" id it reports is not one it was shown:
+  // it is dropped rather than stored as a reference.
   const parsed = parseTriageResponse(aiResult.content ?? '');
+  parsed.triage.similarGrievanceIds = [];
 
   // 4. Audit
   const auditRef = await auditAiInteraction({
@@ -301,26 +305,14 @@ export async function reviewTriage(
 // ============================================================================
 
 function buildTriagePrompt(g: typeof grievances.$inferSelect): string {
-  // NZ-RISK-012: sanitize and cap all user-supplied fields before prompt injection
+  // NZ-RISK-012: sanitize and cap all user-supplied fields. The grievance text is untrusted data: it reaches the model only
+  // inside the escaped retrieved_records block, and the instructions stay outside it.
   const title = sanitizeField(g.title, FIELD_LIMITS.title);
   const description = sanitizeField(g.description, FIELD_LIMITS.description);
   const background = sanitizeField(g.background, FIELD_LIMITS.background);
   const desiredOutcome = sanitizeField(g.desiredOutcome, FIELD_LIMITS.desiredOutcome);
 
-  return [
-    'You are a union grievance triage assistant.',
-    'Analyse the following grievance and return a JSON object with:',
-    '  suggestedPriority (low|medium|high|urgent)',
-    '  suggestedCategory (string)',
-    '  complexity (routine|moderate|complex|unprecedented)',
-    '  estimatedDaysToResolve (number or null)',
-    '  suggestedStep (step_1|step_2|step_3|final|arbitration or null)',
-    '  similarGrievanceIds (string[] — empty if none)',
-    '  factors (array of {name, weight 0-1, description})',
-    '  confidence (number 0-1)',
-    '  explanation (string — why you reached this assessment)',
-    '',
-    `Grievance #${g.grievanceNumber}`,
+  const fields = [
     `Type: ${g.type}`,
     `Current status: ${g.status}`,
     `Priority: ${g.priority ?? 'not set'}`,
@@ -329,11 +321,26 @@ function buildTriagePrompt(g: typeof grievances.$inferSelect): string {
     background ? `Background: ${background}` : '',
     desiredOutcome ? `Desired outcome: ${desiredOutcome}` : '',
     g.incidentDate ? `Incident date: ${g.incidentDate.toISOString()}` : '',
-    '',
+  ].filter(Boolean);
+
+  return [
+    'You are a union grievance triage assistant.',
+    RETRIEVED_CONTENT_RULES,
+    'Analyse the grievance in record [1] and return a JSON object with:',
+    '  suggestedPriority (low|medium|high|urgent)',
+    '  suggestedCategory (string)',
+    '  complexity (routine|moderate|complex|unprecedented)',
+    '  estimatedDaysToResolve (number or null)',
+    '  suggestedStep (step_1|step_2|step_3|final|arbitration or null)',
+    '  factors (array of {name, weight 0-1, description})',
+    '  confidence (number 0-1)',
+    '  explanation (string — why you reached this assessment)',
     'Respond ONLY with valid JSON. No markdown.',
-  ]
-    .filter(Boolean)
-    .join('\n');
+    '',
+    renderRetrievedRecords([
+      { kind: 'grievance', id: g.id, title: `Grievance #${g.grievanceNumber}`, content: fields.join('\n') },
+    ]),
+  ].join('\n');
 }
 
 function parseTriageResponse(raw: string): {

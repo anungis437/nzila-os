@@ -100,7 +100,10 @@ for (const dir of MIGRATION_DIRS) {
   }
 }
 if (totalMig > 0) {
-  pass('migration-files', `${totalMig} migration SQL files found across ${presentDirs.length} directories`)
+  pass(
+    'migration-files',
+    `${totalMig} migration SQL files found across ${presentDirs.length} directories`,
+  )
 } else {
   fail('migration-files', 'No migration SQL files found')
 }
@@ -130,27 +133,38 @@ if (fileExists('docs/ops/disaster-recovery.md')) {
 // 5. Previous evidence (informational)
 const dbReportsDir = path.join(ROOT, 'reports', 'db')
 const drReportsDir = path.join(ROOT, 'reports', 'dr')
-const hasDbReports = fs.existsSync(dbReportsDir) &&
+const hasDbReports =
+  fs.existsSync(dbReportsDir) &&
   fs.readdirSync(dbReportsDir).some((f) => f.startsWith('restore-drill-'))
-const hasDrReports = fs.existsSync(drReportsDir) &&
+const hasDrReports =
+  fs.existsSync(drReportsDir) &&
   fs.readdirSync(drReportsDir).some((f) => f.startsWith('restore-drill-'))
 
 if (hasDbReports) {
   pass('previous-evidence-db', 'Previous drill JSON found in reports/db/', false)
 } else {
-  warn('previous-evidence-db', 'No previous drill JSON in reports/db/ — this may be the first drill')
+  warn(
+    'previous-evidence-db',
+    'No previous drill JSON in reports/db/ — this may be the first drill',
+  )
 }
 if (hasDrReports) {
   pass('previous-evidence-dr', 'Previous drill reports found in reports/dr/', false)
 } else {
-  warn('previous-evidence-dr', 'No previous drill reports in reports/dr/ — run pnpm exec tsx scripts/dr/drill-report.ts after drill')
+  warn(
+    'previous-evidence-dr',
+    'No previous drill reports in reports/dr/ — run pnpm exec tsx scripts/dr/drill-report.ts after drill',
+  )
 }
 
 // 6. Azure CLI (informational)
 if (commandAvailable('az')) {
   pass('azure-cli', 'Azure CLI (az) is available', false)
 } else {
-  warn('azure-cli', 'Azure CLI not found — required for live staging restore (not needed for dry-run)')
+  warn(
+    'azure-cli',
+    'Azure CLI not found — required for live staging restore (not needed for dry-run)',
+  )
 }
 
 // 7. pnpm
@@ -172,13 +186,17 @@ if (pnpmAvailable()) {
 
 // 8. Public trust summary
 if (fileExists('docs/public/restore-readiness-summary.md')) {
-  pass('public-trust-doc', 'docs/public/restore-readiness-summary.md exists (buyer-safe version)', false)
+  pass(
+    'public-trust-doc',
+    'docs/public/restore-readiness-summary.md exists (buyer-safe version)',
+    false,
+  )
 } else {
   warn('public-trust-doc', 'docs/public/restore-readiness-summary.md missing')
 }
 
 const liveMode = hasFlag('--live')
-// 9. Live drill prerequisites
+// 9. Provider-drill environment prerequisites (no execution authorization inferred)
 if (liveMode) {
   const requiredLiveVars = ['DR_DB_HOST', 'DR_DB_USER']
   const missingLiveVars = requiredLiveVars.filter((name) => !process.env[name])
@@ -191,11 +209,14 @@ if (liveMode) {
   if (process.env.DR_READY_URL) {
     pass('live-ready-url', `DR_READY_URL configured: ${process.env.DR_READY_URL}`)
   } else {
-    warn('live-ready-url', 'DR_READY_URL not set; app readiness check will be skipped in execute mode')
+    warn(
+      'live-ready-url',
+      'DR_READY_URL not set; app readiness check will be skipped in execute mode',
+    )
   }
 
   if (commandAvailable('psql')) {
-    pass('live-psql', 'psql available for live restore execution')
+    pass('live-psql', 'psql is available; actual backup restoration remains unverified')
   } else {
     fail('live-psql', 'psql not found; live restore execution cannot run')
   }
@@ -219,13 +240,19 @@ process.stdout.write(`── Summary ──────────────�
 process.stdout.write(`  ${passCount} passed, ${failCount} failed, ${warnCount} warnings\n\n`)
 
 if (failCount > 0) {
-  process.stdout.write(`  ✗ Pre-flight FAILED — resolve the above issues before running the drill.\n\n`)
+  process.stdout.write(
+    `  ✗ Pre-flight FAILED — resolve the above issues before running the drill.\n\n`,
+  )
   process.exit(1)
 } else {
-  process.stdout.write(`  ✓ Pre-flight PASSED — safe to proceed with the drill.\n`)
+  process.stdout.write(
+    `  ✓ Source prerequisites passed; no backup restore or recovery time has been verified.\n`,
+  )
   process.stdout.write(`\n  Run the drill:\n`)
   process.stdout.write(`    pnpm exec tsx scripts/db/restore-drill.ts           # dry-run\n`)
-    process.stdout.write(`    pnpm exec tsx scripts/db/restore-drill.ts -- --execute   # live staging restore\n`)
-    process.stdout.write(`\n  Live checklist mode:\n`)
-    process.stdout.write(`    pnpm exec tsx scripts/dr/drill-checklist.ts --live\n\n`)
+  process.stdout.write(
+    `    UE_DISPOSABLE_DATABASE=1 pnpm exec tsx scripts/db/restore-drill.ts --rehearse-migrations  # new local DB; migrations only\n`,
+  )
+  process.stdout.write(`\n  Live checklist mode:\n`)
+  process.stdout.write(`    pnpm exec tsx scripts/dr/drill-checklist.ts --live\n\n`)
 }

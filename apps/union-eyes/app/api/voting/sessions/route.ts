@@ -1,8 +1,10 @@
+import { votingSessionTitleSchema } from '@/lib/voting/session-input';
 /**
  * Voting sessions collection route
  * GET  /api/voting/sessions — list sessions with filtering
  * POST /api/voting/sessions — create a new session
  */
+import { sessionGovernanceSchema } from '@/lib/voting/decision-rule';
 import { withApi, z } from '@/lib/api/framework';
 import {
   listVotingSessions,
@@ -106,7 +108,7 @@ export const POST = withApi(
   {
     auth: { required: true, minRole: 'steward' },
     body: z.object({
-      title: z.string().min(1),
+      title: votingSessionTitleSchema,
       description: z.string().optional(),
       type: z.enum(['convention', 'ratification', 'special_vote', 'election', 'strike_authorization', 'bylaw_amendment', 'policy', 'pulse_check']),
       meetingType: z.enum(['convention', 'ratification', 'emergency', 'special', 'general_membership', 'annual_general_meeting', 'special_meeting', 'executive_board']),
@@ -115,7 +117,12 @@ export const POST = withApi(
       allowAnonymous: z.boolean().optional().default(true),
       requiresQuorum: z.boolean().optional().default(true),
       quorumThreshold: z.number().min(0).max(100).optional().default(50),
-    }),
+      /** The adopted decision threshold and conduct rules, fixed with the draft (lib/voting/decision-rule.ts). */
+      governance: sessionGovernanceSchema.optional(),
+    }).refine(
+      (b) => !['ratification', 'strike_authorization'].includes(b.type) || b.allowAnonymous !== false,
+      { message: 'A ratification or strike vote is secret', path: ['allowAnonymous'] },
+    ),
     openapi: {
       tags: ['Governance'],
       summary: 'Create voting session',
@@ -125,8 +132,10 @@ export const POST = withApi(
   },
   async ({ body, userId, organizationId }) => {
     const session = await withRLSContext({ organizationId: organizationId! }, async (tx) => {
+      const { governance, ...terms } = body;
       const created = await createVotingSession({
-        ...body,
+        ...terms,
+        ...(governance ? { settings: governance } : {}),
         organizationId: organizationId!,
         createdBy: userId!,
         startTime: body.startTime ? new Date(body.startTime) : undefined,

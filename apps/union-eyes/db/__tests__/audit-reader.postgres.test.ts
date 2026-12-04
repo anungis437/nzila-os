@@ -36,7 +36,6 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
   const orgA = randomUUID()
   const orgB = randomUUID()
   const legacyA = randomUUID()
-  const legacyB = randomUUID()
   const canonA = randomUUID()
   const canonB = randomUUID()
   const orphan = randomUUID()
@@ -55,11 +54,13 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
     return org ? withNativeCanonicalActor(readerOf(org), org, run) : run()
   }
   const causeOf = (error: unknown) => (error as { cause?: { message?: string } }).cause?.message ?? (error as Error).message
-  const deniedBy = async (org: string, statement: ReturnType<typeof sql>) => {
+  const deniedBy = async (org: string, statement: ReturnType<typeof sql>, expectedCode: '42P01' | '42501', relation: string) => {
     try {
       await asRuntime(org, async (tx) => { await (tx as { execute: (q: unknown) => Promise<unknown> }).execute(statement) })
     } catch (error) {
-      return /permission denied/i.test(causeOf(error))
+      const code = (error as { cause?: { code?: string }; code?: string }).cause?.code
+        ?? (error as { code?: string }).code
+      return code === expectedCode && causeOf(error).includes(relation)
     }
     return false
   }
@@ -69,12 +70,6 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
     try { return await work() } finally { process.env.UE_CANONICAL_BOOTSTRAP_V2 = '1' }
   }
 
-  const legacy = (id: string, org: string | null, action: string) =>
-    admin.query(
-      `INSERT INTO audit_security.audit_logs (audit_id, organization_id, user_id, action, resource_type, severity, outcome)
-       VALUES ($1, $2, 'u1', $3, 'thing', 'info', 'success')`,
-      [id, org, action],
-    )
   const canonical = (id: string, org: string, action: string) =>
     admin.query(
       `INSERT INTO public.audit_logs (id, created_at, updated_at, audit_id, organization_id, user_id, action, resource_type, resource_id, content_hash, previous_hash)
@@ -96,15 +91,13 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
       )
       await seedDeclaredCanonicalActor(admin, readerOf(org), org, 'admin')
     }
-    await legacy(legacyA, orgA, 'reader.legacy.a')
-    await legacy(legacyB, orgB, 'reader.legacy.b')
-    await legacy(orphan, null, 'reader.legacy.platform')
+    // The independently constructed fresh source excludes this legacy relation.
+    expect((await admin.query("SELECT to_regclass('audit_security.audit_logs') AS relation")).rows[0].relation).toBeNull()
     await canonical(canonA, orgA, 'reader.canonical.a')
     await canonical(canonB, orgB, 'reader.canonical.b')
   }, 120_000)
 
   afterAll(async () => {
-    await admin?.query('DELETE FROM audit_security.audit_logs WHERE action LIKE $1', ['reader.%']).catch(() => undefined)
     await admin?.query("DELETE FROM public.audit_logs WHERE action LIKE 'reader.%'").catch(() => undefined)
     await client?.end().catch(() => undefined)
     await admin?.end().catch(() => undefined)
@@ -123,7 +116,7 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
 
   it('refuses a legacy-mode reader: the canonical runtime role holds no usage of the legacy audit schema', async () => {
     const refused = await asRuntime(orgA, (tx) => inLegacyMode(() => listAuditEntries(tx, orgA))).then(() => null, causeOf)
-    expect(refused).toMatch(/permission denied for schema audit_security/)
+    expect(refused).toMatch(/relation ["']?audit_security\.audit_logs["']? does not exist/)
   })
 
   it('reads one record by id from the canonical store, and answers null for a legacy id and across organizations', async () => {
@@ -147,9 +140,9 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
   })
 
   it('keeps the legacy sink out of the tenant\'s reach: no read, no update, no delete', async () => {
-    await expect(deniedBy(orgA, sql`SELECT 1 FROM audit_security.audit_logs WHERE audit_id = ${legacyA}::uuid`)).resolves.toBe(true)
-    await expect(deniedBy(orgA, sql`UPDATE audit_security.audit_logs SET action = 'x' WHERE audit_id = ${legacyA}::uuid`)).resolves.toBe(true)
-    await expect(deniedBy(orgA, sql`DELETE FROM audit_security.audit_logs WHERE audit_id = ${legacyA}::uuid`)).resolves.toBe(true)
+    await expect(deniedBy(orgA, sql`SELECT 1 FROM audit_security.audit_logs WHERE audit_id = ${legacyA}::uuid`, '42P01', 'audit_security.audit_logs')).resolves.toBe(true)
+    await expect(deniedBy(orgA, sql`UPDATE audit_security.audit_logs SET action = 'x' WHERE audit_id = ${legacyA}::uuid`, '42P01', 'audit_security.audit_logs')).resolves.toBe(true)
+    await expect(deniedBy(orgA, sql`DELETE FROM audit_security.audit_logs WHERE audit_id = ${legacyA}::uuid`, '42P01', 'audit_security.audit_logs')).resolves.toBe(true)
   })
 
   describe('seal records read back for the signature chain check', () => {
@@ -158,25 +151,19 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
 
     beforeAll(async () => {
       await admin.query(
-        `INSERT INTO audit_security.audit_logs (audit_id, organization_id, user_id, action, resource_type, resource_id, metadata)
-         VALUES ($1, $2, 'u1', 'signature.document.sealed', 'signature_documents', $3, $4::jsonb)`,
-        [randomUUID(), orgA, doc, JSON.stringify({ chainHead: head, chainedEvents: 4 })],
-      )
-      await admin.query(
         `INSERT INTO public.audit_logs (id, created_at, updated_at, audit_id, organization_id, user_id, action, resource_type, resource_id, details, content_hash, previous_hash)
          VALUES (gen_random_uuid(), now(), now(), $1, $2, 'u2', 'signature.document.sealed', 'signature_documents', $3, $4::jsonb, repeat('c', 64), NULL)`,
         [randomUUID(), orgA, doc, JSON.stringify({ chainHead: head, chainedEvents: 4 })],
       )
     })
     afterAll(async () => {
-      await admin?.query("DELETE FROM audit_security.audit_logs WHERE action = 'signature.document.sealed' AND resource_id = $1", [doc]).catch(() => undefined)
       await admin?.query("DELETE FROM public.audit_logs WHERE action = 'signature.document.sealed' AND resource_id = $1", [doc]).catch(() => undefined)
     })
 
     it('reads the head and count from the canonical store in canonical mode, and refuses a legacy-mode read', async () => {
       expect(await asRuntime(orgA, (tx) => readSealWitnesses(tx, orgA, doc))).toEqual([{ head, events: 4 }])
       const refused = await asRuntime(orgA, (tx) => inLegacyMode(() => readSealWitnesses(tx, orgA, doc))).then(() => null, causeOf)
-      expect(refused).toMatch(/permission denied for schema audit_security/)
+      expect(refused).toMatch(/relation ["']?audit_security\.audit_logs["']? does not exist/)
     })
 
     it('shows another organization nothing', async () => {
@@ -184,8 +171,8 @@ describe.skipIf(!URL)('audit reader on real PostgreSQL as the runtime role', () 
     })
 
     it('leaves the signature trail itself unchangeable by the runtime role: no update, no delete', async () => {
-      await expect(deniedBy(orgA, sql`UPDATE signature_audit_trail SET event_description = 'x' WHERE document_id = ${doc}::uuid`)).resolves.toBe(true)
-      await expect(deniedBy(orgA, sql`DELETE FROM signature_audit_trail WHERE document_id = ${doc}::uuid`)).resolves.toBe(true)
+      await expect(deniedBy(orgA, sql`UPDATE signature_audit_trail SET event_description = 'x' WHERE document_id = ${doc}::uuid`, '42501', 'signature_audit_trail')).resolves.toBe(true)
+      await expect(deniedBy(orgA, sql`DELETE FROM signature_audit_trail WHERE document_id = ${doc}::uuid`, '42501', 'signature_audit_trail')).resolves.toBe(true)
     })
   })
 })

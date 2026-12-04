@@ -31,6 +31,13 @@ export const UE_TEST_CASES = {
     location: 'Test Location Primary',
     desiredOutcome: 'Fair Discipline Review',
   },
+  proceduralRefusal: {
+    claimId: 'cccccccc-cccc-4ccc-8ccc-ccccccccccc1', claimNumber: 'UE-QA-PROCEDURE-0001',
+    organizationId: UE_TEST_ORGS.proceduralRefusal.id, memberId: UE_TEST_USERS.procedureMember.userId,
+    claimType: 'other', status: 'submitted', priority: 'medium',
+    description: 'Owned isolated synthetic case for an adopted procedural refusal; no institutional rule certified',
+    incidentDate: QA_REFERENCE_DATE, location: 'Synthetic QA isolated local', desiredOutcome: 'Verify a real procedural refusal',
+  },
   secondarySubmitted: {
     claimId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
     claimNumber: 'UE-QA-1001',

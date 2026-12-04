@@ -112,7 +112,7 @@ export default async function LocaleContactPage({
         description={t('heroDescription')}
       />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
           {/* Contact Form */}
           <div>
@@ -156,7 +156,7 @@ export default async function LocaleContactPage({
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

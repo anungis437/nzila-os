@@ -82,7 +82,8 @@ BEGIN
      OR NOT ue_case_scope_draft_authorized(OLD.organization_id,OLD.case_id)
      OR NOT EXISTS(SELECT FROM claims c JOIN grievances g ON g.organization_id=c.organization_id AND g.id=c.claim_id
        WHERE c.organization_id=OLD.organization_id AND c.claim_id=OLD.claim_id AND g.created_by=actor
-         AND g.represented_member_user_id=c.member_id AND (g.grievant_id IS NULL OR g.grievant_id::text=c.member_id)) THEN
+         AND g.represented_member_user_id=c.member_id
+         AND public.ue_case_primary_mirror_authorized_v1(c.organization_id,c.claim_id) IS TRUE) THEN
      RAISE EXCEPTION 'CANONICAL_GRIEVANCE_MIRROR_REQUIRED' USING ERRCODE='42501'; END IF;
    RETURN NEW;
   END IF;
@@ -233,7 +234,8 @@ BEGIN
        IF NOT EXISTS(SELECT FROM case_authority_scopes s JOIN claims c ON c.organization_id=s.organization_id AND c.claim_id=s.claim_id
          WHERE s.organization_id=NEW.organization_id AND s.case_id=NEW.id AND s.claim_id=NEW.id AND s.grievance_id IS NULL
            AND s.grievance_mirror_id IS NULL AND c.member_id=NEW.represented_member_user_id
-           AND (NEW.grievant_id IS NULL OR NEW.grievant_id::text=c.member_id)
+           AND public.ue_case_represented_identity_v1(c.organization_id,c.claim_id,NEW.grievant_id)->>'consistent'='true'
+           AND public.ue_case_represented_identity_v1(c.organization_id,c.claim_id,NEW.grievant_id)->>'knownCanonicalUserId'=c.member_id
            AND NEW.created_by=current_setting('app.current_user_id',true) AND ue_case_scope_draft_authorized(s.organization_id,s.case_id)) THEN
          RAISE EXCEPTION 'PROTECTED_CLAIM_ESCALATION_PROVENANCE_REQUIRED' USING ERRCODE='42501'; END IF;
      END IF;
@@ -256,6 +258,31 @@ BEGIN
  RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END;
 `;
+/** A permitted transient INSERT cannot commit as an unbound, unaudited mirror. */
+const mirrorCompletion = `
+DECLARE c record; s record; actor text:=nullif(current_setting('app.current_user_id',true),'');
+BEGIN
+ SELECT * INTO c FROM public.claims WHERE organization_id=NEW.organization_id AND claim_id=NEW.id;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT * INTO s FROM public.case_authority_scopes WHERE organization_id=NEW.organization_id AND case_id=NEW.id;
+ IF actor IS NULL OR NEW.created_by IS DISTINCT FROM actor OR s.id IS NULL OR s.claim_id IS DISTINCT FROM NEW.id OR s.grievance_id IS NOT NULL
+   OR s.grievance_mirror_id IS DISTINCT FROM NEW.id OR s.mirror_recorded_by IS DISTINCT FROM actor
+   OR s.mirror_recorded_at IS NULL OR NOT isfinite(s.mirror_recorded_at) OR s.mirror_recorded_at>clock_timestamp()
+   OR NEW.represented_member_user_id IS DISTINCT FROM c.member_id
+   OR public.ue_case_domain_authorized(NEW.organization_id,NEW.id,'case:transition') IS NOT TRUE
+   OR c.metadata->>'escalatedGrievanceId' IS DISTINCT FROM NEW.id::text
+   OR c.metadata->>'escalationKernelIdentity' IS DISTINCT FROM NEW.id::text
+   OR NOT EXISTS(SELECT FROM public.audit_logs a WHERE a.organization_id=NEW.organization_id AND a.user_id=actor
+     AND a.action='case.scope.mirror_bound' AND a.resource_id=NEW.id::text AND a.details->>'scopeId'=s.id::text
+     AND a.details->>'grievanceMirrorId'=NEW.id::text AND public.ue_case_domain_row_current(a.xmin))
+   OR NOT EXISTS(SELECT FROM public.audit_logs a WHERE a.organization_id=NEW.organization_id AND a.user_id=actor
+     AND a.action='case.escalate_to_grievance' AND a.resource_type='claims' AND a.resource_id=NEW.id::text
+     AND a.details->>'grievanceId'=NEW.id::text AND a.details->>'kernelIdentity'=NEW.id::text
+     AND public.ue_case_domain_row_current(a.xmin)) THEN
+   RAISE EXCEPTION 'CANONICAL_MIRROR_ATOMIC_COMPLETION_REQUIRED' USING ERRCODE='23514'; END IF;
+ RETURN NULL;
+END;
+`;
 const constraint = (table_name: string, name: string, type: string, definition: string) => ({ table_name, name, type, definition });
 const fk = (table: string, name: string, columns: string, target: string, targetColumns: string) => constraint(table, name, 'f', `FOREIGN KEY (${columns}) REFERENCES ${target.includes('.') ? target : `public.${target}`}(${targetColumns})`);
 const triggers: PhysicalGuardContract['triggers'][number][] = [];
@@ -273,6 +300,9 @@ for (const table of ['claims','grievances']) {
   triggers.push({table_name:table,name,function_name:'ue_case_scope_parent_subject_guard',tgtype:31,tgdeferrable:false,tginitdeferred:false,
     definition:`CREATE TRIGGER ${name} BEFORE INSERT OR DELETE OR UPDATE ON public.${table} FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_parent_subject_guard()`,args_hex:''});
 }
+triggers.push({table_name:'grievances',name:'grievances_canonical_mirror_completion',function_name:'ue_case_scope_mirror_completion',
+  tgtype:5,tgdeferrable:true,tginitdeferred:true,args_hex:'',
+  definition:'CREATE CONSTRAINT TRIGGER grievances_canonical_mirror_completion AFTER INSERT ON public.grievances DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.ue_case_scope_mirror_completion()'});
 export const CASE_SCOPE_PHYSICAL_GUARDS = {
   source:'apps/union-eyes/db/auth/case-scope-physical-guards.ts',references:[],
   tables:['claims','grievances','bargaining_units','case_territories','case_authority_scopes','case_scope_proposals','case_respondents','ue_authority_issuance_rules','ue_authority_approval_requests'],
@@ -281,6 +311,7 @@ export const CASE_SCOPE_PHYSICAL_GUARDS = {
     {name:'ue_case_scope_amendment_authorized',body:authorized,returns:'boolean',args:'row_org uuid, row_case uuid, rule_id uuid',volatility:'s',language:'sql',path:'pg_catalog,public,pg_temp',callable:true},
     {name:'ue_case_scope_guard',body:guard,returns:'trigger',args:'',volatility:'v',language:'plpgsql',path:'pg_catalog,public,pg_temp',callable:false},
     {name:'ue_case_scope_audit_guard',body:audit,returns:'trigger',args:'',volatility:'v',language:'plpgsql',path:'pg_catalog,public,pg_temp',callable:false},
+    {name:'ue_case_scope_mirror_completion',body:mirrorCompletion,returns:'trigger',args:'',volatility:'v',language:'plpgsql',path:'pg_catalog,public,pg_temp',callable:false},
     {name:'ue_case_scope_parent_subject_guard',body:parentGuard,returns:'trigger',args:'',volatility:'v',language:'plpgsql',path:'pg_catalog,public,pg_temp',callable:false},
   ],
   constraints:[

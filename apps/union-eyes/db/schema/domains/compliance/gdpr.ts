@@ -87,7 +87,7 @@ export const userConsents = pgTable(
     
     // Consent details
     consentType: consentTypeEnum("consent_type").notNull(),
-    status: consentStatusEnum("status").notNull().default("granted"),
+    status: consentStatusEnum("status").notNull(),
     
     // Legal basis
     legalBasis: text("legal_basis").notNull(), // GDPR Article 6
@@ -100,7 +100,7 @@ export const userConsents = pgTable(
     // User interaction
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
-    grantedAt: timestamp("granted_at").notNull().defaultNow(),
+    grantedAt: timestamp("granted_at").notNull(),
     expiresAt: timestamp("expires_at"), // Some consents expire
     withdrawnAt: timestamp("withdrawn_at"),
     

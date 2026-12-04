@@ -20,6 +20,11 @@ vi.mock('@nzila/os-core', () => ({ createLogger: vi.fn(() => m.logger) }));
 vi.mock('@/lib/pilot-admin', () => ({ buildPilotStatus: m.buildPilotStatus }));
 vi.mock('@nzila/platform-auth/entra/server', () => ({ auth: m.auth }));
 vi.mock('@/db', () => ({ db: { execute: m.dbExecute } }));
+// Dependency probes are measured by lib/operations/service-probes.ts (its own tests); here none is configured.
+vi.mock('@/lib/operations/service-probes', () => {
+  const unconfigured = async () => ({ state: 'degraded', note: 'not configured' });
+  return { probeCache: unconfigured, probeQueue: unconfigured, probeScanner: unconfigured, probeStorage: unconfigured };
+});
 // The route runs the two organization measurements through `withRLSContext` (the organization's tenant transaction) and the postgres-ping
 // probe through `withSystemContext`. Both wrap the operation in a transaction; the RLS mechanism itself is exercised by dedicated tests in
 // `apps/union-eyes/lib/db/__tests__/with-rls-context.test.ts`. Here each wrapper is stubbed to invoke the operation with a tx that
@@ -98,9 +103,12 @@ describe('admin/pilot-status route', () => {
 
     expect(response.status).toBe(200);
     expect(payload).toMatchObject({ health: { status: 'remediation_in_progress' } });
-    // dbExecute is now called 3x: users, worksites, and the postgres
-    // ping probe (SELECT 1).
-    expect(m.dbExecute).toHaveBeenCalledTimes(3);
+    // dbExecute is now called 4x: users, worksites, the postgres
+    // ping probe (SELECT 1) and the reminder backlog.
+    expect(m.dbExecute).toHaveBeenCalledTimes(4);
+    // An unreadable backlog and unconfigured dependencies are unknown, never healthy.
+    const byId = Object.fromEntries(payload.operational.map((c: { capabilityId: string; state: string }) => [c.capabilityId, c.state]));
+    expect(byId).toMatchObject({ 'UE-QUEUE-DEPTH': 'unknown', 'UE-WORKER-HEARTBEAT': 'unknown', 'UE-REDIS-PING': 'unknown', 'UE-STORAGE-PROBE': 'unknown' });
     // The two organization measurements ran in that organization's own tenant transaction, not as the system role.
     expect(m.tenantContexts).toEqual([{ organizationId: 'org-abc' }, { organizationId: 'org-abc' }]);
     // The route MUST emit an `operational` array with the mandated

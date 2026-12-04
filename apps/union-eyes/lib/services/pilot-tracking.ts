@@ -16,7 +16,11 @@
  *   case_viewed          → retention    (user checks status without prompting)
  */
 
-import { db } from "@/db";
+import type { db } from "@/db";
+import { withRLSContext } from "@/lib/db/with-rls-context";
+import { canonicalTenantPrincipal } from "@/lib/db/canonical-transaction-scope";
+import { currentStateContextEnabled } from "@/lib/auth/canonical-bootstrap";
+import { AuthOrgBindingError } from "@nzila/platform-auth/org-binding";
 import { pilotEvents } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 
@@ -56,9 +60,16 @@ interface TrackEventInput {
 }
 
 /**
- * Record a single pilot event.
+ * Record a single pilot event. An explicit transaction remains owned by the caller.
+ * Without one, establish the authenticated tenant context; never write through an ambient handle.
  */
-export async function trackPilotEvent(input: TrackEventInput, dbHandle: typeof db = db): Promise<void> {
+export async function trackPilotEvent(input: TrackEventInput, dbHandle?: typeof db): Promise<void> {
+  if (!dbHandle) return withRLSContext({ organizationId: input.organizationId }, tx => trackPilotEvent(input, tx));
+  if (currentStateContextEnabled()) {
+    const actor = canonicalTenantPrincipal();
+    if (!actor || actor.userId !== input.userId) throw new AuthOrgBindingError('ACTOR_MISMATCH');
+    if (actor.organizationId !== input.organizationId) throw new AuthOrgBindingError('MEMBERSHIP_REQUIRED');
+  }
   await dbHandle.insert(pilotEvents).values({
     organizationId: input.organizationId,
     userId: input.userId,
@@ -76,8 +87,9 @@ export async function hasUserEvent(
   userId: string,
   organizationId: string,
   eventType: PilotEventType,
-  dbHandle: typeof db = db,
+  dbHandle?: typeof db,
 ): Promise<boolean> {
+  if (!dbHandle) return withRLSContext({ organizationId }, tx => hasUserEvent(userId, organizationId, eventType, tx));
   const rows = await dbHandle
     .select({ id: pilotEvents.id })
     .from(pilotEvents)
@@ -100,8 +112,9 @@ export async function trackCaseCreated(
   organizationId: string,
   sessionId: string,
   caseId: string,
-  dbHandle: typeof db = db,
+  dbHandle?: typeof db,
 ): Promise<void> {
+  if (!dbHandle) return withRLSContext({ organizationId }, tx => trackCaseCreated(userId, organizationId, sessionId, caseId, tx));
   const isFirst = !(await hasUserEvent(userId, organizationId, "case_created", dbHandle));
 
   if (isFirst) {
@@ -131,8 +144,9 @@ export async function trackUpdateAdded(
   organizationId: string,
   sessionId: string,
   caseId: string,
-  dbHandle: typeof db = db,
+  dbHandle?: typeof db,
 ): Promise<void> {
+  if (!dbHandle) return withRLSContext({ organizationId }, tx => trackUpdateAdded(userId, organizationId, sessionId, caseId, tx));
   const isFirst = !(await hasUserEvent(userId, organizationId, "update_added", dbHandle));
 
   if (isFirst) {
@@ -161,7 +175,9 @@ export async function getUserEventCount(
   userId: string,
   organizationId: string,
   eventType?: PilotEventType,
+  dbHandle?: typeof db,
 ): Promise<number> {
+  if (!dbHandle) return withRLSContext({ organizationId }, tx => getUserEventCount(userId, organizationId, eventType, tx));
   const conditions = [
     eq(pilotEvents.userId, userId),
     eq(pilotEvents.organizationId, organizationId),
@@ -170,7 +186,7 @@ export async function getUserEventCount(
     conditions.push(eq(pilotEvents.eventType, eventType));
   }
 
-  const result = await db
+  const result = await dbHandle
     .select({ count: sql<number>`count(*)::int` })
     .from(pilotEvents)
     .where(and(...conditions));

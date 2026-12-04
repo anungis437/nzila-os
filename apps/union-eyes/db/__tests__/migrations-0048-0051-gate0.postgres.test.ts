@@ -10,14 +10,15 @@
  * with the grants the storage-authority manifest names for each table.
  *
  * Needs UE_AUTHORITY_COMBINED_URL (see apps/union-eyes/db/__tests__/README.md); skipped when it is not set. Disposable databases are
- * created and dropped on the same server and never touch the combined database's data; ue_create_direct_org_rls_policy is copied
- * from it, so the cache migrations run against the real helper, not a stand-in.
+ * created and dropped on the same server and never touch the combined database's data; ue_create_direct_org_rls_policy is taken
+ * verbatim from its source migration (cache 0010), so the cache migrations run against the real helper, not a stand-in.
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { DIRECT_ORG_RLS_POLICY_HELPER_SQL } from './fixtures/direct-org-rls-helper'
 
 const URL_ = process.env.UE_AUTHORITY_COMBINED_URL
 const platform = (name: string, rollback = false) => readFileSync(join(__dirname, '..', 'migrations-platform', `${name}${rollback ? '.rollback' : ''}.sql`), 'utf8')
@@ -84,7 +85,7 @@ describe.skipIf(!URL_)('Gate 0 migrations 0048-0051 and 0038-0041 on native Post
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL_ })
     await admin.connect()
-    helperDef = (await admin.query(`SELECT pg_get_functiondef('ue_create_direct_org_rls_policy(text,text,boolean)'::regprocedure) AS d`)).rows[0].d
+    helperDef = DIRECT_ORG_RLS_POLICY_HELPER_SQL
     await admin.query(`CREATE ROLE ${owner} NOLOGIN`)
     await admin.query(`CREATE DATABASE ${scratch} OWNER ${owner}`)
     db = new pg.Client({ connectionString: withDb(URL_ as string, scratch) })

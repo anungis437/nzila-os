@@ -474,6 +474,7 @@ const ENTRIES: EnvEntry[] = [
     { name: 'UE_VOICE_DISCLOSURE_APPROVAL_REFERENCE', kind: 'config', required: 'optional', whenMissing: 'fail-closed', provisionedBy: operator('the institution supplies the reference of its approval'), description: 'Reference of the institutional approval of the voice-processing disclosure. Unset, voice upload answers 503.' },
   ]),
   ...section('integrations', 'integrations', [
+    { name: 'UE_INBOUND_OUTBOX_TARGETS', kind: 'config', required: 'optional', whenMissing: 'fail-closed', provisionedBy: operator('deployment-approved JSON array of exact organizationId/sourceKey/url/keyId/secretRef bindings; a dedicated managed secret is provisioned separately'), description: 'One HTTPS publication receiver per inbound source. The administration route accepts no destination or credential and cannot publish without an exact tenant/source binding.' },
     member('workday', 'WORKDAY_CLIENT_ID', 'config', 'the Workday integration reports unavailable and lists what is missing', 'Workday OAuth client id.'),
     member('workday', 'WORKDAY_CLIENT_SECRET', 'secret', 'the Workday integration reports unavailable and lists what is missing', 'Workday OAuth client secret.'),
     member('workday', 'WORKDAY_TENANT_ID', 'config', 'the Workday integration reports unavailable and lists what is missing', 'Workday tenant id.'),
@@ -531,11 +532,13 @@ const ENTRIES: EnvEntry[] = [
     { name: 'UNION_EYES_RUNTIME_ID', kind: 'config', required: 'staging', whenMissing: 'fail-closed', provisionedBy: operator('set on the staging revision by the operator who runs a staging proof; no workflow does'), productionProof: 'lib/staging-proof/__tests__/deadline-engine-auth.test.ts', description: 'Staging only: runtime identifier the staging proof binds to; unset, the proof refuses.' },
     { name: 'SKIP_DB_STARTUP_CHECK', kind: 'flag', required: 'dev-only', whenMissing: 'default:unset; startup verifies the database connection', provisionedBy: notNeeded('development only: ignored on any deployed runtime'), productionProof: 'lib/runtime/__tests__/startup-checks.test.ts', description: 'Development only: skip the database check at server start. Ignored on any deployed runtime.' },
     { name: 'CI', kind: 'flag', required: 'test-only', capability: 'development', whenMissing: 'default:unset, the connection pool and timeouts are the local ones', provisionedBy: notNeeded('set by the CI provider, never by a deployment'), description: 'Set by CI providers; shrinks the connection pool and relaxes test timeouts.' },
+    { name: 'UE_CASE_DECISION_COMPONENT_CACHE_DIR', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:an OS temporary ue-case-decision-native-<process id> directory', provisionedBy: notNeeded('read only by the explicit owned PostgreSQL component Vitest configuration; never supplied by a deployment'), description: 'Tests only: directory of regenerable Vitest cache files for the owned case-decision native component suite; contains no credentials.' },
     { name: 'VITEST', kind: 'flag', required: 'test-only', capability: 'development', whenMissing: 'default:unset, the production connection pool applies', provisionedBy: notNeeded('set by the test runner, never by a deployment'), description: 'Set by Vitest; selects the test connection pool.' },
     { name: 'PLAYWRIGHT_BASE_URL', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:http://localhost:3002, the local dev server', provisionedBy: notNeeded('read by the Playwright runtime configuration only'), description: 'Tests only: URL the Playwright runtime suite targets.' },
     { name: 'PLAYWRIGHT_CHANNEL', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:unset, Playwright uses its bundled Chromium browser', provisionedBy: notNeeded('read by the Playwright runtime configuration only'), description: 'Tests only: optional installed browser channel used by the Playwright runtime suite.' },
     { name: 'UE_RUNTIME_ARTIFACTS', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:test-results/runtime', provisionedBy: notNeeded('read by the Playwright runtime configuration only'), description: 'Tests only: output directory of the Playwright runtime suite.' },
     { name: 'UE_RUNTIME_REPORT', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:test-results/runtime-report.json', provisionedBy: notNeeded('read by the Playwright runtime configuration only'), description: 'Tests only: JSON report file of the Playwright runtime suite.' },
+    { name: 'UE_RUNTIME_STATE_DIR', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:unset; the invitation bearer is not written to a local outbox', provisionedBy: notNeeded('owned QA runtime only: recordFixtureInvitation writes nothing unless isLocalQaRuntime() is true'), description: 'Tests only: directory where the owned QA runtime keeps the private invitation outbox. Ignored unless the local QA runtime guard is on.' },
     { name: 'NODE_OPTIONS', kind: 'config', required: 'test-only', capability: 'development', whenMissing: 'default:unset, Node.js default options apply', provisionedBy: notNeeded('read only by the Playwright web-server configuration'), description: 'Node.js options; the Playwright web server adds a larger heap.' },
     { name: 'WHITEPAPER_DOCS_ROOT', kind: 'config', required: 'optional', capability: 'compliance', whenMissing: 'degraded:the whitepaper download answers that its source documents are not configured', provisionedBy: notNeeded('the whitepaper source folder of the repository checkout'), description: 'Directory of the whitepaper source documents.' },
   ]),
@@ -553,7 +556,6 @@ const ENTRIES: EnvEntry[] = [
     { name: 'VERCEL_ENV', kind: 'config', required: 'optional', whenMissing: 'default:unset, it adds no production signal to the NAR local-sandbox gate', provisionedBy: notNeeded('read only as one more production signal by the NAR local-sandbox gate'), description: 'Vercel environment; read only as a production signal by the NAR local-sandbox gate.' },
     { name: 'APP_ENV', kind: 'config', required: 'optional', whenMissing: 'default:the next environment variable, then unknown (build metadata)', provisionedBy: notNeeded('a label in build metadata; UE_ENVIRONMENT is the identity'), description: 'Environment label in build metadata.' },
     { name: 'npm_package_version', kind: 'config', required: 'optional', whenMissing: 'default:unknown (NAR system version)', provisionedBy: platform('npm and pnpm set it from package.json when a script runs'), description: 'Package version npm sets; recorded as the NAR system version.' },
-    { name: 'HOSTNAME', kind: 'config', required: 'optional', whenMissing: 'default:a generated worker name (deadline-worker-<run>)', provisionedBy: platform('the container runtime sets it'), description: 'Container host name; names the deadline worker instance.' },
     { name: 'PORT', kind: 'config', required: 'optional', whenMissing: 'default:3000, the port the Next.js server listens on', provisionedBy: [bicep(), workflow], externalConsumer: 'the Next.js standalone server reads it to pick its listening port', description: 'Port the server listens on; the container ingress targets 3000.', example: '3000' },
     { name: 'AZURE_CLIENT_ID', kind: 'config', required: 'optional', whenMissing: 'degraded:the Azure credential chain cannot select the user-assigned managed identity, so Key Vault and storage authentication can fail', provisionedBy: bicep(), externalConsumer: '@azure/identity (DefaultAzureCredential) selects the user-assigned managed identity with it', description: 'Client id of the user-assigned managed identity of the container app.' },
     { name: 'PGSSLMODE', kind: 'config', required: 'optional', runtime: 'django', whenMissing: 'default:prefer, the libpq default; the deploy workflow sets require for Azure PostgreSQL', provisionedBy: workflow, externalConsumer: 'libpq (psycopg2) in the Django backend reads it', description: 'PostgreSQL SSL mode of the Django backend.', example: 'require' },
@@ -567,12 +569,27 @@ export const ENV_REGISTRY: readonly EnvEntry[] = ENTRIES
 
 export const ENV_PATTERNS: readonly EnvPattern[] = [
   {
+    file: 'lib/integrations/inbound/outbox-transport.ts',
+    key: 'validateManagedCredentialRef(target.secretRef)',
+    produces: 'UE_INTEGRATION_<NAME> from the deployment-approved outbound target managed secret reference',
+    capability: 'integrations', whenMissing: 'fail-closed',
+    description: 'The source-bound outbound target uses a dedicated managed signing secret of at least 32 bytes. No plaintext secret is accepted in the publication route.',
+  },
+  {
     file: 'lib/integrations/credential-store.ts',
     key: 'validateManagedCredentialRef(binding.secretRef)',
     produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> managed credential reference',
     capability: 'integrations',
     whenMissing: 'fail-closed',
     description: 'Tenant integration credentials are resolved only from a validated managed reference; an absent value leaves the configuration disabled and unresolvable.',
+  },
+  {
+    file: 'lib/integrations/inbound/signed-delivery.ts',
+    key: 'name',
+    produces: 'UE_INTEGRATION_<NAME> from a validated env://UE_INTEGRATION_<NAME> inbound signing-secret reference',
+    capability: 'integrations',
+    whenMissing: 'fail-closed',
+    description: 'An inbound source\'s signing secret is resolved only from its registered managed reference; an absent or shorter-than-32-byte value refuses every request signed with that credential.',
   },
   {
     file: 'lib/services/rewards/shopify-secret-store.ts',

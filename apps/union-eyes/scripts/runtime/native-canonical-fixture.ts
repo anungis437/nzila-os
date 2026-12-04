@@ -9,15 +9,15 @@ import { canonicalPostgresMajor, compileCanonicalMembershipGrant, membershipCata
   type CanonicalPostgresMajor } from '../../../../packages/db/src/auth-storage-authority/membership-semantics'
 import type { AuthenticatedOrgBinding } from '../../../../packages/platform-auth/src/org-binding'
 import type { SqlExecutor } from '../../lib/authority/store/executor'
+import { NATIVE_CLONE_LOGIN_BINDINGS, nativeCloneLoginName } from '../../../../tooling/scripts/lib/ue-runtime-canonical-auth.mjs'
 
 const identifier = (value: string) => {
   assert.match(value, /^[A-Za-z0-9_]+$/)
   assert.ok(value.length <= 63)
   return `"${value}"`
 }
-const loginRoles = { runtime: 'union_eyes_runtime', system: 'union_eyes_system',
-  auth: 'nzila_auth_gateway', authSystem: 'nzila_auth_system_gateway' } as const
-type Principal = keyof typeof loginRoles
+type Principal = 'runtime' | 'system' | 'auth' | 'authSystem'
+const loginRoles = Object.fromEntries(NATIVE_CLONE_LOGIN_BINDINGS.map(({ principal, target }) => [principal, target])) as Record<Principal, string>
 
 export function nativeCloneConfiguration(templateUrl: string) {
   const template = new URL(templateUrl)
@@ -30,7 +30,7 @@ export function nativeCloneConfiguration(templateUrl: string) {
   const maintenance = new URL(template); maintenance.pathname = '/postgres'
   const operator = new URL(template); operator.pathname = `/${database}`
   const logins = Object.fromEntries(Object.entries(loginRoles).map(([principal, role]) => {
-    const username = `${database}_${principal.toLowerCase()}`
+    const username = nativeCloneLoginName(database, principal)
     identifier(username)
     const password = randomBytes(24).toString('hex')
     const url = new URL(operator); url.username = username; url.password = password
@@ -87,7 +87,7 @@ export async function openNativeCanonicalClone(templateUrl: string) {
   try {
     await admin.connect()
     const major = canonicalPostgresMajor((await admin.query('SHOW server_version_num')).rows[0].server_version_num)
-    await admin.query(`CREATE DATABASE ${identifier(configuration.database)} TEMPLATE ${identifier(configuration.templateName)}`)
+    await admin.query(`CREATE DATABASE ${identifier(configuration.database)} OWNER ue_v2_owner TEMPLATE ${identifier(configuration.templateName)}`)
     databaseCreated = true
     await admin.query('BEGIN')
     try {
@@ -111,6 +111,8 @@ export async function openNativeCanonicalClone(templateUrl: string) {
 export function installNativeCloneEnvironment(fixture: Awaited<ReturnType<typeof openNativeCanonicalClone>>) {
   const environment = { UE_AUTHORITY_COMBINED_URL: fixture.operatorUrl, UE_CENSUS_URL: fixture.operatorUrl,
     UE_NATIVE_OPERATOR_URL: fixture.operatorUrl, UE_NATIVE_RUNTIME_URL: fixture.runtimeUrl,
+    UE_HEALTH_SAFETY_NATIVE_URL: fixture.operatorUrl, UE_OPERATIONAL_NATIVE_URL: fixture.operatorUrl,
+    UE_GOVERNANCE_NATIVE_URL: fixture.operatorUrl,
     UE_NATIVE_SYSTEM_URL: fixture.systemUrl, DATABASE_URL: fixture.runtimeUrl, SYSTEM_DATABASE_URL: fixture.systemUrl,
     AUTH_DATABASE_URL: fixture.authUrl, AUTH_SYSTEM_DATABASE_URL: fixture.authSystemUrl, UE_CANONICAL_BOOTSTRAP_V2: '1' }
   const prior = Object.fromEntries(Object.keys(environment).map((key) => [key, process.env[key]]))

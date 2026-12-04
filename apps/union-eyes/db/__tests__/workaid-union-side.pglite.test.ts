@@ -101,8 +101,8 @@ const addDoc = async (caseId: string, o: { uploadedBy?: string; label?: string; 
       `INSERT INTO public.documents (id, organization_id, uploaded_by, privacy_label, contains_legal_privilege, contains_medical_sensitive) VALUES ($1,$2,$3,$4,$5,$6)`,
       [id, ORG, o.uploadedBy ?? U.member, o.label ?? 'team_confidential', o.privileged ?? false, o.medical ?? false],
     )
-    await db.query(`INSERT INTO public.document_links (document_id, linked_entity_type, linked_entity_id) VALUES ($1,'grievance',$2)`, [id, caseId])
-    if (o.alsoCase) await db.query(`INSERT INTO public.document_links (document_id, linked_entity_type, linked_entity_id) VALUES ($1,'grievance',$2)`, [id, o.alsoCase])
+    await db.query(`INSERT INTO public.document_links (organization_id, document_id, linked_entity_type, linked_entity_id) VALUES ($1,$2,'grievance',$3)`, [ORG, id, caseId])
+    if (o.alsoCase) await db.query(`INSERT INTO public.document_links (organization_id, document_id, linked_entity_type, linked_entity_id) VALUES ($1,$2,'grievance',$3)`, [ORG, id, o.alsoCase])
   })
   return id
 }
@@ -407,6 +407,7 @@ describe('document authorisation is per document, by the consenting member, clas
       ['linked to another case too', await addDoc(f.caseId, { alsoCase: await newCase() })],
       ['linked to a different case', await addDoc(await newCase())],
     ]
+    // A document on two cases is a readable case file, but it carries the other matter's information: never shared with counsel.
     for (const [name, doc] of refusals) await expect(authorise(f.matterId, doc), name).rejects.toThrow(/DOCUMENT_NOT_SHAREABLE/)
     await expect(authorise(f.matterId, newUuid())).rejects.toThrow(/DOCUMENT_NOT_SHAREABLE/)
   })

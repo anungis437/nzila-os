@@ -1084,10 +1084,30 @@ class CouncilElectionsViewSet(viewsets.ModelViewSet):
 
 
 class WorkplaceIncidentsViewSet(viewsets.ModelViewSet):
-    """API endpoint for WorkplaceIncidents operations."""
+    """Governed metadata-only incident reader; substantive workflows live in Union Eyes."""
     queryset = WorkplaceIncidents.objects.all()
     serializer_class = WorkplaceIncidentsSerializer
     permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        from .incident_boundary import scoped_incidents
+        return scoped_incidents(self.request, super().get_queryset())
+
+    def create(self, request, *args, **kwargs):
+        from .incident_boundary import IncidentCapabilityUnavailable
+        raise IncidentCapabilityUnavailable()
+
+    def update(self, request, *args, **kwargs):
+        from .incident_boundary import IncidentCapabilityUnavailable
+        raise IncidentCapabilityUnavailable()
+
+    def partial_update(self, request, *args, **kwargs):
+        from .incident_boundary import IncidentCapabilityUnavailable
+        raise IncidentCapabilityUnavailable()
+
+    def destroy(self, request, *args, **kwargs):
+        from .incident_boundary import IncidentCapabilityUnavailable
+        raise IncidentCapabilityUnavailable()
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ['incident_number']
     search_fields = ['incident_number']

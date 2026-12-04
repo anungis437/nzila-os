@@ -12,17 +12,9 @@ import { grievances } from '@/db/schema/domains/claims/grievances';
 import { grievanceEvents } from '@/db/schema/domains/claims/grievance-lifecycle';
 import { organizationMembers } from '@/db/schema/organization-members-schema';
 import { collectiveAgreements } from '@/db/schema/domains/agreements/collective-agreements';
-import {
-  documents,
-  documentAccessGrants,
-  documentLinks,
-} from '@/db/schema/documents-schema';
-import {
-  isDocumentVisibleByPolicy,
-  normalizeDocumentTitle,
-  toGovernanceLabel,
-} from '@/lib/services/document-governance-service';
-import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
+import { documents, documentLinks } from '@/db/schema/documents-schema';
+import { normalizeDocumentTitle } from '@/lib/services/document-governance-service';
+import { authorizeDocumentsForActor } from '@/lib/services/document-authorization-service';
 import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
 import { productionGrievanceCondition } from '@/lib/pilot/demo-provenance';
 
@@ -146,87 +138,32 @@ export const GET = withOrganizationAuth(async (request, context) => {
     .orderBy(desc(documents.updatedAt))
     .limit(60);
 
-  const documentsResult = (
-    await Promise.all(
-      docRows.map(async (row) => {
-        let caseAccess = {
-          isPrimaryOwner: false,
-          canViewCase: false,
-          canViewPrivateDocuments: false,
-        };
+  // The canonical document read decision, on every stored link of each document: a search hit is never visible to someone the
+  // document itself would refuse.
+  const decided = await authorizeDocumentsForActor({ organizationId, actor: { userId, isStaff }, documents: docRows });
+  const listedDocuments = new Set<string>();
+  const documentsResult = decided
+    .filter(({ document, allowed }) => {
+      if (!allowed || listedDocuments.has(document.id)) return false;
+      listedDocuments.add(document.id);
+      return true;
+    })
+    .map(({ document: row }) => {
+      const title = normalizeDocumentTitle(row);
+      const score =
+        scoreText(title, q) +
+        scoreText(row.filename, q) +
+        scoreText(row.documentType, q);
 
-        if (row.linkedEntityType === 'grievance' && row.linkedEntityId) {
-          const effective = await getEffectiveCaseAccess({
-            organizationId,
-            grievanceId: row.linkedEntityId,
-            userId,
-          });
-          caseAccess = {
-            isPrimaryOwner: effective.isPrimaryOwner,
-            canViewCase: effective.canViewCase,
-            canViewPrivateDocuments: effective.canViewPrivateDocuments,
-          };
-        }
+      const { uploadedBy: _uploadedBy, ...publicRow } = row;
 
-        const explicitGrant = (
-          await db
-            .select({ id: documentAccessGrants.id })
-            .from(documentAccessGrants)
-            .where(
-              and(
-                eq(documentAccessGrants.organizationId, organizationId),
-                eq(documentAccessGrants.documentId, row.id),
-                eq(documentAccessGrants.userId, userId),
-                eq(documentAccessGrants.status, 'active'),
-                eq(documentAccessGrants.canView, true),
-                sql`${documentAccessGrants.revokedAt} IS NULL`,
-                sql`(${documentAccessGrants.expiresAt} IS NULL OR ${documentAccessGrants.expiresAt} > NOW())`,
-              ),
-            )
-            .limit(1)
-        )[0];
-
-        const allowed = isDocumentVisibleByPolicy(
-          toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }),
-          {
-            isOrgMember: true,
-            isPrimaryOwner: caseAccess.isPrimaryOwner,
-            hasCaseAccess: hasDocumentContextAccess({
-              isStaff,
-              canViewCase: caseAccess.canViewCase,
-              hasExplicitGrant: Boolean(explicitGrant),
-              linkedEntityId: row.linkedEntityId,
-              privacyLabel: row.privacyLabel,
-              uploadedBy: row.uploadedBy,
-              userId,
-            }),
-            canViewPrivateDocuments: caseAccess.canViewPrivateDocuments,
-            hasExplicitDocumentGrant: Boolean(explicitGrant),
-          },
-        );
-
-        if (!allowed) {
-          return null;
-        }
-
-        const title = normalizeDocumentTitle(row);
-        const score =
-          scoreText(title, q) +
-          scoreText(row.filename, q) +
-          scoreText(row.documentType, q);
-
-        const { uploadedBy: _uploadedBy, ...publicRow } = row;
-
-        return {
-          ...publicRow,
-          title,
-          score,
-        };
-      }),
-    )
-  )
-    .filter(Boolean)
-    .sort((a, b) => (b?.score ?? 0) - (a?.score ?? 0))
+      return {
+        ...publicRow,
+        title,
+        score,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
     .slice(0, 15);
 
   const memberRows = await db

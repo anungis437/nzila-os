@@ -1,6 +1,4 @@
-import { nativePostgres16Image } from './native-postgres-image'
-import { execFileSync } from 'node:child_process'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
@@ -10,6 +8,7 @@ import { compileMinimumRoleProvisioningSql } from './minimum-installer'
 import { iterateRuntimeSecurityReports } from './runtime-security'
 import { createRuntimeReportPump } from './runtime-session-proof'
 import { orderRuntimeReports } from './runtime-report-order'
+import { SOURCE_FAMILY_RUNTIME_TABLES, isSourceFamilyRuntimeTable, sourceFamilyRuntimeReportComplete } from './runtime-source-family-fixtures'
 import {
   GUARDED_CASE_RUNTIME_TABLES,
   guardedCaseReportComplete,
@@ -60,62 +59,30 @@ vi.mock('@/lib/rate-limiter', () => ({
   RATE_LIMITS: { DEFAULT_API_ORG: {} },
 }))
 
-const native = process.env.UE_V2_NATIVE_MANIFEST === '1' ? describe : describe.skip
-native('current tenant positive writes with genuine restricted execution', () => {
+// Allocate only the existing explicitly selected owned native fixture before production
+// modules capture their connection URLs. No placeholder, auth profile or module reset.
+const ownedNativeDatabase = await vi.hoisted(async () => {
+  if (process.env.UE_V2_NATIVE_MANIFEST !== '1') return null
+  const { execFileSync } = await import('node:child_process')
+  const { randomBytes, randomUUID } = await import('node:crypto')
+  const { nativePostgres16Image } = await import('./native-postgres-image')
   const password = randomBytes(24).toString('hex')
-  const opened: pg.Client[] = []
   let container: string | undefined
-  let seed: pg.Client
-  let runtime: pg.Client
-  let system: pg.Client
-  let frontendRuntimeUrl: string
-  let frontendAuthUrl: string
-  let frontendSystemUrl: string
-  const plan: V2Plan = JSON.parse(
-    readFileSync(path.join(folder, 'UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8'),
-  )
-  const rules = orderRuntimeReports(
-    compileSecurity(plan).rules.filter((rule) => /RLS_REQUIRED$/.test(rule.classification)),
-    GUARDED_CASE_RUNTIME_TABLES,
-    Object.keys(RUNTIME_COLUMN_PRIVILEGE_CONTRACTS),
-  )
-  // Independent oracle: the exact guard refusal of a direct write that bypasses each workflow.
-  const workflowRefusals: Record<string, string> = {
-    message_thread_assignments: '23001:ASSIGNMENT_NOT_THREAD_STATE',
-    message_thread_lifecycle: '23001:LIFECYCLE_NOT_THREAD_STATE',
-    ue_authority_acceptances: '42501:ONLY_THE_HOLDER_MAY_ACCEPT',
-    ue_authority_approval_decisions: '42501:ALREADY_DECIDED',
-    ue_authority_approval_requests: '23514:AUDIT_LINK_MISSING',
-    ue_authority_counsel_engagements: '23514:AUDIT_LINK_MISSING',
-    ue_authority_counsel_nonces: '23514:AUDIT_LINK_MISSING',
-    ue_authority_delegations: '42501:ISSUER_AUTHORITY_REQUIRED',
-    ue_authority_disclosure_consents: '23514:AUDIT_LINK_MISSING',
-    ue_authority_events: '42501:EVENT_RECORDING_TRIGGER_ONLY',
-    ue_authority_issuance_rules: '42501:ISSUANCE_RULE_MUST_START_DRAFT',
-    ue_authority_mandates: '42501:APPROVAL_NOT_SATISFIED',
-    ue_authority_recusals: '23514:AUDIT_LINK_MISSING',
-    ue_authority_resource_relationships: '42501:NO_ACTIVE_ISSUANCE_RULE',
-    ue_authority_reviews: '23514:AUDIT_LINK_MISSING',
-    ue_authority_workaid_consent_grants: '23514:WORKAID_GRANT_INVALID',
-    ue_authority_workaid_consent_texts: '23514:AUDIT_LINK_MISSING',
-    ue_authority_workaid_counsel_access: '23514:AUDIT_LINK_MISSING',
-    ue_authority_workaid_document_auths: '23514:WORKAID_DOCAUTH_INVALID',
-    ue_authority_workaid_matters: '23514:AUDIT_LINK_MISSING',
-    ue_authority_workaid_shares: '23514:AUDIT_LINK_MISSING',
+  const dispose = () => {
+    if (!container) return
+    const mission = execFileSync('docker', ['inspect', '--format', '{{index .Config.Labels "nzila.mission"}}', container], { encoding: 'utf8' }).trim()
+    if (mission !== 'UE_BOOTSTRAP_V2_RUNTIME') throw new Error('OWNED_NATIVE_CONTAINER_LABEL_REQUIRED')
+    execFileSync('docker', ['rm', '-f', '-v', container], { stdio: 'pipe' })
+    container = undefined
+    process.off('exit', emergencyCleanup)
   }
-  let runtimeSessions: ReturnType<typeof openRuntimeSessionFactory> | undefined
-  let iterator: ReturnType<typeof iterateRuntimeSecurityReports> | undefined
-  const reportControl: { signal?: AbortSignal } = {}
-  type NativeNext = Awaited<ReturnType<NonNullable<typeof iterator>['next']>>
-  let reportPump:
-    { next(signal: AbortSignal): Promise<NativeNext>; settle(): Promise<void> } | undefined
-  const nextNativeReport = (signal: AbortSignal) => {
-    if (!iterator) throw new Error('UE_V2_NATIVE_MATRIX_NOT_STARTED')
-    reportPump ??= createRuntimeReportPump(iterator, reportControl)
-    return reportPump.next(signal)
+  // afterAll cannot be registered if a later source import fails. The same exact
+  // owned ID/mission guard remains as a synchronous worker-exit cleanup fallback.
+  const emergencyCleanup = () => {
+    try { dispose() } catch { process.stderr.write('UE_NATIVE_IMPORT_EXIT_CLEANUP_FAILED\n'); process.exitCode = 1 }
   }
-
-  beforeAll(async () => {
+  process.once('exit', emergencyCleanup)
+  try {
     container = execFileSync(
       'docker',
       [
@@ -127,8 +94,9 @@ native('current tenant positive writes with genuine restricted execution', () =>
         `ue-v2-runtime-${randomUUID()}`,
         '--label',
         'nzila.mission=UE_BOOTSTRAP_V2_RUNTIME',
+        // The data tmpfs is charged to this cgroup; 1g let the OOM killer end a backend mid-matrix.
         '--memory',
-        '1g',
+        '2g',
         '--cpus',
         '2',
         '--tmpfs',
@@ -162,6 +130,81 @@ native('current tenant positive writes with genuine restricted execution', () =>
         await new Promise((resolve) => setTimeout(resolve, 250))
       }
     }
+    const database = 'ue_v2_clean_positive_writes'
+    const runtimeUrl = `postgresql://ue_v2_positive_runtime:${password}@127.0.0.1:${port}/${database}`
+    const authUrl = `postgresql://ue_v2_positive_auth:${password}@127.0.0.1:${port}/${database}`
+    const systemUrl = `postgresql://ue_v2_positive_system:${password}@127.0.0.1:${port}/${database}`
+    vi.stubEnv('DATABASE_URL', runtimeUrl)
+    vi.stubEnv('AUTH_DATABASE_URL', authUrl)
+    vi.stubEnv('SYSTEM_DATABASE_URL', systemUrl)
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
+    vi.stubEnv('DATABASE_TYPE', 'postgresql')
+    return { password, port, runtimeUrl, authUrl, systemUrl, dispose }
+  } catch (error) {
+    try { dispose() } catch (cleanupError) { throw new AggregateError([error, cleanupError], 'UE_NATIVE_EARLY_SETUP_AND_CLEANUP_FAILED', { cause: error }) }
+    finally { vi.unstubAllEnvs() }
+    throw error
+  }
+})
+
+const native = process.env.UE_V2_NATIVE_MANIFEST === '1' ? describe : describe.skip
+native('current tenant positive writes with genuine restricted execution', () => {
+  const opened: pg.Client[] = []
+  let seed: pg.Client
+  let runtime: pg.Client
+  let system: pg.Client
+  let frontendAuthUrl: string
+  const plan: V2Plan = JSON.parse(
+    readFileSync(path.join(folder, 'UE_CANONICAL_SCHEMA_V2_SOURCE_PLAN.json'), 'utf8'),
+  )
+  const rules = orderRuntimeReports(
+    compileSecurity(plan).rules.filter((rule) => /RLS_REQUIRED$/.test(rule.classification)),
+    [...GUARDED_CASE_RUNTIME_TABLES, ...SOURCE_FAMILY_RUNTIME_TABLES],
+    Object.keys(RUNTIME_COLUMN_PRIVILEGE_CONTRACTS),
+  )
+  // Independent oracle: the exact guard refusal of a direct write that bypasses each workflow.
+  const workflowRefusals: Record<string, string> = {
+    message_thread_assignments: '23001:ASSIGNMENT_NOT_THREAD_STATE',
+    message_thread_lifecycle: '23001:LIFECYCLE_NOT_THREAD_STATE',
+    ue_authority_acceptances: '42501:ONLY_THE_HOLDER_MAY_ACCEPT',
+    ue_authority_approval_decisions: '42501:ALREADY_DECIDED',
+    ue_authority_approval_requests: '23514:AUDIT_LINK_MISSING',
+    ue_authority_counsel_engagements: '23514:AUDIT_LINK_MISSING',
+    ue_authority_counsel_nonces: '23514:AUDIT_LINK_MISSING',
+    ue_authority_delegations: '42501:ISSUER_AUTHORITY_REQUIRED',
+    ue_authority_disclosure_consents: '23514:AUDIT_LINK_MISSING',
+    ue_authority_events: '42501:EVENT_RECORDING_TRIGGER_ONLY',
+    ue_authority_issuance_rules: '42501:ISSUANCE_RULE_MUST_START_DRAFT',
+    ue_authority_mandates: '42501:APPROVAL_NOT_SATISFIED',
+    ue_authority_recusals: '23514:AUDIT_LINK_MISSING',
+    ue_authority_resource_relationships: '42501:NO_ACTIVE_ISSUANCE_RULE',
+    ue_authority_reviews: '23514:AUDIT_LINK_MISSING',
+    ue_authority_workaid_consent_grants: '23514:WORKAID_GRANT_INVALID',
+    ue_authority_workaid_consent_texts: '23514:AUDIT_LINK_MISSING',
+    ue_authority_workaid_counsel_access: '23514:AUDIT_LINK_MISSING',
+    ue_authority_workaid_document_auths: '23514:WORKAID_DOCAUTH_INVALID',
+    ue_authority_workaid_matters: '23514:AUDIT_LINK_MISSING',
+    ue_authority_workaid_shares: '23514:AUDIT_LINK_MISSING',
+  }
+  // Keep one module graph and its transaction stores alive across every native journey.
+  // Disposing a pool between tests and resetting modules split the canonical scope
+  // from statically imported production commands. Close every application pool in afterAll.
+  const applicationDisposers = new Set<() => Promise<unknown>>()
+  let runtimeSessions: ReturnType<typeof openRuntimeSessionFactory> | undefined
+  let iterator: ReturnType<typeof iterateRuntimeSecurityReports> | undefined
+  const reportControl: { signal?: AbortSignal } = {}
+  type NativeNext = Awaited<ReturnType<NonNullable<typeof iterator>['next']>>
+  let reportPump:
+    { next(signal: AbortSignal): Promise<NativeNext>; settle(): Promise<void> } | undefined
+  const nextNativeReport = (signal: AbortSignal) => {
+    if (!iterator) throw new Error('UE_V2_NATIVE_MATRIX_NOT_STARTED')
+    reportPump ??= createRuntimeReportPump(iterator, reportControl)
+    return reportPump.next(signal)
+  }
+
+  beforeAll(async () => {
+    if (!ownedNativeDatabase) throw new Error('EXPLICIT_OWNED_NATIVE_FIXTURE_REQUIRED')
+    const { port, password } = ownedNativeDatabase
     const config = { host: '127.0.0.1', port, password }
     const admin = new pg.Client({ ...config, user: 'postgres', database: 'postgres' })
     opened.push(admin)
@@ -185,11 +228,17 @@ native('current tenant positive writes with genuine restricted execution', () =>
         ALTER FUNCTION public.ue_reward_guard_nomination(integer) OWNER TO ue_v2_owner;
         REVOKE ALL ON FUNCTION public.ue_reward_guard_nomination(integer) FROM PUBLIC;
         GRANT EXECUTE ON FUNCTION public.ue_reward_guard_nomination(integer) TO union_eyes_runtime;`)
-      // A mode without canonical auth must not admit a same-name overload on
-      // the assumption that its physical contract was already checked.
-      const separate = await qualifyNativePrivileges(seed, { ...plan, authExecution: undefined })
+      // This current source requires canonical auth even before any catalogue
+      // read. Keep that refusal separate from the actual overload inspection.
+      await expect(
+        qualifyNativePrivileges(seed, { ...plan, authExecution: undefined }),
+      ).rejects.toThrow(/^UE_INSTITUTION_EXIT_CANONICAL_SOURCE_REQUIRED$/)
+      const overload = await qualifyNativePrivileges(seed, plan)
+      expect(overload.mismatches).toContain(
+        'Current guard function differs; replacement refused: ue_reward_guard_nomination',
+      )
       expect(
-        separate.mismatches.some(
+        overload.mismatches.some(
           (message) =>
             message.startsWith('FUNCTION_SEARCH_PATH_NOT_PINNED:') &&
             message.endsWith('ue_reward_guard_nomination(integer)'),
@@ -246,9 +295,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
       database: 'ue_v2_clean_positive_writes',
     })
     opened.push(runtime, system)
-    frontendRuntimeUrl = `postgresql://ue_v2_positive_runtime:${password}@127.0.0.1:${port}/ue_v2_clean_positive_writes`
-    frontendAuthUrl = `postgresql://ue_v2_positive_auth:${password}@127.0.0.1:${port}/ue_v2_clean_positive_writes`
-    frontendSystemUrl = `postgresql://ue_v2_positive_system:${password}@127.0.0.1:${port}/ue_v2_clean_positive_writes`
+    frontendAuthUrl = ownedNativeDatabase.authUrl
   }, 600000)
 
   afterAll(async () => {
@@ -267,31 +314,23 @@ native('current tenant positive writes with genuine restricted execution', () =>
       } catch (error) {
         cleanupFailures.push(error)
       }
+      const applicationEnded = await Promise.allSettled(
+        [...applicationDisposers].map(async (dispose) => dispose()),
+      )
+      for (const result of applicationEnded)
+        if (result.status === 'rejected') cleanupFailures.push(result.reason)
       const ended = await Promise.allSettled(opened.map((client) => client.end()))
       for (const result of ended)
         if (result.status === 'rejected') cleanupFailures.push(result.reason)
     } finally {
-      if (container) {
-        expect(
-          execFileSync(
-            'docker',
-            ['inspect', '--format', '{{index .Config.Labels "nzila.mission"}}', container],
-            { encoding: 'utf8' },
-          ).trim(),
-        ).toBe('UE_BOOTSTRAP_V2_RUNTIME')
-        execFileSync('docker', ['rm', '-f', '-v', container], { stdio: 'pipe' })
-      }
+      try { ownedNativeDatabase?.dispose() } finally { vi.unstubAllEnvs() }
     }
     if (cleanupFailures.length)
       throw new AggregateError(cleanupFailures, 'UE_V2_NATIVE_RUNTIME_CLEANUP_FAILED')
   })
 
   it('maps the actual Next application context to the canonical non-owner role and isolated rows', async () => {
-    vi.stubEnv('DATABASE_URL', frontendRuntimeUrl)
-    vi.stubEnv('AUTH_DATABASE_URL', frontendAuthUrl)
-    vi.stubEnv('SYSTEM_DATABASE_URL', frontendSystemUrl)
-    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
-    vi.stubEnv('DATABASE_TYPE', 'postgresql')
+    const priorPlatformAdminUserIds = process.env.PLATFORM_ADMIN_USER_IDS
     frontendIdentity.actor = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
     frontendIdentity.token = 'ue-v2-current-application-synthetic-only'
     const applicationOrg = '33333333-3333-4333-8333-333333333333'
@@ -325,6 +364,9 @@ native('current tenant positive writes with genuine restricted execution', () =>
     const { db, client } = await import('../../db/db')
     const { closeSystemClient } = await import('../../db/system-db')
     const { closeAuthClients } = await import('../../../../packages/db/src/auth-client')
+    applicationDisposers.add(closeAuthClients)
+    applicationDisposers.add(() => client.end({ timeout: 5 }))
+    applicationDisposers.add(closeSystemClient)
     try {
       await withRLSContext(async () => {
         const actor = await db.execute<{ role: string; user_id: string; organization_id: string }>(
@@ -578,11 +620,8 @@ native('current tenant positive writes with genuine restricted execution', () =>
         })
       }
     } finally {
-      try {
-        await Promise.all([closeAuthClients(), client.end({ timeout: 5 }), closeSystemClient()])
-      } finally {
-        vi.unstubAllEnvs()
-      }
+      if (priorPlatformAdminUserIds === undefined) delete process.env.PLATFORM_ADMIN_USER_IDS
+      else process.env.PLATFORM_ADMIN_USER_IDS = priorPlatformAdminUserIds
     }
   }, 120000)
 
@@ -661,16 +700,8 @@ native('current tenant positive writes with genuine restricted execution', () =>
   })
 
   it('executes actual external-reference service inserts and selector updates through the system proxy', async () => {
-    vi.resetModules()
-    vi.stubEnv('DATABASE_URL', frontendRuntimeUrl)
-    vi.stubEnv('AUTH_DATABASE_URL', frontendAuthUrl)
-    vi.stubEnv('SYSTEM_DATABASE_URL', frontendSystemUrl)
-    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '1')
-    vi.stubEnv('DATABASE_TYPE', 'postgresql')
     const { WageEnrichmentService } =
       await import('../../lib/services/external-data/wage-enrichment-service')
-    const { client } = await import('../../db/db')
-    const { closeSystemClient } = await import('../../db/system-db')
     const service = new WageEnrichmentService()
     const wage: WageData = {
       GEO: '01',
@@ -793,8 +824,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
           [syncIds],
         )
       } finally {
-        await Promise.all([client.end({ timeout: 5 }), closeSystemClient()])
-        vi.unstubAllEnvs()
+        // Shared pools and their actual fixture configuration remain owned by afterAll.
       }
     }
   }, 120000)
@@ -820,6 +850,16 @@ native('current tenant positive writes with genuine restricted execution', () =>
     }
   })
 
+  // The first table of each fixture family pulls that family's whole batch (the source family
+  // alone qualifies dozens of tables before its first report); later tables read cached reports.
+  // Only that leading test carries the batch budget; every assertion is unchanged.
+  const familyLeaders = new Set(
+    [
+      rules.find((rule) => GUARDED_CASE_RUNTIME_TABLES.some((table) => table === rule.table)),
+      rules.find((rule) => isWorkflowRuntimeTable(rule.table)),
+      rules.find((rule) => isSourceFamilyRuntimeTable(rule.table)),
+    ].flatMap((rule) => (rule ? [rule.table] : [])),
+  )
   for (const rule of rules) {
     it(`${rule.table}: qualifies every source-authorized actor operation and constraints`, async ({
       signal,
@@ -964,6 +1004,13 @@ native('current tenant positive writes with genuine restricted execution', () =>
         ).toBe(false)
         return
       }
+      if (isSourceFamilyRuntimeTable(rule.table)) {
+        // Source-command components have their own complete per-family authority,
+        // audit/rollback/history and negative observations. Generic raw INSERT or
+        // mutation-marker expectations cannot replace those real command proofs.
+        expect(sourceFamilyRuntimeReportComplete(report), rule.table).toBe(true)
+        return
+      }
       for (const actorClass of ['MEMBER', 'ORG_ADMIN', 'PLATFORM_ADMIN']) {
         if (RUNTIME_COLUMN_PRIVILEGE_CONTRACTS[rule.table]) {
           expect(report.cases).toContain(`${actorClass}:COLUMN_SOURCE_AUTHORIZED_SELECT`)
@@ -992,7 +1039,7 @@ native('current tenant positive writes with genuine restricted execution', () =>
         )
         expect(report.cases, rule.table).toContain('FOREIGN_TENANT_INSERT_RLS_DENIED')
       }
-    }, 120000)
+    }, familyLeaders.has(rule.table) ? 900000 : 120000)
   }
 
   it('finishes the exact complete native matrix and verifies role-escalation denials', async ({

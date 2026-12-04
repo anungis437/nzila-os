@@ -7,6 +7,8 @@ legacy/
 legacy-codebases/
 notion_export/
 *.zip
+# Immutable public-source fixture only; private qualification archives stay ignored.
+!tooling/fixtures/union-eyes/v2-source-baseline-6a60c95c9d/source-inputs.zip
 
 # ----- External advisory / reference material (commercial-licensed; not redistributable) ------
 infotech/
@@ -189,7 +191,7 @@ secrets/
 !packages/secrets/
 !packages/secrets/**
 packages/secrets/coverage/
-packages/secrets/node_modules/
+packages/secrets/node_modules
 packages/secrets/.turbo/
 *.pem
 *.key
@@ -293,3 +295,6 @@ hubspot.config.yml
 .ue-runtime/
 # Gate 0 execution-evidence logs are hash-pinned by committed records, so they must be committed with them (R-38).
 !docs/union-eyes/convergence/evidence/gate0-source-verification/*.log
+
+# Generated native PostgreSQL evidence is uploaded by CI and retained locally.
+/artifacts/ue-native-pg/

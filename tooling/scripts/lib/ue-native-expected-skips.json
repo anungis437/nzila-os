@@ -20,6 +20,16 @@
       "file": "current-security-installer.native.test.ts",
       "title": "qualifies the real current source catalog, preserves history and proves a second installation is a read-only NOOP",
       "reason": "Separate released-to-current cohort: it converges a supplied genuine released-topology (legacy) template, which needs UE_CURRENT_SECURITY_NATIVE_PROOF=1, UE_CURRENT_SECURITY_LEGACY_OWNER_URL and UE_CURRENT_SECURITY_ADMIN_URL with UE_NATIVE_TEMPLATE_URL unset. This job builds only the canonical template and runs no legacy-topology database, so the file skips itself; that transition is not proven here."
+    },
+    {
+      "file": "operational-controls.postgres.test.ts",
+      "title": "retains legacy unverified evidence, refuses diagnostic promotion and supports audited malformed revocation/retained denial",
+      "reason": "Separate predecessor cohort: this test replays the released 0109/0080/0110/0115 programmes over unversioned support grants retained from a canonical predecessor that predates them, and needs UE_OPERATIONAL_PREDECESSOR=1 with UE_OPERATIONAL_NATIVE_URL naming an owned clone of that predecessor. This job builds only the canonical current template, where the increment is installed from source and an unversioned grant cannot be written, and no pre-0109 canonical predecessor can be built from this repository; that replay is not proven here. Every other test in the file runs on the canonical current clone."
+    },
+    {
+      "file": "authority-platform-kind.postgres.test.ts",
+      "title": "admits the exact repaired issuer programme without changing its owner, ACL, invoker status or trigger contract",
+      "reason": "Separate predecessor cohort: this test executes the immutable 0110 programme on a canonical predecessor that predates it and admits the released issuer body, and needs UE_GOVERNANCE_PREDECESSOR=1 with UE_GOVERNANCE_NATIVE_URL naming an owned clone of that predecessor. This job builds only the canonical current template, which carries the later current issuer body from source (replaying 0110 there would downgrade it), and no pre-0110 canonical predecessor can be built from this repository; that replay is not proven here. The governance journey in the same file runs on the canonical current clone."
     }
   ]
 }

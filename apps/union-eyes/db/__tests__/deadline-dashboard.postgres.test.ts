@@ -49,13 +49,21 @@ describe.skipIf(!URL)('the deadline dashboard on the combined schema, as the rea
   const deadline = (
     organizationId: string,
     row: { due: string; status?: string; priority?: string; completed?: string | null; storedOverdue?: boolean },
-  ) =>
-    admin.query(
-      `INSERT INTO claim_deadlines (claim_id, organization_id, deadline_name, deadline_type, due_date, event_date, original_deadline, status, priority, is_overdue, completed_at)
+  ) => {
+    // This is an aggregate read fixture, not a filing-date calculation. Its
+    // retained-style deadline has a real same-tenant case and explicit legacy
+    // provenance; it makes no claim of a calculated or human-confirmed date.
+    const claimId = randomUUID()
+    return admin.query(
+      `INSERT INTO claims (claim_id, organization_id, member_id) VALUES ($1, $2, $3)`,
+      [claimId, organizationId, `deadline-reader-${organizationId}`],
+    ).then(() => admin.query(
+      `INSERT INTO claim_deadlines (claim_id, organization_id, deadline_name, deadline_type, due_date, event_date, original_deadline, status, priority, is_overdue, completed_at, confirmation_status, calculation_provenance)
        VALUES ($1, $2, 'Step 1 reply', 'filing', now() + $3::interval, now() - interval '60 days', now() + $3::interval, $4, $5, $6,
-               CASE WHEN $7::text IS NULL THEN NULL ELSE now() + $7::interval END)`,
-      [randomUUID(), organizationId, row.due, row.status ?? 'pending', row.priority ?? 'medium', row.storedOverdue ?? false, row.completed ?? null],
-    )
+               CASE WHEN $7::text IS NULL THEN NULL ELSE now() + $7::interval END, 'LEGACY_RECORDED', '{}'::jsonb)`,
+      [claimId, organizationId, row.due, row.status ?? 'pending', row.priority ?? 'medium', row.storedOverdue ?? false, row.completed ?? null],
+    ))
+  }
 
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL })

@@ -10,21 +10,19 @@ import { hasMinRole } from '@/lib/api-auth-guard';
 import {
   documents,
   documentAccessGrants,
-  documentLinks,
   documentVersions,
 } from '@/db/schema/documents-schema';
-import {
-  isDocumentVisibleByPolicy,
-  normalizeDocumentTitle,
-  toGovernanceLabel,
-} from '@/lib/services/document-governance-service';
-import { getEffectiveCaseAccess } from '@/lib/services/case-access-service';
+import { normalizeDocumentTitle } from '@/lib/services/document-governance-service';
+import { requireExistingCaseDocumentWriteIn } from '@/lib/documents/case-document-write';
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit';
-import { hasDocumentContextAccess } from '@/lib/services/document-member-scope';
 import { getDocumentMutabilityBlockReason } from '@/lib/services/document-retention-guard';
 import { withRLSContext } from '@/lib/db/with-rls-context';
 import { isDocumentId } from '@/lib/documents/canonical-journey';
+import { loadCaseSubmissionSource } from '@/lib/documents/case-submission-source';
+import { drizzleExecutor } from '@/lib/authority/store/route-adapter';
+import { decideDocumentRead, loadDocumentReadScopeIn } from '@/lib/documents/document-read-scope';
 import { loadUploaderNames } from '@/lib/documents/uploader-names';
+import { allDocumentLinksWellFormed, readDocumentLinks, type DocumentLinkFact } from '@/lib/documents/document-links';
 
 const updateLabelSchema = z.object({
   privacyLabel: z.enum([
@@ -41,7 +39,7 @@ export const GET = withApi(
   {
     auth: { required: true, minRole: 'member' },
     entitlement: 'grievance_case_suite',
-    // Two short organization transactions (the document, then its versions); the case decision between them takes its own connection.
+    // Two short organization transactions: the document with its read decision, then its versions.
     openapi: { tags: ['Documents'], summary: 'Read one document of the repository with its versions' },
   },
   async ({ params, organizationId, userId }) => {
@@ -57,7 +55,7 @@ export const GET = withApi(
     }
     const documentId = params.id;
 
-    const { row, explicitGrant } = await withRLSContext({ organizationId }, async (tx) => {
+    const { row, explicitGrant, links, scope } = await withRLSContext({ organizationId }, async (tx) => {
       const rowInner = (
         await tx
           .select({
@@ -65,17 +63,13 @@ export const GET = withApi(
             title: documents.title,
             filename: documents.filename,
             name: documents.name,
-            fileUrl: documents.fileUrl,
             documentType: documents.documentType,
             privacyLabel: documents.privacyLabel,
             uploadedBy: documents.uploadedBy,
             createdAt: documents.createdAt,
             updatedAt: documents.updatedAt,
-            linkedEntityType: documentLinks.linkedEntityType,
-            linkedEntityId: documentLinks.linkedEntityId,
           })
           .from(documents)
-          .leftJoin(documentLinks, eq(documentLinks.documentId, documents.id))
           .where(
             and(
               eq(documents.id, documentId),
@@ -87,7 +81,7 @@ export const GET = withApi(
       )[0];
 
       if (!rowInner) {
-        return { row: null as typeof rowInner, explicitGrant: null as { id: string } | null };
+        return { row: null as typeof rowInner, explicitGrant: null as { id: string } | null, links: [] as ReadonlyArray<DocumentLinkFact>, scope: null };
       }
 
       const explicitGrantInner = (
@@ -108,52 +102,19 @@ export const GET = withApi(
           .limit(1)
       )[0];
 
-      return { row: rowInner, explicitGrant: explicitGrantInner ?? null };
+      // Decided on every stored link, in this transaction: a case document by the canonical kernel on each linked case,
+      // anything else by the member-personal or organization-level rule.
+      const scopeInner = await loadDocumentReadScopeIn(tx, { organizationId, userId }, [rowInner.id]);
+      return { row: rowInner, explicitGrant: explicitGrantInner ?? null, links: scopeInner.links.get(rowInner.id) ?? [], scope: scopeInner };
     });
 
-    if (!row) {
+    if (!row || !scope || !allDocumentLinksWellFormed(links)) {
       return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
     }
 
-    // Representative-level role: eligibility for organization-level (unlinked) documents only, never case content.
+    // Representative-level role: eligibility for organization-level documents only, never case content.
     const isStaff = await hasMinRole('steward');
-    let caseAccess = {
-      isPrimaryOwner: false,
-      canViewCase: false,
-      canViewPrivateDocuments: false,
-    };
-
-    if (row.linkedEntityType === 'grievance' && row.linkedEntityId) {
-      const effective = await getEffectiveCaseAccess({
-        organizationId,
-        grievanceId: row.linkedEntityId,
-        userId,
-      });
-      caseAccess = {
-        isPrimaryOwner: effective.isPrimaryOwner,
-        canViewCase: effective.canViewCase,
-        canViewPrivateDocuments: effective.canViewPrivateDocuments,
-      };
-    }
-
-    const allowed = isDocumentVisibleByPolicy(
-      toGovernanceLabel({ privacyLabel: row.privacyLabel ?? undefined }),
-      {
-        isOrgMember: true,
-        isPrimaryOwner: caseAccess.isPrimaryOwner,
-        hasCaseAccess: hasDocumentContextAccess({
-          isStaff,
-          canViewCase: caseAccess.canViewCase,
-          hasExplicitGrant: Boolean(explicitGrant),
-          linkedEntityId: row.linkedEntityId,
-          privacyLabel: row.privacyLabel,
-          uploadedBy: row.uploadedBy,
-          userId,
-        }),
-        canViewPrivateDocuments: caseAccess.canViewPrivateDocuments,
-        hasExplicitDocumentGrant: Boolean(explicitGrant),
-      },
-    );
+    const allowed = decideDocumentRead(scope, row, { userId, isStaff, hasExplicitGrant: Boolean(explicitGrant) }).allowed;
 
     if (!allowed) {
       return standardErrorResponse(ErrorCode.FORBIDDEN, 'You do not have access to this document');
@@ -177,13 +138,20 @@ export const GET = withApi(
     const nameOf = (uploaderId: string | null | undefined) => (uploaderId ? uploaderNames[uploaderId] : undefined) ?? null;
     const { uploadedBy: uploaderId, ...rowWithoutUploader } = row;
 
+    const linked = links.filter((link) => link.linkedEntityType !== null);
     return standardSuccessResponse({
       ...rowWithoutUploader,
+      fileUrl: `/api/documents/${documentId}/download`,
+      linkedEntityType: linked[0]?.linkedEntityType ?? null,
+      linkedEntityId: linked[0]?.linkedEntityId ?? null,
+      links: linked,
       ...(isStaff ? { uploadedBy: uploaderId, uploadedByName: nameOf(uploaderId) } : {}),
       title: normalizeDocumentTitle(row),
-      versions: versions.map(({ uploadedBy: versionUploader, ...version }) =>
-        isStaff ? { ...version, uploadedBy: versionUploader, uploadedByName: nameOf(versionUploader) } : version,
-      ),
+      versions: versions.map((version) => ({
+        id: version.id, documentId: version.documentId, versionNo: version.versionNo,
+        contentHash: version.contentHash, uploadedAt: version.uploadedAt,
+        ...(isStaff ? { uploadedBy: version.uploadedBy, uploadedByName: nameOf(version.uploadedBy) } : {}),
+      })),
     });
   },
 );
@@ -192,7 +160,7 @@ export const PATCH = withApi(
   {
     auth: { required: true, minRole: 'steward' },
     entitlement: 'grievance_case_suite',
-    // The document row is locked, judged and changed in one organization transaction (the case decision takes its own connection).
+    // Authority and retention are rechecked in the write transaction, before the document row is changed.
     openapi: { tags: ['Documents'], summary: 'Change the privacy label of a document' },
   },
   async ({ request, params, organizationId, userId }) => {
@@ -216,17 +184,15 @@ export const PATCH = withApi(
 
     // The label change and its audit record commit together, and the retention judgement is made on the locked row it applies to.
     const outcome = await withRLSContext({ organizationId }, async (tx) => {
+      await requireExistingCaseDocumentWriteIn(tx, { organizationId, userId }, documentId, 'relabel');
       const before = (
         await tx
           .select({
             id: documents.id,
             privacyLabel: documents.privacyLabel,
             metadata: documents.metadata,
-            linkedEntityType: documentLinks.linkedEntityType,
-            linkedEntityId: documentLinks.linkedEntityId,
           })
           .from(documents)
-          .leftJoin(documentLinks, eq(documentLinks.documentId, documents.id))
           .where(
             and(
               eq(documents.id, documentId),
@@ -239,17 +205,11 @@ export const PATCH = withApi(
       )[0];
 
       if (!before) return { kind: 'not_found' as const };
+      const links = await readDocumentLinks(tx, organizationId, documentId);
+      if (!allDocumentLinksWellFormed(links)) return { kind: 'not_found' as const };
 
-      // Changing a label alters who can read a case document, so it is a case-management power.
-      if (before.linkedEntityType === 'grievance' && before.linkedEntityId) {
-        const relationship = await getEffectiveCaseAccess({
-          organizationId,
-          grievanceId: before.linkedEntityId,
-          userId,
-        });
-        if (!relationship.isPrimaryOwner) return { kind: 'not_primary_owner' as const };
-      }
-
+      const original = links.some((link) => link.linkedEntityType === 'case') ? await loadCaseSubmissionSource(drizzleExecutor(tx), organizationId, documentId) : null;
+      if (original?.proof.mode === 'member_submission') return { kind: 'retained' as const };
       const blockedReason = getDocumentMutabilityBlockReason({ metadata: before.metadata });
       if (blockedReason) return { kind: 'blocked' as const, reason: blockedReason };
 
@@ -271,8 +231,9 @@ export const PATCH = withApi(
         details: {
           previousPrivacyLabel: before.privacyLabel,
           privacyLabel: updated.privacyLabel,
-          ...(before.linkedEntityType && before.linkedEntityId
-            ? { linkedEntityType: before.linkedEntityType, linkedEntityId: before.linkedEntityId }
+          ...(links[0].linkedEntityType && links[0].linkedEntityId
+            ? { linkedEntityType: links[0].linkedEntityType, linkedEntityId: links[0].linkedEntityId,
+                links: links.map((link) => ({ linkedEntityType: link.linkedEntityType, linkedEntityId: link.linkedEntityId })) }
             : {}),
         },
       });
@@ -280,14 +241,14 @@ export const PATCH = withApi(
     });
 
     switch (outcome.kind) {
+      case 'retained':
+        return standardErrorResponse(ErrorCode.CONFLICT, 'The original member submission is retained and cannot be relabelled.');
       case 'not_found':
         return standardErrorResponse(ErrorCode.NOT_FOUND, 'Document not found');
-      case 'not_primary_owner':
-        return standardErrorResponse(ErrorCode.FORBIDDEN, 'Only the primary owner of the linked case can change this document label');
       case 'blocked':
         return standardErrorResponse(ErrorCode.CONFLICT, `Document update blocked: ${outcome.reason}`);
       case 'updated':
-        return standardSuccessResponse(outcome.document);
+        return standardSuccessResponse({ id: outcome.document.id, privacyLabel: outcome.document.privacyLabel, updatedAt: outcome.document.updatedAt });
     }
   },
 );

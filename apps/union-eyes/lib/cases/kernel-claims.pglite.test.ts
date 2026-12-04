@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { sql } from 'drizzle-orm'
 import type { PGlite } from '@electric-sql/pglite'
 import { newUuid, ORG, ORG_B, seedMembership, U } from '../../db/__tests__/authority-kernel-harness'
-import { appDrizzle, freshDb, kit, minutesAgo } from '../../db/__tests__/authority-kernel-testkit'
+import { appDrizzle, canonicalAuditFixtureSession, freshDb, kit, minutesAgo } from '../../db/__tests__/authority-kernel-testkit'
 import { assignCase, declareOwnRecusal, reassignCase, revokeCaseAssignment } from '../authority/store/lifecycle'
 import { TRIAGE_DESIGNATIONS_DDL, designate } from '@/lib/triage/__tests__/fixture'
 import type { RLSTx } from '@/lib/db/with-rls-context'
@@ -20,9 +20,9 @@ vi.mock('@nzila/platform-auth/entra/server', () => ({ auth: vi.fn() }))
 vi.mock('@/lib/organization-utils', () => ({ getOrganizationIdForUser: vi.fn(), getUserRoleInOrganization: vi.fn() }))
 vi.mock('@/lib/audit-logger', () => ({ auditLog: m.audit, AuditEventType: { AUTH_FAILED: 'AUTH_FAILED' }, AuditSeverity: { HIGH: 'HIGH' } }))
 vi.mock('@/lib/auth/canonical-bootstrap', () => ({ currentStateContextEnabled: () => m.v2.on }))
-// The in-process database here is legacy-shaped, so membership is read from the tables directly whichever way the V2 toggle is set;
-// the topology-aware source (definer function under V2) has its own tests.
-vi.mock('@/lib/authority/store/active-membership-source', async () => ({ activeMembershipSource: (await import('@/lib/authority/store/identity')).canonicalMembershipSource }))
+// The reduced business fixture installs genuine canonical sessions and membership-reader SQL.
+// The topology toggle remains a component port; native transport acceptance is proved separately.
+vi.mock('@/lib/authority/store/active-membership-source', async () => ({ activeMembershipSource: (await import('@/lib/authority/store/platform-identity')).membershipSourceViaDefiner }))
 
 import { CONVERSATION_ASSIGNEE_ROLES } from '@/lib/authority/capacity'
 import { caseReadScope, caseTriageQueueScope, findReadableCase, type CaseActor } from './case-authorization'
@@ -38,9 +38,10 @@ const actorOf = (userId: string, organizationId = ORG): CaseActor => ({ userId, 
 
 /** One transaction as `userId`, the way withRLSContext binds it. */
 async function as<T>(userId: string, fn: (tx: RLSTx) => Promise<T>, org = ORG): Promise<T> {
+  const sessionToken = await canonicalAuditFixtureSession(pg, userId, org)
   await pg.exec('BEGIN')
   try {
-    await pg.query(`SELECT set_config('app.current_org_id', $1, true), set_config('app.current_user_id', $2, true)`, [org, userId])
+    await pg.query(`SELECT set_config('app.current_org_id', $1, true), set_config('app.current_user_id', $2, true), set_config('app.current_session_token', $3, true)`, [org, userId, sessionToken ?? ''])
     const out = await fn(appDrizzle(pg) as unknown as RLSTx)
     await pg.exec('COMMIT')
     return out
@@ -57,7 +58,7 @@ const assign = (issuer: string, assignee: string, id: string) =>
   k.as(issuer)((t) => assignCase(t, k.deps, { organizationId: ORG, issuerUserId: issuer, caseId: id, assigneeUserId: assignee, permissions: ['read', 'read_internal', 'comment', 'write_notes', 'draft_action', 'upload_evidence', 'modify_document'], effectiveAt: minutesAgo() }))
 
 beforeAll(async () => {
-  pg = await freshDb()
+  pg = await freshDb({ canonicalAudit: true })
   k = kit(pg)
   await k.asAdmin(async () => {
     await pg.exec(TRIAGE_DESIGNATIONS_DDL)
@@ -67,7 +68,6 @@ beforeAll(async () => {
       CREATE TABLE public.grievance_transitions (
         id uuid PRIMARY KEY, organization_id uuid NOT NULL, claim_id uuid NOT NULL, from_stage_id uuid, to_stage_id uuid NOT NULL,
         reason text, notes text, transitioned_by text, transitioned_at timestamptz DEFAULT now(), visibility_scope text NOT NULL DEFAULT 'staff');
-      CREATE TABLE public.organization_members (user_id text, organization_id uuid, name text, email text, phone text, role text, status text, deleted_at timestamptz);
       GRANT SELECT ON public.grievance_transitions, public.organization_members TO union_eyes_runtime;
       INSERT INTO public.organization_members (user_id, organization_id, role, status) VALUES ('${NEW_STEWARD}', '${ORG}', 'steward', 'active');
       -- TEST DOUBLE of the Canonical V2 predicate (db/auth/case-assignee-predicate.ts is not installed on PGlite): it
@@ -191,7 +191,7 @@ const designateOnly = (over: { expiresInDays?: number; revoked?: boolean; scope?
 
 describe('list pre-filters narrow, and a triage designation exposes only the unassigned queue', () => {
   const ids = async (predicate: ReturnType<typeof sql>, who: string) =>
-    (await as(who, (tx) => (tx as unknown as ReturnType<typeof drizzle>).execute(sql`SELECT c.claim_id FROM claims c WHERE ${predicate}`)) as unknown as { rows: Array<{ claim_id: string }> }).rows.map((r) => r.claim_id).sort()
+    (await as(who, (tx) => (tx as unknown as ReturnType<typeof appDrizzle>).execute(sql`SELECT c.claim_id FROM claims c WHERE ${predicate}`)) as unknown as { rows: Array<{ claim_id: string }> }).rows.map((r) => r.claim_id).sort()
 
   it('caseReadScope lists own claims and those with a live relationship, never the rest of the tenant', async () => {
     expect(await ids(caseReadScope(actorOf(U.member), 'c'), U.member)).toEqual([OWN])
@@ -271,7 +271,7 @@ describe('case history, which has no row-level security of its own, follows the 
 
 describe('the claim detail projection is tenant-bound and takes the exact, already-decided id', () => {
   const detail = async (who: string, reference: string, org = ORG) =>
-    (await as(who, (tx) => (tx as unknown as ReturnType<typeof drizzle>).execute(claimDetailQuery(actorOf(who, org), reference)), org) as unknown as { rows: Array<Record<string, unknown>> }).rows
+    (await as(who, (tx) => (tx as unknown as ReturnType<typeof appDrizzle>).execute(claimDetailQuery(actorOf(who, org), reference)), org) as unknown as { rows: Array<Record<string, unknown>> }).rows
 
   it('returns the case by claim id in its own organization only', async () => {
     expect((await detail(U.steward, ASSIGNED))[0]?.claimId).toBe(ASSIGNED)

@@ -1,0 +1,27 @@
+{
+  "version": "UE_REVIEWED_MANAGED_CURRENT_PROVENANCE/1",
+  "classification": "SOURCE_ARCHIVE_AND_OBSERVED_METADATA_NOT_HISTORICAL_EXECUTION",
+  "applicationSourceSha": "6a60c95c9de17e9343e0414bb51766afbc190054",
+  "artifactManifestSha256": "8dcd1dffa64e31cba2171fd16d7e4b28388efb837e927059b0131250ab66bc6a",
+  "sourcePlanFileSha256": "629cbdebf1fd596f634efcef65fad2b8007f0b124ff2369ef631930166c7ed49",
+  "sourcePlanDigest": "6ec71d4631810207ffad4e5b78046be219528d27608a3da13170f3bb96c41161",
+  "files": {
+    "schema.sql": "7984ac144efe58fe14cf5e114ab9853748d4005828ec0991b10e066928d98db2",
+    "roles.sql": "37ada0fd164da0506cb15c66ffea19e457478bd4831c5cd958080a1de0f6e8d8",
+    "schema-restore.sql": "1353ae55dc6b00dabed468e2f02bb31213f5a5ad3619c62b608f3d4cb5f981e9",
+    "expected-catalog.json": "eea17405f39d8e2ff7ff617b27bbfbd6a9b0ead2df64949a6dde45274a1c1bbb",
+    "export-qualification.json": "d4c4d1555689b060341cbf02fefe42c8c96a2def4aea92e2e1375ca347ffc1ae",
+    "catalog-queries.json": "e3f889c6a5a109e59dec8550a7d45df286781a1e47143a1638f1cb5b98b0fe06"
+  },
+  "metadataFileSha256": "b2b68ee7233be6c3ea1b268c457731b8493e9a09e02d6258f74a8244b4f155c6",
+  "metadataArtifactId": 15260905230,
+  "metadataObservedAt": "2026-11-28T11:03:03.124Z",
+  "bootstrap": {
+    "contract_version": "2.0",
+    "source_digest": "dbf14018c47ed87408da3182de22e487856aa0cf49a2863eae691442cd452f08",
+    "catalog_digest": "f42fdab7ad9ff4ad032de0692fe51527228e6703708adc9595cb267b73805e30"
+  },
+  "sharedLedgerDigest": "489eb644b1e76339a3d03c8772a4de98ef6c0c3e2bd3cd86f3e18b2436556cf0",
+  "sourceSealedLedgerDigest": "0a357fb7d926e411560bcd7e047b3053f1d91c90944116c4299b870cfd9b330d",
+  "ledgerRows": 40
+}

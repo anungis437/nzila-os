@@ -1,7 +1,7 @@
 /**
  * Batch Ingestion Engine (§1-§10)
  *
- * Hardened ingestion pipeline for real-world CUPE pilot data:
+ * Hardened ingestion pipeline for historical case data:
  *
  * §1  Strict Idempotency — external_case_id + fingerprint dedup, ON CONFLICT UPDATE
  * §2  Migration Traceability — source_system, imported_at, import_batch_id on every row
@@ -29,9 +29,15 @@ import {
   computeRecordFingerprint,
   computeTimelineEventHash,
   mapImportStatus,
+  importMappingDigest,
+  resolveImportPriority,
+  resolveImportStep,
+  type ImportValueMapping,
   type IngestionGrievanceRecord,
   type ValidationResult,
 } from './validation-pipeline';
+import { resolveRecordPeople, type PersonResolution } from './person-identity';
+import { planIngestion, type DryRunPlan } from './dry-run';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -42,11 +48,15 @@ export interface IngestionOptions {
   dryRun?: boolean;
   continueOnError?: boolean;
   batchSize?: number;
+  /** The tenant-bound expected source manifest (source-manifest.ts) this batch is reconciled against. Verification fails without one. */
+  sourceManifestId?: string;
+  /** Explicit mappings for source priorities and stages the platform does not use (MIG-02). */
+  valueMapping?: ImportValueMapping;
 }
 
 export interface IngestionResult {
   batchId: string;
-  status: 'completed' | 'partial' | 'failed';
+  status: 'completed' | 'partial' | 'failed' | 'planned';
   validation: ValidationResult;
   totalRecords: number;
   succeeded: number;
@@ -55,6 +65,8 @@ export interface IngestionResult {
   errors: Array<{ index: number; externalId: string; error: string }>;
   dryRun: boolean;
   durationMs: number;
+  /** Present on a dry run only: the planned operation of every record. Nothing was persisted. */
+  plan?: DryRunPlan;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -65,10 +77,31 @@ const UNASSIGNED_LABEL = 'Unassigned';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function toUTCIso(dateStr: string | undefined, fallback: Date): string {
-  if (!dateStr) return fallback.toISOString();
-  const d = new Date(dateStr);
-  return isNaN(d.getTime()) ? fallback.toISOString() : d.toISOString();
+// A historical date is the source's or nothing: the import time is never written in its place (validation refuses such a record; this refuses it again).
+function toUTCIso(dateStr: string | undefined, field: string): string {
+  const d = dateStr?.trim() ? new Date(dateStr) : null;
+  if (!d || isNaN(d.getTime())) {
+    throw new Error(`${field} is missing or invalid; the import date is never substituted for a historical date`);
+  }
+  return d.toISOString();
+}
+
+/** A re-import that finds an imported document changed in the platform since its last import, or declaring different bytes. */
+export class DocumentReimportConflictError extends Error {
+  constructor(documentId: string, reason: 'changed' | 'digest') {
+    super(reason === 'changed'
+      ? `Document '${documentId}' was changed after its last import; a re-import does not overwrite it`
+      : `Document '${documentId}' was imported with a different declared digest; a re-import does not replace its content`);
+    this.name = 'DocumentReimportConflictError';
+  }
+}
+
+/** A re-import that finds the case changed in the platform since its last import. The record fails with this reason and the case keeps its changes. */
+export class ReimportConflictError extends Error {
+  constructor(externalId: string) {
+    super(`Case '${externalId}' was changed after its last import; a re-import does not overwrite it. Resolve the conflict before importing it again`);
+    this.name = 'ReimportConflictError';
+  }
 }
 
 // grievances.grievance_number is unique across every organization, so the number given to a case that arrives without one names its organization and source system,
@@ -119,7 +152,21 @@ async function ingestGrievanceRecord(
       };
     }
 
-    const resolvedId = await db.transaction((tx) => writeGrievanceRecord(tx, record, batchId, opts, importTime));
+    // People resolve through governed identity before anything of the record is written (MIG-06). A person who does not
+    // resolve to exactly one active member is quarantined with the reason; the record is not imported.
+    const people = await resolveRecordPeople(opts.organizationId, opts.sourceSystem, record);
+    const held = [people.member, people.representative].filter((p): p is Extract<PersonResolution, { status: 'quarantined' }> => p.status === 'quarantined');
+    if (held.length) {
+      for (const person of held) {
+        await db.execute(sql`
+          INSERT INTO ue_ingestion_quarantined_records (organization_id, batch_id, record_index, external_case_id, person_role, reason_code, record_fingerprint)
+          VALUES (${opts.organizationId}::uuid, ${batchId}::uuid, ${recordIndex}, ${externalId}, ${person.role}, ${person.reason}, ${computeRecordFingerprint(record)})
+        `);
+      }
+      return { status: 'failed', error: `QUARANTINED:${held.map((p) => `${p.role}:${p.reason}`).join(',')}` };
+    }
+
+    const resolvedId = await db.transaction((tx) => writeGrievanceRecord(tx, record, batchId, opts, importTime, people));
     return { status: 'succeeded', resolvedId };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -140,8 +187,10 @@ async function writeGrievanceRecord(
   batchId: string,
   opts: IngestionOptions,
   importTime: Date,
+  people: { member: PersonResolution; representative: PersonResolution },
 ): Promise<string> {
   const externalId = record.external_case_id;
+  const memberUserId = people.member.status === 'resolved' ? people.member.userId : null;
 
   // §1: Compute fingerprint for idempotency
   const fingerprint = computeRecordFingerprint(record);
@@ -158,23 +207,24 @@ async function writeGrievanceRecord(
   const grievanceNumber = record.grievance_number?.trim()
     || importedGrievanceNumber(opts.organizationId, opts.sourceSystem, externalId);
 
-  const filedDate = toUTCIso(record.filed_date, importTime);
-  const incidentDate = record.incident_date ? toUTCIso(record.incident_date, importTime) : null;
+  const filedDate = toUTCIso(record.filed_date, 'filed_date');
+  const incidentDate = record.incident_date ? toUTCIso(record.incident_date, 'incident_date') : null;
 
-  const priority = ['low', 'medium', 'high', 'urgent'].includes(record.priority ?? '')
-    ? record.priority!
-    : 'medium';
-
-  const step = ['step_1', 'step_2', 'step_3', 'final', 'arbitration'].includes(record.step ?? '')
-    ? record.step!
-    : null;
+  // Validation refused unknown values; resolving again here keeps the writer from ever defaulting one on its own.
+  const resolvedPriority = resolveImportPriority(record.priority, opts.valueMapping);
+  const resolvedStep = resolveImportStep(record.step, opts.valueMapping);
+  if (resolvedPriority.error || resolvedStep.error || !resolvedPriority.value) {
+    throw new Error(resolvedPriority.error ?? resolvedStep.error ?? 'priority is unresolved');
+  }
+  const priority = resolvedPriority.value;
+  const step = resolvedStep.value;
 
   const insertResult = await tx.execute(sql`
     INSERT INTO grievances (
       grievance_number, external_case_id, import_fingerprint,
       organization_id, type, status, priority, step,
       title, description,
-      grievant_name, grievant_email,
+      grievant_name, grievant_email, represented_member_user_id,
       incident_date, filed_date,
       source_system, imported_at, import_batch_id,
       created_at, updated_at
@@ -183,11 +233,11 @@ async function writeGrievanceRecord(
       ${opts.organizationId}::uuid,
       ${record.type}, ${grievanceStatus}, ${priority}, ${step},
       ${record.title.trim()}, ${record.description.trim()},
-      ${grievantName}, ${grievantEmail ?? null},
+      ${grievantName}, ${grievantEmail ?? null}, ${memberUserId},
       ${incidentDate ? sql`${incidentDate}::timestamptz` : sql`NULL`},
       ${filedDate}::timestamptz,
       ${opts.sourceSystem}, ${importTime.toISOString()}::timestamptz, ${batchId}::uuid,
-      NOW(), NOW()
+      ${importTime.toISOString()}::timestamptz, ${importTime.toISOString()}::timestamptz
     )
     ON CONFLICT (organization_id, source_system, external_case_id)
       WHERE external_case_id IS NOT NULL
@@ -201,12 +251,24 @@ async function writeGrievanceRecord(
       import_fingerprint = EXCLUDED.import_fingerprint,
       imported_at = EXCLUDED.imported_at,
       import_batch_id = EXCLUDED.import_batch_id,
-      updated_at = NOW()
+      updated_at = EXCLUDED.imported_at
+    -- An import leaves updated_at equal to imported_at; a platform write after it moves updated_at on. Such a case is not overwritten.
+    WHERE grievances.imported_at IS NOT NULL
+      AND grievances.updated_at <= grievances.imported_at
     RETURNING id
   `);
 
   const grievanceId = (insertResult as any as Array<{ id: string }>)[0]?.id;
   if (!grievanceId) {
+    const existing = await tx.execute(sql`
+      SELECT id FROM grievances
+      WHERE organization_id = ${opts.organizationId}::uuid
+        AND source_system = ${opts.sourceSystem}
+        AND external_case_id = ${externalId}
+    `);
+    if ((existing as unknown as Array<{ id: string }>).length > 0) {
+      throw new ReimportConflictError(externalId);
+    }
     throw new Error('No grievance ID returned from upsert');
   }
 
@@ -214,7 +276,7 @@ async function writeGrievanceRecord(
   if (record.timeline?.length) {
     let seq = 0;
     for (const ev of record.timeline) {
-      const eventDate = toUTCIso(ev.date, importTime);
+      const eventDate = toUTCIso(ev.date, `timeline[${seq}].date`);
       const contentHash = computeTimelineEventHash(ev);
       const action = ev.action?.trim() || 'status_change';
       const actor = ev.actor?.trim() || SYSTEM_USER;
@@ -238,30 +300,29 @@ async function writeGrievanceRecord(
     }
   }
 
-  // §4: Synthetic history event for imported status
-  const statusEventHash = computeTimelineEventHash({
-    date: filedDate,
-    action: 'imported',
-    actor: SYSTEM_USER,
-    notes: `Imported with status '${grievanceStatus}' from ${opts.sourceSystem}`,
-  });
-
+  // The import's own observation (when it saw the case, and the raw values it mapped) is provenance, kept apart from the
+  // case's history: no synthetic event is written into the timeline, dated at the filed date or at any other time (MIG-03).
   await tx.execute(sql`
-    INSERT INTO grievance_timeline_events (
-      grievance_id, organization_id, event_type, event_date,
-      actor, description, content_hash,
-      source_system, import_batch_id, sequence_number
+    INSERT INTO ue_ingestion_record_provenance (
+      organization_id, batch_id, grievance_id, external_case_id, record_fingerprint,
+      source_status_raw, source_priority_raw, source_step_raw, mapped_status, mapped_priority, mapped_step, observed_at
     ) VALUES (
-      ${grievanceId}::uuid, ${opts.organizationId}::uuid,
-      'imported', ${filedDate}::timestamptz,
-      ${SYSTEM_USER},
-      ${'Imported with status \'' + grievanceStatus + '\' from ' + opts.sourceSystem},
-      ${statusEventHash},
-      ${opts.sourceSystem}, ${batchId}::uuid, ${9999}
+      ${opts.organizationId}::uuid, ${batchId}::uuid, ${grievanceId}::uuid, ${externalId}, ${fingerprint},
+      ${record.status}, ${record.priority ?? null}, ${record.step ?? null}, ${grievanceStatus}, ${priority}, ${step},
+      ${importTime.toISOString()}::timestamptz
     )
-    ON CONFLICT (grievance_id, event_date, event_type, content_hash)
-    DO NOTHING
   `);
+
+  // Who the import linked, in which role and how (directory or declared crosswalk). The represented member is written on the
+  // case when it is first imported; a re-import does not move it. A representative is recorded here only: assigning a case
+  // handler is decided by the authority kernel, not by an import.
+  for (const person of [people.member, people.representative]) {
+    if (person.status !== 'resolved') continue;
+    await tx.execute(sql`
+      INSERT INTO ue_ingestion_person_resolutions (organization_id, batch_id, grievance_id, external_case_id, person_role, user_id, method)
+      VALUES (${opts.organizationId}::uuid, ${batchId}::uuid, ${grievanceId}::uuid, ${externalId}, ${person.role}, ${person.userId}, ${person.method})
+    `);
+  }
 
   // §6: Document normalization. A document is the canonical set the upload routes write: the documents row (one per organization, source system and external id,
   // so a re-import finds it again), its first version (the file as the source holds it, unverified), and the document_links row that makes it the case's.
@@ -275,11 +336,11 @@ async function writeGrievanceRecord(
       const stored = await tx.execute(sql`
         INSERT INTO documents (
           organization_id, name, title, file_url, file_type, document_type,
-          uploaded_by, source_system, external_document_id, imported_at, import_batch_id
+          uploaded_by, source_system, external_document_id, imported_at, import_batch_id, updated_at
         ) VALUES (
           ${opts.organizationId}::uuid, ${docName}, ${docName}, ${fileUrl}, ${docType}, ${docType},
           ${opts.createdBy}, ${opts.sourceSystem}, ${externalDocId},
-          ${importTime.toISOString()}::timestamptz, ${batchId}::uuid
+          ${importTime.toISOString()}::timestamptz, ${batchId}::uuid, ${importTime.toISOString()}::timestamptz
         )
         ON CONFLICT (organization_id, source_system, external_document_id)
           WHERE external_document_id IS NOT NULL
@@ -291,12 +352,30 @@ async function writeGrievanceRecord(
           document_type = EXCLUDED.document_type,
           imported_at = EXCLUDED.imported_at,
           import_batch_id = EXCLUDED.import_batch_id,
-          updated_at = NOW()
+          updated_at = EXCLUDED.imported_at
+        -- As for a case: an import leaves updated_at equal to imported_at, and a document changed in the platform since is not overwritten.
+        WHERE documents.imported_at IS NOT NULL
+          AND documents.updated_at <= documents.imported_at
         RETURNING id
       `);
       const documentId = (stored as any as Array<{ id: string }>)[0]?.id;
       if (!documentId) {
-        throw new Error(`No document ID returned for '${docName}'`);
+        throw new DocumentReimportConflictError(externalDocId, 'changed');
+      }
+
+      // What the source says the file's bytes are. Until bytes are fetched and their SHA-256 matches, the document is a
+      // reference, never verified content (document-evidence.ts). A re-import may not swap the declared content.
+      const declaredDigest = doc.sha256 ?? null;
+      await tx.execute(sql`
+        INSERT INTO ue_imported_document_evidence (organization_id, document_id, batch_id, source_declared_digest)
+        VALUES (${opts.organizationId}::uuid, ${documentId}::uuid, ${batchId}::uuid, ${declaredDigest})
+        ON CONFLICT (document_id) DO NOTHING
+      `);
+      const [evidence] = (await tx.execute(sql`
+        SELECT source_declared_digest FROM ue_imported_document_evidence WHERE document_id = ${documentId}::uuid
+      `)) as unknown as Array<{ source_declared_digest: string | null }>;
+      if (!evidence || (evidence.source_declared_digest ?? null) !== declaredDigest) {
+        throw new DocumentReimportConflictError(externalDocId, 'digest');
       }
 
       // A document with no file reference is a record of a document, not a stored file: it has no version.
@@ -329,7 +408,7 @@ export async function ingestGrievanceBatch(
   const importTime = new Date();
 
   // §11: Pre-flight validation
-  const validation = validateIngestionBatch(records);
+  const validation = validateIngestionBatch(records, opts.valueMapping);
   if (!validation.valid) {
     logger.warn('Ingestion pre-validation failed', {
       organizationId: opts.organizationId,
@@ -371,19 +450,22 @@ export async function ingestGrievanceBatch(
     };
   }
 
-  // Dry-run mode: return validation results without DB writes
+  // Dry run (MIG-10): plan every record against what is stored, in a read-only transaction. No batch, no claimed success:
+  // nothing succeeded, because nothing ran.
   if (opts.dryRun) {
+    const plan = await planIngestion(records, opts);
     return {
-      batchId: 'dry-run',
-      status: 'completed',
+      batchId: '',
+      status: 'planned',
       validation,
       totalRecords: records.length,
-      succeeded: records.length,
+      succeeded: 0,
       failed: 0,
       skipped: 0,
       errors: [],
       dryRun: true,
       durationMs: Date.now() - startTime,
+      plan,
     };
   }
 
@@ -405,6 +487,28 @@ export async function ingestGrievanceBatch(
     .returning({ id: ingestionBatches.id });
 
   const batchId = batch.id;
+
+  // The batch's immutable manifest: its place in this organization's chain of imports from this source, the exact digest
+  // of what it received and of the value mapping it applied (MIG-09, MIG-11). The chain is extended under a transaction
+  // lock, and the database allows one root and one successor per batch, so two imports never fork it.
+  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`ue-ingestion-chain:${opts.organizationId}:${opts.sourceSystem}`}::text, 0))`);
+  const [head] = (await db.execute(sql`
+    SELECT m.batch_id::text AS batch_id FROM ue_ingestion_batch_manifests m
+    WHERE m.organization_id = ${opts.organizationId}::uuid AND m.source_system = ${opts.sourceSystem}
+      AND NOT EXISTS (SELECT 1 FROM ue_ingestion_batch_manifests s WHERE s.predecessor_batch_id = m.batch_id)
+  `)) as unknown as Array<{ batch_id: string }>;
+  const recordDigest = createHash('sha256')
+    .update(JSON.stringify(records.map((record) => [record.external_case_id, computeRecordFingerprint(record)])))
+    .digest('hex');
+  await db.execute(sql`
+    INSERT INTO ue_ingestion_batch_manifests (
+      batch_id, organization_id, source_system, source_manifest_id, predecessor_batch_id, record_count, record_digest, mapping_digest
+    ) VALUES (
+      ${batchId}::uuid, ${opts.organizationId}::uuid, ${opts.sourceSystem}, ${opts.sourceManifestId ?? null}::uuid,
+      ${head?.batch_id ?? null}::uuid, ${records.length}, ${recordDigest}, ${importMappingDigest(opts.valueMapping)}
+    )
+  `);
+
   let succeeded = 0;
   let failed = 0;
   let skipped = 0;
@@ -504,6 +608,14 @@ export async function ingestGrievanceBatch(
         error_summary = ${JSON.stringify(errorList.slice(0, 100))}::jsonb,
         completed_at = NOW()
     WHERE id = ${batchId}::uuid
+  `);
+
+  // Seal the manifest once with the outcome. A record never reached (a stop on the first error) counts as skipped.
+  await db.execute(sql`
+    UPDATE ue_ingestion_batch_manifests
+    SET succeeded = ${succeeded}, failed = ${failed}, skipped = ${records.length - succeeded - failed},
+        outcome = ${finalStatus}, sealed_at = NOW()
+    WHERE batch_id = ${batchId}::uuid
   `);
 
   // §9: Log final summary

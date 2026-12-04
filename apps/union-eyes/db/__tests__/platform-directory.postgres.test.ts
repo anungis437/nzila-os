@@ -116,8 +116,8 @@ describe.skipIf(!URL)('platform-wide reads on the combined schema, as the system
   }
   async function member(organizationId: string, user: string, name: string, email: string, deleted = false) {
     const result = await admin.query(
-      `INSERT INTO organization_members (user_id, organization_id, role, status, is_primary, name, email, joined_at, deleted_at, created_at, updated_at)
-       VALUES ($1,$2,'member','active',false,$3,$4,now(), ${deleted ? 'now()' : 'NULL'}, now(), now()) RETURNING id`,
+      `INSERT INTO organization_members (exempt_from_per_capita, user_id, organization_id, role, status, is_primary, name, email, joined_at, deleted_at, created_at, updated_at)
+       VALUES (false, $1,$2,'member','active',false,$3,$4,now(), ${deleted ? 'now()' : 'NULL'}, now(), now()) RETURNING id`,
       [user, organizationId, name, email],
     )
     return result.rows[0].id as string

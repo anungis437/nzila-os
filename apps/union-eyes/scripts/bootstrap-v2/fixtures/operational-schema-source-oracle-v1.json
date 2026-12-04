@@ -1,0 +1,564 @@
+{
+  "classification": "INDEPENDENT_SOURCE_METADATA_ORACLE_181_PLUS_FROZEN_0109_0115; NOT_LIVE_CATALOGUE",
+  "proposalSha256": "b8f1bdaaf9abdb3a1d53160cf3097026d4d2f9f26aaeaee19f00ee5dd6b1d3be",
+  "tables": [
+    {
+      "name": "ue_support_access_grants",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "grantee_user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "requested_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "varchar(1000)",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "varchar(20)",
+          "notNull": true
+        },
+        {
+          "name": "purpose",
+          "type": "varchar(40)",
+          "notNull": true
+        },
+        {
+          "name": "authority_protocol_version",
+          "type": "smallint",
+          "notNull": false
+        },
+        {
+          "name": "duration_minutes",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "notNull": true
+        },
+        {
+          "name": "decided_by",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "decision_note",
+          "type": "varchar(1000)",
+          "notNull": false
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "revoked_by",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "source": "apps/union-eyes/db/schema/domains/infrastructure/support-access.ts",
+      "foreignKeys": [],
+      "sourceDigest": "frozen direct Drizzle declaration source",
+      "authority": null
+    },
+    {
+      "name": "ue_operational_incidents",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "summary",
+          "type": "varchar(500)",
+          "notNull": true
+        },
+        {
+          "name": "severity",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "client_request_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "request_hash",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "remediation_evidence",
+          "type": "varchar(2000)",
+          "notNull": false
+        },
+        {
+          "name": "privacy_review",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        }
+      ],
+      "source": "apps/union-eyes/db/schema/domains/infrastructure/operational-controls.ts",
+      "foreignKeys": [
+        {
+          "column": "organization_id",
+          "table": "organizations",
+          "referencedColumn": "id"
+        }
+      ],
+      "sourceDigest": "frozen direct Drizzle declaration source",
+      "authority": null
+    },
+    {
+      "name": "ingestion_batches",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "source_system",
+          "type": "varchar(100)",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "notNull": true
+        },
+        {
+          "name": "total_records",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "processed",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "succeeded",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "failed",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "skipped",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "error_summary",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "created_by",
+          "type": "varchar(255)",
+          "notNull": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "metadata",
+          "type": "jsonb",
+          "notNull": false
+        }
+      ],
+      "source": "apps/union-eyes/db/schema/ingestion-schema.ts",
+      "foreignKeys": [],
+      "sourceDigest": "frozen direct Drizzle declaration source",
+      "authority": null
+    },
+    {
+      "name": "alert_rules",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "varchar(255)",
+          "notNull": true
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "category",
+          "type": "varchar(100)",
+          "notNull": false
+        },
+        {
+          "name": "trigger_type",
+          "type": "varchar(63)",
+          "notNull": true
+        },
+        {
+          "name": "trigger_config",
+          "type": "jsonb",
+          "notNull": true
+        },
+        {
+          "name": "severity",
+          "type": "varchar(63)",
+          "notNull": true
+        },
+        {
+          "name": "frequency",
+          "type": "varchar(63)",
+          "notNull": true
+        },
+        {
+          "name": "rate_limit_minutes",
+          "type": "integer",
+          "notNull": false
+        },
+        {
+          "name": "is_enabled",
+          "type": "boolean",
+          "notNull": true
+        },
+        {
+          "name": "is_deleted",
+          "type": "boolean",
+          "notNull": true
+        },
+        {
+          "name": "last_executed_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "last_execution_status",
+          "type": "varchar(63)",
+          "notNull": false
+        },
+        {
+          "name": "execution_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "success_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "failure_count",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "notNull": false
+        }
+      ],
+      "source": "apps/union-eyes/backend/core/models.py",
+      "foreignKeys": [],
+      "sourceDigest": "bcf5f122df652acd835cfe35c426912a669e2f763a733f2b0a7b1e0b05cf5869",
+      "authority": null
+    },
+    {
+      "name": "alert_executions",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "alert_rule_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "triggered_by",
+          "type": "varchar(63)",
+          "notNull": true
+        },
+        {
+          "name": "trigger_data",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(63)",
+          "notNull": true
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone",
+          "notNull": false
+        },
+        {
+          "name": "conditions_met",
+          "type": "boolean",
+          "notNull": false
+        },
+        {
+          "name": "conditions_evaluated",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "actions_executed",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "error_message",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "error_details",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "execution_time_ms",
+          "type": "integer",
+          "notNull": false
+        }
+      ],
+      "source": "apps/union-eyes/backend/core/models.py",
+      "foreignKeys": [],
+      "sourceDigest": "bcf5f122df652acd835cfe35c426912a669e2f763a733f2b0a7b1e0b05cf5869",
+      "authority": null
+    },
+    {
+      "name": "audit_logs",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "notNull": true
+        },
+        {
+          "name": "audit_id",
+          "type": "uuid",
+          "notNull": true
+        },
+        {
+          "name": "organization_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "action",
+          "type": "varchar(100)",
+          "notNull": false
+        },
+        {
+          "name": "resource_type",
+          "type": "varchar(255)",
+          "notNull": false
+        },
+        {
+          "name": "resource_id",
+          "type": "varchar(255)",
+          "notNull": false
+        },
+        {
+          "name": "user_id",
+          "type": "varchar(255)",
+          "notNull": false
+        },
+        {
+          "name": "ip_address",
+          "type": "inet",
+          "notNull": false
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "notNull": false
+        },
+        {
+          "name": "correlation_id",
+          "type": "uuid",
+          "notNull": false
+        },
+        {
+          "name": "details",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "changes",
+          "type": "jsonb",
+          "notNull": false
+        },
+        {
+          "name": "content_hash",
+          "type": "varchar(64)",
+          "notNull": false
+        },
+        {
+          "name": "previous_hash",
+          "type": "varchar(64)",
+          "notNull": false
+        }
+      ],
+      "source": "apps/union-eyes/backend/core/models.py",
+      "foreignKeys": [],
+      "sourceDigest": "bcf5f122df652acd835cfe35c426912a669e2f763a733f2b0a7b1e0b05cf5869",
+      "authority": null
+    }
+  ],
+  "sourceProofSha256": "c8ec6b6e34a3d5ce8e0e18a5652cb6ff70ee3df12a4ccc1132a0bc417d98893b",
+  "publicAuditOwner": "apps/union-eyes/backend/core/models.py",
+  "legacySeparateObject": "audit_security.audit_logs"
+}

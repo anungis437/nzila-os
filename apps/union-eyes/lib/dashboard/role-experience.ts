@@ -1,6 +1,6 @@
 import { getRoleLevel, UserRole } from '../auth/roles';
 import { isCorrespondenceStaffRole } from '../correspondence/roles';
-import { isCaseHandlerRole } from '../cases/case-role-access';
+import { isCaseHandlerRole, caseSurfaceForRoles } from '../cases/case-role-access';
 import {
   EXECUTIVE_ALLOWED_PREFIXES,
   EXECUTIVE_HOME_HREF,
@@ -302,18 +302,28 @@ export function getAllowedPrefixesByExperience(): Record<DashboardExperience, st
 }
 
 export function canAccessDashboardPath(pathname: string, experience: DashboardExperience, isPilotMode: boolean, role?: string | null): boolean {
+  // The selected local role determines collection/intake eligibility, while
+  // the APIs decide each record. Workspace seniority must neither remove an
+  // own-member journey nor admit arbitrary case management subroutes.
+  if (role != null && ['/dashboard/claims', '/dashboard/claims/new', '/dashboard/claims/workaid'].includes(pathname)) {
+    return caseSurfaceForRoles([role]) !== null;
+  }
   // A navigation experience cannot remove a locally authorized letter route or
   // lend it to a platform title. Match the page and API's explicit role policy.
   if (role != null && (pathname === '/dashboard/correspondence' || pathname.startsWith('/dashboard/correspondence/'))) {
     return isCorrespondenceStaffRole(role.toLowerCase());
   }
+  // Incident intake accepts any current organization member; the API decides
+  // typed case binding and report access. This exact form grants no list or
+  // clinical record access and must survive every navigation experience.
+  if (pathname === '/dashboard/health-safety/incidents/new') return true;
   // Every authenticated account can request its own information. The request
   // APIs enforce subject ownership and explicit conversation assignment.
   if (pathname === '/dashboard/privacy') return true;
   // A link to one matter is presented to any authenticated experience. Its API
   // decides actual case standing and returns only the caller's bounded view.
-  // This does not admit the grievance collection, creation or management routes.
-  if (/^\/dashboard\/grievances\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pathname)) return true;
+  // This does not admit either collection, creation or management subroutes.
+  if (/^\/dashboard\/(?:claims|grievances)\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pathname)) return true;
   // Representation links staff to the existing caller-scoped grievance list.
   // This exact collection path admits no creation or management subroutes.
   if (pathname === '/dashboard/grievances' && experience === 'staff') return true;
@@ -392,7 +402,13 @@ export function getVisibleNavigationForExperience(
   userRole?: string,
 ): NavigationItem[] {
   const role = userRole ?? ({ member: 'member', staff: 'steward', executive: 'president', governance: 'officer', admin: 'admin' } as const)[experience];
-  return getNavigationForExperience(experience).filter((item) => {
+  const navigation = getNavigationForExperience(experience);
+  // Clerk and local administrators retain their operational workspace while
+  // discovering their own member cases. This adds no staff case authority.
+  if (experience !== 'member' && caseSurfaceForRoles([role]) === 'member') {
+    navigation.splice(1, 0, { label: 'My Representation', href: '/dashboard/claims' });
+  }
+  return navigation.filter((item) => {
     const pathname = item.href.split('?')[0];
     const platformRoles = PLATFORM_NAVIGATION_ROLES[pathname];
     if (platformRoles && !platformRoles.includes(role)) return false;

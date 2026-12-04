@@ -10,6 +10,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { hasUnusedBoundedTenantExitBody } from './ue-route-source-flow'
 
 const ROOT = resolve(__dirname, '../..')
 
@@ -87,16 +88,16 @@ describe('PR16: API schema — mutation routes validate payloads', () => {
         return MUTATION_METHODS.some(m => content.includes(`export async function ${m}`) || content.includes(`export function ${m}`))
       })
 
+      const violations: string[] = []
       for (const routeFile of mutationRoutes) {
         const normalized = routeFile.replace(/\\/g, '/').replace(/%5F/gi, '_')  // decode URL-encoded underscore so _perf/_telemetry routes match
         if (SCHEMA_EXEMPT_PATHS.some(p => normalized.includes(p))) continue
         const content = readContent(routeFile)
-        const hasValidation = SCHEMA_VALIDATION_PATTERNS.some(p => p.test(content))
-        expect(
-          hasValidation,
-          `${routeFile.replace(ROOT, '')} has mutation handler without schema validation`
-        ).toBe(true)
+        const hasValidation = SCHEMA_VALIDATION_PATTERNS.some(p => p.test(content)) || hasUnusedBoundedTenantExitBody(ROOT,routeFile,content)
+        if (!hasValidation)
+          violations.push(`${routeFile.replace(ROOT, '')} has mutation handler without schema validation`)
       }
+      expect(violations, `${app}: all mutation routes must validate payloads`).toEqual([])
     })
   }
 })

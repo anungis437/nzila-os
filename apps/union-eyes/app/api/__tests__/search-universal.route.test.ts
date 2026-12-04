@@ -30,6 +30,7 @@ const m = vi.hoisted(() => {
     hasMinRole: vi.fn(),
     getEffectiveCaseAccess: vi.fn(),
     isDocumentVisibleByPolicy: vi.fn(),
+    authorizeDocs: vi.fn(),
     normalizeDocumentTitle: vi.fn(),
     toGovernanceLabel: vi.fn(),
     queueSelect: (...rows: unknown[][]) => state.selectQueue.push(...rows),
@@ -54,6 +55,8 @@ vi.mock('@/lib/organization-middleware', () => ({
 vi.mock('@/services/platform-economics/entitlement-guard', () => ({ requireEntitlement: m.requireEntitlement }));
 vi.mock('@/lib/api-auth-guard', () => ({ hasMinRole: m.hasMinRole }));
 vi.mock('@/lib/services/case-access-service', () => ({ getEffectiveCaseAccess: m.getEffectiveCaseAccess }));
+// Document hits are decided by the canonical document read decision (proven in its own suites).
+vi.mock('@/lib/services/document-authorization-service', () => ({ authorizeDocumentsForActor: m.authorizeDocs }));
 vi.mock('@/lib/services/document-governance-service', () => ({
   isDocumentVisibleByPolicy: m.isDocumentVisibleByPolicy,
   normalizeDocumentTitle: m.normalizeDocumentTitle,
@@ -74,6 +77,8 @@ describe('search/universal route', () => {
     m.isDocumentVisibleByPolicy.mockReturnValue(true);
     m.normalizeDocumentTitle.mockImplementation((row: { title?: string; filename?: string }) => row.title ?? row.filename ?? 'Untitled');
     m.toGovernanceLabel.mockReturnValue('team_confidential');
+    m.authorizeDocs.mockImplementation(async ({ documents }: { documents: Array<{ id: string }> }) =>
+      documents.map((document) => ({ document, allowed: true, reason: 'case_authority' })));
   });
 
   it('returns forbidden when caller lacks member role', async () => {
@@ -94,7 +99,7 @@ describe('search/universal route', () => {
     await expect(response.json()).resolves.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
-  it('returns grouped search results on success', async () => {
+  it.each(['case', 'grievance'])('returns authorized %s-linked documents in grouped search results', async (linkType) => {
     const { GET } = await loadRoute();
     m.hasMinRole.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
 
@@ -105,10 +110,9 @@ describe('search/universal route', () => {
       [
         {
           id: 'doc_1', title: 'Case memo', filename: 'memo.pdf', documentType: 'memo', privacyLabel: 'team_confidential',
-          updatedAt: new Date().toISOString(), linkedEntityType: 'grievance', linkedEntityId: 'case_1',
+          updatedAt: new Date().toISOString(), linkedEntityType: linkType, linkedEntityId: 'case_1',
         },
       ],
-      [{ id: 'grant_1' }],
       [
         { id: 'member_1', userId: 'u1', name: 'Casey Worker', email: 'casey@example.com', department: 'Ops', role: 'member', status: 'active', updatedAt: new Date().toISOString() },
       ],
@@ -128,13 +132,18 @@ describe('search/universal route', () => {
     expect(payload.data.query).toBe('case');
     expect(payload.data.groups.cases.length).toBeGreaterThan(0);
     expect(payload.data.groups.documents.length).toBeGreaterThan(0);
+    expect(m.authorizeDocs).toHaveBeenCalledWith(expect.objectContaining({
+      organizationId: TEST_ORG_ID, actor: { userId: TEST_USER_ID, isStaff: true },
+      documents: [expect.objectContaining({ id: 'doc_1', linkedEntityType: linkType })],
+    }));
   });
 
   it('filters governance-denied documents out of search results', async () => {
     const { GET } = await loadRoute();
     m.hasMinRole.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     m.getEffectiveCaseAccess.mockResolvedValue({ isPrimaryOwner: false, canViewCase: true, canViewPrivateDocuments: false });
-    m.isDocumentVisibleByPolicy.mockReturnValue(false);
+    m.authorizeDocs.mockImplementation(async ({ documents }: { documents: Array<{ id: string }> }) =>
+      documents.map((document) => ({ document, allowed: false, reason: 'document_not_authorized' })));
 
     m.queueSelect(
       [],
@@ -153,7 +162,6 @@ describe('search/universal route', () => {
       [],
       [],
       [],
-      [],
     );
 
     const response = await GET(new NextRequest('http://localhost/api/search/universal?q=transition'));
@@ -163,4 +171,18 @@ describe('search/universal route', () => {
     expect(payload.data.groups.documents).toEqual([]);
     expect(payload.data.totals.documents).toBe(0);
   });
+  it('lists a document reached through several links once, and only as the canonical decision allows', async () => {
+    const {GET} = await loadRoute();
+    const hit = (linkedEntityId: string) => ({id: 'multi', title: 'Case memo', privacyLabel: 'case_restricted', uploadedBy: TEST_USER_ID, linkedEntityType: 'case', linkedEntityId});
+    m.queueSelect([], [hit('case_1'), hit('case_2'), {id: 'other', title: 'Case other', privacyLabel: 'public_internal', linkedEntityType: null, linkedEntityId: null}], [], [], []);
+    m.authorizeDocs.mockImplementation(async ({ documents }: { documents: Array<{ id: string }> }) =>
+      documents.map((document) => ({ document, allowed: document.id === 'multi', reason: 'case_authority' })));
+    const response = await GET(new NextRequest('http://localhost/api/search/universal?q=case'));
+    expect(response.status).toBe(200);
+    const documents = (await response.json()).data.groups.documents;
+    expect(documents.map((document: {id: string}) => document.id)).toEqual(['multi']);
+    expect(documents[0]).not.toHaveProperty('uploadedBy');
+    expect(m.isDocumentVisibleByPolicy).not.toHaveBeenCalled();
+  });
+
 });

@@ -36,6 +36,8 @@ export type Shape = ObjectShape | ArrayShape | null
 /** What can say, for a node of the source, which JSON its value becomes: the type checker (type-shapes.ts). Null is "not known". */
 export interface TypeOracle {
   shapeOfNode(node: ts.Node): Shape
+  /** Actual library codec input/output correspondence at this call; null when unproven. */
+  shapeOfCodec?(call: ts.CallExpression): Shape
   /** The row a Drizzle table selects (`$inferSelect`): what `crudRoutes({ table })` lists and returns. Null where the node is not a table the checker knows. */
   rowShapeOfTable?(node: ts.Node): Shape
 }
@@ -210,12 +212,19 @@ export class RouteResponseReader {
       let element: Shape = null
       let first = true
       for (const item of node.elements) {
-        if (ts.isSpreadElement(item)) return { kind: 'array', element: null }
-        const shape = this.shapeOf(item, source, depth + 1)
+        let shape: Shape
+        if (ts.isSpreadElement(item)) {
+          // A spread contributes the elements of that exact source array. An
+          // unresolved/non-array branch keeps the whole element unknown.
+          const spread = this.shapeOf(item.expression, source, depth + 1)
+          if (spread?.kind !== 'array') return { kind: 'array', element: null }
+          if (spread.empty) continue
+          shape = spread.element
+        } else shape = this.shapeOf(item, source, depth + 1)
         element = first ? shape : union(element, shape)
         first = false
       }
-      return { kind: 'array', element }
+      return first ? { kind: 'array', element: null, empty: true } : { kind: 'array', element }
     }
     if (ts.isIdentifier(node)) {
       const declaration = this.localConst(node)

@@ -17,6 +17,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useTranslations } from 'next-intl';
+import { useOrganization } from '@/contexts/organization-context';
 
 interface AuthStat {
   value: string;
@@ -55,8 +56,19 @@ export default function AuthPageLayout({
   isSignUp: _isSignUp = false,
 }: AuthPageLayoutProps) {
   const auth = useTranslations('auth');
+  const common = useTranslations('common');
+  // This is the keyed parent's readiness, not a second independently resolving auth hook.
+  // Keep every public auth form out of the identity epoch that is about to be discarded.
+  const { isLoading: identityPending } = useOrganization();
   return (
     <div className="flex min-h-screen">
+      {/* The app shell already provides the page's single main landmark; this is the first Tab stop and jumps past the brand panel. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-electric"
+      >
+        {common('skipToMainContent')}
+      </a>
       {/* ───── Left Panel: Brand ───── */}
       <div className="hidden lg:flex lg:w-[55%] relative overflow-hidden">
         {/* Background image */}
@@ -133,23 +145,7 @@ export default function AuthPageLayout({
             )}
           </div>
 
-          {/* Bottom: Trust indicators */}
-          <motion.div
-            className="flex items-center gap-3"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-          >
-            <span className="inline-block px-3 py-1 text-xs font-semibold rounded-full bg-emerald/20 text-emerald">
-              SOC 2 Compliant
-            </span>
-            <span className="inline-block px-3 py-1 text-xs font-semibold rounded-full bg-gold/20 text-gold">
-              PIPEDA Ready
-            </span>
-            <span className="inline-block px-3 py-1 text-xs font-semibold rounded-full bg-white/10 text-gray-300">
-              End-to-End Encrypted
-            </span>
-          </motion.div>
+          {/* No assurance badges: a certification, compliance or encryption claim is shown only with evidence on file (none is). */}
         </div>
       </div>
 
@@ -167,18 +163,22 @@ export default function AuthPageLayout({
               priority
             />
           </Link>
+          {/* The desktop heading lives in the brand panel, which is hidden on small screens: give them their own level-one heading. */}
+          <h1 className="text-white text-lg font-semibold mt-3">{tagline}</h1>
           <p className="text-gray-400 text-sm mt-2 max-w-sm">{subtitle}</p>
         </div>
 
-        {/* Auth form container */}
-        <div className="flex-1 flex items-center justify-center px-6 py-12">
+        {/* Auth form container: the skip link's target */}
+        <div id="main-content" tabIndex={-1} className="flex-1 flex items-center justify-center px-6 py-12 focus:outline-none">
           <motion.div
             className="w-full max-w-110"
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.1 }}
           >
-            {children}
+            {identityPending ? (
+              <p role="status" aria-live="polite" aria-busy="true">{common('loading')}</p>
+            ) : children}
           </motion.div>
         </div>
 

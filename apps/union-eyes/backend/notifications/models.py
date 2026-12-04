@@ -65,9 +65,9 @@ class CommunicationPreferences(BaseModel):
     """Migrated from drizzle: communication-analytics-schema.ts"""
     organization_id = models.UUIDField()
     user_id = models.CharField(max_length=255)
-    email_enabled = models.BooleanField(default=True, null=True, blank=True)
+    email_enabled = models.BooleanField(null=True, blank=True)
     sms_enabled = models.BooleanField(default=False, null=True, blank=True)
-    push_enabled = models.BooleanField(default=True, null=True, blank=True)
+    push_enabled = models.BooleanField(null=True, blank=True)
     phone_enabled = models.BooleanField(default=False, null=True, blank=True)
     mail_enabled = models.BooleanField(default=False, null=True, blank=True)
     categories = models.JSONField(
@@ -89,7 +89,7 @@ class CommunicationPreferences(BaseModel):
     dues_reminders = models.BooleanField(default=True, null=True, blank=True)
     grievance_updates = models.BooleanField(default=True, null=True, blank=True)
     marketing_enabled = models.BooleanField(default=False, null=True, blank=True)
-    newsletter_enabled = models.BooleanField(default=True, null=True, blank=True)
+    newsletter_enabled = models.BooleanField(null=True, blank=True)
     quiet_hours_end = models.TimeField(null=True, blank=True)
     quiet_hours_start = models.TimeField(null=True, blank=True)
     strike_fund_updates = models.BooleanField(default=True, null=True, blank=True)
@@ -580,6 +580,10 @@ class NotificationDeliveryLog(BaseModel):
     class Meta:
         db_table = 'notification_delivery_log'
         verbose_name = 'NotificationDeliveryLog'
+        constraints = [
+            models.UniqueConstraint(fields=['external_event_id', 'event'], condition=models.Q(external_event_id__isnull=False),
+                name='notification_delivery_log_provider_event_uidx'),
+        ]
 
 class NotificationBounces(BaseModel):
     """Migrated from drizzle: notifications.ts"""

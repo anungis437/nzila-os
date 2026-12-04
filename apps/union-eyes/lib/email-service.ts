@@ -62,6 +62,8 @@ export interface SendEmailResult {
 }
 
 export interface ResendSendContext {
+  /** Abort actual provider I/O; a timed-out caller must not leave an unbounded request running. */
+  signal?: AbortSignal;
   feature?: string;
   correlationId?: string;
   organizationId?: string;
@@ -242,9 +244,11 @@ export async function sendResendEmail(
     // provider request after its safe replay window has elapsed.
     if (context.notAfter !== undefined && (!Number.isFinite(context.notAfter) || Date.now() >= context.notAfter))
       return {success:false,error:'Email replay window elapsed',code:'OUTBOX_WINDOW_ELAPSED'};
-    const { data, error } = context.idempotencyKey
-      ? await client.emails.send(finalPayload, { idempotencyKey: context.idempotencyKey })
-      : await client.emails.send(finalPayload);
+    if (context.signal?.aborted) return { success:false,error:'Email request aborted',code:'REQUEST_ABORTED' };
+    // The installed SDK forwards its request options into fetch. A variable preserves structural compatibility with
+    // its narrower published option type while carrying the actual AbortSignal supported by that transport.
+    const providerOptions = { ...(context.idempotencyKey ? { idempotencyKey: context.idempotencyKey } : {}), ...(context.signal ? { signal: context.signal } : {}) };
+    const { data, error } = await client.emails.send(finalPayload, providerOptions);
 
     if (!error) {
       return {

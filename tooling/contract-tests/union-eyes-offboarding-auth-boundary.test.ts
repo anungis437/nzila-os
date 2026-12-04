@@ -43,8 +43,20 @@ describe('UnionEyes offboarding auth boundary contract', () => {
     expect(route).not.toMatch(/generateSasUrl|fileUrl/);
 
     const source = read(DOWNLOAD_CORE_PATH);
-    expect(source).toContain('getEffectiveCaseAccess');
-    expect(source).toContain('isDocumentVisibleByPolicy');
+    expect(source).toContain('await lockDocumentDownloadIn(tx, { organizationId, userId }, documentId)');
+    // Every document is decided on all of its stored links through the one shared read scope: case documents by the kernel
+    // on every linked case, everything else by the member-personal / organization-level rule.
+    expect(source).toContain('const scope = await loadDocumentReadScopeIn(tx, { organizationId, userId }, [row.id]);');
+    expect(source).toContain('decideDocumentRead(scope, row, { userId, isStaff, hasExplicitGrant: Boolean(explicitGrant) }).allowed');
+    const readScope = read(resolve(process.cwd(), 'apps/union-eyes/lib/documents/document-read-scope.ts'));
+    expect(readScope).toContain('const caseReads = await caseDocumentReadDecisionsIn(tx, actor, [...caseBound])');
+    expect(readScope).toContain("const allowed = scope.caseReads.get(document.id)?.effect === 'allow'");
+    expect(readScope).toContain('isNonCaseDocumentVisible({');
+    const canonicalRead = read(resolve(process.cwd(), 'apps/union-eyes/lib/documents/case-document-read.ts'));
+    expect(canonicalRead).toContain('await lockAuthorityReadSet(exec, { principalUserId: actor.userId, organizationId: actor.organizationId,');
+    expect(canonicalRead).toContain('await enforceDocumentRead(exec, { memberships: activeMembershipSource },');
+    expect(canonicalRead).toContain('principalUserId: actor.userId, organizationId: actor.organizationId, documentId, authenticated: true');
+    expect(canonicalRead).toContain(".get(documentId)?.effect === 'allow'");
     expect(source).toContain("eq(documentAccessGrants.status, 'active')");
     expect(source).toContain('revokedAt} IS NULL');
     expect(source).toContain('expiresAt} IS NULL OR');
