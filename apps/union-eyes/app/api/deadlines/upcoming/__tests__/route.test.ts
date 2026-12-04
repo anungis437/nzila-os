@@ -1,94 +1,60 @@
-import { describe, expect, it, vi } from 'vitest';
-import { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockGet = vi.fn();
-const mockPost = vi.fn();
-
-vi.mock('@/lib/api/crud-factory', () => ({
-  crudRoutes: vi.fn(() => ({
-    GET: mockGet,
-    POST: mockPost,
-  })),
+const state = vi.hoisted(() => ({ calls: [] as unknown[][], answer: null as unknown, fail: null as Error | null }));
+vi.mock('@/lib/api/framework', async () => (await import('@/app/api/__tests__/support/with-api-stub')).frameworkModule);
+vi.mock('@/lib/db/with-rls-context', () => ({
+  withRLSContext: async (_context: unknown, work: (tx: unknown) => Promise<unknown>) => work({ tx: true }),
 }));
-vi.mock('@/db/schema', () => ({ deadlines: {} }));
+vi.mock('@/lib/cases/deadline-window', () => ({
+  listAuthorizedDeadlineWindow: async (...args: unknown[]) => {
+    state.calls.push(args);
+    if (state.fail) throw state.fail;
+    return state.answer;
+  },
+}));
+
+const stub = await import('@/app/api/__tests__/support/with-api-stub');
+const request = (query = '') => new Request(`http://localhost/api/deadlines/upcoming${query}`);
+
+beforeEach(() => {
+  stub.resetCaller();
+  state.calls.length = 0;
+  state.fail = null;
+  state.answer = { data: [{ id: 'd1' }], pagination: { page: 1, limit: 50, total: 1, totalPages: 1 }, truncated: false };
+});
 
 describe('GET /api/deadlines/upcoming', () => {
-  it('passes through a genuine 200 empty result unchanged', async () => {
-    const empty = NextResponse.json({ data: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } });
-    mockGet.mockResolvedValueOnce(empty);
-
+  it('answers the case-authorized window for the caller, in the list envelope the priorities screen reads', async () => {
     const { GET } = await import('../route');
-    const response = await GET(new NextRequest('http://localhost/api/deadlines/upcoming'));
-
-    expect(response).toBe(empty);
-    expect(response.status).toBe(200);
-    expect(await response.clone().json()).toEqual({
-      data: [],
-      pagination: { page: 1, limit: 50, total: 0, totalPages: 0 },
-    });
+    // The handler returns the plain window; the real wrapper sends it as { success, data } (the stub hands it back as is).
+    expect(await GET(request('?page=2&limit=10'))).toEqual(state.answer);
+    expect(state.calls).toEqual([[{ tx: true }, { organizationId: 'org_1', userId: 'u1' }, 'upcoming', { page: 2, limit: 10, offset: 10 }]]);
   });
 
-  it('passes through a genuine 200 non-empty result unchanged', async () => {
-    const nonEmpty = NextResponse.json({
-      data: [{ id: 'd1' }, { id: 'd2' }],
-      pagination: { page: 1, limit: 50, total: 2, totalPages: 1 },
-    });
-    mockGet.mockResolvedValueOnce(nonEmpty);
-
-    const { GET } = await import('../route');
-    const response = await GET(new NextRequest('http://localhost/api/deadlines/upcoming'));
-
-    expect(response).toBe(nonEmpty);
-    const body = await response.clone().json();
-    expect(body.data).toHaveLength(2);
-  });
-
-  it('does not rewrite an underlying 401 into a fake empty success', async () => {
-    const unauthorized = NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    mockGet.mockResolvedValueOnce(unauthorized);
-
-    const { GET } = await import('../route');
-    const response = await GET(new NextRequest('http://localhost/api/deadlines/upcoming'));
-
-    expect(response).toBe(unauthorized);
-    expect(response.status).toBe(401);
-  });
-
-  it('does not rewrite an underlying 403 into a fake empty success', async () => {
-    const forbidden = NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    mockGet.mockResolvedValueOnce(forbidden);
-
-    const { GET } = await import('../route');
-    const response = await GET(new NextRequest('http://localhost/api/deadlines/upcoming'));
-
-    expect(response).toBe(forbidden);
-    expect(response.status).toBe(403);
-  });
-
-  it('does not rewrite an underlying 500 into a fake empty success', async () => {
-    const serverError = NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-    mockGet.mockResolvedValueOnce(serverError);
-
-    const { GET } = await import('../route');
-    const response = await GET(new NextRequest('http://localhost/api/deadlines/upcoming'));
-
-    expect(response).toBe(serverError);
-    expect(response.status).toBe(500);
-    const body = await response.clone().json();
-    expect(body).not.toEqual({ data: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } });
-  });
-
-  it('exports only GET: creating a deadline is POST /api/deadlines, not a write to a list of what is coming', async () => {
-    const route = await import('../route');
-    expect(route.GET).toBe(mockGet);
-    expect((route as Record<string, unknown>).POST).toBeUndefined();
-  });
-
-  it('lists only pending deadlines due within the next 30 days, soonest first', async () => {
-    vi.resetModules();
-    const { crudRoutes } = await import('@/lib/api/crud-factory');
+  it('declares the member floor and the case-suite entitlement', async () => {
     await import('../route');
-    expect(vi.mocked(crudRoutes)).toHaveBeenCalledWith(expect.objectContaining({ orderBy: 'dueDate', orderDirection: 'asc', readCondition: expect.anything() }));
+    expect(stub.declared.at(-1)).toMatchObject({ auth: { required: true, minRole: 'member' }, entitlement: 'grievance_case_suite' });
+  });
+
+  it('refuses an unauthenticated caller and malformed pagination before reading anything', async () => {
+    const { GET } = await import('../route');
+    stub.caller.userId = null;
+    expect((await GET(request())).status).toBe(401);
+    stub.resetCaller();
+    expect((await GET(request('?limit=1000'))).status).toBe(400);
+    expect(state.calls).toEqual([]);
+  });
+
+  it('does not turn a failed read into an empty list', async () => {
+    state.fail = new Error('database unavailable');
+    const { GET } = await import('../route');
+    const response = await GET(request());
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(await response.json())).not.toContain('"data":[]');
+  });
+
+  it('exports only GET: creating a deadline is POST /api/deadlines', async () => {
+    const route = await import('../route');
+    expect(Object.keys(route).filter((key) => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(key))).toEqual(['GET']);
   });
 });
