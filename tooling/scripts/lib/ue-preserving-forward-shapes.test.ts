@@ -95,3 +95,11 @@ test('the post-upgrade reference does not retain a decision default the plan ret
   const {retained}=forwardTargetReference({before,target:[],statements} as never)
   assert.deepEqual(retained.map((o:{kind:string;id:string})=>`${o.kind}|${o.id}`),['column_default|public.legacy_rows.state'])
 })
+test('an added constant default uses the target catalogue expression, length typmod included',async()=>{
+  const before=[...roles,relation('public.sample_rows'),column('public.sample_rows.state',{type:'character varying(32)',notnull:true})]
+  const after=[...roles,relation('public.sample_rows'),column('public.sample_rows.state',{type:'character varying(32)',notnull:true,default:"'draft'::character varying"}),
+    {kind:'column_default',id:'public.sample_rows.state',definition:{expression:"'draft'::character varying(32)",generated:''}} as UpgradeObject]
+  const dump='--\n-- Name: sample_rows; Type: TABLE; Schema: public; Owner: ue_v2_owner\n--\n\nCREATE TABLE public.sample_rows (\n    state character varying(32) DEFAULT \'draft\'::character varying NOT NULL\n);\n'
+  const plan=await planCanonicalForwardUpgrade({before,after,dump})
+  assert.deepEqual(plan.filter(s=>s.phase==='constant-default-addition').map(s=>s.sql),['ALTER TABLE "public"."sample_rows" ALTER COLUMN "state" SET DEFAULT \'draft\'::character varying(32)'])
+})

@@ -752,9 +752,14 @@ export async function planCanonicalForwardUpgrade(input: {
       role: String(relation?.definition.owner ?? 'ue_v2_owner'),
     })
   }
-  for (const [id, expression] of constantDefaults) {
+  // The target catalogue's own default object carries the exact stored expression (a length typmod included); the
+  // column record's spelling is only the fallback. Either is a verified constant.
+  const catalogued = new Map(after.filter((o) => o.kind === 'column_default').map((o) => [o.id, o.definition.expression]))
+  for (const [id, declaredExpression] of constantDefaults) {
     const [schema, table, column] = id.split('.')
     const relation = old.get(`relation|${schema}.${table}`)
+    const stored = catalogued.get(id)
+    const expression = typeof stored === 'string' && (await constantDefaultExpression(stored)) ? stored : declaredExpression
     result.push({
       phase: 'constant-default-addition',
       object: id,
