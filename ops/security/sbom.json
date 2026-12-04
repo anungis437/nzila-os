@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:f0c3f3de-9340-4c97-b8ee-75dd58035552",
+  "serialNumber": "urn:uuid:79dd6b57-abff-413c-8934-41fa24b4cab0",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-03T07:29:12Z",
+    "timestamp": "2026-12-04T13:25:18Z",
     "tools": [
       {
         "vendor": "nzila",
@@ -20,11 +20,11 @@
     "properties": [
       {
         "name": "nzila:lockfile-sha256",
-        "value": "4c3b56e7cfac4a5ab5840b433c3911055352d98278370df5184e1daa6c7c9fc3"
+        "value": "5ce616a5804c085d11674e34eff329efa6339d335162407e8bcbea1c969fd4f6"
       },
       {
         "name": "nzila:registry-metadata-sha256",
-        "value": "806c30fc9c99989b8f54b3c42c5e578a4bdc53f96903af179cd67ea3e6d36d87"
+        "value": "9b055a8991685e27b98c191924a7dc781393bbc6f94141fd73b89ae4006ace25"
       }
     ]
   },
@@ -49131,8 +49131,8 @@
     {
       "type": "library",
       "name": "dompurify",
-      "version": "3.4.17",
-      "purl": "pkg:npm/dompurify@3.4.17",
+      "version": "3.5.1",
+      "purl": "pkg:npm/dompurify@3.5.1",
       "licenses": [
         {
           "license": {
@@ -49143,7 +49143,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "07fa52958547439f24a88483ff20e3b89d727f3237e26d60178940a1dd9bc1246188de0ae429771fc01fee1a81d8f9932fdd75b5d12e7679d79f9167851a33d3"
+          "content": "f5f45333440985a483cd1db2e189b9f405b7277c2f348b10ac54260e2942b04c4403f0da92cdade545e1ef9b44dfc3c1eeff12dbfdfe24fd544fcf59a3d62f12"
         }
       ],
       "properties": [
@@ -49153,7 +49153,7 @@
         },
         {
           "name": "nzila:license-source",
-          "value": "https://registry.npmjs.org/dompurify/3.4.17"
+          "value": "https://registry.npmjs.org/dompurify/3.5.1"
         },
         {
           "name": "nzila:license-field",
