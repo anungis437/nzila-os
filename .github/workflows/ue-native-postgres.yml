@@ -165,6 +165,17 @@ jobs:
         shell: bash
         run: docker exec ue-runtime-pg psql -U uev2admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE ue_rls_scratch'
 
+      # operational-controls and authority-platform-kind run on their per-file clone (UE_OPERATIONAL_NATIVE_URL and
+      # UE_GOVERNANCE_NATIVE_URL are set with the other clone URLs) and admit it against this six-table support policy
+      # context, projected from the checked-in whole-source constructor inputs without reading any database.
+      - name: Write the source-projected support policy context
+        if: matrix.pg == '16'
+        shell: bash
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          TSX_TSCONFIG_PATH: ${{ github.workspace }}/apps/union-eyes/tsconfig.json
+        run: node --import tsx tooling/scripts/write-ue-support-policy-context.ts --out "$RUNNER_TEMP/ue-support-policy"
+
       # The canonical fixture already uses the immutable PostgreSQL 16.12 / pgvector 0.8.1 image.
       # Never install or upgrade packages in a running server: new libraries could diverge from its daemon.
       # Check availability without creating the optional extension in the converged database.

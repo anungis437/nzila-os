@@ -19,6 +19,9 @@ import type { RLSTx } from '@/lib/db/with-rls-context'
 import { AUTHORITY_ISSUER_GUARDS } from '../auth/authority-issuer-guards'
 import { inspectPhysicalGuards, planPhysicalGuards } from '../auth/physical-guard-catalog'
 const URL=process.env.UE_GOVERNANCE_NATIVE_URL
+// Set only when URL is an owned clone of a genuine pre-0110 canonical predecessor, over which the released
+// 0110/0109/0080/0115 programmes are replayed. A canonical current clone already carries them from source.
+const PREDECESSOR=process.env.UE_GOVERNANCE_PREDECESSOR==='1'
 vi.mock('@/db/db',async()=>({db:(await import('./native-savepoint-harness')).ambientDb}))
 vi.mock('@/db',async()=>({db:(await import('./native-savepoint-harness')).ambientDb}))
 vi.mock('@/lib/db/with-rls-context',async()=>(await import('./native-savepoint-harness')).contextModule)
@@ -42,6 +45,7 @@ describe.skipIf(!URL)('actual platform-kind governance on an owned canonical Pos
   if(!/^ue_native_[A-Za-z0-9_]+$/.test(databaseName))throw Error('Owned randomized clone required before declared canonical owner handoff')
   await admin.query('ALTER DATABASE "'+databaseName+'" OWNER TO ue_v2_owner')
   // Exact preserving migration applies before the source-owned verifier is asked to admit its new body.
+  if(PREDECESSOR){
   await admin.query('BEGIN')
   try{
    await admin.query(readFileSync(resolve(__dirname,'../migrations-platform/0110_authority_platform_kind_parity.sql'),'utf8'))
@@ -57,6 +61,10 @@ describe.skipIf(!URL)('actual platform-kind governance on an owned canonical Pos
    expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourceContext.policies,sourceContext.ownerTopology,sourceContext.programmes)).toEqual([])
    await admin.query('COMMIT')
   }catch(error){await admin.query('ROLLBACK');throw error}
+  }else{
+   // The canonical installer compiled this increment from current source; nothing released is replayed over it.
+   expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourceContext.policies,sourceContext.ownerTopology,sourceContext.programmes)).toEqual([])
+  }
   if(!(await admin.query('SELECT id FROM organizations WHERE id=$1',[PLATFORM])).rowCount)await insertOrganization(admin,tag,{id:PLATFORM,name:`Synthetic platform ${tag}`})
   await insertOrganization(admin,tag,{id:tenant,name:`Synthetic diagnostic tenant ${tag}`})
   for(const [user,role,org] of [[issuer,'executive',PLATFORM],[first,'executive',PLATFORM],[second,'executive',PLATFORM],[holder,'officer',PLATFORM],[customer,'admin',tenant],[reviewer,'admin',tenant]]){
@@ -74,7 +82,7 @@ describe.skipIf(!URL)('actual platform-kind governance on an owned canonical Pos
   for(const approver of [first,second])await as(approver,tx=>recordApprovalDecision(tx,kernelDeps,{organizationId:PLATFORM,approvalRequestId:request,approverUserId:approver,decision:'approved'}))
   await as(issuer,tx=>activateIssuanceRule(tx,kernelDeps,{organizationId:PLATFORM,ruleId:id,actorUserId:issuer,approvalRequestId:request}))
  }
- it('admits the exact repaired issuer programme without changing its owner, ACL, invoker status or trigger contract',async()=>{
+ it.skipIf(!PREDECESSOR)('admits the exact repaired issuer programme without changing its owner, ACL, invoker status or trigger contract',async()=>{
   const execute=async(statement:string)=>(await admin.query(statement)).rows
   // This fixture executes immutable0110 on the genuine predecessor. Its
   // postimage must be that released programme, not a later current compiler

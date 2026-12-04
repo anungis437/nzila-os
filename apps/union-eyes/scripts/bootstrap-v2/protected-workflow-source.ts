@@ -53,6 +53,7 @@ export const NATIVE_QUALIFICATION_SOURCE_FILES = Object.freeze([
   'tooling/scripts/ue-native-historical-published-source.mjs',
   'tooling/scripts/ue-native-historical-source.mjs',
   'tooling/scripts/ue-runtime-up.mjs',
+  'tooling/scripts/write-ue-support-policy-context.ts',
 ] as const)
 
 /** Existing CHG staging operator/package owner; deliberately separate from native test cohorts. */

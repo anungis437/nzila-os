@@ -19,6 +19,10 @@ import { compileOperationalDiagnosticsSql } from '../auth/operational-controls-a
 vi.mock('@nzila/platform-auth/entra/server',()=>({auth:async()=>({userId:(await import('@/lib/auth/canonical-request-scope')).currentCanonicalRequest()?.profile.userId??null}),currentUser:async()=>null}))
 vi.mock('@/components/operations/operational-controls',()=>({OperationalControls:()=>null}))
 const URL = process.env.UE_OPERATIONAL_NATIVE_URL
+// Set only when URL is an owned clone of a genuine pre-0109 canonical predecessor. The released
+// 0109/0080/0110/0115 programmes are then replayed over retained legacy grants; on a canonical
+// current clone they are already installed from source and legacy (unversioned) grants cannot exist.
+const PREDECESSOR = process.env.UE_OPERATIONAL_PREDECESSOR === '1'
 vi.mock('@/db/db', async () => ({ db: (await import('./native-savepoint-harness')).ambientDb }))
 vi.mock('@/db', async () => ({ db: (await import('./native-savepoint-harness')).ambientDb }))
 vi.mock(
@@ -91,12 +95,15 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
     sourcePolicies=[...sourceContext.policies]
     sourceProgrammes=sourceContext.programmes
     const declaredOperator=decodeURIComponent(new globalThis.URL(URL!).username)
-    expectedTopology={...sourceContext.ownerTopology,databaseOwner:declaredOperator,ownerPublicCreate:sourceContext.ownerTopology.acl.some(a=>['ue_v2_owner','PUBLIC'].includes(a.role)&&a.privilege==='CREATE')}
+    // A canonical clone is created OWNER ue_v2_owner, exactly the declared source topology; a predecessor
+    // fixture keeps its operator as database owner and its own schema CREATE holder.
+    expectedTopology=PREDECESSOR?{...sourceContext.ownerTopology,databaseOwner:declaredOperator,ownerPublicCreate:sourceContext.ownerTopology.acl.some(a=>['ue_v2_owner','PUBLIC'].includes(a.role)&&a.privilege==='CREATE')}:sourceContext.ownerTopology
     expect(declaredOperator).not.toBe('ue_v2_owner')
     await insertOrganization(admin, tag, { id: ORG_A, name: `Operational Alpha ${tag}` })
     await insertOrganization(admin, tag, { id: ORG_B, name: `Operational Beta ${tag}` })
     if (!(await admin.query('SELECT id FROM organizations WHERE id=$1', [PLATFORM])).rowCount)
       await insertOrganization(admin, tag, { id: PLATFORM, name: `Platform ${tag}` })
+    if (PREDECESSOR) {
     // Genuine historical source epoch: parent0100, before0109/0115 protection exists. No guard is disabled.
     await admin.query(`INSERT INTO ue_support_access_grants(id,organization_id,grantee_user_id,requested_by,reason,duration_minutes,status,decided_by,created_at,decided_at,expires_at)
       VALUES($1,$2,$3,'retained-requester','Retained source0100 malformed grant',30,'approved','retained-decider','-infinity',now()-interval '1 hour','infinity')`,[retainedMalformed,ORG_A,STAFF])
@@ -133,6 +140,11 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
     } catch (error) {
       await admin.query('ROLLBACK')
       throw new Error(`Operational actual constructor refused at ${constructorStage}`,{cause:error})
+    }
+    } else {
+      // The canonical installer already compiled this increment from current source, so no released
+      // programme is replayed over it: the clone must admit the exact whole six-table source as installed.
+      expect(await supportGrantAuthorityViolations((await admin.query(SUPPORT_GRANT_AUTHORITY_CATALOG_QUERY)).rows,sourcePolicies,expectedTopology,sourceProgrammes)).toEqual([])
     }
     await savepointHarness.declareCaller(ADMIN, ORG_A, 'admin')
     await savepointHarness.declare(SECOND, ORG_A, 'admin')
@@ -292,7 +304,7 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
     expect((await admin.query('SELECT status,authority_protocol_version,requested_by FROM ue_support_access_grants WHERE id=$1',[body.data.id])).rows).toEqual([{status:'requested',authority_protocol_version:1,requested_by:ADMIN}])
     expect((await admin.query("SELECT action FROM audit_logs WHERE resource_id=$1 AND action='support_access.requested'",[body.data.id])).rows).toHaveLength(1)
   })
-  it('retains legacy unverified evidence, refuses diagnostic promotion and supports audited malformed revocation/retained denial',async()=>{
+  it.skipIf(!PREDECESSOR)('retains legacy unverified evidence, refuses diagnostic promotion and supports audited malformed revocation/retained denial',async()=>{
     for(const id of [retainedMalformed,retainedFinite]){
       await expect(context(STAFF,PLATFORM,tx=>tx.execute(sql`SELECT ue_support_diagnostic_snapshot(${ORG_A}::uuid,${id}::uuid)`))).rejects.toBeTruthy()
       const original=(await admin.query('SELECT created_at::text,expires_at::text,decided_by,authority_protocol_version FROM ue_support_access_grants WHERE id=$1',[id])).rows

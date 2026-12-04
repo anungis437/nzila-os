@@ -111,7 +111,8 @@ export async function openNativeCanonicalClone(templateUrl: string) {
 export function installNativeCloneEnvironment(fixture: Awaited<ReturnType<typeof openNativeCanonicalClone>>) {
   const environment = { UE_AUTHORITY_COMBINED_URL: fixture.operatorUrl, UE_CENSUS_URL: fixture.operatorUrl,
     UE_NATIVE_OPERATOR_URL: fixture.operatorUrl, UE_NATIVE_RUNTIME_URL: fixture.runtimeUrl,
-    UE_HEALTH_SAFETY_NATIVE_URL: fixture.operatorUrl,
+    UE_HEALTH_SAFETY_NATIVE_URL: fixture.operatorUrl, UE_OPERATIONAL_NATIVE_URL: fixture.operatorUrl,
+    UE_GOVERNANCE_NATIVE_URL: fixture.operatorUrl,
     UE_NATIVE_SYSTEM_URL: fixture.systemUrl, DATABASE_URL: fixture.runtimeUrl, SYSTEM_DATABASE_URL: fixture.systemUrl,
     AUTH_DATABASE_URL: fixture.authUrl, AUTH_SYSTEM_DATABASE_URL: fixture.authSystemUrl, UE_CANONICAL_BOOTSTRAP_V2: '1' }
   const prior = Object.fromEntries(Object.keys(environment).map((key) => [key, process.env[key]]))
