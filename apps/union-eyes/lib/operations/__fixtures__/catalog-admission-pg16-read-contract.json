@@ -201,7 +201,7 @@
     },
     {
       "identity": "companion:survey-anonymity",
-      "sha256": "731475f5e8882da93f27695c8d6bce854418e8039eeb8bcad0dd4047fb2b5159"
+      "sha256": "be70c044a8cc609cf1c158e8c822d519ce85080b7c8a23f7d23a5de8a8685f7f"
     },
     {
       "identity": "companion:operational-support",
@@ -740,15 +740,13 @@
       "sha256": "34cf29dfe71dd7bd69edef0e82d05d0393d533ffd8cf2c3fabef4681ae3d0e3c"
     }
   ],
-  "previousContractSha256": "17c0f00ad199aa81d610bc54f5223dc71e0f40a9141c242d2bc99908c51923a0",
+  "previousContractSha256": "82cf90f54d90e9d7a67b2b4478bcf58f3e39732e6a455ea6baf6915607953cdf",
   "reviewedDelta": {
-    "priorReads": 174,
+    "priorReads": 175,
     "currentReads": 175,
-    "addedReadIdentities": [
-      "companion:survey-anonymity"
-    ],
+    "addedReadIdentities": [],
     "replacedReadIdentities": [
-      "complete-companion-source-geometry"
+      "companion:survey-anonymity"
     ],
     "removedReadIdentities": [],
     "orderedMultiplicitiesPreserved": true,

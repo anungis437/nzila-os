@@ -66,10 +66,12 @@ const FUNCTION_QUERY = `SELECT p.proname AS name,p.prosrc AS body,pg_get_functio
  ARRAY(SELECT CASE WHEN a.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END::text
   FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.privilege_type='EXECUTE' ORDER BY 1) AS callers,
  NOT EXISTS(SELECT FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.is_grantable AND a.grantee<>p.proowner) AS no_grant_options,
- ARRAY(SELECT c.privilege_type||':'||c.column_name FROM information_schema.column_privileges c
-  WHERE c.table_schema='public' AND c.table_name='satisfaction_survey_responded' AND c.grantee='${owner}' ORDER BY 1)::text[] AS responded_column_privileges,
- ARRAY(SELECT t.privilege_type FROM information_schema.role_table_grants t
-  WHERE t.table_schema='public' AND t.table_name='satisfaction_survey_responded' AND t.grantee='${owner}' ORDER BY 1)::text[] AS responded_table_privileges
+ ARRAY(SELECT x.privilege_type||':'||a.attname FROM pg_class rc JOIN pg_namespace rn ON rn.oid=rc.relnamespace
+  JOIN pg_attribute a ON a.attrelid=rc.oid AND a.attnum>0 AND NOT a.attisdropped CROSS JOIN LATERAL aclexplode(a.attacl) x
+  WHERE rn.nspname='public' AND rc.relname='satisfaction_survey_responded' AND x.grantee=(SELECT r.oid FROM pg_roles r WHERE r.rolname='${owner}') ORDER BY 1)::text[] AS responded_column_privileges,
+ ARRAY(SELECT x.privilege_type FROM pg_class rc JOIN pg_namespace rn ON rn.oid=rc.relnamespace
+  CROSS JOIN LATERAL aclexplode(coalesce(rc.relacl,acldefault('r',rc.relowner))) x
+  WHERE rn.nspname='public' AND rc.relname='satisfaction_survey_responded' AND x.grantee=(SELECT r.oid FROM pg_roles r WHERE r.rolname='${owner}') ORDER BY 1)::text[] AS responded_table_privileges
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
  WHERE n.nspname='public' AND p.proname='${SURVEY_ANONYMITY_FUNCTION}' ORDER BY p.oid`
 const TRIGGER_QUERY = `SELECT n.nspname AS schema,c.relname AS table_name,pg_get_userbyid(c.relowner) AS table_owner,
