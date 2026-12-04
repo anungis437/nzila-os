@@ -87,3 +87,11 @@ test('a governed decision column loses a retained default that implied the decis
   const dropped=after.map(o=>o.id==='public.sample_rows.state'?{...o,definition:{...o.definition,default:null}}:o)
   await assert.rejects(planCanonicalForwardUpgrade({before,after:dropped,dump}),/STORED_SHAPE_CHANGED:public.sample_rows.state:default/)
 })
+test('the post-upgrade reference does not retain a decision default the plan retires, and still retains any other predecessor-only object',async()=>{
+  const {forwardTargetReference}=await import('./ue-v2-forward-upgrade-runtime')
+  const object=(kind:string,id:string)=>({kind,id,definition:{}}) as never
+  const before=[object('column_default','public.voter_eligibility.is_eligible'),object('column_default','public.legacy_rows.state')]
+  const statements=[{phase:'decision-default-retirement',object:'public.voter_eligibility.is_eligible',sql:'ALTER TABLE "public"."voter_eligibility" ALTER COLUMN "is_eligible" DROP DEFAULT'}]
+  const {retained}=forwardTargetReference({before,target:[],statements} as never)
+  assert.deepEqual(retained.map((o:{kind:string;id:string})=>`${o.kind}|${o.id}`),['column_default|public.legacy_rows.state'])
+})

@@ -409,11 +409,13 @@ export function forwardTargetReference(bundleInput: Pick<ForwardUpgradeBundle, '
   const bundle = structuredClone(bundleInput)
   const pendingRetirements = prepareClosedPendingReminderRetirements(bundle.before, bundle.target, bundle.statements)
   const targetKeys = new Set(bundle.target.map(objectKey))
-  const retired = new Set(
-    bundle.statements
+  const retired = new Set([
+    ...bundle.statements
       .filter((s) => ['retire-function', 'retire-policy'].includes(s.phase) || s.phase === 'retire-index' && [...pendingRetirements.values()].some(unit => unit.object === s.object))
       .map((s) => `${s.phase === 'retire-function' ? 'function' : s.phase === 'retire-index' ? 'index' : 'policy'}|${s.object}`),
-  )
+    // A governed decision column's implied default is closed by its own planned DROP DEFAULT; it is not retained.
+    ...bundle.statements.filter((s) => s.phase === 'decision-default-retirement').map((s) => `column_default|${s.object}`),
+  ])
   const retained = bundle.before.filter(
     (o) =>
       o.kind !== 'role_membership' && !targetKeys.has(objectKey(o)) && !retired.has(objectKey(o)),
