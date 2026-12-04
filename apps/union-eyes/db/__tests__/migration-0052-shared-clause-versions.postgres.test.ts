@@ -5,13 +5,15 @@
  * deployment), the migrations are applied twice (idempotency) and the history is proven append-only AS union_eyes_runtime and
  * union_eyes_system: an organization writes and reads only its own versions, cannot change or remove one, and cannot write another
  * organization's; the same version cannot be recorded twice; and the history outlives a clause that no longer exists. Rollbacks are
- * proven. Needs UE_AUTHORITY_COMBINED_URL; skipped when it is not set. ue_create_direct_org_rls_policy is copied from that database.
+ * proven. Needs UE_AUTHORITY_COMBINED_URL; skipped when it is not set. ue_create_direct_org_rls_policy is taken verbatim from its
+ * source migration (cache 0010).
  */
 import { randomUUID, createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { DIRECT_ORG_RLS_POLICY_HELPER_SQL } from './fixtures/direct-org-rls-helper'
 
 const URL_ = process.env.UE_AUTHORITY_COMBINED_URL
 const sql = (dir: string, name: string) => readFileSync(join(__dirname, '..', dir, `${name}.sql`), 'utf8')
@@ -51,7 +53,7 @@ describe.skipIf(!URL_)('migrations 0052 and 0042 on native PostgreSQL', () => {
   beforeAll(async () => {
     admin = new pg.Client({ connectionString: URL_ })
     await admin.connect()
-    const helper = (await admin.query(`SELECT pg_get_functiondef('ue_create_direct_org_rls_policy(text,text,boolean)'::regprocedure) AS d`)).rows[0].d
+    const helper = DIRECT_ORG_RLS_POLICY_HELPER_SQL
     await admin.query(`CREATE ROLE ${owner} NOLOGIN`)
     await admin.query(`CREATE DATABASE ${scratch} OWNER ${owner}`)
     db = new pg.Client({ connectionString: withDb(URL_ as string, scratch) })

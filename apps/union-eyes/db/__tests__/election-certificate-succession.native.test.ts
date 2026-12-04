@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import pg from 'pg'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { certificateProvenance, recordCertifiedSupersession, type SuccessionGrant } from '../../lib/voting/election-succession'
 
 const native = process.env.UE_ELECTION_SUCCESSION_NATIVE_PROOF === '1' ? describe : describe.skip
@@ -20,7 +20,11 @@ native('election certificate succession on disposable PostgreSQL', () => {
   let created = false
   let pool: pg.Pool
 
+  // This suite owns a component schema in its own container, not the surrounding project's current application clone,
+  // so the canonical audit chain-head companion does not exist there. Its assertions remain unchanged.
+  afterAll(() => vi.unstubAllEnvs())
   beforeAll(async () => {
+    vi.stubEnv('UE_CANONICAL_BOOTSTRAP_V2', '0')
     execFileSync('docker', ['run', '--detach', '--name', name, '-e', 'POSTGRES_PASSWORD=synthetic-only', '-p', '127.0.0.1::5432', image], { stdio: 'pipe' })
     created = true
     const ports = JSON.parse(execFileSync('docker', ['inspect', '--format', '{{json .NetworkSettings.Ports}}', name], { encoding: 'utf8' }))

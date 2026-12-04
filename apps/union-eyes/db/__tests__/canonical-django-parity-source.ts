@@ -116,11 +116,19 @@ export function projectCanonicalDjangoParity(input: {
       if (column.foreignKey) {
         expectedFks.set(key(table, name), column.foreignKey)
         const actual = input.physicalForeignKeys.filter(fk => fk.table === table && fk.columns.includes(name))
-        if (column.foreignKey.databaseSemantics !== 'NO ACTION DEFERRABLE INITIALLY DEFERRED' || actual.length !== 1 ||
-            !isDeepStrictEqual(actual[0].columns, [name]) || actual[0].parent !== column.foreignKey.table ||
-            !isDeepStrictEqual(actual[0].referenced, [column.foreignKey.column]) ||
-            actual[0].onDelete !== 'NO ACTION' || actual[0].onUpdate !== 'NO ACTION' ||
-            !actual[0].deferrable || !actual[0].initiallyDeferred || !actual[0].validated)
+        // Besides Django's own key, only the canonical tenant-bound composite key to the same parent may hold the
+        // column: (organization_id, column) -> parent(organization_id, referenced column), immediate and validated.
+        const own = actual.filter(fk => isDeepStrictEqual(fk.columns, [name]))
+        const tenantBound = actual.filter(fk => fk !== own[0] &&
+          !(name === 'organization_id' && fk.columns.length === 2 && fk.columns[0] === 'organization_id'))
+        if (column.foreignKey.databaseSemantics !== 'NO ACTION DEFERRABLE INITIALLY DEFERRED' || own.length !== 1 ||
+            own[0].parent !== column.foreignKey.table ||
+            !isDeepStrictEqual(own[0].referenced, [column.foreignKey.column]) ||
+            own[0].onDelete !== 'NO ACTION' || own[0].onUpdate !== 'NO ACTION' ||
+            !own[0].deferrable || !own[0].initiallyDeferred || !own[0].validated ||
+            tenantBound.some(fk => !isDeepStrictEqual(fk.columns, ['organization_id', name]) ||
+              fk.parent !== column.foreignKey!.table || !isDeepStrictEqual(fk.referenced, ['organization_id', column.foreignKey!.column]) ||
+              fk.onDelete !== 'NO ACTION' || fk.onUpdate !== 'NO ACTION' || fk.deferrable || fk.initiallyDeferred || !fk.validated))
           integrity.push('PARITY_CURRENT_FOREIGN_KEY_SOURCE_DIFFERS:' + table + '.' + name)
       }
     }

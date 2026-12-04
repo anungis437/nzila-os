@@ -27,6 +27,7 @@ import { assertCurrentSourceCommitments, type V2Plan } from '../../scripts/boots
 import { verifyDeclaredDefaults } from '../../scripts/bootstrap-v2/manifest-defaults'
 import packagedSource from '../../lib/operations/catalog-v2-decisions.json'
 import { projectCanonicalDjangoParity, type LiveModelFact, type PhysicalDefault, type PhysicalForeignKey } from './canonical-django-parity-source'
+import { register as registerTsxCommonJs } from 'tsx/cjs/api'
 
 const URL = process.env.UE_AUTHORITY_COMBINED_URL
 const ENABLED = !!URL && process.env.UE_AUTHORITY_DJANGO === '1'
@@ -125,7 +126,11 @@ describe.skipIf(!ENABLED)('Django models equal the physical schema', () => {
     const admin = new pg.Client({ connectionString: URL })
     await admin.connect()
     try {
-      const declared = await verifyDeclaredDefaults(admin, plan)
+      // verifyDeclaredDefaults loads each bound Drizzle declaration through CommonJS require, as it does under the tsx
+      // runner of the plan generator; the same loader resolves their extensionless relative imports here.
+      const unregister = registerTsxCommonJs()
+      let declared: Awaited<ReturnType<typeof verifyDeclaredDefaults>>
+      try { declared = await verifyDeclaredDefaults(admin, plan) } finally { unregister() }
       expect(declared.mismatches, 'Every actually declared server default remains independently required').toEqual([])
       const physicalDefaults = (await admin.query<PhysicalDefault>(`
         SELECT CASE WHEN n.nspname='public' THEN c.relname ELSE n.nspname||'.'||c.relname END AS table,
@@ -137,10 +142,10 @@ describe.skipIf(!ENABLED)('Django models equal the physical schema', () => {
       `)).rows
       const physicalForeignKeys = (await admin.query<PhysicalForeignKey>(`
         SELECT c.relname AS table,
-          ARRAY(SELECT a.attname FROM unnest(k.conkey) WITH ORDINALITY u(attnum,ord)
+          ARRAY(SELECT a.attname::text FROM unnest(k.conkey) WITH ORDINALITY u(attnum,ord)
             JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=u.attnum ORDER BY u.ord) AS columns,
           CASE WHEN pn.nspname='public' THEN parent.relname ELSE pn.nspname||'.'||parent.relname END AS parent,
-          ARRAY(SELECT a.attname FROM unnest(k.confkey) WITH ORDINALITY u(attnum,ord)
+          ARRAY(SELECT a.attname::text FROM unnest(k.confkey) WITH ORDINALITY u(attnum,ord)
             JOIN pg_attribute a ON a.attrelid=k.confrelid AND a.attnum=u.attnum ORDER BY u.ord) AS referenced,
           CASE k.confdeltype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS "onDelete",
           CASE k.confupdtype WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'd' THEN 'SET DEFAULT' END AS "onUpdate",

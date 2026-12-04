@@ -129,7 +129,9 @@ describe.skipIf(!URL)('the enhanced RBAC on the combined schema, as the real run
     // It cannot authenticate a canonical user or serve an application request.
     state.run = async (role, organizationId, work) => {
       if (!libraryContext) throw Error('SOURCE_QUALIFIED_LIBRARY_CONTEXT_REQUIRED')
-      await assertNativeEnhancedLibraryCase(libraryContext, expect.getState().currentTestName, role)
+      // The cohort names each case by the reporter's full name (its suite titles and title joined by a space); the
+      // runner's current test name joins the same titles with ' > '.
+      await assertNativeEnhancedLibraryCase(libraryContext, expect.getState().currentTestName?.split(' > ').join(' '), role)
       return db.transaction(async tx => {
         await tx.execute(sql.raw(`SET LOCAL ROLE ${role}`))
         await tx.execute(sql`SELECT set_config('app.current_org_id', ${organizationId}, true), set_config('app.current_user_id', '', true)`)

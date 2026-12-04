@@ -150,7 +150,9 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
         await assertCurrentCensusPolicies(admin, currentContext, TABLES_0055)
         expect((await shapeOf(TABLES_0055)).map(({ policies: _, ...row }) => row))
           .toEqual(SHAPE.map(({ policies: _, ...row }) => row))
-        expect(await sessionPolicies(TABLES_0055)).toEqual(['committee_memberships', 'integration_sync_logs', 'job_classifications'].map((relname) => ({ relname, polname: 'ue_v2_verified_business_session', polpermissive: false })))
+        // The complete set is the exact source above; canonical permissive policies share the ue_v2_ prefix, so the single
+        // restrictive verified-session policy of each relation is selected by its restrictiveness.
+        expect((await sessionPolicies(TABLES_0055)).filter((row) => row.polpermissive === false)).toEqual(['committee_memberships', 'integration_sync_logs', 'job_classifications'].map((relname) => ({ relname, polname: 'ue_v2_verified_business_session', polpermissive: false })))
       } else {
         expect(await shapeOf(TABLES_0055)).toEqual(SHAPE)
         expect(await sessionPolicies(TABLES_0055)).toEqual([])
@@ -215,7 +217,7 @@ describe.skipIf(!URL)('cache 0055, platform 0079 and the declared privileges, on
       await admin.query(`INSERT INTO public.grievances
         (id,organization_id,created_by,represented_member_user_id,grievance_number,type,status,priority,title,description,
          is_group_grievance,is_arbitration_eligible,has_legal_implications,is_confidential,created_at,updated_at)
-        VALUES($1,$2,$3,$3,$4,'individual','filed','medium','Owned pending-key fixture','Synthetic schema protocol input',false,false,false,false,now(),now())`,
+        VALUES($1,$2,$3::text,$3::text,$4,'individual','filed','medium','Owned pending-key fixture','Synthetic schema protocol input',false,false,false,false,now(),now())`,
         [grievance, ORG_A, actor, 'census-' + grievance])
       await admin.query(`INSERT INTO public.grievance_deadlines
         (id,grievance_id,deadline_type,due_date,status,confirmation_status,confirmed_at,confirmed_by,created_at,updated_at)

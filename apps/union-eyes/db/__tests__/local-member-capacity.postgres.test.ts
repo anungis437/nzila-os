@@ -57,9 +57,11 @@ describe.skipIf(!url)('preserving local membership capacity upgrade', () => {
   afterAll(async () => { try { await fixture?.dispose() } finally { await closeAdditionalHistoricalCases() } })
 
   it('executes the entire constructor as the genuine restricted installer and preserves identities and grants', async () => withAdditionalHistoricalCase("local-member-capacity.postgres.test.ts", "preserving local membership capacity upgrade executes the entire constructor as the genuine restricted installer and preserves identities and grants", async historical => {
-    const before = await snapshot(historical.client)
+    // The managed predecessor denies its operator USAGE on the application schema; catalogue reads run in the qualified
+    // installer session as the database owner, like the harness's own phase observations.
+    const before = await historical.asProtectedInstaller(snapshot)
     await historical.asProtectedInstaller(client => client.query(migration))
-    const after = await snapshot(historical.client)
+    const after = await historical.asProtectedInstaller(snapshot)
     for (const signature of signatures) {
       const row = after.find(r => String(r.signature).replaceAll('public.', '') === signature.replaceAll('public.', ''))!
       expect(row).toBeDefined()
@@ -72,9 +74,9 @@ describe.skipIf(!url)('preserving local membership capacity upgrade', () => {
     }
   }))
   it('replays without changing source or catalog identities', async () => withAdditionalHistoricalCase("local-member-capacity.postgres.test.ts", "preserving local membership capacity upgrade replays without changing source or catalog identities", async historical => {
-    const prior = await snapshot(historical.client)
+    const prior = await historical.asProtectedInstaller(snapshot)
     await historical.asProtectedInstaller(client => client.query(migration))
-    expect(await snapshot(historical.client)).toEqual(prior)
+    expect(await historical.asProtectedInstaller(snapshot)).toEqual(prior)
   }))
   it('refuses an unreviewed body atomically', async () => {
     await refused(`CREATE OR REPLACE FUNCTION public.ue_case_scope_amendment_authorized(${scope.args}) RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,public,pg_temp AS $body$${scope.body}\n-- unreviewed source\n$body$`, /exact source, metadata or ACL differs/)
