@@ -561,6 +561,22 @@
       "sha256": "00ef5a2a3988065c545d336754f2af2d0c830a0791d6beb8caf3c47ac5e27f9e"
     },
     {
+      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:tables",
+      "sha256": "1fb2232e3f85db74cb1ac7822a0c2dde9342269eb2d1403e87e3e7daa7e590d7"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:functions",
+      "sha256": "c3767a40990ba42d39de786609176cd04497cfdfb78d295160baf608e320642b"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:constraints",
+      "sha256": "a035da44b60c3c82f571a67a492910f43b76fffea59e4997490f4b9d828e0227"
+    },
+    {
+      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:triggers",
+      "sha256": "ee937ddf04f267acf518c92ce47298bafa8d2c1c82fce3be14b6ea527f7ab72d"
+    },
+    {
       "identity": "physical:apps/union-eyes/db/auth/document-admission-guards.ts:document_intakes,document_links,document_transcript_publications,document_transcript_revisions,document_versions,documents:tables",
       "sha256": "1b8fe74995b565f1ec35cbd9d7692a3f4ea8f070c7b9e8e44f6f505f9c851165"
     },
@@ -739,22 +755,6 @@
     {
       "identity": "complete-companion-source-geometry",
       "sha256": "86f912a48e07b6d81062c6edaf74764eb812cbbb5f56e288407e1a3359132fca"
-    },
-    {
-      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:tables",
-      "sha256": "1fb2232e3f85db74cb1ac7822a0c2dde9342269eb2d1403e87e3e7daa7e590d7"
-    },
-    {
-      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:functions",
-      "sha256": "c3767a40990ba42d39de786609176cd04497cfdfb78d295160baf608e320642b"
-    },
-    {
-      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:constraints",
-      "sha256": "a035da44b60c3c82f571a67a492910f43b76fffea59e4997490f4b9d828e0227"
-    },
-    {
-      "identity": "physical:apps/union-eyes/db/auth/governed-matter-guards.ts:ue_governed_matters,ue_governed_matter_acts,ue_governed_matter_parties:triggers",
-      "sha256": "ee937ddf04f267acf518c92ce47298bafa8d2c1c82fce3be14b6ea527f7ab72d"
     }
   ],
   "previousContractSha256": "82cf90f54d90e9d7a67b2b4478bcf58f3e39732e6a455ea6baf6915607953cdf",
