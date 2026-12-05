@@ -139,6 +139,19 @@ describe('separate procedure tracks (FED-08, REP-18)', () => {
     expect(r.evidence.ruleSet?.key).toBe('synthetic-a/directive')
     expect(directive.stages.map((s) => s.decisionAuthorityRef)).toEqual(['Synthetic directive officer', 'Synthetic deputy head'])
   })
+  it('a statutory classification matter follows its own adopted forum and deadline, and an ordinary matter never uses it', () => {
+    const classification = regimeA({
+      id: 'rs-classification', key: 'synthetic-a/statutory-classification',
+      applicability: { ...regimeA().applicability, procedureRoute: 'statutory_classification' },
+      stages: [{ key: 'C1', level: 1, label: 'Classification review', waivable: false, isFinal: true, decisionAuthorityRef: 'Synthetic classification board' }],
+      transitions: [],
+      clocks: [clock({ key: 'reply_l1', stageKey: 'C1', receiptMode: 'receipt', days: 40 })],
+    })
+    const r = run({ ruleSets: [regimeA(), directive, classification], matter: matterA({ procedureRoute: 'statutory_classification' }) })
+    expect(r.evidence.ruleSet?.key).toBe('synthetic-a/statutory-classification')
+    const ordinary = run({ ruleSets: [regimeA(), classification], matter: matterA() })
+    expect(ordinary.evidence.ruleSet?.key).not.toBe('synthetic-a/statutory-classification')
+  })
   it('a statutory classification matter with no adopted track gets no date rather than the ordinary track', () => {
     expect(code({ ruleSets: [regimeA(), directive], matter: matterA({ procedureRoute: 'statutory_classification' }) })).toBe('no_applicable_rule_set')
   })
