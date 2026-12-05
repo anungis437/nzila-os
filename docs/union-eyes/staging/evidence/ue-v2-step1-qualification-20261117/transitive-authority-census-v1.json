@@ -14,8 +14,8 @@
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 607,
-    "guardedWithoutRouteTest": 100,
+    "guardedWithRouteTest": 609,
+    "guardedWithoutRouteTest": 98,
     "unclassified": [],
     "reviewedUnclassified": [
       "POST /api/icra/telemetry",
@@ -3023,13 +3023,13 @@
       "route": "/api/equity/consent",
       "method": "DELETE",
       "class": "GUARDED_SESSION",
-      "testFiles": 0
+      "testFiles": 1
     },
     {
       "route": "/api/equity/consent",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 0
+      "testFiles": 1
     },
     {
       "route": "/api/equity/disclosure-grants",
@@ -3047,7 +3047,7 @@
       "route": "/api/equity/self-identify",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 1
+      "testFiles": 2
     },
     {
       "route": "/api/events/[id]/occurrences",
