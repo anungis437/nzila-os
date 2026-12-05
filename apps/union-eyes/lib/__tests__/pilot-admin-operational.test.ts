@@ -116,9 +116,9 @@ describe('pilot-admin-operational: probeDemoProfileEnforcement', () => {
 });
 
 describe('pilot-admin-operational: unmeasuredProbes', () => {
-  it('returns >=13 unknown probes with the full mandated shape (six dependencies are now measured)', () => {
+  it('returns >=11 unknown probes with the full mandated shape (eight dependencies are now measured)', () => {
     const probes = unmeasuredProbes();
-    expect(probes.length).toBeGreaterThanOrEqual(13);
+    expect(probes.length).toBeGreaterThanOrEqual(11);
     for (const p of probes) {
       expect(p.state).toBe('unknown');
       expect(p.severity).toBe('error');
@@ -162,7 +162,7 @@ describe('measured dependency and reminder backlog probes', () => {
   it('no longer reports the measured dependencies as unmeasured stubs', async () => {
     const { unmeasuredProbes } = await import('../pilot-admin-operational')
     const ids = unmeasuredProbes().map((p) => p.capabilityId)
-    for (const measured of ['UE-REDIS-PING', 'UE-DJANGO-SIDECAR-HEALTH', 'UE-QUEUE-DEPTH', 'UE-WORKER-HEARTBEAT', 'UE-CLAMAV-PROBE', 'UE-STORAGE-PROBE']) expect(ids).not.toContain(measured)
+    for (const measured of ['UE-REDIS-PING', 'UE-DJANGO-SIDECAR-HEALTH', 'UE-QUEUE-DEPTH', 'UE-WORKER-HEARTBEAT', 'UE-CLAMAV-PROBE', 'UE-STORAGE-PROBE', 'UE-DB-MIGRATIONS-APPLIED', 'UE-TENANT-ISOLATION']) expect(ids).not.toContain(measured)
     expect(unmeasuredProbes().every((p) => p.state === 'unknown')).toBe(true)
   })
 })

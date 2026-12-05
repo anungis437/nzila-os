@@ -186,24 +186,6 @@ export function probeDemoProfileEnforcement(env: {
 export function unmeasuredProbes(): OperationalHealthCheck[] {
   return [
     unknownProbe({
-      capabilityId: 'UE-DB-MIGRATIONS-APPLIED',
-      name: 'Database migrations applied',
-      expectedValue: 'no unapplied migrations',
-      dependency: 'drizzle',
-      evidenceReference: 'apps/union-eyes/drizzle/meta/_journal.json vs applied migrations table',
-      remediationGuidance:
-        'Query drizzle metadata table and compare against journal; expose count of unapplied migrations.',
-    }),
-    unknownProbe({
-      capabilityId: 'UE-TENANT-ISOLATION',
-      name: 'Tenant isolation enforcement',
-      expectedValue: 'all pilot-critical queries scoped to organizationId',
-      dependency: 'postgres row-level security',
-      evidenceReference: 'apps/union-eyes/lib/rls/**',
-      remediationGuidance:
-        'Wire a synthetic query as tenant B against tenant A rows; assert 0 rows returned.',
-    }),
-    unknownProbe({
       capabilityId: 'UE-CRON-FRESHNESS',
       name: 'Cron freshness',
       expectedValue: 'each configured cron ran within 2× its interval',
@@ -303,6 +285,25 @@ export function unmeasuredProbes(): OperationalHealthCheck[] {
     }),
   ];
 }
+
+/** The runtime measurements of lib/operations/runtime-probes.ts, described for the operational view. */
+export const SCHEMA_CONVERGENCE_PROBE = {
+  capabilityId: 'UE-DB-MIGRATIONS-APPLIED',
+  name: 'Database schema convergence',
+  dependency: 'postgres catalog',
+  expectedValue: 'canonical catalog admission passes (reviewed roles, policies, guards and geometry)',
+  evidenceReference: 'lib/operations/runtime-probes.ts probeSchemaConvergence',
+  remediationGuidance: 'Apply the pending reviewed migrations; /api/health lists the catalog admission violations.',
+} as const
+
+export const TENANT_ISOLATION_PROBE = {
+  capabilityId: 'UE-TENANT-ISOLATION',
+  name: 'Tenant isolation enforcement',
+  dependency: 'postgres row-level security',
+  expectedValue: 'zero rows visible to an organization that does not exist; the connection role does not bypass RLS',
+  evidenceReference: 'lib/operations/runtime-probes.ts probeTenantIsolation',
+  remediationGuidance: 'Treat as a security incident: identify the table whose policy admits the row (observed note) and restore its policy from the reviewed migration.',
+} as const
 
 // ---------------------------------------------------------------------------
 // Measured dependency probes. The health and readiness routes already measure

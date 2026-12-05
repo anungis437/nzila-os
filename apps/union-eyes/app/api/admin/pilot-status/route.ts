@@ -16,6 +16,7 @@
  */
 
 import { probeCache, probeQueue, probeScanner, probeStorage } from '@/lib/operations/service-probes';
+import { probeSchemaConvergence, probeTenantIsolation } from '@/lib/operations/runtime-probes';
 import { NextRequest, NextResponse } from 'next/server';
 import { withApiAuth, hasMinRole } from '@/lib/api-auth-guard';
 import { createLogger } from '@nzila/os-core';
@@ -28,6 +29,8 @@ import {
   probeDemoProfileEnforcement,
   unmeasuredProbes,
   fromServiceMeasurement,
+  SCHEMA_CONVERGENCE_PROBE,
+  TENANT_ISOLATION_PROBE,
   probeReminderQueueDepth,
   probeReminderWorkerHeartbeat,
   type OperationalHealthCheck,
@@ -174,11 +177,13 @@ export const GET = withApiAuth(async (_request: NextRequest) => {
     );
 
     // Dependency probes measured exactly as /api/health and /api/ready measure them.
-    const [cache, backend, scanner, storage] = await Promise.all([probeCache(), probeQueue(), probeScanner(), probeStorage()]);
+    const [cache, backend, scanner, storage, convergence, isolation] = await Promise.all([probeCache(), probeQueue(), probeScanner(), probeStorage(), probeSchemaConvergence(), probeTenantIsolation()]);
     operational.push(
       fromServiceMeasurement({ capabilityId: 'UE-REDIS-PING', name: 'Redis / rate-limit store ping', dependency: 'redis', expectedValue: 'PING → PONG', evidenceReference: 'lib/operations/service-probes.ts probeCache', remediationGuidance: 'Configure REDIS_URL (or the Upstash REST pair) and confirm the store is reachable from the app.' }, cache),
       fromServiceMeasurement({ capabilityId: 'UE-DJANGO-SIDECAR-HEALTH', name: 'Django backend readiness', dependency: 'django-sidecar container', expectedValue: 'GET /api/auth_core/ready/ returns 200', evidenceReference: 'lib/operations/service-probes.ts probeQueue', remediationGuidance: 'Configure DJANGO_API_URL and confirm the backend container is ready.' }, backend),
       fromServiceMeasurement({ capabilityId: 'UE-CLAMAV-PROBE', name: 'Document scanner reachability', dependency: 'clamav sidecar', expectedValue: 'scanner health answers', evidenceReference: 'lib/operations/service-probes.ts probeScanner', remediationGuidance: 'Configure CLAMAV_URL and confirm the scanner answers.' }, scanner),
+      fromServiceMeasurement(SCHEMA_CONVERGENCE_PROBE, convergence),
+      fromServiceMeasurement(TENANT_ISOLATION_PROBE, isolation),
       fromServiceMeasurement({ capabilityId: 'UE-STORAGE-PROBE', name: 'Document storage container', dependency: 'blob storage', expectedValue: 'the document container exists', evidenceReference: 'lib/operations/service-probes.ts probeStorage', remediationGuidance: 'Configure blob storage credentials and create the document container.' }, storage),
     );
     try {

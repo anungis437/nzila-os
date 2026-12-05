@@ -25,6 +25,11 @@ vi.mock('@/lib/operations/service-probes', () => {
   const unconfigured = async () => ({ state: 'degraded', note: 'not configured' });
   return { probeCache: unconfigured, probeQueue: unconfigured, probeScanner: unconfigured, probeStorage: unconfigured };
 });
+// The schema-convergence and isolation measurements run natively (db/__tests__/runtime-probes.postgres.test.ts); here they could not run.
+vi.mock('@/lib/operations/runtime-probes', () => ({
+  probeSchemaConvergence: async () => ({ state: 'unknown', note: 'catalog admission could not run' }),
+  probeTenantIsolation: async () => ({ state: 'unknown', note: 'isolation probe could not run' }),
+}));
 // The route runs the two organization measurements through `withRLSContext` (the organization's tenant transaction) and the postgres-ping
 // probe through `withSystemContext`. Both wrap the operation in a transaction; the RLS mechanism itself is exercised by dedicated tests in
 // `apps/union-eyes/lib/db/__tests__/with-rls-context.test.ts`. Here each wrapper is stubbed to invoke the operation with a tx that
