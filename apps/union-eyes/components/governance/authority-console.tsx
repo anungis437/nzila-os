@@ -28,7 +28,10 @@ import {
   StewardDirectoryView,
   TrusteeshipView,
   Written,
+  DormantAuthorityView,
   authorityRequest,
+  canonicalJson,
+  sameMembers,
   field,
   instant,
   list,
@@ -37,6 +40,7 @@ import {
   readPreparedMandates,
   writePreparedMandates,
   type ApprovalDisplay,
+  type DormantAuthorityDisplay,
   type InstrumentDisplay,
   type InstrumentHistoryDisplay,
   type PreparedMandate,
@@ -46,6 +50,9 @@ import {
   type TrusteeshipDisplay,
 } from '@/lib/governance/authority-client'
 import { Action, Area, Check, Field, Form, Select, useProcedureWords } from '@/components/procedure/controls'
+import { MemberAccount } from '@/components/procedure/member-account'
+import { RightsPolicyEditor } from '@/components/governance/rights-policy-editor'
+import { rightsPolicySchema, RIGHTS_POLICY_KEY } from '@/lib/membership/lifecycle/rights-policy'
 
 interface Props {
   organizationId: string
@@ -177,12 +184,12 @@ function Workspace({ organizationId, userId }: Props) {
   }, [load, organizationId, userId, t])
 
   /** One write, then an independent read of the register that must show the expected state. */
-  function write(url: string, body: unknown, confirm?: (r: Register, answer: Record<string, unknown>) => boolean) {
+  function write(url: string, body: unknown, confirm: (r: Register, answer: Record<string, unknown>) => boolean) {
     void op.run(async (signal, accepted) => {
       const answer = await authorityRequest(url, Written, signal, post(body))
       accepted()
       const next = await load(signal)
-      if (confirm && !confirm(next, answer)) throw new Error(t('The change was not read back from the server.', 'La modification n’a pas été relue depuis le serveur.'))
+      if (!confirm(next, answer)) throw new Error(t('The change was not read back from the server.', 'La modification n’a pas été relue depuis le serveur.'))
     })
   }
   const reload = () => void op.run(async (signal) => void (await load(signal)), true)
@@ -209,6 +216,13 @@ function Workspace({ organizationId, userId }: Props) {
       effectiveAt: instant(field(form, 'effectiveAt')),
       expiresAt: instant(field(form, 'expiresAt')),
     }
+  }
+
+  const rightsPolicy = history?.kind === 'policy' && history.key === RIGHTS_POLICY_KEY
+  const latestVersion = history?.versions.reduce<InstrumentHistoryDisplay['versions'][number] | null>((a, v) => (!a || v.version > a.version ? v : a), null) ?? null
+  const mandateLabel = (id: string) => {
+    const m = register.instruments.find((x) => x.id === id)
+    return m ? `${human(m.kind)} · ${m.holderUserId}` : id
   }
 
   return (
@@ -241,7 +255,7 @@ function Workspace({ organizationId, userId }: Props) {
                   <td>{when(x.expiresAt)}</td>
                   <td className="space-x-2">
                     {x.role === 'holder' && x.status === 'active' && !x.effective && (
-                      <Action disabled={busy} onClick={() => write(`/api/governance/authority/${x.instrumentType === 'mandate' ? 'mandates' : 'delegations'}/${x.id}/accept`, {})}>
+                      <Action disabled={busy} onClick={() => write(`/api/governance/authority/${x.instrumentType === 'mandate' ? 'mandates' : 'delegations'}/${x.id}/accept`, {}, (r) => r.instruments.some((y) => y.id === x.id && !y.reasons.includes('NOT_ACCEPTED')))}>
                         {t('Accept', 'Accepter')}
                       </Action>
                     )}
@@ -291,7 +305,11 @@ function Workspace({ organizationId, userId }: Props) {
                   <Form busy={busy} onSubmit={(form) => write(`/api/governance/authority/approvals/${a.id}/decisions`, {
                     decision: z.enum(['approved', 'rejected']).parse(field(form, 'decision')),
                     rationale: optionalField(form, 'rationale'),
-                  }, (r) => r.approvals.some((y) => y.id === a.id && y.myDecision === field(form, 'decision')) || !r.approvals.some((y) => y.id === a.id && y.status === 'open'))}>
+                  }, (r) => {
+                    const after = r.approvals.find((y) => y.id === a.id)
+                    // A request that left the caller's queue was decided by this decision; one still listed must show it.
+                    return after ? after.myDecision === field(form, 'decision') : true
+                  })}>
                     <Select label={t('Decision', 'Décision')} name="decision" required>
                       <option value="approved">{t('Approve', 'Approuver')}</option>
                       <option value="rejected">{t('Reject', 'Refuser')}</option>
@@ -308,7 +326,7 @@ function Workspace({ organizationId, userId }: Props) {
 
       <Section id="authority-rules" title={t('Issuance rules', 'Règles d’attribution')}>
         <p className="text-sm">{t('A rule is drafted inactive and takes effect only after two independent adopters approve it on a real source instrument.', 'Une règle est rédigée inactive et ne prend effet qu’après l’approbation de deux adoptants indépendants sur un instrument source réel.')}</p>
-        <Action disabled={busy} onClick={() => write('/api/governance/authority/rules', { templates: 'default' }, (r) => r.rules.some((x) => x.status === 'draft'))}>
+        <Action disabled={busy} onClick={() => write('/api/governance/authority/rules', { templates: 'default' }, (r, answer) => Array.isArray(answer.ruleIds) && answer.ruleIds.length > 0 && answer.ruleIds.every((id) => r.rules.some((x) => x.id === id && x.status === 'draft')))}>
           {t('Draft the default templates', 'Rédiger les modèles par défaut')}
         </Action>
         <table className="w-full text-sm">
@@ -333,9 +351,9 @@ function Workspace({ organizationId, userId }: Props) {
                     <Form busy={busy} onSubmit={(form) => write(`/api/governance/authority/rules/${rule.id}/adoption`, {
                       sourceInstrument: field(form, 'sourceInstrument'),
                       namedApproverIds: list(field(form, 'approvers')),
-                    }, (r) => r.rules.some((x) => x.id === rule.id && x.adoptionRequestId))}>
+                    }, (r, answer) => r.rules.some((x) => x.id === rule.id && x.status === 'draft' && x.adoptionRequestId !== null && (answer.approvalRequestId === undefined || x.adoptionRequestId === answer.approvalRequestId)))}>
                       <Field label={t('Source instrument', 'Instrument source')} name="sourceInstrument" required />
-                      <Field label={t('Named adopters (two or more, comma separated)', 'Adoptants nommés (deux ou plus, séparés par des virgules)')} name="approvers" required />
+                      <MemberAccount label={t('Named adopters (two or more)', 'Adoptants nommés (deux ou plus)')} name="approvers" organizationId={organizationId} required multiple />
                       <Action type="submit" disabled={busy}>{t('Request adoption', 'Demander l’adoption')}</Action>
                     </Form>
                   )}
@@ -399,10 +417,10 @@ function Workspace({ organizationId, userId }: Props) {
               if (!next.approvals.some((a) => a.id === answer.approvalRequestId)) throw new Error(t('The approval request was not read back.', 'La demande d’approbation n’a pas été relue.'))
             })
           } else {
-            write('/api/governance/authority/mandates', fields, (r, answer) => r.instruments.some((x) => x.id === answer.mandateId))
+            write('/api/governance/authority/mandates', fields, (r, answer) => r.instruments.some((x) => x.id === answer.mandateId && x.holderUserId === fields.holderUserId && x.kind === fields.kind && sameMembers(x.powers, fields.powers)))
           }
         }}>
-          <Field label={t('Holder (principal id)', 'Titulaire (identifiant)')} name="holderUserId" required />
+          <MemberAccount label={t('Holder', 'Titulaire')} name="holderUserId" organizationId={organizationId} required />
           <Select label={t('Kind', 'Type')} name="kind" required>{MANDATE_KINDS.map((d) => <option key={d} value={d}>{human(d)}</option>)}</Select>
           <Field label={t('Powers (comma separated)', 'Pouvoirs (séparés par des virgules)')} name="powers" required />
           <Field label={t('Bargaining unit ids in scope (optional)', 'Unités de négociation visées (facultatif)')} name="unitIds" />
@@ -410,7 +428,7 @@ function Workspace({ organizationId, userId }: Props) {
           <Area label={t('Justification', 'Justification')} name="justification" />
           <Field label={t('Effective from', 'En vigueur à compter du')} name="effectiveAt" type="datetime-local" required />
           <Field label={t('Expires at', 'Expire le')} name="expiresAt" type="datetime-local" required />
-          <Field label={t('Named approvers for an approval request (optional)', 'Approbateurs nommés pour une demande d’approbation (facultatif)')} name="approvers" />
+          <MemberAccount label={t('Named approvers for an approval request (optional)', 'Approbateurs nommés pour une demande d’approbation (facultatif)')} name="approvers" organizationId={organizationId} multiple />
           <Select label={t('Action', 'Action')} name="mode" required defaultValue="issue">
             <option value="issue">{t('Issue now', 'Attribuer maintenant')}</option>
             <option value="approval">{t('Request independent approval first', 'Demander d’abord une approbation indépendante')}</option>
@@ -423,7 +441,7 @@ function Workspace({ organizationId, userId }: Props) {
               <li key={p.id} className="flex flex-wrap items-center gap-2">
                 <span>{human(p.fields.kind)} → {p.fields.holderUserId} · {t('approval', 'approbation')} <code>{p.approvalRequestId}</code></span>
                 <Action disabled={busy} onClick={() => write('/api/governance/authority/mandates', { ...p.fields, id: p.id, approvalRequestId: p.approvalRequestId }, (r) => {
-                  const ok = r.instruments.some((x) => x.id === p.id)
+                  const ok = r.instruments.some((x) => x.id === p.id && x.holderUserId === p.fields.holderUserId && x.kind === p.fields.kind && sameMembers(x.powers, p.fields.powers))
                   if (ok) savePrepared(prepared.filter((y) => y.id !== p.id))
                   return ok
                 })}>{t('Issue with this approval', 'Attribuer avec cette approbation')}</Action>
@@ -443,8 +461,8 @@ function Workspace({ organizationId, userId }: Props) {
           effectiveAt: instant(field(form, 'effectiveAt')),
           expiresAt: instant(field(form, 'expiresAt')),
           approvalRequestId: optionalField(form, 'approvalRequestId'),
-        }, (r, answer) => r.instruments.some((x) => x.id === answer.delegationId))}>
-          <Field label={t('Delegate (principal id)', 'Délégataire (identifiant)')} name="delegateUserId" required />
+        }, (r, answer) => r.instruments.some((x) => x.id === answer.delegationId && x.holderUserId === field(form, 'delegateUserId') && sameMembers(x.powers, list(field(form, 'actions')))))}>
+          <MemberAccount label={t('Delegate', 'Délégataire')} name="delegateUserId" organizationId={organizationId} required />
           <Field label={t('Office', 'Fonction')} name="office" required />
           <Field label={t('Actions (comma separated, e.g. case:read)', 'Actes (séparés par des virgules, p. ex. case:read)')} name="actions" required />
           <fieldset className="space-y-1"><legend className="text-sm">{t('Resource types', 'Types de ressources')}</legend>
@@ -452,7 +470,7 @@ function Workspace({ organizationId, userId }: Props) {
           </fieldset>
           <Field label={t('Effective from', 'En vigueur à compter du')} name="effectiveAt" type="datetime-local" required />
           <Field label={t('Expires at', 'Expire le')} name="expiresAt" type="datetime-local" required />
-          <Field label={t('Approval request id (when the rule requires one)', 'Demande d’approbation (si la règle l’exige)')} name="approvalRequestId" />
+          <ApprovalChoice approvals={register.approvals} />
           <Action type="submit" disabled={busy}>{t('Delegate', 'Déléguer')}</Action>
         </Form>
       </Section>
@@ -484,6 +502,11 @@ function Workspace({ organizationId, userId }: Props) {
         </Form>
       </Section>
 
+      <Section id="authority-dormant" title={t('Dormant authority before reinstatement', 'Autorité en sommeil avant la réintégration')}>
+        <p className="text-sm">{t('A member whose membership ended cannot be reinstated while mandates, delegations or case assignments from before remain. End each one here through its own governed act; authority the institution wants to keep is issued afresh after reinstatement, under the rules then in force.', 'Un membre dont l’adhésion a pris fin ne peut être réintégré tant que des mandats, délégations ou affectations antérieurs subsistent. Mettez fin à chacun ici par son propre acte régi; l’autorité que l’institution souhaite conserver est attribuée de nouveau après la réintégration, selon les règles alors en vigueur.')}</p>
+        <DormantAuthority organizationId={organizationId} busy={busy} run={op.run} />
+      </Section>
+
       <Section id="authority-succession" title={t('Office succession', 'Succession à une fonction')}>
         <p className="text-sm">{t('In one transaction the outgoing holder’s office mandates and issued delegations are revoked and the successor’s mandate is issued; if any step is refused, nothing changes.', 'En une seule transaction, les mandats de fonction et les délégations émises du titulaire sortant sont révoqués et le mandat du successeur est attribué; si une étape est refusée, rien ne change.')}</p>
         <Form busy={busy} onSubmit={(form) => write('/api/governance/authority/succession', {
@@ -496,14 +519,14 @@ function Workspace({ organizationId, userId }: Props) {
             expiresAt: instant(field(form, 'expiresAt')),
             approvalRequestId: optionalField(form, 'approvalRequestId'),
           },
-        })}>
-          <Field label={t('Outgoing holder (principal id)', 'Titulaire sortant (identifiant)')} name="outgoingUserId" required />
-          <Field label={t('Successor (principal id)', 'Successeur (identifiant)')} name="holderUserId" required />
+        }, (r, answer) => r.instruments.some((x) => x.id === answer.mandateId && x.holderUserId === field(form, 'holderUserId') && sameMembers(x.powers, list(field(form, 'powers')))))}>
+          <MemberAccount label={t('Outgoing holder', 'Titulaire sortant')} name="outgoingUserId" organizationId={organizationId} required />
+          <MemberAccount label={t('Successor', 'Successeur')} name="holderUserId" organizationId={organizationId} required />
           <Field label={t('Powers (comma separated)', 'Pouvoirs (séparés par des virgules)')} name="powers" required />
           <Field label={t('Source instrument', 'Instrument source')} name="sourceInstrument" />
           <Field label={t('Effective from', 'En vigueur à compter du')} name="effectiveAt" type="datetime-local" required />
           <Field label={t('Expires at', 'Expire le')} name="expiresAt" type="datetime-local" required />
-          <Field label={t('Approval request id (when the rule requires one)', 'Demande d’approbation (si la règle l’exige)')} name="approvalRequestId" />
+          <ApprovalChoice approvals={register.approvals} />
           <Action type="submit" disabled={busy}>{t('Install successor', 'Installer le successeur')}</Action>
         </Form>
       </Section>
@@ -520,8 +543,8 @@ function Workspace({ organizationId, userId }: Props) {
               </Action>
             )}
             {tr.status === 'active' && !tr.endRequest && (
-              <Form busy={busy} onSubmit={(form) => write(`/api/governance/trusteeships/${tr.id}/end-request`, { namedApproverIds: list(field(form, 'approvers')) }, (r) => r.trusteeships.some((x) => x.id === tr.id && x.endRequest))}>
-                <Field label={t('Named approvers of the end (optional)', 'Approbateurs nommés de la fin (facultatif)')} name="approvers" />
+              <Form busy={busy} onSubmit={(form) => write(`/api/governance/trusteeships/${tr.id}/end-request`, { namedApproverIds: list(field(form, 'approvers')) }, (r, answer) => r.trusteeships.some((x) => x.id === tr.id && x.status === 'active' && !!x.endRequest && (answer.approvalRequestId === undefined || x.endRequest.id === answer.approvalRequestId)))}>
+                <MemberAccount label={t('Named approvers of the end (optional)', 'Approbateurs nommés de la fin (facultatif)')} name="approvers" organizationId={organizationId} multiple />
                 <Action type="submit" disabled={busy}>{t('Request end of trusteeship', 'Demander la fin de la tutelle')}</Action>
               </Form>
             )}
@@ -532,7 +555,7 @@ function Workspace({ organizationId, userId }: Props) {
                 write(`/api/governance/trusteeships/${tr.id}/end`, { approvalRequestId: tr.endRequest!.id, restore, revoke, reason: field(form, 'reason') }, (r) => r.trusteeships.some((x) => x.id === tr.id && x.status === 'ended'))
               }}>
                 {tr.suspendedMandateIds.map((id) => (
-                  <Select key={id} label={`${t('Disposition of mandate', 'Sort du mandat')} ${id}`} name={`disposition.${id}`} required>
+                  <Select key={id} label={`${t('Disposition of mandate', 'Sort du mandat')} ${mandateLabel(id)}`} name={`disposition.${id}`} required>
                     <option value="restore">{t('Restore', 'Rétablir')}</option>
                     <option value="revoke">{t('Revoke', 'Révoquer')}</option>
                   </Select>
@@ -554,19 +577,26 @@ function Workspace({ organizationId, userId }: Props) {
               reason: field(form, 'reason'),
               effectiveAt: instant(field(form, 'effectiveAt')),
               expiresAt: instant(field(form, 'expiresAt')),
-              suspendMandateIds: list(field(form, 'suspendMandateIds')),
+              suspendMandateIds: [...new Set([...form.getAll('suspendMandateIds').map(String), ...list(field(form, 'suspendMandateOther'))])],
               namedApproverIds: list(field(form, 'approvers')),
-            }, (r, answer) => r.trusteeships.some((x) => x.id === answer.trusteeshipId && x.status === 'pending'))
+            }, (r, answer) => r.trusteeships.some((x) => x.id === answer.trusteeshipId && x.status === 'pending' && x.trusteeUserId === field(form, 'trusteeUserId')
+              && sameMembers(x.scope.powers, list(field(form, 'powers')))
+              && sameMembers(x.suspendedMandateIds, [...new Set([...form.getAll('suspendMandateIds').map(String), ...list(field(form, 'suspendMandateOther'))])])))
           }}>
-            <Field label={t('Trustee (principal id)', 'Tuteur (identifiant)')} name="trusteeUserId" required />
+            <MemberAccount label={t('Trustee', 'Tuteur')} name="trusteeUserId" organizationId={organizationId} required />
             <Field label={t('Powers covered (comma separated)', 'Pouvoirs visés (séparés par des virgules)')} name="powers" required />
             <Field label={t('Bargaining unit ids (optional)', 'Unités de négociation (facultatif)')} name="unitIds" />
             <Field label={t('Source instrument', 'Instrument source')} name="sourceInstrument" required />
             <Area label={t('Reason', 'Motif')} name="reason" required />
             <Field label={t('Effective from', 'En vigueur à compter du')} name="effectiveAt" type="datetime-local" required />
             <Field label={t('Expires at', 'Expire le')} name="expiresAt" type="datetime-local" required />
-            <Field label={t('Mandate ids to suspend (comma separated)', 'Mandats à suspendre (séparés par des virgules)')} name="suspendMandateIds" />
-            <Field label={t('Named approvers (optional)', 'Approbateurs nommés (facultatif)')} name="approvers" />
+            <fieldset className="space-y-1"><legend className="text-sm">{t('Mandates to suspend', 'Mandats à suspendre')}</legend>
+              {register.instruments.filter((x) => x.instrumentType === 'mandate' && x.status === 'active').map((x) => (
+                <Check key={x.id} label={`${human(x.kind)} · ${x.holderUserId} · ${x.powers.join(', ')}`} name="suspendMandateIds" value={x.id} />
+              ))}
+            </fieldset>
+            <Field label={t('Other mandates to suspend, from the institution’s register (optional)', 'Autres mandats à suspendre, selon le registre de l’institution (facultatif)')} name="suspendMandateOther" />
+            <MemberAccount label={t('Named approvers (optional)', 'Approbateurs nommés (facultatif)')} name="approvers" organizationId={organizationId} multiple />
             <Action type="submit" disabled={busy}>{t('Propose', 'Proposer')}</Action>
           </Form>
         </details>
@@ -605,18 +635,25 @@ function Workspace({ organizationId, userId }: Props) {
               ))}
             </ol>
             <Form busy={busy} onSubmit={(form) => void op.run(async (signal, accepted) => {
-              const content = z.record(z.string(), z.unknown()).parse(JSON.parse(field(form, 'content') || 'null'))
-              await authorityRequest(`/api/governance/instruments/${history.kind}/${history.key}/versions`, Written, signal, post({
+              const raw = z.record(z.string(), z.unknown()).parse(JSON.parse(field(form, 'content') || 'null'))
+              const content = rightsPolicy ? rightsPolicySchema.parse(raw) : raw
+              const answer = await authorityRequest(`/api/governance/instruments/${history.kind}/${history.key}/versions`, z.object({ versionId: z.string().uuid(), contentSha256: z.string() }).passthrough(), signal, post({
                 content, sourceInstrument: optionalField(form, 'sourceInstrument'), namedApproverIds: list(field(form, 'approvers')),
               }))
               accepted()
               const next = await authorityRequest(`/api/governance/instruments/${history.kind}/${history.key}/versions`, InstrumentHistoryView, signal)
               setHistory(next)
-              if (next.versions.length !== history.versions.length + 1) throw new Error(t('The new version was not read back.', 'La nouvelle version n’a pas été relue.'))
+              const stored = next.versions.find((v) => v.id === answer.versionId)
+              if (!stored || stored.contentSha256 !== answer.contentSha256 || canonicalJson(stored.content) !== canonicalJson(content))
+                throw new Error(t('The new version was not read back.', 'La nouvelle version n’a pas été relue.'))
             })}>
-              <Area label={t('Content (JSON object)', 'Contenu (objet JSON)')} name="content" required />
+              {rightsPolicy ? (
+                <RightsPolicyEditor key={latestVersion?.id ?? 'new'} initial={latestVersion?.content} />
+              ) : (
+                <Area key={latestVersion?.id ?? 'new'} label={t('Content (JSON object, starting from the latest version)', 'Contenu (objet JSON, à partir de la dernière version)')} name="content" value={latestVersion ? JSON.stringify(latestVersion.content, null, 2) : ''} required />
+              )}
               <Field label={t('Source instrument', 'Instrument source')} name="sourceInstrument" />
-              <Field label={t('Named approvers (optional)', 'Approbateurs nommés (facultatif)')} name="approvers" />
+              <MemberAccount label={t('Named approvers (optional)', 'Approbateurs nommés (facultatif)')} name="approvers" organizationId={organizationId} multiple />
               <Action type="submit" disabled={busy}>{t('Append version', 'Ajouter une version')}</Action>
             </Form>
           </div>
@@ -637,7 +674,7 @@ function Workspace({ organizationId, userId }: Props) {
                   </Action>
                 )}
                 {(s.status === 'active' || s.status === 'pending_approval') && (
-                  <Form busy={busy} onSubmit={(form) => write(`/api/stewards/${s.id}/end`, { reason: field(form, 'reason') }, (r) => r.stewards?.some((x) => x.id === s.id && x.status !== 'active' && x.status !== 'pending_approval') ?? true)}>
+                  <Form busy={busy} onSubmit={(form) => write(`/api/stewards/${s.id}/end`, { reason: field(form, 'reason') }, (r) => r.stewards?.some((x) => x.id === s.id && x.status !== 'active' && x.status !== 'pending_approval') ?? false)}>
                     <Field label={t('Reason to end', 'Motif de la fin')} name="reason" required />
                     <Action type="submit" disabled={busy}>{t('End appointment', 'Mettre fin à la nomination')}</Action>
                   </Form>
@@ -657,19 +694,94 @@ function Workspace({ organizationId, userId }: Props) {
             endDate: field(form, 'endDate'),
             isInterim: form.has('isInterim'),
             namedApproverIds: list(field(form, 'approvers')),
-          }, (r, answer) => r.stewards?.some((x) => x.id === answer.assignmentId) ?? true)}>
-            <Field label={t('Steward (principal id)', 'Délégué (identifiant)')} name="stewardUserId" required />
+          }, (r, answer) => r.stewards?.some((x) => x.id === answer.assignmentId && x.stewardId === field(form, 'stewardUserId')) ?? false)}>
+            <MemberAccount label={t('Steward', 'Délégué')} name="stewardUserId" organizationId={organizationId} required />
             <Select label={t('Type', 'Type')} name="stewardType" required>{STEWARD_TYPES.map((d) => <option key={d} value={d}>{human(d)}</option>)}</Select>
             <Field label={t('Bargaining unit id (optional)', 'Unité de négociation (facultatif)')} name="unitId" />
             <Field label={t('Area (optional)', 'Secteur (facultatif)')} name="area" />
             <Field label={t('Start date', 'Date de début')} name="startDate" type="date" required />
             <Field label={t('End date', 'Date de fin')} name="endDate" type="date" required />
             <Check label={t('Interim appointment', 'Nomination intérimaire')} name="isInterim" />
-            <Field label={t('Named approvers (optional)', 'Approbateurs nommés (facultatif)')} name="approvers" />
+            <MemberAccount label={t('Named approvers (optional)', 'Approbateurs nommés (facultatif)')} name="approvers" organizationId={organizationId} multiple />
             <Action type="submit" disabled={busy}>{t('Propose appointment', 'Proposer la nomination')}</Action>
           </Form>
         </details>
       </Section>
+    </div>
+  )
+}
+
+/** A satisfied approval the caller proposed; the route checks it is bound to this exact instrument. */
+function ApprovalChoice({ approvals }: { approvals: ApprovalDisplay[] }) {
+  const t = useProcedureWords()
+  const satisfied = approvals.filter((a) => a.status === 'satisfied' && a.relation === 'proposer')
+  return (
+    <Select label={t('Approval (when the rule requires one)', 'Approbation (si la règle l’exige)')} name="approvalRequestId">
+      <option value="">{t('None', 'Aucune')}</option>
+      {satisfied.map((a) => (
+        <option key={a.id} value={a.id}>{human(a.subjectType)} · {when(a.createdAt)} · {a.approvals}/{a.requiredApprovals}</option>
+      ))}
+    </Select>
+  )
+}
+
+function DormantAuthority({ organizationId, busy, run }: {
+  organizationId: string
+  busy: boolean
+  run: (task: (signal: AbortSignal, accepted: () => void) => Promise<void>, readOnly?: boolean) => Promise<void>
+}) {
+  const t = useProcedureWords()
+  const [view, setView] = useState<DormantAuthorityDisplay | null>(null)
+  const read = (principalUserId: string, signal: AbortSignal) =>
+    authorityRequest(`/api/governance/authority/dormant?principalUserId=${encodeURIComponent(principalUserId)}`, DormantAuthorityView, signal)
+
+  function end(item: DormantAuthorityDisplay['items'][number], principalUserId: string) {
+    const url = item.disposition === 'revoke_mandate'
+      ? `/api/governance/authority/mandates/${item.id}/state`
+      : `/api/governance/authority/delegations/${item.id}/revoke`
+    const before = view?.total ?? null
+    void run(async (signal, accepted) => {
+      await authorityRequest(url, Written, signal, post(item.disposition === 'revoke_mandate' ? { change: 'revoke' } : {}))
+      accepted()
+      const next = await read(principalUserId, signal)
+      setView(next)
+      if (next.items.some((x) => x.id === item.id) || (before !== null && next.total >= before))
+        throw new Error(t('The ending was not read back from the server.', 'La fin n’a pas été relue depuis le serveur.'))
+    })
+  }
+
+  return (
+    <div className="space-y-3">
+      <Form busy={busy} onSubmit={(form) => {
+        const principal = field(form, 'principalUserId')
+        void run(async (signal) => setView(await read(principal, signal)), true)
+      }}>
+        <MemberAccount label={t('Member', 'Membre')} name="principalUserId" organizationId={organizationId} required />
+        <Action type="submit" disabled={busy}>{t('Show dormant authority', 'Afficher l’autorité en sommeil')}</Action>
+      </Form>
+      {view && (view.membershipActive ? (
+        <p role="status" className="text-sm">{t('This membership is active: its authority is live and judged normally, nothing is dormant.', 'Cette adhésion est active : son autorité est en vigueur et jugée normalement; rien n’est en sommeil.')}</p>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <p role="status">
+            {view.total === 0
+              ? t('Nothing remains: reinstatement is no longer blocked by dormant authority.', 'Plus rien ne subsiste : la réintégration n’est plus bloquée par une autorité en sommeil.')
+              : `${t('Dormant instruments', 'Instruments en sommeil')}: ${view.total}${view.withheld ? ` · ${t('not yours to end', 'qu’il ne vous revient pas de terminer')}: ${view.withheld}` : ''}`}
+          </p>
+          <ul className="space-y-2">
+            {view.items.map((item) => (
+              <li key={item.id} className="flex flex-wrap items-center gap-2">
+                <span>{human(item.instrumentType)} · {human(item.kind)} · {item.role === 'holder' ? t('held', 'détenu') : t('issued', 'émis')} · {item.powers.join(', ') || '—'} · {t('expires', 'expire')} {when(item.expiresAt)}</span>
+                {item.disposition === 'case_access' ? (
+                  <a className="underline" href={`/dashboard/grievances/${item.caseId}`}>{t('End through the case’s access or reassignment controls', 'Terminer par les contrôles d’accès ou de réaffectation du dossier')}</a>
+                ) : (
+                  <Action disabled={busy} onClick={() => end(item, view.principalUserId)}>{item.disposition === 'revoke_mandate' ? t('Revoke mandate', 'Révoquer le mandat') : t('Revoke delegation', 'Révoquer la délégation')}</Action>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   )
 }

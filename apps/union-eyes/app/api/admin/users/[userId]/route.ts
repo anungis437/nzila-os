@@ -133,7 +133,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       if (!result.success && typeof result.dormantAuthority === 'number' && result.dormantAuthority > 0) {
         return NextResponse.json(
           {
-            error: 'The member still holds mandates, delegations or case assignments from before the membership ended. Revoke or re-confirm each through governance before reinstating.',
+            error: 'The member still holds mandates, delegations or case assignments from before the membership ended. End each through governance (the dormant-authority register in the governance authority console lists them) before reinstating; authority to keep is issued afresh afterwards.',
             code: 'DORMANT_AUTHORITY_REQUIRES_DISPOSITION',
             dormantAuthority: result.dormantAuthority,
           },

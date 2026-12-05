@@ -6,9 +6,10 @@ import {useCanonicalActorScope} from '@/lib/hooks/use-canonical-actor-scope'
 import { AdjudicationReferralConsole } from './adjudication-referral-console'
 import { HandoffArchiveDownload } from './handoff-archive-download'
 import { PacketLifecycleConsole } from './packet-lifecycle-console'
+import { MemberAccount } from './member-account'
 import { ExternalRecipientLinkConsole } from './external-recipient-console'
 import { ExternalPacketPreparationConsole } from './external-packet-preparation-console'
-import { failureText, envelopeData, readApiError } from '@/lib/client/api-envelope'
+import { failureText } from '@/lib/client/api-envelope'
 import {
   procedureRequest,
   jsonBody,
@@ -326,6 +327,7 @@ function Workspace({ grievanceId, organizationId }: Props) {
                       )}
                     </p>
                     <MemberAccount
+                      required
                       label={t('Consenting member', 'Membre consentant')}
                       name="memberUserId"
                       organizationId={organizationId}
@@ -607,6 +609,7 @@ function Workspace({ grievanceId, organizationId }: Props) {
                   }}
                 >
                   <MemberAccount
+                      required
                     name="recipientUserId"
                     label={t('Named recipient', 'Destinataire nommé')}
                     organizationId={organizationId}
@@ -888,111 +891,6 @@ function RecordFields({ kind, view }: { kind: RecordKind; view: RepresentationDi
         </>
       )
   }
-}
-function MemberAccount({
-  name,
-  label,
-  organizationId,
-}: {
-  name: string
-  label: string
-  organizationId: string
-}) {
-  const t = useProcedureWords(),
-    [search, setSearch] = useState(''),
-    [choices, setChoices] = useState<Array<{ userId: string; name: string | null }>>([]),
-    [error, setError] = useState<string | null>(null),
-    [busy, setBusy] = useState(false),
-    [total, setTotal] = useState<number | null>(null)
-  const list = `representation-${name}`
-  async function lookup() {
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    setChoices([])
-    setTotal(null)
-    try {
-      const response = await fetch(
-        `/api/members?organizationId=${encodeURIComponent(organizationId)}&status=active&limit=50&search=${encodeURIComponent(search)}`,
-        { credentials: 'same-origin', cache: 'no-store' },
-      )
-      if (!response.ok)
-        throw new Error(
-          await readApiError(
-            response,
-            t(
-              'Directory access is unavailable. Enter an account reference from an authorized source.',
-              'L’accès au répertoire est indisponible. Entrez une référence de compte provenant d’une source autorisée.',
-            ),
-          ),
-        )
-      const data = z
-        .object({
-          members: z.array(z.object({ userId: z.string().min(1), name: z.string().nullable() })),
-          total: z.number().int().nonnegative(),
-        })
-        .parse(envelopeData(await response.json()))
-      setChoices(data.members)
-      setTotal(data.total)
-    } catch (problem) {
-      setError(
-        failureText(
-          problem,
-          t('Directory lookup failed.', 'La recherche dans le répertoire a échoué.'),
-        ),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="space-y-2">
-      <Field required name={name} label={label} list={list} />
-      <datalist id={list}>
-        {choices.map((row) => (
-          <option key={row.userId} value={row.userId}>
-            {row.name ?? row.userId}
-          </option>
-        ))}
-      </datalist>
-      <details>
-        <summary>
-          {t(
-            'Find an account in your permitted directory',
-            'Trouver un compte dans votre répertoire autorisé',
-          )}
-        </summary>
-        <label className="block">
-          {t('Name or email to search', 'Nom ou courriel à rechercher')}
-          <input
-            className="w-full rounded border px-3 py-2"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-        <Action onClick={() => void lookup()} disabled={busy}>
-          {t('Search permitted directory', 'Rechercher dans le répertoire autorisé')}
-        </Action>
-        {error && <p role="alert">{error}</p>}
-        {total !== null && (
-          <p role="status">
-            {t('Matching accounts loaded', 'Comptes correspondants chargés')}: {choices.length}/
-            {total}.{' '}
-            {total > choices.length &&
-              t(
-                'Refine your search to see more relevant matches.',
-                'Précisez votre recherche pour voir des résultats plus pertinents.',
-              )}
-          </p>
-        )}
-        {choices.map((row) => (
-          <p key={row.userId}>
-            {row.name ?? t('Name not recorded', 'Nom non consigné')} · {row.userId}
-          </p>
-        ))}
-      </details>
-    </div>
-  )
 }
 function consentLabel(value: string, t: Words) {
   return value === 'written_signature'

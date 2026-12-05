@@ -245,6 +245,7 @@ export async function roleInOrganization(userId: string, organizationId: string)
 
 interface EmulatedConfig {
   body?: import('zod').ZodType
+  query?: import('zod').ZodType
   bodyLimitBytes?: number
   auth?: { required?: boolean; minRole?: string; roles?: readonly string[]; cron?: boolean }
   rlsOrgContext?: boolean
@@ -300,6 +301,17 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         }
         ctx = { ...ctx, body: parsed.data }
       } else ctx = { ...ctx, body: raw }
+    }
+    // As production validates the query string against the route's declared schema before the handler runs.
+    if (config.query) {
+      const raw = request ? Object.fromEntries(new URL(request.url).searchParams) : {}
+      const parsed = config.query.safeParse(raw)
+      if (!parsed.success) {
+        const { standardErrorResponse, ErrorCode } = await import('@/lib/api/standardized-responses')
+        const fields = parsed.error.issues.map(issue => ({ path: issue.path.map(String).join('.'), message: issue.message }))
+        return standardErrorResponse(ErrorCode.VALIDATION_ERROR, fields[0]?.message ?? 'Invalid query parameters', { fields })
+      }
+      ctx = { ...ctx, query: parsed.data }
     }
     // As lib/api/with-api.ts does in canonical mode (the mode of every native clone): an authenticated, organization-bound route runs in
     // the caller's tenant transaction unless it opts out (rlsOrgContext: false); requireOrg defaults to requiring authentication.

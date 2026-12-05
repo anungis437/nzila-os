@@ -3,7 +3,7 @@
  *
  * Covers getVotingSessionById, listVotingSessions, createVotingSession,
  * updateVotingSession, deleteVotingSession, addVotingOption, updateVotingOption,
- * deleteVotingOption, addVoterEligibility, bulkAddVoterEligibility,
+ * deleteVotingOption,
  * checkVoterEligibility, updateVoterEligibility, castVote, hasVoted,
  * calculateResults, calculateRankedChoiceResults, setProxyVoter,
  * removeProxyVoter, getSessionStatistics.
@@ -116,8 +116,6 @@ import {
   addVotingOption,
   updateVotingOption,
   deleteVotingOption,
-  addVoterEligibility,
-  bulkAddVoterEligibility,
   checkVoterEligibility,
   updateVoterEligibility,
   castVote,
@@ -372,49 +370,12 @@ describe('VotingService', () => {
     });
   });
 
-  // ── addVoterEligibility ───────────────────────────────────────────
-  describe('addVoterEligibility', () => {
-    it('inserts and returns eligibility', async () => {
-      queueSelects(draftSession);
-      mocks.mockInsertReturning.mockResolvedValue([baseEligibility]);
-      const r = await addVoterEligibility(baseEligibility as never, 'org-1');
-      expect(r.memberId).toBe('member-1');
-    });
-
-    it('throws on error', async () => {
-      queueSelects(draftSession);
-      mocks.mockInsertReturning.mockRejectedValue(new Error('DB'));
-      await expect(addVoterEligibility(baseEligibility as never, 'org-1')).rejects.toThrow('Failed to add voter eligibility');
-    });
-
-    it('refuses an opened session and does not insert', async () => {
-      queueSelects([baseSession]);
-      await expect(addVoterEligibility(baseEligibility as never, 'org-1')).rejects.toThrow('cannot change once the session has opened');
-      expect(mocks.mockInsertReturning).not.toHaveBeenCalled();
-    });
-  });
-
-  // ── bulkAddVoterEligibility ───────────────────────────────────────
-  describe('bulkAddVoterEligibility', () => {
-    it('inserts multiple and returns count', async () => {
-      queueSelects(draftSession);
-      mocks.mockInsertReturning.mockResolvedValue([{ id: '1' }, { id: '2' }, { id: '3' }]);
-      const count = await bulkAddVoterEligibility('session-1', ['m1', 'm2', 'm3'], 'org-1');
-      expect(count).toBe(3);
-    });
-
-    it('throws on error', async () => {
-      queueSelects(draftSession);
-      mocks.mockInsertReturning.mockRejectedValue(new Error('DB'));
-      await expect(bulkAddVoterEligibility('session-1', ['m'], 'org-1')).rejects.toThrow('Failed to bulk add');
-    });
-
-    it('refuses an opened session and does not insert', async () => {
-      queueSelects([baseSession]);
-      await expect(bulkAddVoterEligibility('session-1', ['m'], 'org-1')).rejects.toThrow('cannot change once the session has opened');
-      expect(mocks.mockInsertReturning).not.toHaveBeenCalled();
-    });
-  });
+  // Voter eligibility has one writer, the adopted-policy snapshot (lib/voting/eligibility-snapshot.ts); the service keeps no add path.
+  it('exposes no eligibility add path that could presume eligibility', async () => {
+    const service = await import('../voting-service')
+    expect('addVoterEligibility' in service).toBe(false)
+    expect('bulkAddVoterEligibility' in service).toBe(false)
+  })
 
   // ── checkVoterEligibility ─────────────────────────────────────────
   describe('checkVoterEligibility', () => {

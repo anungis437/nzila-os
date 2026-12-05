@@ -133,7 +133,8 @@ export const createMemberEmploymentSchema = z.object({
   probationEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   
   // Union-specific
-  checkoffAuthorized: z.boolean().default(true),
+  // A dues-deduction authorization is a decision of its own, never implied by omission: absent means not recorded.
+  checkoffAuthorized: z.boolean().optional(),
   checkoffDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   randExempt: z.boolean().default(false),
   

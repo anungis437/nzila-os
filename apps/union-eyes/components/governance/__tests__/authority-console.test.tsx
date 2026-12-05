@@ -24,6 +24,10 @@ let mandate: Record<string, unknown>
 let approval: Record<string, unknown>
 let ignoreSuspend = false
 let calls: Array<{ url: string; body: unknown }>
+let issuedPowers: string[] | null
+let dormant: Record<string, unknown>
+const DORMANT_MANDATE = '66666666-6666-4666-8666-666666666666'
+const ISSUED = '77777777-7777-4777-8777-777777777777'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -32,6 +36,14 @@ beforeEach(() => {
   m.actor = 'officer-a'
   ignoreSuspend = false
   calls = []
+  issuedPowers = null
+  sessionStorage.clear()
+  localStorage.clear()
+  dormant = {
+    principalUserId: 'former-officer', membershipActive: false, total: 2, withheld: 1,
+    items: [{ id: DORMANT_MANDATE, instrumentType: 'mandate', role: 'holder', kind: 'executive_office', powers: ['approve'], caseId: null,
+      status: 'active', expiresAt: '2026-12-01T00:00:00.000Z', disposition: 'revoke_mandate' }],
+  }
   mandate = {
     id: MANDATE, instrumentType: 'mandate', role: 'issuer', kind: 'executive_office', powers: ['approve'],
     holderUserId: 'officer-b', issuerUserId: 'officer-a', status: 'active', effectiveAt: '2026-01-01T00:00:00.000Z',
@@ -50,6 +62,15 @@ beforeEach(() => {
         approval = { ...approval, myDecision: body.decision, approvals: 1 }
         return ok({ decisionId: '55555555-5555-4555-8555-555555555555' }, 201)
       }
+      if (url === '/api/governance/authority/mandates') {
+        // The server stores what the test says it stores, not necessarily what was submitted.
+        issuedPowers = ['approve', 'sign']
+        return ok({ mandateId: ISSUED }, 201)
+      }
+      if (url.endsWith(`/mandates/${DORMANT_MANDATE}/state`)) {
+        dormant = { ...dormant, total: 1, items: [] }
+        return ok({ mandateId: DORMANT_MANDATE, change: body.change })
+      }
       if (url.endsWith(`/mandates/${MANDATE}/state`)) {
         if (body.change === 'revoke') return refused(403, 'NO_ACTIVE_ISSUANCE_RULE', 'executive_office/revoke denied: NO_ACTIVE_ISSUANCE_RULE')
         if (!ignoreSuspend) mandate = { ...mandate, status: 'suspended', effective: false, reasons: ['MANDATE_SUSPENDED'] }
@@ -57,7 +78,10 @@ beforeEach(() => {
       }
       throw new Error('Unexpected write ' + url)
     }
-    if (url === '/api/governance/authority/mandates') return ok([mandate])
+    if (url === '/api/governance/authority/mandates') return ok(issuedPowers
+      ? [mandate, { ...mandate, id: ISSUED, holderUserId: 'officer-d', powers: issuedPowers }]
+      : [mandate])
+    if (url.startsWith('/api/governance/authority/dormant?')) return ok(dormant)
     if (url === '/api/governance/authority/approvals') return ok([approval])
     if (url === '/api/governance/authority/rules') return ok([{
       id: RULE, domain: 'executive_office', operation: 'issue', version: 1, status: 'draft', issuerCapacities: ['executive'],
@@ -124,6 +148,42 @@ describe('governance authority console', () => {
     const instruments = await section(/My mandates and delegations/)
     expect(instruments.getByText(/MANDATE_SUSPENDED/)).toBeInTheDocument()
     expect(instruments.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
+  })
+
+  it('a mandate stored with other powers than submitted is not confirmed', async () => {
+    mount()
+    const issue = await section(/Issue a mandate/)
+    fireEvent.change(issue.getByLabelText('Holder'), { target: { value: 'officer-d' } })
+    fireEvent.change(issue.getByLabelText('Kind'), { target: { value: 'executive_office' } })
+    fireEvent.change(issue.getByLabelText('Powers (comma separated)'), { target: { value: 'approve' } })
+    fireEvent.change(issue.getByLabelText('Effective from'), { target: { value: '2026-02-01T09:00' } })
+    fireEvent.change(issue.getByLabelText('Expires at'), { target: { value: '2026-11-01T09:00' } })
+    fireEvent.click(issue.getByRole('button', { name: 'Submit' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be fully confirmed')
+    expect(calls).toEqual([expect.objectContaining({ url: '/api/governance/authority/mandates', body: expect.objectContaining({ holderUserId: 'officer-d', powers: ['approve'] }) })])
+  })
+
+  it('keeps prepared mandates in session storage only and clears other tenants and legacy copies', async () => {
+    localStorage.setItem(`ue.governance.prepared-mandates.${ORG}.officer-a`, '[]')
+    sessionStorage.setItem('ue.governance.prepared-mandates.99999999-9999-4999-8999-999999999999.officer-a', '[]')
+    sessionStorage.setItem(`ue.governance.prepared-mandates.${ORG}.officer-z`, '[]')
+    mount()
+    await section(/Issue a mandate/)
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+  })
+
+  it('lists dormant authority and reads back each governed ending', async () => {
+    mount()
+    const panel = await section(/Dormant authority before reinstatement/)
+    fireEvent.change(panel.getByLabelText('Member'), { target: { value: 'former-officer' } })
+    fireEvent.click(panel.getByRole('button', { name: 'Show dormant authority' }))
+    expect(await panel.findByText(/Dormant instruments: 2 · not yours to end: 1/)).toBeInTheDocument()
+    fireEvent.click(panel.getByRole('button', { name: 'Revoke mandate' }))
+    await screen.findByText('Saved and read back from the server.')
+    expect(calls).toContainEqual({ url: `/api/governance/authority/mandates/${DORMANT_MANDATE}/state`, body: { change: 'revoke' } })
+    expect(panel.getByText(/Dormant instruments: 1/)).toBeInTheDocument()
+    expect(panel.queryByRole('button', { name: 'Revoke mandate' })).not.toBeInTheDocument()
   })
 
   it('reads in French', async () => {

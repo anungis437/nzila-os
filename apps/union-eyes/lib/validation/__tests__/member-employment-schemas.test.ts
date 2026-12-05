@@ -76,7 +76,7 @@ describe('createMemberEmploymentSchema', () => {
     expect(r.operatesWeekends).toBe(false);
     expect(r.operates24Hours).toBe(false);
     expect(r.isProbationary).toBe(false);
-    expect(r.checkoffAuthorized).toBe(true);
+    expect(r.checkoffAuthorized).toBeUndefined();
     expect(r.randExempt).toBe(false);
   });
 

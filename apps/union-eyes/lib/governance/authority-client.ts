@@ -143,6 +143,41 @@ export const StewardRowView = z.object({
 export const StewardDirectoryView = z.object({ data: z.array(StewardRowView), view: z.enum(['officer', 'member']) }).passthrough()
 export type StewardDisplay = z.infer<typeof StewardRowView>
 
+export const DormantAuthorityItemView = z.object({
+  id: z.string().uuid(),
+  instrumentType: z.enum(['mandate', 'delegation', 'case_assignment']),
+  role: z.enum(['holder', 'delegator']),
+  kind: z.string(),
+  powers: z.array(z.string()),
+  caseId: z.string().uuid().nullable(),
+  status: z.string(),
+  expiresAt: iso.nullable(),
+  disposition: z.enum(['revoke_mandate', 'revoke_delegation', 'case_access']),
+})
+export const DormantAuthorityView = z.object({
+  principalUserId: z.string(),
+  membershipActive: z.boolean(),
+  total: z.number().int().nonnegative(),
+  items: z.array(DormantAuthorityItemView),
+  withheld: z.number().int().nonnegative(),
+})
+export type DormantAuthorityDisplay = z.infer<typeof DormantAuthorityView>
+
+/** The same members, ignoring order and repetition: how a read-back set of powers or references is compared. */
+export const sameMembers = (a: readonly string[], b: readonly string[]) => {
+  const x = new Set(a)
+  const y = new Set(b)
+  return x.size === y.size && [...x].every((v) => y.has(v))
+}
+
+/** Stable JSON (sorted object keys) so stored content can be compared with what was submitted. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  if (value && typeof value === 'object')
+    return `{${Object.keys(value as Record<string, unknown>).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`).join(',')}}`
+  return JSON.stringify(value) ?? 'null'
+}
+
 /** Writes carry their outcome under `data`; only the fields the console reads back are parsed. */
 export const Written = z.record(z.string(), z.unknown())
 
@@ -238,15 +273,36 @@ const PreparedMandateSchema = z.array(
     }),
   }),
 )
-const preparedKey = (organizationId: string, userId: string) => `ue.governance.prepared-mandates.${organizationId}.${userId}`
+const PREPARED_PREFIX = 'ue.governance.prepared-mandates.'
+const preparedKey = (organizationId: string, userId: string) => `${PREPARED_PREFIX}${organizationId}.${userId}`
+/**
+ * Prepared mandates name a holder and powers awaiting an approval: governance-sensitive. They live in session storage
+ * only (gone when the browser session ends, never shared across tabs of another session), are keyed by organization and
+ * user so another tenant or principal never reads them, and are cleared once issued or forgotten. Opening the console
+ * for an organization and principal clears every other organization's or principal's drafts (a tenant or session change
+ * in the same tab) and any legacy persistent copy.
+ */
+const draftStore = () => globalThis.sessionStorage
+function purgePreparedExcept(storage: Storage | undefined, keep: string | null) {
+  if (!storage) return
+  const stale: string[] = []
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i)
+    if (key?.startsWith(PREPARED_PREFIX) && key !== keep) stale.push(key)
+  }
+  for (const key of stale) storage.removeItem(key)
+}
 export function readPreparedMandates(organizationId: string, userId: string): PreparedMandate[] {
   try {
-    const parsed = PreparedMandateSchema.safeParse(JSON.parse(globalThis.localStorage?.getItem(preparedKey(organizationId, userId)) ?? '[]'))
+    purgePreparedExcept(globalThis.localStorage, null)
+    purgePreparedExcept(draftStore(), preparedKey(organizationId, userId))
+    const parsed = PreparedMandateSchema.safeParse(JSON.parse(draftStore()?.getItem(preparedKey(organizationId, userId)) ?? '[]'))
     return parsed.success ? parsed.data : []
   } catch {
     return []
   }
 }
 export function writePreparedMandates(organizationId: string, userId: string, value: PreparedMandate[]) {
-  globalThis.localStorage?.setItem(preparedKey(organizationId, userId), JSON.stringify(value.slice(-20)))
+  if (value.length === 0) draftStore()?.removeItem(preparedKey(organizationId, userId))
+  else draftStore()?.setItem(preparedKey(organizationId, userId), JSON.stringify(value.slice(-20)))
 }

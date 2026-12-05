@@ -6,6 +6,10 @@
  *                        configuration; any active member may read them. Nothing here grants or decides anything.
  *   listRecusals       → the caller's own recusals (with their reason) and the active recusals of others that the active
  *                        recusal/lift rule would let the caller lift (without the reason, which stays with its declarer).
+ *   listDormantAuthority → for a principal whose membership is not active: the mandates, delegations (held or issued) and
+ *                        explicit case assignments the membership end left dormant. Reinstatement is refused while any
+ *                        remain, so each must be disposed of through governance first. Only the items the caller could end
+ *                        right now (the kernel's own revoke verdict, advisory) are described; the rest are only counted.
  *   listApprovalQueue  → the open approval requests that name the caller (as proposer or named approver) or that the
  *                        caller could decide, and the caller's own satisfied requests of the last 30 days (ready to be
  *                        applied by the route that consumes them, which checks again), each open one with the kernel's own `governance:approve` verdict for the caller at the
@@ -16,7 +20,8 @@
 import type { EnforcementDeps } from './enforce'
 import { enforceAuthority } from './enforce'
 import { AuthorityStoreError, bindSessionActor, parsePgTextArray, type SqlExecutor } from './executor'
-import { canLiftRecusal } from './lifecycle'
+import { canLiftRecusal, canRevokeInstrument } from './lifecycle'
+import type { IssuanceDomain } from '../issuance'
 import { requirePrincipals, requireUuids } from './mutations'
 import type { ResourceType } from '../ontology'
 
@@ -241,4 +246,93 @@ export async function listRecusals(
     })
   }
   return out
+}
+
+export interface DormantAuthorityItem {
+  id: string
+  instrumentType: 'mandate' | 'delegation' | 'case_assignment'
+  /** How the dormant principal stands in the instrument. */
+  role: 'holder' | 'delegator'
+  /** Mandate kind, delegation office or case relation. */
+  kind: string
+  powers: string[]
+  caseId: string | null
+  status: string
+  expiresAt: string | null
+  /** The governed act that ends it: the mandate state change, the delegation revocation, or the case's own access/reassignment controls. */
+  disposition: 'revoke_mandate' | 'revoke_delegation' | 'case_access'
+}
+
+export interface DormantAuthorityView {
+  principalUserId: string
+  /** Whether the principal's membership is active (then nothing is dormant: their authority is live and judged normally). */
+  membershipActive: boolean
+  /** Every dormant instrument; the same census reinstatement refuses on. */
+  total: number
+  items: DormantAuthorityItem[]
+  /** Dormant instruments the caller could not end, so not described. */
+  withheld: number
+}
+
+export async function listDormantAuthority(
+  exec: SqlExecutor,
+  deps: EnforcementDeps,
+  i: { organizationId: string; userId: string; principalUserId: string },
+): Promise<DormantAuthorityView> {
+  requireUuids(i.organizationId)
+  requirePrincipals(i.userId, i.principalUserId)
+  await bindSessionActor(exec, i.userId, 'reader')
+  await requireActiveMember(exec, deps, i.organizationId, i.userId)
+  const target = (await deps.memberships(exec, i.organizationId, [i.principalUserId]))
+    .filter((m) => m.userId === i.principalUserId && m.organizationId === i.organizationId)
+  const membershipActive = target.length === 1 && target[0].status === 'active'
+  if (membershipActive) return { principalUserId: i.principalUserId, membershipActive, total: 0, items: [], withheld: 0 }
+  // The predicates are those of the reinstatement census (dormantAuthorityCount): what this lists is exactly what blocks it.
+  const rows = (
+    await exec.query<Row>(
+      `SELECT 'mandate' AS instrument_type, id::text AS id, 'holder' AS role, kind::text AS kind, powers::text[] AS powers,
+              NULL::text AS case_id, status::text AS status, expires_at, principal_user_id AS holder
+         FROM public.ue_authority_mandates
+        WHERE organization_id = $1 AND principal_user_id = $2
+          AND revoked_at IS NULL AND status IN ('active', 'suspended') AND expires_at > now()
+       UNION ALL
+       SELECT 'delegation', id::text, CASE WHEN delegate_user_id = $2 THEN 'holder' ELSE 'delegator' END, office::text,
+              actions::text[], NULL::text, status::text, expires_at, delegate_user_id
+         FROM public.ue_authority_delegations
+        WHERE organization_id = $1 AND (delegate_user_id = $2 OR delegator_user_id = $2)
+          AND revoked_at IS NULL AND expires_at > now()
+       UNION ALL
+       SELECT 'case_assignment', id::text, 'holder', relation::text, permissions::text[], resource_id::text, status::text,
+              expires_at, principal_user_id
+         FROM public.ue_authority_resource_relationships
+        WHERE organization_id = $1 AND principal_user_id = $2 AND resource_type = 'case'
+          AND origin = 'explicit' AND relation IN ('owner', 'assignee', 'collaborator')
+          AND status = 'active' AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
+        ORDER BY 1, 2
+        LIMIT 500`,
+      [i.organizationId, i.principalUserId],
+    )
+  ).rows
+  const items: DormantAuthorityItem[] = []
+  for (const r of rows) {
+    const instrumentType = String(r.instrument_type) as DormantAuthorityItem['instrumentType']
+    const domain = (instrumentType === 'mandate' ? String(r.kind) : instrumentType) as IssuanceDomain
+    const caseId = r.case_id === null || r.case_id === undefined ? undefined : String(r.case_id)
+    const allowed = await canRevokeInstrument(exec, deps, {
+      organizationId: i.organizationId, issuerUserId: i.userId, holderUserId: String(r.holder), domain, caseId,
+    })
+    if (!allowed) continue
+    items.push({
+      id: String(r.id),
+      instrumentType,
+      role: String(r.role) as DormantAuthorityItem['role'],
+      kind: String(r.kind),
+      powers: texts(r.powers),
+      caseId: caseId ?? null,
+      status: String(r.status),
+      expiresAt: iso(r.expires_at),
+      disposition: instrumentType === 'mandate' ? 'revoke_mandate' : instrumentType === 'delegation' ? 'revoke_delegation' : 'case_access',
+    })
+  }
+  return { principalUserId: i.principalUserId, membershipActive, total: rows.length, items, withheld: rows.length - items.length }
 }

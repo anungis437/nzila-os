@@ -2532,6 +2532,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'lib/membership/lifecycle/rights-policy.ts',
       'lib/membership/lifecycle/rights.ts',
       'lib/services/member-access-revocation-service.ts',
+      'app/api/governance/authority/dormant/route.ts',
       'components/members/member-lifecycle-console.tsx',
       'components/members/member-identity-review-console.tsx',
       'components/members/member-rights-panel.tsx',
@@ -2541,14 +2542,14 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'db/__tests__/member-lifecycle-facts.postgres.test.ts; db/__tests__/case-person-reconciliation.postgres.test.ts; db/__tests__/membership-identity-evidence.postgres.test.ts — retained effective instants, replay, foreign/fabricated actor refusal, coupled audit and non-destructive identity resolution on a disposable native PostgreSQL (skipped without a database URL)',
       'components/members/__tests__/member-lifecycle-console.test.tsx; components/members/__tests__/member-identity-review-console.test.tsx; components/members/__tests__/member-rights-panel.test.tsx — controlled-port UI behaviour, not served browser evidence',
       'lib/membership/lifecycle/__tests__/rights-policy.test.ts; db/__tests__/member-rights-policy.postgres.test.ts — rights determination under a policy adopted through the versioned governance instrument: no policy presumes nothing, representation never conditioned on standing, missing deduction leaves representation, unknown or reviewable facts and unheld attestations escalated, bargaining-unit employment, own-or-administrator read, wrong tenant refused (native skipped without a database URL)',
-      'lib/services/__tests__/member-access-revocation-service.test.ts; app/api/admin/users/[userId]/__tests__/route.offboarding-parity.test.ts; db/__tests__/governance-authority-routes.postgres.test.ts — reinstatement refused (409) while mandates, delegations or explicit case assignments from before the membership ended remain live, or when they cannot be counted; the count reads the kernel store natively',
+      'lib/services/__tests__/member-access-revocation-service.test.ts; app/api/admin/users/[userId]/__tests__/route.offboarding-parity.test.ts; db/__tests__/governance-authority-routes.postgres.test.ts — reinstatement refused (409) while mandates, delegations or explicit case assignments from before the membership ended remain live, or when they cannot be counted; the count reads the kernel store natively; the dormant-authority register lists exactly that census, describing only what the caller could end',
     ],
     targetWave: 0,
     notes:
       'Lifecycle facts and transfers record allocation, standing and review; they never move cases or mint account or destination authority. ' +
       'Facts are documentary: they change no authority. Rights (representation, democratic vote, candidacy, strike/ratification vote) are a read-only determination ' +
       'under the organization\'s adopted policy/member-rights instrument; with no adopted policy nothing is presumed. A membership end leaves its mandates, delegations and case ' +
-      'assignments denied by the kernel, and reinstatement is refused until each is revoked or re-confirmed through governance, so authority is never revived silently. Identity review binds a source key to one existing membership and never merges people. ' +
+      'assignments denied by the kernel, and reinstatement is refused until each is ended through its own governed route (listed by the dormant-authority register); authority to be kept is issued afresh after reinstatement under the rules then in force, so authority is never revived silently. A grant racing a reinstatement cannot slip through: issuance refuses a holder or issuer whose membership is not active, so it either reads the membership inactive and is refused or follows the reinstatement as a fresh act. Identity review binds a source key to one existing membership and never merges people. ' +
       'Bulk organization member transfer remains NOT_IMPLEMENTED (UE-ORG-MEMBERS-BULK-TRANSFER). Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {

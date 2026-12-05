@@ -530,6 +530,29 @@ export async function canLiftRecusal(
   return decision.effect === 'allow'
 }
 
+/**
+ * Whether the active revoke rule would let `issuerUserId` end this instrument now (advisory; the revoking route decides
+ * again). A case assignment additionally needs the issuer's own `case:assign` authority on that case.
+ */
+export async function canRevokeInstrument(
+  exec: SqlExecutor,
+  deps: EnforcementDeps,
+  i: { organizationId: string; issuerUserId: string; holderUserId: string; domain: IssuanceDomain; caseId?: string },
+): Promise<boolean> {
+  let request: Partial<IssuanceRequest> = {}
+  if (i.domain === 'case_assignment') {
+    if (!i.caseId) return false
+    const resource = { type: 'case' as const, id: i.caseId, organizationId: i.organizationId }
+    const kernel = await enforceAuthority(exec, deps, { principalUserId: i.issuerUserId, organizationId: i.organizationId, action: 'case:assign', resource }, { authenticated: true })
+    request = { resource, caseAssignAllowed: kernel.effect === 'allow' }
+  }
+  const { decision } = await evaluateIssuance(exec, deps, {
+    organizationId: i.organizationId, issuerUserId: i.issuerUserId, holderUserId: i.holderUserId,
+    domain: i.domain, operation: 'revoke', request,
+  })
+  return decision.effect === 'allow'
+}
+
 // ── Case assignment ──────────────────────────────────────────────────────────
 
 export async function assignCase(

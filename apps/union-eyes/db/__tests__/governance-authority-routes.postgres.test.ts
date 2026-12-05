@@ -46,6 +46,7 @@ const routes: Routes | null = URL
       recusals: (await import('@/app/api/governance/authority/recusals/route')) as never,
       lift: (await import('@/app/api/governance/authority/recusals/[id]/lift/route')) as never,
       succession: (await import('@/app/api/governance/authority/succession/route')) as never,
+      dormant: (await import('@/app/api/governance/authority/dormant/route')) as never,
       stewards: (await import('@/app/api/stewards/route')) as never,
       stewardActivate: (await import('@/app/api/stewards/[id]/activate/route')) as never,
       stewardEnd: (await import('@/app/api/stewards/[id]/end/route')) as never,
@@ -71,10 +72,10 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
   const daysAhead = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString()
   const dateAhead = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10)
 
-  async function call(route: string, actor: { id: string; organizationId: string }, options: { body?: unknown; id?: string; method?: string } = {}) {
+  async function call(route: string, actor: { id: string; organizationId: string }, options: { body?: unknown; id?: string; method?: string; search?: string } = {}) {
     const handler = routes![route][options.method ?? 'POST']
     const response = await handler({
-      request: new Request('http://localhost/api/test', { method: options.method ?? 'POST' }),
+      request: new Request(`http://localhost/api/test${options.search ?? ''}`, { method: options.method ?? 'POST' }),
       organizationId: actor.organizationId,
       userId: actor.id,
       body: options.body,
@@ -300,6 +301,7 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     expect(before).toBe(stored)
     // Another organization's store holds nothing of this one's (or its tenant transaction is refused outright).
     expect(['0', 'refused']).toContain(await dormantAuthorityCount(OTHER, treas.id).then(String, () => 'refused'))
+
   }, 60_000)
 
   it('an expired office mandate confers nothing', async () => {
@@ -327,4 +329,36 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     expect(lift.status).toBe(403)
     expect(lift.code).toBe('NO_ACTIVE_ISSUANCE_RULE')
   })
+
+  it('the dormant-authority register lists what reinstatement counts, describes only what the caller may end, and each ending is governed', async () => {
+    // The dormant-authority register lists exactly what reinstatement counts, and only while the membership is not active.
+    const active = await call('dormant', pres, { method: 'GET', search: `?principalUserId=${encodeURIComponent(treas.id)}` })
+    expect(active.status).toBe(200)
+    expect(active.data).toMatchObject({ membershipActive: true, total: 0, items: [], withheld: 0 })
+    await admin.query(`UPDATE user_management.organization_users SET is_active = false WHERE user_id = $1 AND organization_id = $2`, [treas.id, BRANCH])
+    try {
+      const { dormantAuthorityCount } = await import('@/lib/services/member-access-revocation-service')
+      await harness.declareCaller(pres.id, BRANCH, 'president')
+      const census = await dormantAuthorityCount(BRANCH, treas.id)
+      const listed = await call('dormant', pres, { method: 'GET', search: `?principalUserId=${encodeURIComponent(treas.id)}` })
+      expect(listed.status).toBe(200)
+      expect(listed.data.membershipActive).toBe(false)
+      expect(listed.data.total).toBe(census)
+      expect(listed.data.items.length + listed.data.withheld).toBe(census)
+      // A member with no issuing authority learns only how many there are, never what they are.
+      const opaque = await call('dormant', mem, { method: 'GET', search: `?principalUserId=${encodeURIComponent(treas.id)}` })
+      expect(opaque.data).toMatchObject({ total: census, items: [], withheld: census })
+      // Each described item is ended through its own governed route, after which the census drops by one.
+      const mandate = (listed.data.items as Array<{ id: string; disposition: string }>).find((x) => x.disposition === 'revoke_mandate')
+      expect(mandate).toBeDefined()
+      expect((await call('mandateState', pres, { id: mandate!.id, body: { change: 'revoke' } })).status).toBe(200)
+      expect(await dormantAuthorityCount(BRANCH, treas.id)).toBe(census - 1)
+      const after = await call('dormant', pres, { method: 'GET', search: `?principalUserId=${encodeURIComponent(treas.id)}` })
+      expect(after.data.total).toBe(census - 1)
+      expect((after.data.items as Array<{ id: string }>).some((x) => x.id === mandate!.id)).toBe(false)
+      expect((await call('dormant', pres, { method: 'GET', search: '?principalUserId=' })).code).toBe('VALIDATION_ERROR')
+    } finally {
+      await admin.query(`UPDATE user_management.organization_users SET is_active = true WHERE user_id = $1 AND organization_id = $2`, [treas.id, BRANCH])
+    }
+  }, 60_000)
 })
