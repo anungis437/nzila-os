@@ -40,7 +40,8 @@ import { chunkIngestedText, indexIngestedDocument, INGEST_MAX_CHUNKS, IngestTooL
 
 const CASE_ID = '22222222-2222-2222-2222-222222222222'
 const target = { type: 'grievance' as const, id: CASE_ID }
-const input = { organizationId: 'org_1', userId: 'u1', documentId: 'doc_1', title: 'doc.txt', content: 'hello world', source: 'manual-upload', target }
+const sourceGovernance = { licence: 'CC BY 4.0', approvedPurpose: 'Member representation research', attribution: 'Synthetic publisher, 2026' }
+const input = { organizationId: 'org_1', userId: 'u1', documentId: 'doc_1', title: 'doc.txt', content: 'hello world', source: 'manual-upload', target, sourceGovernance }
 
 // DEF-0B2-AI-RAG-INDEX-PROCESS-LOCAL
 describe('indexIngestedDocument', () => {
@@ -61,6 +62,7 @@ describe('indexIngestedDocument', () => {
     expect(h.admit).toHaveBeenCalledWith(tx, { organizationId: 'org_1', userId: 'u1' }, target)
     expect(h.inserted).toEqual([expect.objectContaining({
       organizationId: 'org_1', sourceType: 'grievance', sourceId: CASE_ID, isPublic: false, isActive: true, createdBy: 'u1', content: 'hello world',
+      licence: 'CC BY 4.0', approvedPurpose: 'Member representation research', attribution: 'Synthetic publisher, 2026',
     })])
     expect(h.audit).toHaveBeenCalledWith(tx, expect.objectContaining({ action: 'ai.ingest.knowledge_base', organizationId: 'org_1', resourceId: 'doc_1' }))
     expect(result).toEqual({ status: 'stored_without_embedding', durable: true, documentId: 'doc_1', knowledgeBaseIds: ['kb_1'], chunkCount: 1, embedded: false })

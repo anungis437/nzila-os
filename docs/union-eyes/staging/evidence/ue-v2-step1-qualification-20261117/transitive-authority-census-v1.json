@@ -4,10 +4,10 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 1020,
+    "mutationExports": 1021,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 706,
+      "GUARDED_SESSION": 707,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 282,
@@ -15,7 +15,7 @@
       "UNCLASSIFIED": 2
     },
     "guardedWithRouteTest": 607,
-    "guardedWithoutRouteTest": 99,
+    "guardedWithoutRouteTest": 100,
     "unclassified": [],
     "reviewedUnclassified": [
       "POST /api/icra/telemetry",
@@ -4194,6 +4194,12 @@
       "method": "POST",
       "class": "REFUSAL_STUB",
       "testFiles": 1
+    },
+    {
+      "route": "/api/knowledge-base/[id]/revoke",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 0
     },
     {
       "route": "/api/labour-standards/[jurisdiction]/compliance-check",

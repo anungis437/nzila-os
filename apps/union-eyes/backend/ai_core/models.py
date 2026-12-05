@@ -313,6 +313,13 @@ class KnowledgeBase(BaseModel):
     title = models.TextField()
     version = models.IntegerField(default=1)
     view_count = models.IntegerField(default=0)
+    # Source governance: retrievable only with licence, approved purpose and attribution, never once revoked.
+    licence = models.TextField(null=True, blank=True)
+    approved_purpose = models.TextField(null=True, blank=True)
+    attribution = models.TextField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.TextField(null=True, blank=True)
+    revocation_reason = models.TextField(null=True, blank=True)
 
     class Meta:
         db_table = 'knowledge_base'

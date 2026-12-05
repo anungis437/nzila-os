@@ -178,6 +178,7 @@ async function semanticSearch(
         AND ei.organization_id = ${orgId}
         AND kb.source_type = 'exit_interview'
         AND kb.is_active = true
+        AND kb.licence IS NOT NULL AND kb.approved_purpose IS NOT NULL AND kb.attribution IS NOT NULL AND kb.revoked_at IS NULL
         AND ei.status = 'published'
         AND ei.consent_granted = true
         AND ${sqlIn(sql`ei.sensitivity_level`, allowedSensitivityLevels)}

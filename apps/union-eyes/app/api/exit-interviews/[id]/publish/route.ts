@@ -1,4 +1,5 @@
 // cognition-governance-ci: allow-route-bypass — Publication workflow.
+import { ORGANIZATION_INTERNAL_KNOWLEDGE } from '@/lib/ai/knowledge-source-governance'
 import { and, eq, inArray } from 'drizzle-orm';
 import { withApi, ApiError } from '@/lib/api/framework';
 import { db } from '@/db/db';
@@ -83,6 +84,7 @@ export const POST = withApi(
             .join('\n\n'),
           summary: existing.summary,
           sourceType: 'exit_interview',
+          ...ORGANIZATION_INTERNAL_KNOWLEDGE,
           sourceId: existing.id,
           tags: existing.topics,
           keywords: existing.topics,

@@ -149,9 +149,9 @@
     "programmesSha256": "e30055e30463fb401de27869929ee47177b3e2d8556b9a2a3a4289f16f2c2e00",
     "sourceSha256": "df9e2a12ef3b60e0dadfdf86a735096be4a83052d9dbf7e115802c61502efe45",
     "schemaTypesSha256": "cf58efabaf3c55b3805d507f8d5c058b06a60480e41e73f0b3f1cc3cb7d9a494",
-    "physicalSourceSha256": "baed16aa82b52065999aa72e8c982bc6ee4107e14ce15d59fede558fa9c64b75"
+    "physicalSourceSha256": "67e1e358f6286e43b77998a3934632f9be69dc132e3d2f66f8f8a4568e26fe9e"
   },
-  "freshGeometryArtifactSha256": "019027334226b2e1e87f427de1fcef53b0d200e3dbb3130a2adc1388bd361906",
+  "freshGeometryArtifactSha256": "788a5a9520b2589900fece2999f29c77e2aae0a2c8c8ba4c19851ec267b954be",
   "predecessorGeometryArtifactSha256": "9628f2db1f176a8f73344d195e3d309ec4e4d25d2e53d7ec53dec38d9fba6c39",
   "geometryInputs": {
     "baseline": {
@@ -103855,6 +103855,36 @@
       },
       {
         "phase": "nullable-column",
+        "object": "public.knowledge_base.approved_purpose",
+        "sqlSha256": "9feea4c5414941b747212835aede95280c90733e741d22120adce12077d13281"
+      },
+      {
+        "phase": "nullable-column",
+        "object": "public.knowledge_base.attribution",
+        "sqlSha256": "75915bc3cbbd30b9ad229648f4bef63665be496489775eec7ecd3b97bce1837a"
+      },
+      {
+        "phase": "nullable-column",
+        "object": "public.knowledge_base.licence",
+        "sqlSha256": "ed9fb8e647cf529202901c4faee24936e6a92d6d13fb0c8e40ce95c1503f6b07"
+      },
+      {
+        "phase": "nullable-column",
+        "object": "public.knowledge_base.revocation_reason",
+        "sqlSha256": "95eabfa007feb5c8f20900162e86b9e1553dfa8e3f194a08e8efba624f39a4be"
+      },
+      {
+        "phase": "nullable-column",
+        "object": "public.knowledge_base.revoked_at",
+        "sqlSha256": "2a3b42d9b4c9aeca9c1cb6df0d9a4e1bace64f46c6874f7bfecfb4e6debca1c3"
+      },
+      {
+        "phase": "nullable-column",
+        "object": "public.knowledge_base.revoked_by",
+        "sqlSha256": "acde38252785df52a109f3fb959aa59a5a867bd3b88ac797c341af3fb0f64864"
+      },
+      {
+        "phase": "nullable-column",
         "object": "public.member_history_events.correction_reason",
         "sqlSha256": "d5a423cf25166f9c01ca7761ac274b92c4bab192d9e97ed7bb3f0581a7f487fd"
       },
@@ -149772,7 +149802,7 @@
       }
     ]
   },
-  "managedGeometryArtifactSha256": "88154ebfed98980805045d0f12bc8baedaef7a08be10c7514924ae5804e0bfa1",
+  "managedGeometryArtifactSha256": "50d7e96383cfd5509faabf0cecb2ed57be0d22af9719051fe8847800d2bea320",
   "originalMetadata": {
     "receiptDigest": "d52fb15ed7b7312cf90c093b7d6bf585b4e8e11cfab1208544d72cf9327b6903",
     "metadataDigest": "dc87163c33687fe9083721978b7edb98dccc3920e2e9e29dc6e8c2d277e0a8d3",

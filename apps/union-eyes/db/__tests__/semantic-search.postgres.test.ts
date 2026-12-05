@@ -136,13 +136,16 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
   const insertKnowledge = async (
     organizationId: string,
     title: string,
-    options: { documentType?: string; sourceType?: string; sourceId?: string | null; active?: boolean; expires?: string | null; embedding?: number[] | null } = {},
+    options: { documentType?: string; sourceType?: string; sourceId?: string | null; active?: boolean; expires?: string | null; embedding?: number[] | null; licensed?: boolean; revoked?: boolean } = {},
   ) => {
     const id = randomUUID()
+    // A source is retrievable only with its licence, approved purpose and attribution (SRC-03); fixtures say so unless a test withholds them.
+    const licensed = options.licensed ?? true
     await admin.query(
-      `INSERT INTO knowledge_base (id, organization_id, title, document_type, content, source_type, source_id, created_by, is_active, expiry_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, ${options.expires ? `(now() AT TIME ZONE 'UTC') + interval '${options.expires}'` : 'NULL'})`,
-      [id, organizationId, title, options.documentType ?? 'faq', `Content of ${title}. `.repeat(20), options.sourceType ?? 'manual', options.sourceId ?? null, USER, options.active ?? true],
+      `INSERT INTO knowledge_base (id, organization_id, title, document_type, content, source_type, source_id, created_by, is_active, expiry_date, licence, approved_purpose, attribution, revoked_at, revoked_by, revocation_reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, ${options.expires ? `(now() AT TIME ZONE 'UTC') + interval '${options.expires}'` : 'NULL'}, $10, $11, $12, ${options.revoked ? "now(), 'synthetic-admin', 'Licence withdrawn'" : 'NULL, NULL, NULL'})`,
+      [id, organizationId, title, options.documentType ?? 'faq', `Content of ${title}. `.repeat(20), options.sourceType ?? 'manual', options.sourceId ?? null, USER, options.active ?? true,
+        licensed ? 'CC BY 4.0' : null, licensed ? 'Member representation research' : null, licensed ? `Synthetic publisher: ${title}` : null],
     )
     if (options.embedding) await admin.query(`UPDATE knowledge_base SET embedding = $1::vector WHERE id = $2`, [literal(options.embedding), id])
     return id
@@ -308,6 +311,8 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
       ids.expired = await insertKnowledge(ORG_A, 'Expired', { expires: '-1 day', embedding: E0 })
       ids.inactive = await insertKnowledge(ORG_A, 'Inactive', { active: false, embedding: E0 })
       ids.unembedded = await insertKnowledge(ORG_A, 'No vector', {})
+      ids.unlicensed = await insertKnowledge(ORG_A, 'Unlicensed', { licensed: false, embedding: E0 })
+      ids.revoked = await insertKnowledge(ORG_A, 'Revoked source', { revoked: true, embedding: E0 })
       ids.other = await insertKnowledge(ORG_B, 'Other organization', { embedding: E0 })
       restrictedInterview = await insertInterview(ORG_A, { level: 'restricted', consent: true })
       unconsentedInterview = await insertInterview(ORG_A, { level: 'public_internal', consent: false })
@@ -350,6 +355,22 @@ describe.skipIf(!URL)('semantic search on the combined schema, as the real runti
       for (const absent of ['Expired', 'Inactive', 'No vector', 'Other organization']) expect(everything).not.toContain(absent)
       expect(everything).toContain('Orthogonal')
       expect(everything).toContain('Future expiry')
+    })
+
+    it('never retrieves an unlicensed or revoked source, and returns each match with its licence and attribution', async () => {
+      const everything = await search(ORG_A, ['public_internal', 'restricted'], { minSimilarity: -1, limit: 50 })
+      expect(titles(everything)).not.toContain('Unlicensed')
+      expect(titles(everything)).not.toContain('Revoked source')
+      const exact = everything.find((m) => m.title === 'Exact match') as unknown as { licence: string; attribution: string }
+      expect(exact).toMatchObject({ licence: 'CC BY 4.0', attribution: 'Synthetic publisher: Exact match' })
+    })
+
+    it('a source revoked now is excluded from the next retrieval, and its revocation is kept', async () => {
+      expect(titles(await search(ORG_A, ['public_internal'], { minSimilarity: 0.5 }))).toContain('Partial match')
+      await admin.query(`UPDATE knowledge_base SET revoked_at = now(), revoked_by = 'synthetic-admin', revocation_reason = 'Licence ended' WHERE id = $1`, [ids.partial])
+      expect(titles(await search(ORG_A, ['public_internal'], { minSimilarity: 0.5 }))).not.toContain('Partial match')
+      expect(await rows(`SELECT revocation_reason FROM knowledge_base WHERE id = '${ids.partial}'`)).toEqual([{ revocation_reason: 'Licence ended' }])
+      await admin.query(`UPDATE knowledge_base SET revoked_at = NULL, revoked_by = NULL, revocation_reason = NULL WHERE id = $1`, [ids.partial])
     })
 
     it('returns knowledge made from an interview only to a reader whose role may read its level, and only with consent', async () => {

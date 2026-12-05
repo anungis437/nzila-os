@@ -2030,8 +2030,11 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'lib/ai/ingest-target.ts',
       'lib/ai/durable-ingest-index.ts',
       'lib/ai/retrieval-authorization.ts',
+      'lib/ai/knowledge-source-governance.ts',
+      'app/api/knowledge-base/[id]/revoke/route.ts',
     ],
     evidence: [
+      'db/__tests__/semantic-search.postgres.test.ts (source governance) — an unlicensed or revoked source is never retrieved, a match carries its licence and attribution, and a revocation takes effect on the next retrieval with its reason kept; app/api/__tests__/ai-ingest.route.test.ts — a document is indexed only when it names its licence, approved purpose and attribution',
       'db/__tests__/semantic-search.postgres.test.ts — native, as union_eyes_runtime under FORCE row-level security: with no vector column the table still reads and writes through its declaration and search, write, chatbot retrieval and indexing all answer unavailable before anything is sent to the embedding service; with the column (PostgreSQL 15 and 16, pgvector installed on the disposable server by .github/workflows/ue-native-postgres.yml) the database scores and orders the matches, an expired, inactive or unembedded row is never returned, knowledge made from an exit interview is returned only for a level the reader may read and only with consent, one organization never sees another\'s rows, a vector of the wrong size is refused, and the indexer writes the row, its vector, the interview status and the audit record in one transaction',
       'lib/ai/vector-readiness.ts asks whether the vector extension and the column exist (cached for a minute); /api/ai/search and /api/ai/semantic-search answer 501 and the exit-interview index route answers 501 where they do not, and the chatbot answers without retrieved context',
       'knowledge_base.embedding is not declared in either Drizzle declaration of the table (a declared column is part of every select(), so it made every read of the table fail where pgvector is absent); it is read and written only through lib/ai/knowledge-base-embeddings.ts',
@@ -2041,6 +2044,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     ],
     targetWave: 5,
     notes:
+      'Source governance (SRC-03): every retrieval admits only sources carrying a licence, an approved purpose and an attribution, never a revoked one; an organization administrator revokes a source (POST /api/knowledge-base/[id]/revoke) and the revocation is kept with its reason. Existing rows without a licence are not retrievable until one is recorded. ' +
       'Works only where the deployment offers the pgvector extension, which is an operator decision: platform 0063 creates knowledge_base.embedding (vector(1536)) only on a server that offers it. ' +
       'Two paths write embeddings: the exit-interview indexer and the document ingest (POST /api/ai/ingest), which now requires a case/grievance or collective-agreement target, ' +
       'decided with the document write gates (kernel case read and evidence upload, or agreement administration authority) before the upload is parsed and again inside the write transaction, ' +

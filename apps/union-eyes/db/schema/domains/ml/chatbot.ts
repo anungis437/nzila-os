@@ -233,6 +233,15 @@ export const knowledgeBase = pgTable(
     
     // Status
     isActive: boolean("is_active").notNull().default(true),
+
+    // Source governance (SRC-03): a source is retrievable only with its licence, approved purpose and attribution, and
+    // never once revoked. Absent values are not presumed: an unlicensed or unattributed source is excluded.
+    licence: text("licence"),
+    approvedPurpose: text("approved_purpose"),
+    attribution: text("attribution"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: text("revoked_by"),
+    revocationReason: text("revocation_reason"),
     
     createdBy: text("created_by")
       .notNull(),

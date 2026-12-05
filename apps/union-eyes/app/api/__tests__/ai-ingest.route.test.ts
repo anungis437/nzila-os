@@ -59,6 +59,9 @@ async function loadRoute() {
   return import('../ai/ingest/route');
 }
 
+/** A document entering retrieval names its licence, approved purpose and attribution (SRC-03). */
+const SOURCE_GOVERNANCE = { licence: 'CC BY 4.0', approvedPurpose: 'Member representation research', attribution: 'Synthetic publisher, 2026' }
+
 describe('ai/ingest route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -89,7 +92,7 @@ describe('ai/ingest route', () => {
 
   it('refuses an ingest that names no target (the organization alone is not an admission) before the file is parsed', async () => {
     const { POST } = await loadRoute();
-    const response = await POST(ingestForm({ source: 'manual-upload', addToRAG: true }));
+    const response = await POST(ingestForm({ source: 'manual-upload', addToRAG: true, sourceGovernance: SOURCE_GOVERNANCE }));
 
     expect(response.status).toBe(400);
     expect(m.requireTarget).not.toHaveBeenCalled();
@@ -100,7 +103,7 @@ describe('ai/ingest route', () => {
   it('decides the target case\'s document write authority before the file is parsed: a revoked case relationship is not found, and nothing is parsed or indexed', async () => {
     m.requireTarget.mockRejectedValueOnce(ApiError.notFound('Case'));
     const { POST } = await loadRoute();
-    const response = await POST(ingestForm({ source: 'manual-upload', addToRAG: true, target: CASE_TARGET }));
+    const response = await POST(ingestForm({ source: 'manual-upload', addToRAG: true, sourceGovernance: SOURCE_GOVERNANCE, target: CASE_TARGET }));
 
     expect(response.status).toBe(404);
     expect(m.requireTarget).toHaveBeenCalledWith({ organizationId: 'org_1', userId: 'u1' }, CASE_TARGET);
@@ -111,7 +114,7 @@ describe('ai/ingest route', () => {
   it('refuses an agreement ingest without agreement administration authority', async () => {
     m.requireTarget.mockRejectedValueOnce(ApiError.forbidden('Active agreement administration capacity required.'));
     const { POST } = await loadRoute();
-    const response = await POST(ingestForm({ source: 'manual-upload', target: { type: 'collective_agreement', id: AGREEMENT_ID } }));
+    const response = await POST(ingestForm({ source: 'manual-upload', sourceGovernance: SOURCE_GOVERNANCE, target: { type: 'collective_agreement', id: AGREEMENT_ID } }));
 
     expect(response.status).toBe(403);
     expect(m.dataIngestion.ingest).not.toHaveBeenCalled();
@@ -129,7 +132,7 @@ describe('ai/ingest route', () => {
     const { POST } = await loadRoute();
     const form = new FormData();
     form.set('file', new File([new Uint8Array([1, 2, 3])], 'doc.txt', { type: 'text/plain' }));
-    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, target: CASE_TARGET }));
+    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, sourceGovernance: SOURCE_GOVERNANCE, target: CASE_TARGET }));
 
     const response = await POST(new Request('http://localhost/api/ai/ingest', { method: 'POST', body: form }));
 
@@ -148,7 +151,7 @@ describe('ai/ingest route', () => {
     m.index.mockResolvedValueOnce({ status: 'stored_without_embedding', durable: true, documentId: 'doc_1', knowledgeBaseIds: ['kb_1'], chunkCount: 1, embedded: false });
     const form = new FormData();
     form.set('file', new File([new Uint8Array([1, 2, 3])], 'doc.txt', { type: 'text/plain' }));
-    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, target: CASE_TARGET }));
+    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, sourceGovernance: SOURCE_GOVERNANCE, target: CASE_TARGET }));
 
     const body = await (await POST(new Request('http://localhost/api/ai/ingest', { method: 'POST', body: form }))).json();
     expect(body.rag).toMatchObject({ status: 'stored_without_embedding', embedded: false });
@@ -159,11 +162,21 @@ describe('ai/ingest route', () => {
     m.index.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'OPERATION_AUDIT_UNAVAILABLE' }));
     const form = new FormData();
     form.set('file', new File([new Uint8Array([1, 2, 3])], 'doc.txt', { type: 'text/plain' }));
-    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, target: CASE_TARGET }));
+    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, sourceGovernance: SOURCE_GOVERNANCE, target: CASE_TARGET }));
 
     const response = await POST(new Request('http://localhost/api/ai/ingest', { method: 'POST', body: form }));
 
     expect(response.status).toBe(409);
+  });
+
+  it('refuses to index a document that does not name its licence, approved purpose and attribution', async () => {
+    const { POST } = await loadRoute();
+    const form = new FormData();
+    form.set('file', new File([new Uint8Array([1, 2, 3])], 'doc.txt', { type: 'text/plain' }));
+    form.set('data', JSON.stringify({ source: 'manual-upload', addToRAG: true, target: CASE_TARGET }));
+    const response = await POST(new Request('http://localhost/api/ai/ingest', { method: 'POST', body: form }));
+    expect(response.status).toBe(400);
+    expect(m.index).not.toHaveBeenCalled();
   });
 
   it('does not index when addToRAG is false', async () => {
@@ -191,7 +204,7 @@ describe('ai/ingest route', () => {
     const file = new File([new Uint8Array([1, 2, 3])], 'doc.txt', { type: 'text/plain' });
     const form = new FormData();
     form.set('file', file);
-    form.set('data', JSON.stringify({ source: 'manual-upload', extractEntities: true, addToRAG: true, target: CASE_TARGET }));
+    form.set('data', JSON.stringify({ source: 'manual-upload', extractEntities: true, addToRAG: true, sourceGovernance: SOURCE_GOVERNANCE, target: CASE_TARGET }));
 
     const response = await POST(new Request('http://localhost/api/ai/ingest', { method: 'POST', body: form }));
     expect([200, 201, 400, 403, 429, 500]).toContain(response.status);

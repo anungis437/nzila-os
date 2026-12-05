@@ -15,6 +15,7 @@
  * INV-01: All AI calls routed through @nzila/ai-sdk via getAiClient()
  */
 
+import { ORGANIZATION_INTERNAL_KNOWLEDGE } from '@/lib/ai/knowledge-source-governance'
 import { and, eq, inArray } from 'drizzle-orm';
 import { exitInterviews, exitInterviewEvents, knowledgeBase } from '@/db/schema';
 import { withRLSContext, type RLSTx } from '@/lib/db/with-rls-context';
@@ -204,6 +205,7 @@ export async function indexExitInterview(
             content,
             summary: interview.summary ?? undefined,
             sourceType: 'exit_interview',
+            ...ORGANIZATION_INTERNAL_KNOWLEDGE,
             sourceId: interview.id,
             embeddingModel: 'text-embedding-3-small',
             embeddingModelVersion: 'text-embedding-3-small@v1',

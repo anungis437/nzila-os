@@ -1,4 +1,5 @@
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { governedSourceCondition } from './knowledge-source-governance'
 import type { db } from '@/db/db';
 import { knowledgeBase } from '@/db/schema';
 import { KNOWLEDGE_BASE_EMBEDDING, requireVectorColumn, vectorColumnReady } from '@/lib/ai/vector-readiness';
@@ -140,12 +141,15 @@ export async function searchKnowledgeBaseByEmbedding(executor: SelectExecutor, q
       citationCount: knowledgeBase.citationCount,
       effectiveDate: knowledgeBase.effectiveDate,
       expiryDate: knowledgeBase.expiryDate,
+      licence: knowledgeBase.licence,
+      attribution: knowledgeBase.attribution,
     })
     .from(knowledgeBase)
     .where(
       and(
         eq(knowledgeBase.organizationId, query.organizationId),
         eq(knowledgeBase.isActive, true),
+        governedSourceCondition(),
         sql`${EMBEDDING_COLUMN} IS NOT NULL`,
         // expiry_date is a timestamp without time zone holding UTC; a document past it is no longer current.
         sql`(${knowledgeBase.expiryDate} IS NULL OR ${knowledgeBase.expiryDate} > (now() AT TIME ZONE 'UTC'))`,

@@ -76,6 +76,7 @@ export async function indexIngestedDocument(input: {
   source: string
   tags?: string[]
   target: IngestTarget
+  sourceGovernance: { licence: string; approvedPurpose: string; attribution: string }
 }): Promise<DurableIndexResult> {
   const { organizationId, userId, documentId } = input
   const chunks = chunkIngestedText(input.content)
@@ -99,6 +100,9 @@ export async function indexIngestedDocument(input: {
           tags: input.tags ?? [],
           isPublic: false,
           isActive: true,
+          licence: input.sourceGovernance.licence,
+          approvedPurpose: input.sourceGovernance.approvedPurpose,
+          attribution: input.sourceGovernance.attribution,
           createdBy: userId,
           createdAt: now,
           updatedAt: now,

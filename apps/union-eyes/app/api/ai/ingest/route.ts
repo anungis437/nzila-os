@@ -44,7 +44,13 @@ const ingestSchema = z.object({
   tags: z.array(z.string()).optional(),
   extractEntities: z.boolean().default(true),
   addToRAG: z.boolean().default(true),
-});
+  // A source enters retrieval only with its licence, approved purpose and attribution (SRC-03); nothing is presumed.
+  sourceGovernance: z.object({
+    licence: z.string().trim().min(2).max(200),
+    approvedPurpose: z.string().trim().min(2).max(200),
+    attribution: z.string().trim().min(2).max(400),
+  }).strict().optional(),
+}).refine((v) => !v.addToRAG || v.sourceGovernance, { path: ['sourceGovernance'], message: 'A document added to retrieval names its licence, approved purpose and attribution' });
 
 // Fixed, non-sensitive bodies for resource-limit failures.
 function limitResponse(error: unknown): NextResponse | null {
@@ -116,6 +122,7 @@ export const POST = withRoleAuth('officer', async (request: NextRequest, context
       tags?: string[];
       extractEntities?: boolean;
       addToRAG?: boolean;
+      sourceGovernance?: { licence: string; approvedPurpose: string; attribution: string };
     } = {
       source: 'manual-upload',
     };
@@ -210,6 +217,7 @@ export const POST = withRoleAuth('officer', async (request: NextRequest, context
         source: metadata.source,
         tags: metadata.tags,
         target,
+        sourceGovernance: validation.data.sourceGovernance!,
       });
 
       logger.info('Document added to the knowledge index', {

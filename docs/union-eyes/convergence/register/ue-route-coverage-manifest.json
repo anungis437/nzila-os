@@ -1,8 +1,8 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1163,
-  "mutating": 811,
+  "routes": 1164,
+  "mutating": 812,
   "kernel": 118,
   "byGuard": {
    "ADMIN_AUTH": 7,
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 104,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 537,
+   "WITH_API": 538,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -31,10 +31,10 @@
    "ROLE_AUTH": 56,
    "SESSION_AUTH": 40,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 360
+   "WITH_API": 361
   },
   "mutatingByAudit": {
-   "ATOMIC": 179,
+   "ATOMIC": 180,
    "ATOMIC_SERVICE": 236,
    "COMPUTE_ONLY": 34,
    "CRUD_ATOMIC": 80,
@@ -49,7 +49,7 @@
    "CRUD_TENANT_TX": 80,
    "NONE": 387,
    "SYSTEM_CONTEXT": 59,
-   "TENANT_TX": 284
+   "TENANT_TX": 285
   }
  },
  "routes": [
@@ -10192,6 +10192,18 @@
    "subordinate": null,
    "data": "NONE",
    "audit": "NONE"
+  },
+  {
+   "route": "knowledge-base/[id]/revoke/route.ts",
+   "methods": [
+    "POST"
+   ],
+   "mutating": true,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "TENANT_TX",
+   "audit": "ATOMIC"
   },
   {
    "route": "knowledge-base/[id]/route.ts",
