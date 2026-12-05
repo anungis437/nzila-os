@@ -185,4 +185,31 @@ describe.skipIf(!URL)('governed matters on the canonical schema', () => {
     expect(filed.data.closed).toBe(true)
     expect((await act(pres, id, 3, { act: 'note_recorded', payload: { note: 'After filing' } })).code).toBe('MATTER_CLOSED')
   }, 60_000)
+
+  it('democratic matters read the adopted parameters, and a person named in an act must be an active member', async () => {
+    const content = { schema: 'ue.governed-matters.v1', types: {
+      internal_discipline: { decisions: { decided: { mandateKind: 'executive_office', power: 'approve' } } },
+      release_from_duty: { decisions: { decided: { mandateKind: 'executive_office', power: 'approve' } } },
+      general_meeting: { decisions: {}, parameters: { noticeDays: 7, quorum: 25 } },
+      office_vacancy: { decisions: { vacancy_declared: { mandateKind: 'executive_office', power: 'approve' } } },
+    } }
+    const appended = await call('versions', pres, { params: { kind: 'policy', key: 'governed-matters' }, body: { content, sourceInstrument: 'Synthetic executive resolution 2', namedApproverIds: [vp.id] } })
+    expect(appended.status).toBe(201)
+    expect((await call('decisions', vp, { params: { id: appended.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('approveVersion', pres, { params: { kind: 'policy', key: 'governed-matters', versionId: appended.data.versionId } })).status).toBe(200)
+    const meeting = await open(pres, { matterType: 'general_meeting', title: 'Special meeting', subjectMemberUserId: null,
+      opening: { meetingKind: 'special', meetingDay: '2026-06-20', noticeGivenDay: '2026-06-01', agendaItems: ['Strike mandate'] } })
+    const mid = meeting.data.id as string
+    const short = await act(pres, mid, 1, { act: 'quorum_recorded', payload: { present: '20' } })
+    expect(short.code).toBe('PRECONDITION_FAILED')
+    expect((await act(pres, mid, 1, { act: 'quorum_recorded', payload: { present: '30' } })).status).toBe(201)
+    expect((await act(pres, mid, 2, { act: 'motion_recorded', payload: { agendaItem: 'Dues increase', motion: 'Raise dues', outcome: 'carried' } })).code).toBe('PRECONDITION_FAILED')
+    expect((await act(pres, mid, 2, { act: 'motion_recorded', payload: { agendaItem: 'Strike mandate', motion: 'Authorize a strike vote', outcome: 'carried' } })).status).toBe(201)
+    const vacancy = await open(pres, { matterType: 'office_vacancy', title: 'Treasurer vacancy', subjectMemberUserId: null, opening: { office: 'Treasurer', summary: 'Resignation received' } })
+    const vid = vacancy.data.id as string
+    expect((await act(pres, vid, 1, { act: 'party_granted', payload: { principalUserId: vp.id, role: 'body_member' } })).status).toBe(201)
+    expect((await act(vp, vid, 2, { act: 'vacancy_declared', payload: { outcome: 'declared', reasons: 'The office holder resigned' }, decisionMandateId: officeMandate })).status).toBe(201)
+    expect((await act(pres, vid, 3, { act: 'nomination_recorded', payload: { nomineeUserId: foreignPres.id, nominatorRef: 'Floor' } })).code).toBe('NOT_AN_ACTIVE_MEMBER')
+    expect((await act(pres, vid, 3, { act: 'nomination_recorded', payload: { nomineeUserId: treas.id, nominatorRef: 'Floor' } })).status).toBe(201)
+  }, 90_000)
 })

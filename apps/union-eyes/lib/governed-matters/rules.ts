@@ -20,6 +20,8 @@ export const governedMatterPolicySchema = z
       z.object({
         decisions: z.record(z.string(), decisionAuthority),
         policyGrievanceRemedies: z.array(z.enum(['declaration', 'compensation', 'reinstatement', 'policy_change', 'other'])).min(1).optional(),
+        /** Institutional numbers a type's rules read: notice days, quorum, resolution deadline days, appeal days. */
+        parameters: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{1,40}$/), z.number().int().min(0).max(100000)).optional(),
       }).strict(),
     ),
   })
@@ -42,6 +44,7 @@ export interface RecordedAct {
   act: string
   revision: number
   payload: Record<string, unknown>
+  recordedAt?: string
 }
 
 export type ActRefusal =
@@ -55,6 +58,7 @@ export type ActRefusal =
   | 'DECISION_MANDATE_REQUIRED'
   | 'REMEDY_NOT_PERMITTED'
   | 'NOT_REOPENABLE'
+  | 'PRECONDITION_FAILED'
 
 export type ActAdmission =
   | { ok: true; payload: Record<string, unknown>; decision: { mandateKind: string; power: string } | null }
@@ -92,6 +96,7 @@ export function admitAct(input: {
   decisionMandateId: string | null
   policy: GovernedMatterPolicy | null
   openingPayload: Record<string, unknown>
+  now?: Date
 }): ActAdmission {
   const { type, history, act } = input
   const definition = actDefinition(type, act)
@@ -113,6 +118,10 @@ export function admitAct(input: {
     const refused = (payload.remedies as string[]).filter((remedy) => !permitted.includes(remedy))
     if (refused.length) return { ok: false, refusal: 'REMEDY_NOT_PERMITTED', detail: refused.join(', ') }
   }
+  const failed = definition.check?.({
+    history, payload, opening: input.openingPayload, parameters: input.policy?.types[type.key]?.parameters ?? {}, now: input.now ?? new Date(),
+  })
+  if (failed) return { ok: false, refusal: 'PRECONDITION_FAILED', detail: failed }
   if (!definition.decision) return { ok: true, payload, decision: null }
   const authority = input.policy?.types[type.key]?.decisions[act]
   if (!authority) return { ok: false, refusal: 'DECISION_AUTHORITY_NOT_ADOPTED' }

@@ -1302,7 +1302,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
   },
   {
     id: 'UE-GOV-GOVERNED-MATTERS',
-    title: 'Governed matters: confidential specialized workflows kept apart from grievances (discipline, jurisdiction disputes, release from duty, essential services, workforce adjustment, staffing recourse, access requests, restricted investigations, accommodation, statutory notices, final binding decisions, parent referrals, delegated adjudication exceptions)',
+    title: 'Governed matters: confidential specialized workflows kept apart from grievances (discipline, jurisdiction disputes, release from duty, essential services, workforce adjustment, staffing recourse, access requests, restricted investigations, accommodation, statutory notices, final binding decisions, parent referrals, delegated adjudication exceptions) and democratic governance events (meetings, conventions, committees, election conduct, office vacancies, referendum/amendment/oath/compensation records)',
     state: 'LIMITED',
     ownedBy: [
       'app/api/governed-matters/route.ts',
@@ -1318,13 +1318,15 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     evidence: [
       'lib/governed-matters/__tests__/rules.test.ts — decision refused without adopted authority or a named mandate; procedure order; service before filing with evidence; policy-grievance remedy restriction; classified material only by a designated handler; closed matters accept only a governed reopening; roster from acts; invalid policies refused',
       'db/__tests__/governed-matters.postgres.test.ts — discipline matter through the served routes on the canonical schema: party-only visibility (other member, steward, other organization read and list nothing), decision refused until adopted and without the decider\'s own mandate, recorded with it, revoked party loses the matter, respondent appeals but never decides, storage refuses UPDATE/DELETE; own release request decided by a named handler; notice filed only after service; stale revision refused (native, skipped without a database URL)',
+      'lib/governed-matters/__tests__/rules.test.ts (democratic) — adopted notice period and quorum, special meeting confined to its agenda, delegates credentialed once, resolutions closed at the adopted deadline and only from credentialed delegates, no mixed election methods, acclamation only of a sole nominee, results only after the window, appeals within the adopted period, vacancy filled only after declaration by a nominee, committee powers end with its term',
+      'db/__tests__/governed-matters.postgres.test.ts (democratic) — adopted parameters enforced through storage (quorum refused, out-of-agenda motion refused), a non-member nominee refused',
       'components/governed-matters/__tests__/matter-console.test.tsx — forms rendered from the enforced schemas, exact read-back of every act (controlled HTTP, not served browser evidence)',
     ],
     targetWave: 9,
     notes:
       'Storage: platform 0121 and cache 0086 (append-only matters, acts and party register; party-only visibility without self-referencing policies; roster changes must match a recorded act; mandatory same-transaction audit). ' +
       'Who decides is configuration: the adopted policy/governed-matters instrument names the mandate kind and power per decision; with none adopted, decisions are refused. ' +
-      'Board/executive separation, signing delegation and parent trusteeship are kernel concerns tracked separately. A de-identified organization-wide accommodation report is not built. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+      'Board/executive separation, signing delegation and parent trusteeship are kernel concerns tracked separately. A de-identified organization-wide accommodation report is not built. Live voting, ballot casting and certification are not activated; election conduct records method, window, nominations, acclamation, counts, results and appeals. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {
     id: 'UE-GOV-VOTING-ELIGIBILITY-AND-DECISION-RULES',

@@ -42,7 +42,7 @@ const human = (value: string) => value.replaceAll('_', ' ')
 const ROLES = ['handler', 'body_member', 'representative', 'observer'] as const
 
 /** One input per field of an object schema; the submitted form is turned back into that object. */
-type FieldKind = 'text' | 'day' | 'enum' | 'list' | 'optional'
+type FieldKind = 'text' | 'day' | 'instant' | 'count' | 'enum' | 'list' | 'optional'
 interface FieldSpec { name: string; kind: FieldKind; options?: readonly string[] }
 export function fieldsOf(schema: z.ZodTypeAny): FieldSpec[] {
   const shape = (schema as unknown as { shape?: Record<string, z.ZodTypeAny> }).shape ?? {}
@@ -51,6 +51,8 @@ export function fieldsOf(schema: z.ZodTypeAny): FieldSpec[] {
     if (def.type === 'enum') return { name, kind: 'enum' as const, options: (field as unknown as { options: string[] }).options }
     if (def.type === 'array') return { name, kind: 'list' as const }
     if (def.type === 'nullable') return { name, kind: 'optional' as const }
+    if (/At$/.test(name)) return { name, kind: 'instant' as const }
+    if (name === 'present') return { name, kind: 'count' as const }
     return { name, kind: /Day$/.test(name) ? ('day' as const) : ('text' as const) }
   })
 }
@@ -60,6 +62,7 @@ function valuesOf(specs: FieldSpec[], form: FormData, prefix: string): Record<st
     const raw = String(form.get(`${prefix}${spec.name}`) ?? '').trim()
     if (spec.kind === 'list') out[spec.name] = raw.split('\n').map((v) => v.trim()).filter(Boolean)
     else if (spec.kind === 'optional') out[spec.name] = raw || null
+    else if (spec.kind === 'instant') out[spec.name] = raw ? new Date(raw).toISOString() : ''
     else out[spec.name] = raw
   }
   return out
@@ -77,6 +80,10 @@ function SchemaFields({ schema, prefix }: { schema: z.ZodTypeAny; prefix: string
           <Area key={spec.name} label={`${human(spec.name)} — ${t('one per line', 'un par ligne')}`} name={`${prefix}${spec.name}`} required />
         ) : spec.kind === 'day' ? (
           <Field key={spec.name} label={human(spec.name)} name={`${prefix}${spec.name}`} type="date" required />
+        ) : spec.kind === 'instant' ? (
+          <Field key={spec.name} label={human(spec.name)} name={`${prefix}${spec.name}`} type="datetime-local" required />
+        ) : spec.kind === 'count' ? (
+          <Field key={spec.name} label={human(spec.name)} name={`${prefix}${spec.name}`} type="number" min={0} required />
         ) : spec.kind === 'optional' ? (
           <Field key={spec.name} label={`${human(spec.name)} ${t('(optional)', '(facultatif)')}`} name={`${prefix}${spec.name}`} />
         ) : (

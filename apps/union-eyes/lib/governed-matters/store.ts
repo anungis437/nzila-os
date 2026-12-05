@@ -12,7 +12,8 @@ import { drizzleExecutor } from '@/lib/authority/store/route-adapter'
 import { readInstrumentHistory } from '@/lib/authority/store/governance-instruments'
 import { loadHolderMandates } from '@/lib/authority/store/facts'
 import { assessMandate } from '@/lib/authority/common'
-import { actDefinition, MATTER_TYPES, type MatterTypeDefinition } from './definitions'
+import { MATTER_TYPES, type MatterTypeDefinition } from './definitions'
+import { activeMembershipSource } from '@/lib/authority/store/active-membership-source'
 import {
   admitAct,
   governedMatterPolicySchema,
@@ -162,7 +163,7 @@ async function readMatterRow(tx: RLSTx, actor: MatterActor, matterId: string) {
 
 function summarize(row: Record<string, unknown>, acts: MatterActView[], actor: MatterActor): MatterView {
   const type = typeOf(String(row.matter_type))
-  const history: RecordedAct[] = acts.map((a) => ({ act: a.act, revision: a.revision, payload: a.payload }))
+  const history: RecordedAct[] = acts.map((a) => ({ act: a.act, revision: a.revision, payload: a.payload, recordedAt: a.recordedAt }))
   const roster = rosterOf(history)
   const last = acts[acts.length - 1]
   return {
@@ -250,6 +251,19 @@ export interface RecordActInput {
   decisionMandateId: string | null
 }
 
+/** Every member a payload names (a key ending in UserId) must be an active member of this organization: an ineligible
+ * nominee, delegate or chair is refused, and a name never becomes a party by being written into a payload. */
+async function requireNamedMembers(tx: RLSTx, actor: MatterActor, payload: Record<string, unknown>) {
+  const named = [...new Set(Object.entries(payload).filter(([k, v]) => k.endsWith('UserId') && typeof v === 'string').map(([, v]) => String(v)))]
+  if (!named.length) return
+  const rowsFound = await activeMembershipSource(drizzleExecutor(tx), actor.organizationId, named)
+  for (const id of named) {
+    const mine = rowsFound.filter((m) => m.userId === id && m.organizationId === actor.organizationId)
+    if (mine.length !== 1 || mine[0].status !== 'active')
+      throw new GovernedMatterError(409, 'NOT_AN_ACTIVE_MEMBER', 'A person named here is not an active member of this organization.')
+  }
+}
+
 async function requireDecisionMandate(tx: RLSTx, actor: MatterActor, matter: MatterView, mandateId: string, authority: { mandateKind: string; power: string }) {
   if (matter.subjectMemberUserId === actor.userId || matter.myRole === 'subject')
     throw new GovernedMatterError(403, 'SELF_DECISION', 'The member a matter concerns cannot decide it.')
@@ -274,7 +288,6 @@ export async function recordActIn(tx: RLSTx, actor: MatterActor, matterId: strin
     throw new GovernedMatterError(409, 'MATTER_CHANGED', 'The matter changed; reload before recording.')
   const type = typeOf(matter.matterType)
   const opened = matter.acts.find((a) => a.act === 'opened')?.payload ?? {}
-  const decisive = !!actDefinition(type, input.act)?.decision
   const admission = admitAct({
     type,
     history: matter.acts,
@@ -284,12 +297,13 @@ export async function recordActIn(tx: RLSTx, actor: MatterActor, matterId: strin
     actorRole: matter.myRole,
     actorIsOpener: matter.openedBy === actor.userId,
     decisionMandateId: input.decisionMandateId,
-    policy: decisive ? await adoptedPolicy(tx, actor.organizationId) : null,
+    policy: await adoptedPolicy(tx, actor.organizationId),
     openingPayload: opened,
   })
   if (!admission.ok)
     throw new GovernedMatterError(admission.refusal === 'HANDLER_REQUIRED' || admission.refusal === 'DECISION_MANDATE_REQUIRED' ? 403 : 409,
       admission.refusal, admission.detail ?? admission.refusal)
+  await requireNamedMembers(tx, actor, admission.payload)
   if (admission.decision) await requireDecisionMandate(tx, actor, matter, input.decisionMandateId!, admission.decision)
   const roster = input.act === 'party_granted' || input.act === 'party_revoked'
   const principal = roster ? String(admission.payload.principalUserId) : ''

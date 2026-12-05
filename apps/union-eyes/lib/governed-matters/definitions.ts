@@ -11,6 +11,14 @@ const ref = z.string().trim().min(1).max(200)
 const text = z.string().trim().min(3).max(4000)
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a calendar day (YYYY-MM-DD)')
 const none = z.object({}).strict()
+const count = z.string().regex(/^\d{1,6}$/, 'must be a whole number')
+const instant = z.string().refine((v) => !Number.isNaN(new Date(v).getTime()), 'must be a date and time')
+const member = z.string().trim().min(1).max(255)
+const DAY_MS = 86_400_000
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
+const needs = (ctx: ActContext, name: string): number | string =>
+  typeof ctx.parameters[name] === 'number' ? ctx.parameters[name] : `the organization has not adopted ${name}`
+const recorded = (ctx: ActContext, act: string) => ctx.history.filter((h) => h.act === act)
 
 export interface ActDefinition {
   payload: z.ZodTypeAny
@@ -23,6 +31,17 @@ export interface ActDefinition {
   terminal?: boolean
   /** Only a designated handler (party role) may record it. */
   handlerOnly?: boolean
+  /** A type-specific rule over the history, the opening and the organization's adopted parameters; a refusal names what failed. */
+  check?: (ctx: ActContext) => string | null
+}
+
+export interface ActContext {
+  history: readonly { act: string; payload: Record<string, unknown>; recordedAt?: string }[]
+  payload: Record<string, unknown>
+  opening: Record<string, unknown>
+  /** The adopted numeric parameters of this matter type (notice days, quorum, deadlines). Missing: the rule refuses. */
+  parameters: Readonly<Record<string, number>>
+  now: Date
 }
 
 export interface MatterTypeDefinition {
@@ -34,6 +53,14 @@ export interface MatterTypeDefinition {
   subjectRequired: boolean
   opening: z.ZodTypeAny
   acts: Readonly<Record<string, ActDefinition>>
+}
+
+function termEnded(ctx: ActContext): string | null {
+  return ctx.now.toISOString().slice(0, 10) > String(ctx.opening.termEndsDay) ? 'the committee term has ended: its powers ended with it' : null
+}
+function resultAt(ctx: ActContext): number {
+  const entry = [...ctx.history].reverse().find((h) => h.act === 'result_recorded')
+  return entry?.recordedAt ? Date.parse(entry.recordedAt) : Number.NaN
 }
 
 const decided = (after: readonly string[], outcome: z.ZodTypeAny): ActDefinition => ({
@@ -251,6 +278,201 @@ const TYPES: MatterTypeDefinition[] = [
       exception_decided: decided([], z.enum(['approved', 'refused'])),
       grant_recorded: { payload: z.object({ externalGrantRef: ref, expiresDay: day }).strict(), after: ['exception_decided'], evidenceRequired: true },
       receipt_recorded: { payload: z.object({ receivedDay: day }).strict(), after: ['grant_recorded'], evidenceRequired: true, terminal: true },
+    },
+  },
+  {
+    key: 'general_meeting',
+    requirement: 'UEQ-GOV-18',
+    label: { en: 'General or special meeting', fr: 'Assemblée générale ou extraordinaire' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    opening: z.object({ meetingKind: z.enum(['regular', 'special']), meetingDay: day, noticeGivenDay: day, agendaItems: z.array(ref).min(1).max(100) }).strict(),
+    acts: {
+      quorum_recorded: {
+        payload: z.object({ present: count }).strict(),
+        check: (ctx) => {
+          const notice = needs(ctx, 'noticeDays')
+          if (typeof notice === 'string') return notice
+          if (daysBetween(String(ctx.opening.noticeGivenDay), String(ctx.opening.meetingDay)) < notice) return `notice was given less than ${notice} days before the meeting`
+          const quorum = needs(ctx, 'quorum')
+          if (typeof quorum === 'string') return quorum
+          return Number(ctx.payload.present) >= quorum ? null : `quorum of ${quorum} not present`
+        },
+      },
+      motion_recorded: {
+        payload: z.object({ agendaItem: ref, motion: text, outcome: z.enum(['carried', 'defeated', 'tabled']) }).strict(),
+        after: ['quorum_recorded'],
+        check: (ctx) => ctx.opening.meetingKind === 'special' && !(ctx.opening.agendaItems as string[]).includes(String(ctx.payload.agendaItem))
+          ? 'a special meeting is confined to its declared agenda' : null,
+      },
+      closed: { payload: z.object({ summary: text }).strict(), after: ['quorum_recorded'], evidenceRequired: true, terminal: true },
+    },
+  },
+  {
+    key: 'convention',
+    requirement: 'UEQ-GOV-08',
+    label: { en: 'Convention', fr: 'Congrès' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    opening: z.object({ conventionDay: day, agendaItems: z.array(ref).min(1).max(200) }).strict(),
+    acts: {
+      delegate_credentialed: {
+        payload: z.object({ delegateUserId: member, seat: z.enum(['delegate', 'alternate']), eligibilitySnapshotRef: ref }).strict(),
+        evidenceRequired: true,
+        check: (ctx) => recorded(ctx, 'delegate_credentialed').some((h) => h.payload.delegateUserId === ctx.payload.delegateUserId)
+          ? 'this member is already credentialed' : null,
+      },
+      committee_formed: { payload: z.object({ committee: ref, members: z.array(ref).min(1).max(50) }).strict() },
+      resolution_submitted: {
+        payload: z.object({ resolutionRef: ref, submittedDay: day, submittedByUserId: member, text }).strict(),
+        check: (ctx) => {
+          const deadline = needs(ctx, 'resolutionDeadlineDays')
+          if (typeof deadline === 'string') return deadline
+          if (daysBetween(String(ctx.payload.submittedDay), String(ctx.opening.conventionDay)) < deadline) return `resolutions close ${deadline} days before the convention`
+          return recorded(ctx, 'delegate_credentialed').some((h) => h.payload.delegateUserId === ctx.payload.submittedByUserId)
+            ? null : 'only a credentialed delegate submits a resolution'
+        },
+      },
+      quorum_recorded: {
+        payload: z.object({ present: count }).strict(),
+        after: ['delegate_credentialed'],
+        check: (ctx) => {
+          const credentialed = recorded(ctx, 'delegate_credentialed').filter((h) => h.payload.seat === 'delegate').length
+          if (Number(ctx.payload.present) > credentialed) return 'more delegates present than credentialed'
+          const quorum = needs(ctx, 'quorum')
+          if (typeof quorum === 'string') return quorum
+          return Number(ctx.payload.present) >= quorum ? null : `quorum of ${quorum} delegates not present`
+        },
+      },
+      resolution_decided: {
+        payload: z.object({ resolutionRef: ref, outcome: z.enum(['adopted', 'defeated', 'referred']), reasons: text }).strict(),
+        after: ['quorum_recorded'],
+        decision: true,
+        check: (ctx) => recorded(ctx, 'resolution_submitted').some((h) => h.payload.resolutionRef === ctx.payload.resolutionRef)
+          ? null : 'no such resolution was submitted',
+      },
+      closed: { payload: z.object({ summary: text }).strict(), after: ['quorum_recorded'], evidenceRequired: true, terminal: true },
+    },
+  },
+  {
+    key: 'governance_record',
+    requirement: 'UEQ-GOV-12',
+    label: { en: 'Referendum, amendment, oath or compensation record', fr: 'Référendum, modification, serment ou rémunération' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    opening: z.object({ recordKind: z.enum(['communication', 'referendum', 'constitutional_amendment', 'oath_of_office', 'officer_compensation']), summary: text }).strict(),
+    acts: {
+      approved: decided([], z.enum(['approved', 'rejected'])),
+      oath_taken: {
+        payload: z.object({ officeHolderUserId: member, takenDay: day }).strict(),
+        after: ['approved'],
+        evidenceRequired: true,
+        check: (ctx) => ctx.opening.recordKind === 'oath_of_office' ? null : 'only an oath-of-office record carries an oath',
+      },
+      closed: { payload: none, after: ['approved'], terminal: true },
+    },
+  },
+  {
+    key: 'committee',
+    requirement: 'UEQ-GOV-13',
+    label: { en: 'Committee', fr: 'Comité' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    opening: z.object({ committee: ref, terms: text, termEndsDay: day }).strict(),
+    acts: {
+      chair_appointed: {
+        payload: z.object({ chairUserId: member, reasons: text }).strict(),
+        decision: true,
+        check: (ctx) => termEnded(ctx),
+      },
+      member_appointed: { payload: z.object({ memberUserId: member }).strict(), check: (ctx) => termEnded(ctx) },
+      power_delegated: {
+        // A committee confers kernel authority only through an explicit delegation, referenced here.
+        payload: z.object({ delegationRef: z.string().uuid(), powers: z.array(ref).min(1).max(20) }).strict(),
+        after: ['chair_appointed'],
+        evidenceRequired: true,
+        check: (ctx) => termEnded(ctx),
+      },
+      vacancy_declared: { payload: z.object({ seat: ref }).strict(), decision: true },
+      closed: { payload: none, terminal: true },
+    },
+  },
+  {
+    key: 'election_conduct',
+    requirement: 'UEQ-GOV-19',
+    label: { en: 'Election conduct', fr: 'Déroulement d’une élection' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    opening: z.object({ office: ref, method: z.enum(['electronic', 'paper']), timeZone: ref, windowOpensAt: instant, windowClosesAt: instant }).strict()
+      .refine((v) => Date.parse(v.windowClosesAt) > Date.parse(v.windowOpensAt), 'the voting window must close after it opens'),
+    acts: {
+      nomination_recorded: {
+        payload: z.object({ nomineeUserId: member, nominatorRef: ref }).strict(),
+        check: (ctx) => recorded(ctx, 'nomination_recorded').some((h) => h.payload.nomineeUserId === ctx.payload.nomineeUserId) ? 'already nominated' : null,
+      },
+      acclamation_declared: {
+        payload: z.object({ electedUserId: member, reasons: text }).strict(),
+        after: ['nomination_recorded'],
+        decision: true,
+        terminal: true,
+        check: (ctx) => {
+          const nominees = recorded(ctx, 'nomination_recorded').map((h) => h.payload.nomineeUserId)
+          return nominees.length === 1 && nominees[0] === ctx.payload.electedUserId ? null : 'acclamation needs exactly one nominee'
+        },
+      },
+      paper_count_recorded: {
+        payload: z.object({ countedAt: instant, tally: z.array(ref).min(1).max(50) }).strict(),
+        after: ['nomination_recorded'],
+        evidenceRequired: true,
+        check: (ctx) => {
+          if (ctx.opening.method !== 'paper') return 'an electronic election takes no paper count: methods are never mixed'
+          const at = Date.parse(String(ctx.payload.countedAt))
+          return at < Date.parse(String(ctx.opening.windowClosesAt)) ? 'ballots are counted only after the voting window closes' : null
+        },
+      },
+      result_recorded: {
+        payload: z.object({ electedUserId: member, tieResolution: z.enum(['none', 'adopted_tie_rule']), reasons: text }).strict(),
+        after: ['nomination_recorded'],
+        decision: true,
+        check: (ctx) => {
+          if (ctx.now.getTime() < Date.parse(String(ctx.opening.windowClosesAt))) return 'the result is recorded only after the voting window closes'
+          return recorded(ctx, 'nomination_recorded').some((h) => h.payload.nomineeUserId === ctx.payload.electedUserId) ? null : 'the elected person was not nominated'
+        },
+      },
+      appeal_recorded: {
+        payload: z.object({ grounds: text }).strict(),
+        after: ['result_recorded'],
+        check: (ctx) => {
+          const window = needs(ctx, 'appealDays')
+          if (typeof window === 'string') return window
+          return ctx.history.some((h) => h.act === 'result_recorded') && ctx.now.getTime() - resultAt(ctx) <= window * DAY_MS ? null : 'the appeal window has closed'
+        },
+      },
+      closed: { payload: none, after: ['result_recorded', 'acclamation_declared'], terminal: true },
+    },
+  },
+  {
+    key: 'office_vacancy',
+    requirement: 'UEQ-GOV-09',
+    label: { en: 'Office vacancy', fr: 'Vacance d’une fonction' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    opening: z.object({ office: ref, summary: text }).strict(),
+    acts: {
+      vacancy_declared: decided([], z.enum(['declared', 'not_vacant'])),
+      nomination_recorded: {
+        payload: z.object({ nomineeUserId: member, nominatorRef: ref }).strict(),
+        after: ['vacancy_declared'],
+        check: (ctx) => recorded(ctx, 'vacancy_declared').some((h) => h.payload.outcome === 'declared') ? null : 'the vacancy was not declared',
+      },
+      successor_installed: {
+        // The succession itself is the kernel's office succession; this records its reference.
+        payload: z.object({ successorUserId: member, successionRef: ref }).strict(),
+        after: ['nomination_recorded'],
+        evidenceRequired: true,
+        terminal: true,
+        check: (ctx) => recorded(ctx, 'nomination_recorded').some((h) => h.payload.nomineeUserId === ctx.payload.successorUserId) ? null : 'the successor was not nominated',
+      },
     },
   },
 ]
