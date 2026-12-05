@@ -1349,6 +1349,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'lib/voting/external-vote-record.ts',
     ],
     evidence: [
+      'db/__tests__/member-rights-policy.postgres.test.ts — a recorded membership_category fact (platform 0122: regular, student, term, casual, workforce_adjusted) decides a right under the adopted policy; an unrecorded category is escalated; a value outside the domain is refused by storage',
       'db/__tests__/member-rights-policy.postgres.test.ts — a laid-off (workforce-adjusted) member is not eligible under an active-only policy and is eligible for the event once a policy admitting that employment status is adopted; lib/membership/lifecycle/__tests__/rights-policy.test.ts — statuses outside the admissible set make the policy invalid',
       'lib/voting/__tests__/decision-rule.test.ts — no rule presumes no majority, integer supermajority at and below threshold, base of eligible voters, quorum before threshold, adopted tie rule, acclamation only when adopted',
       'db/__tests__/member-rights-policy.postgres.test.ts — draft snapshot at a cut-off by bargaining unit under the policy adopted then (none adopted refuses), undecided members escalated, once per session, unit exclusion, member refused; external result only for an externally conducted session, once, never from the future, decided against the adopted two-thirds threshold (native, skipped without a database URL)',

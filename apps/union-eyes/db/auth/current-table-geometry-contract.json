@@ -144,7 +144,7 @@
     "public.user_signatures",
     "public.workplace_incidents"
   ],
-  "sourceSha256": "67e1e358f6286e43b77998a3934632f9be69dc132e3d2f66f8f8a4568e26fe9e",
+  "sourceSha256": "8c38ca023896c8d1b3cd7323e479d98a2eaacaa2590d631c8f3719b330a71c3b",
   "tables": [
     {
       "databaseCollation": {
@@ -91214,7 +91214,7 @@
           "noInherit": false,
           "validated": true,
           "deferrable": false,
-          "expression": "\nCASE facet\n    WHEN 'represented_worker'::text THEN (value = ANY (ARRAY['represented'::text, 'not_represented'::text, 'unknown'::text]))\n    WHEN 'membership_card'::text THEN (value = ANY (ARRAY['recorded'::text, 'not_recorded'::text, 'withdrawn'::text, 'unknown'::text]))\n    WHEN 'standing'::text THEN (value = ANY (ARRAY['in_standing'::text, 'exception_recorded'::text, 'not_in_standing'::text, 'unknown'::text]))\n    WHEN 'representation_rights'::text THEN (value = ANY (ARRAY['recorded'::text, 'restricted'::text, 'requires_review'::text, 'unknown'::text]))\n    WHEN 'democratic_rights'::text THEN (value = ANY (ARRAY['recorded'::text, 'restricted'::text, 'requires_review'::text, 'unknown'::text]))\n    WHEN 'membership_status'::text THEN (value = ANY (ARRAY['pending'::text, 'active'::text, 'on_leave'::text, 'suspended'::text, 'inactive'::text, 'retired'::text, 'unknown'::text]))\n    ELSE false\nEND",
+          "expression": "\nCASE facet\n    WHEN 'represented_worker'::text THEN (value = ANY (ARRAY['represented'::text, 'not_represented'::text, 'unknown'::text]))\n    WHEN 'membership_card'::text THEN (value = ANY (ARRAY['recorded'::text, 'not_recorded'::text, 'withdrawn'::text, 'unknown'::text]))\n    WHEN 'standing'::text THEN (value = ANY (ARRAY['in_standing'::text, 'exception_recorded'::text, 'not_in_standing'::text, 'unknown'::text]))\n    WHEN 'representation_rights'::text THEN (value = ANY (ARRAY['recorded'::text, 'restricted'::text, 'requires_review'::text, 'unknown'::text]))\n    WHEN 'democratic_rights'::text THEN (value = ANY (ARRAY['recorded'::text, 'restricted'::text, 'requires_review'::text, 'unknown'::text]))\n    WHEN 'membership_status'::text THEN (value = ANY (ARRAY['pending'::text, 'active'::text, 'on_leave'::text, 'suspended'::text, 'inactive'::text, 'retired'::text, 'unknown'::text]))\n    WHEN 'membership_category'::text THEN (value = ANY (ARRAY['regular'::text, 'student'::text, 'term'::text, 'casual'::text, 'workforce_adjusted'::text, 'unknown'::text]))\n    ELSE false\nEND",
           "parentColumns": [],
           "inheritanceCount": 0,
           "nullsNotDistinct": false,

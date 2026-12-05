@@ -56,7 +56,7 @@ export const memberLifecycleEvents = pgTable(
     check('ue_member_fact_note', sql.raw("length(note)<=2000")),
     check(
       'ue_member_fact_domain',
-      sql.raw("CASE facet WHEN 'represented_worker' THEN value IN('represented','not_represented','unknown')\n WHEN 'membership_card' THEN value IN('recorded','not_recorded','withdrawn','unknown')\n WHEN 'standing' THEN value IN('in_standing','exception_recorded','not_in_standing','unknown')\n WHEN 'representation_rights' THEN value IN('recorded','restricted','requires_review','unknown')\n WHEN 'democratic_rights' THEN value IN('recorded','restricted','requires_review','unknown')\n WHEN 'membership_status' THEN value IN('pending','active','on_leave','suspended','inactive','retired','unknown') ELSE false END"),
+      sql.raw("CASE facet WHEN 'represented_worker' THEN value IN('represented','not_represented','unknown')\n WHEN 'membership_card' THEN value IN('recorded','not_recorded','withdrawn','unknown')\n WHEN 'standing' THEN value IN('in_standing','exception_recorded','not_in_standing','unknown')\n WHEN 'representation_rights' THEN value IN('recorded','restricted','requires_review','unknown')\n WHEN 'democratic_rights' THEN value IN('recorded','restricted','requires_review','unknown')\n WHEN 'membership_status' THEN value IN('pending','active','on_leave','suspended','inactive','retired','unknown')\n WHEN 'membership_category' THEN value IN('regular','student','term','casual','workforce_adjusted','unknown') ELSE false END"),
     ),
   ],
 )

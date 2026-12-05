@@ -17,6 +17,7 @@ export const factValues = {
     'retired',
     'unknown',
   ],
+  membership_category: ['regular', 'student', 'term', 'casual', 'workforce_adjusted', 'unknown'],
 } as const
 export const factKinds = Object.keys(factValues) as Array<keyof typeof factValues>
 export type FactKind = keyof typeof factValues

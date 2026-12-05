@@ -238,4 +238,20 @@ describe.skipIf(!URL)('member rights determination under an adopted policy', () 
     expect(await snapshotUnder({ schema: 'ue.member-rights.v1', rights: { democratic_vote: { allOf: [{ kind: 'bargaining_unit_employment', admitStatuses: ['active', 'layoff'] }] } } }, 'Adjusted admitted'))
       .toMatchObject({ eligible: 2, notEligible: 0 })
   })
+
+  it('a recorded member category decides an event under the adopted policy; an unrecorded category is escalated', async () => {
+    await fact('membership_category', 'student')
+    const policyFor = (anyOf: string[]) => ({ schema: 'ue.member-rights.v1', rights: { office_candidacy: { allOf: [{ kind: 'fact', facet: 'membership_category', anyOf }] } } })
+    await adopt(policyFor(['regular']))
+    expect((await rights(admin)).by.office_candidacy).toMatchObject({ outcome: 'not_eligible', reasons: ['FACT_NOT_SATISFIED:membership_category=student'] })
+    await adopt(policyFor(['regular', 'student']))
+    expect((await rights(admin)).by.office_candidacy.outcome).toBe('eligible')
+    // The peer has no recorded category: never presumed either way.
+    expect((await rights(admin, PEER_ROW)).by.office_candidacy).toMatchObject({ outcome: 'requires_review', reasons: ['FACT_MISSING:membership_category'] })
+    // A value outside the category domain is refused by storage, not stored.
+    const bad = await call('lifecycle', admin, { params: { id: MEMBER_ROW }, body: { operationId: randomUUID(), facet: 'membership_category', value: 'honorary', expectedRevision: 1,
+      effectiveFrom: '2026-01-02T00:00:00.000001Z', effectiveUntil: null, reviewState: 'documented', evidenceRef: 'Synthetic recorded source', note: null } }).catch((e: { status?: number }) => ({ status: e.status ?? 400 }))
+    expect(bad.status).toBeGreaterThanOrEqual(400)
+  })
 })
+
