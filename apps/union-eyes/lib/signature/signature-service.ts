@@ -852,6 +852,7 @@ export class SignatureService {
     try {
       const notificationService = new NotificationService();
       await notificationService.send({
+        category: 'document_update',
         organizationId: document.organizationId,
         recipientEmail: signer.email,
         type: 'email',

@@ -369,6 +369,7 @@ async function recomputeSignalsForCase(claimId: string): Promise<void> {
           if (assignedOfficer?.email) {
             const notificationService = new NotificationService();
             await notificationService.send({
+              category: 'claim_update',
               organizationId: claimData.organizationId!,
               recipientId: claimData.assignedTo!,
               recipientEmail: assignedOfficer.email,

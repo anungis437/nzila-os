@@ -843,6 +843,7 @@ async function sendSignatureRequestNotification(
   try {
     const notificationService = new NotificationService();
     await notificationService.send({
+      category: 'document_update',
       organizationId,
       recipientEmail: request.signerEmail,
       type: 'email',

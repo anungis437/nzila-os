@@ -993,6 +993,7 @@ async function sendStageNotification(
     // Notify assigned officers
     for (const assignment of assignments) {
       await notificationService.send({
+        category: 'claim_update',
         organizationId,
         recipientId: assignment.assignedTo,
         type: 'email',
@@ -1031,6 +1032,8 @@ async function sendActionNotification(
     }
 
     await notificationService.send({
+
+      category: 'claim_update',
       organizationId,
       recipientId: recipientId,
       recipientEmail: recipientEmail,
@@ -1130,6 +1133,8 @@ async function sendActionEmail(
     }
 
     await notificationService.send({
+
+      category: 'claim_update',
       organizationId,
       recipientEmail: recipientEmail,
       type: 'email',
@@ -1228,6 +1233,8 @@ async function sendTransitionRejectedNotification(
     const notificationService = getNotificationService();
     
     await notificationService.send({
+    
+      category: 'claim_update',
       organizationId,
       recipientId: requesterId,
       type: 'email',
@@ -1320,6 +1327,7 @@ export async function sendDeadlineReminders(): Promise<void> {
           // Notify the grievant if available
           if (grievance.grievantId) {
             await notificationService.send({
+              category: 'claim_update',
               organizationId: grievance.organizationId,
               recipientId: grievance.grievantId,
               type: 'email',

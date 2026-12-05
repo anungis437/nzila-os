@@ -6,6 +6,8 @@
  * Implements retry logic, auditing, and delivery tracking
  */
 
+import { decideNotificationPreference, type NotificationCategory, type StoredNotificationPreferences } from '@/lib/notifications/preference-policy';
+import { loadOrganizationTimeZone } from '@/lib/deadline-engine/organization-time-zone';
 import { db } from "@/db";
 import { getActiveSystemDb } from "@/db/system-context-storage";
 import { getActiveTenantDb } from "@/db/tenant-context-storage";
@@ -97,6 +99,8 @@ export interface NotificationPayload {
   actionLabel?: string;
   
   metadata?: Record<string, unknown>;
+  /** The content category the member's preferences govern; security alerts are never suppressed. */
+  category?: NotificationCategory;
   userId?: string; // User who triggered notification
   /** Stable across retries. A second send with the same key must not call the provider again after acceptance or an uncertain attempt. */
   idempotencyKey?: string;
@@ -186,6 +190,12 @@ async function channelSuppression(payload: NotificationPayload, database: RLSTx 
       smsEnabled: userNotificationPreferences.smsEnabled,
       pushEnabled: userNotificationPreferences.pushEnabled,
       inAppEnabled: userNotificationPreferences.inAppEnabled,
+      claimUpdates: userNotificationPreferences.claimUpdates,
+      documentUpdates: userNotificationPreferences.documentUpdates,
+      deadlineAlerts: userNotificationPreferences.deadlineAlerts,
+      systemAnnouncements: userNotificationPreferences.systemAnnouncements,
+      quietHoursStart: userNotificationPreferences.quietHoursStart,
+      quietHoursEnd: userNotificationPreferences.quietHoursEnd,
     })
     .from(userNotificationPreferences)
     .where(
@@ -197,14 +207,17 @@ async function channelSuppression(payload: NotificationPayload, database: RLSTx 
     .limit(1);
   const prefs = Array.isArray(rows) ? rows[0] : undefined;
   if (!prefs || typeof prefs.emailEnabled !== "boolean") return null;
-  const enabled = {
-    email: prefs.emailEnabled,
-    sms: prefs.smsEnabled,
-    push: prefs.pushEnabled,
-    in_app: prefs.inAppEnabled,
-  }[payload.type];
-  if (enabled === false) return `suppressed: ${payload.type} disabled by user preference`;
-  return null;
+  const quiet = Boolean(prefs.quietHoursStart && prefs.quietHoursEnd);
+  const decision = decideNotificationPreference({
+    preferences: prefs as StoredNotificationPreferences,
+    channel: payload.type,
+    category: payload.category,
+    priority: payload.priority,
+    now: new Date(),
+    // Quiet hours are the member's local evening in the organization's own zone; the zone is read only when they are set.
+    timeZone: quiet ? (await loadOrganizationTimeZone(payload.organizationId)).timeZone : 'UTC',
+  });
+  return decision.action === "send" ? null : decision.reason;
 }
 
 interface TwilioMessageResponse {
