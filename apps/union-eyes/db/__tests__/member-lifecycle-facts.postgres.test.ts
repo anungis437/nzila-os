@@ -532,6 +532,16 @@ describe.skipIf(!URL)(
           ),
         ),
       ).toBeNull()
+      // Reallocation gives the destination no historical case access by hierarchy: its administrator cannot reach the case either.
+      expect(
+        await run(ADMIN, DEST, (tx) =>
+          findReadableCase(
+            tx,
+            { userId: ADMIN, organizationId: DEST, role: 'admin' },
+            originalCaseId,
+          ),
+        ),
+      ).toBeNull()
       expect(
         (
           await operator.query(
@@ -580,6 +590,31 @@ describe.skipIf(!URL)(
       ).rejects.toSatisfy((error: unknown) =>
         /MEMBER_TRANSFER_DISPUTE_REVIEW_REQUIRED/.test(causes(error)),
       )
+      // The source office resolves the dispute; only a fresh confirmation and review after it complete the allocation.
+      let revision = 2
+      const step = async (by: string, org: string, action: 'resolved' | 'destination_confirmed' | 'source_reviewed' | 'completed' | 'appealed') => {
+        const receipt = await run(by, org, (tx) =>
+          advanceMemberTransferIn(tx, by === MEMBER ? actor(org, MEMBER) : actor(org), event.transferId, {
+            operationId: randomUUID(),
+            expectedRevision: revision,
+            action,
+            evidenceRef: 'Synthetic ' + action,
+            note: null,
+          }),
+        )
+        revision = receipt.event.revision
+      }
+      await step(ADMIN, ORG, 'resolved')
+      await step(ADMIN, DEST, 'destination_confirmed')
+      await step(ADMIN, ORG, 'source_reviewed')
+      await step(ADMIN, DEST, 'completed')
+      // The member may appeal a completed allocation; the appeal is recorded and blocks any further completion until resolved.
+      await step(MEMBER, ORG, 'appealed')
+      const events = (await run(MEMBER, ORG, (tx) => readMemberTransfersIn(tx, actor(ORG, MEMBER)))).events
+        .filter((e) => e.transferId === event.transferId).map((e) => e.action)
+      expect(events).toEqual(expect.arrayContaining(['disputed', 'resolved', 'completed', 'appealed']))
+      await expect(step(ADMIN, DEST, 'completed')).rejects.toSatisfy((error: unknown) =>
+        /MEMBER_TRANSFER_(DISPUTE_REVIEW_REQUIRED|STALE_OR_IMMUTABLE|APPROVALS_REQUIRED)/.test(causes(error)))
     })
     it('allows an actual local steward to open import quarantine but keeps identity resolution administrative', async () => {
       const command = {
