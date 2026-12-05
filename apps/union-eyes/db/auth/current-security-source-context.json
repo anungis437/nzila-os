@@ -110,6 +110,9 @@
       "public.ue_external_read_qualifications",
       "public.ue_governance_instrument_versions",
       "public.ue_governance_trusteeships",
+      "public.ue_governed_matter_acts",
+      "public.ue_governed_matter_parties",
+      "public.ue_governed_matters",
       "public.ue_health_safety_incident_bindings",
       "public.ue_hs_committee_case_contexts",
       "public.ue_hs_intake_followups",
@@ -141,10 +144,10 @@
       "public.user_signatures",
       "public.workplace_incidents"
     ],
-    "programmesSha256": "c25513a2b4ab0e7f7c8b242692576644bed6e0a1e4eb54672e7cbb4d88307ded",
-    "sourceSha256": "7cc84620194a9b2a869ca12aed0b32253f7d955253a192ce324b6c6a3d3c03e2",
-    "schemaTypesSha256": "a444f40327ae4f08dd5a33f9bfc3bd1b20aad5724967081eb2e9c7158ff0c8cb",
-    "physicalSourceSha256": "5cdfeec61f932477d5bf2c3da9ff547811f7de18f72262c6a7b2b42b6c99c8bb"
+    "programmesSha256": "e30055e30463fb401de27869929ee47177b3e2d8556b9a2a3a4289f16f2c2e00",
+    "sourceSha256": "df9e2a12ef3b60e0dadfdf86a735096be4a83052d9dbf7e115802c61502efe45",
+    "schemaTypesSha256": "cf58efabaf3c55b3805d507f8d5c058b06a60480e41e73f0b3f1cc3cb7d9a494",
+    "physicalSourceSha256": "baed16aa82b52065999aa72e8c982bc6ee4107e14ce15d59fede558fa9c64b75"
   },
   "ownerTopology": {
     "acl": [

@@ -17,6 +17,7 @@ import { assertExternalSyncLogColumnAuthority, EXTERNAL_SYNC_LOG_SYSTEM_READ_COL
 import { assertCurrentRewardSource } from './rewards-storage-contract'
 import { assertCurrentModuleAdmissionSource } from './module-admission-storage-contract'
 import { memberLifecyclePolicy } from './member-lifecycle-storage-contract'
+import { governedMatterPolicy } from './governed-matter-storage-contract'
 import { institutionExitParentPurpose } from './institution-exit-storage-contract'
 import { supportGrantSystemReadColumns } from './support-grant-storage-contract'
 import { compileBusinessSessionPolicy } from '../../db/auth/business-session-policy'
@@ -193,6 +194,7 @@ export function compileSecurity(plan: V2Plan) {
         ? []
         : [...(authority?.requiredSystemPrivileges ?? [])]
     const lifecycleProjection = memberLifecyclePolicy(table, plan.tables, Boolean(plan.authExecution))
+      ?? governedMatterPolicy(table, plan.tables, Boolean(plan.authExecution))
     const syncLogProjection=assertExternalSyncLogColumnAuthority(table,runtimePrivileges,systemPrivileges)
     const supportMetadataColumns=supportGrantSystemReadColumns(table)
     const runtimeColumnContract = RUNTIME_COLUMN_PRIVILEGE_CONTRACTS[table.name]

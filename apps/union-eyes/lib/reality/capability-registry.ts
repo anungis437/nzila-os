@@ -1301,6 +1301,32 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'A global platform record readable by platform staff only; not runtime-proven against PostgreSQL. A signed-in member who is not platform staff sees an explicit 403 state, not an empty list.',
   },
   {
+    id: 'UE-GOV-GOVERNED-MATTERS',
+    title: 'Governed matters: confidential specialized workflows kept apart from grievances (discipline, jurisdiction disputes, release from duty, essential services, workforce adjustment, staffing recourse, access requests, restricted investigations, accommodation, statutory notices, final binding decisions, parent referrals, delegated adjudication exceptions)',
+    state: 'LIMITED',
+    ownedBy: [
+      'app/api/governed-matters/route.ts',
+      'app/api/governed-matters/[id]/route.ts',
+      'app/api/governed-matters/[id]/acts/route.ts',
+      'app/[locale]/dashboard/governance/matters/page.tsx',
+      'components/governed-matters/matter-console.tsx',
+      'lib/governed-matters/definitions.ts',
+      'lib/governed-matters/rules.ts',
+      'lib/governed-matters/store.ts',
+      'lib/governed-matters/http.ts',
+    ],
+    evidence: [
+      'lib/governed-matters/__tests__/rules.test.ts — decision refused without adopted authority or a named mandate; procedure order; service before filing with evidence; policy-grievance remedy restriction; classified material only by a designated handler; closed matters accept only a governed reopening; roster from acts; invalid policies refused',
+      'db/__tests__/governed-matters.postgres.test.ts — discipline matter through the served routes on the canonical schema: party-only visibility (other member, steward, other organization read and list nothing), decision refused until adopted and without the decider\'s own mandate, recorded with it, revoked party loses the matter, respondent appeals but never decides, storage refuses UPDATE/DELETE; own release request decided by a named handler; notice filed only after service; stale revision refused (native, skipped without a database URL)',
+      'components/governed-matters/__tests__/matter-console.test.tsx — forms rendered from the enforced schemas, exact read-back of every act (controlled HTTP, not served browser evidence)',
+    ],
+    targetWave: 9,
+    notes:
+      'Storage: platform 0121 and cache 0086 (append-only matters, acts and party register; party-only visibility without self-referencing policies; roster changes must match a recorded act; mandatory same-transaction audit). ' +
+      'Who decides is configuration: the adopted policy/governed-matters instrument names the mandate kind and power per decision; with none adopted, decisions are refused. ' +
+      'Board/executive separation, signing delegation and parent trusteeship are kernel concerns tracked separately. A de-identified organization-wide accommodation report is not built. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+  },
+  {
     id: 'UE-GOV-VOTING-ELIGIBILITY-AND-DECISION-RULES',
     title: 'Voting session eligibility snapshots, adopted decision thresholds and provider-neutral external vote records',
     state: 'LIMITED',

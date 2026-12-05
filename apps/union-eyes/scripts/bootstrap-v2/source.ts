@@ -25,6 +25,7 @@ import { sourceForeignKeyColumns, type SourceForeignKey } from './foreign-key-gr
 import { assertDrizzleFamilyReachability, assertDrizzleFamilyForeignKeys } from './declared-family-projection'
 import { tenantExitRequests,tenantExitArtifacts } from '../../db/schema/tenant-exit-schema'
 import { MEMBER_LIFECYCLE_TABLE_DECLARATIONS } from './member-lifecycle-storage-contract'
+import { GOVERNED_MATTER_TABLE_DECLARATIONS } from './governed-matter-storage-contract'
 import { assertOperationalSchemaFamily } from './operational-schema-family'
 import { CURRENT_WORKFLOW_STORE_FAMILIES, assertWorkflowFamilyExports, assertWorkflowFamilyForeignKeys } from './workflow-source-families'
 import { protectedWorkflowSourcePaths } from './protected-workflow-source'
@@ -764,6 +765,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
   const workflowDeclarationNames = new Set<string>(CURRENT_WORKFLOW_STORE_FAMILIES.flatMap(family => family.declarations.map(table => getTableConfig(table).name)))
   assertDrizzleFamilyReachability('tenant-exit', [tenantExitRequests,tenantExitArtifacts], applicationSchema)
   assertDrizzleFamilyReachability('member-lifecycle', MEMBER_LIFECYCLE_TABLE_DECLARATIONS, applicationSchema)
+  assertDrizzleFamilyReachability('governed-matter', GOVERNED_MATTER_TABLE_DECLARATIONS, applicationSchema)
   const currentModels = collectModels(wheelhouse)
   const operationalSources = [
     {
@@ -880,6 +882,12 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
     'apps/union-eyes/scripts/bootstrap-v2/member-lifecycle-storage-contract.ts',
     'apps/union-eyes/db/migrations-platform/0108_member_lifecycle_facts.sql',
     'apps/union-eyes/db/migrations-cache/0079_member_lifecycle_rls_closure.sql',
+    'apps/union-eyes/backend/auth_core/governed_matter_models.py',
+    'apps/union-eyes/db/schema/governed-matter-schema.ts',
+    'apps/union-eyes/db/auth/governed-matter-guards.ts',
+    'apps/union-eyes/scripts/bootstrap-v2/governed-matter-storage-contract.ts',
+    'apps/union-eyes/db/migrations-platform/0121_governed_matters.sql',
+    'apps/union-eyes/db/migrations-cache/0086_governed_matters_rls.sql',
     'apps/union-eyes/lib/import/strict-csv.ts',
     'apps/union-eyes/lib/membership/lifecycle/api.ts',
     'apps/union-eyes/lib/membership/lifecycle/contract.ts',
@@ -1833,6 +1841,7 @@ export async function buildPlan(wheelhouse: string): Promise<V2Plan> {
   assertWorkflowFamilyForeignKeys(tables)
   assertDrizzleFamilyForeignKeys('tenant-exit', [tenantExitRequests,tenantExitArtifacts], tables)
   assertDrizzleFamilyForeignKeys('member-lifecycle', MEMBER_LIFECYCLE_TABLE_DECLARATIONS, tables)
+  assertDrizzleFamilyForeignKeys('governed-matter', GOVERNED_MATTER_TABLE_DECLARATIONS, tables)
 
   const coherentIndexes = await omitRedundantCurrentNonuniqueStatements(statements)
   for (const omission of coherentIndexes.omitted) decisions.push({

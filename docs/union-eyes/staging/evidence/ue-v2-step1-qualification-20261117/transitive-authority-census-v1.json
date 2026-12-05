@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 1018,
+    "mutationExports": 1020,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 703,
+      "GUARDED_SESSION": 705,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 283,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 604,
+    "guardedWithRouteTest": 606,
     "guardedWithoutRouteTest": 99,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -3467,7 +3467,7 @@
       "route": "/api/governance/authority/approvals/[id]/decisions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 4
+      "testFiles": 5
     },
     {
       "route": "/api/governance/authority/delegations/[id]/accept",
@@ -3491,13 +3491,13 @@
       "route": "/api/governance/authority/mandates/[id]/accept",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/authority/mandates/[id]/approval-request",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/authority/mandates/[id]/state",
@@ -3509,7 +3509,7 @@
       "route": "/api/governance/authority/mandates",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/authority/recusals/[id]/lift",
@@ -3527,13 +3527,13 @@
       "route": "/api/governance/authority/rules/[id]/activate",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/authority/rules/[id]/adoption",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/authority/rules/[id]/retire",
@@ -3545,7 +3545,7 @@
       "route": "/api/governance/authority/rules",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/authority/succession",
@@ -3617,13 +3617,13 @@
       "route": "/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/instruments/[kind]/[key]/versions",
       "method": "POST",
       "class": "GUARDED_SESSION",
-      "testFiles": 2
+      "testFiles": 3
     },
     {
       "route": "/api/governance/lifecycle/conflicts/[conflictId]",
@@ -3723,6 +3723,18 @@
     },
     {
       "route": "/api/governance/trusteeships",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governed-matters/[id]/acts",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
+    },
+    {
+      "route": "/api/governed-matters",
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1

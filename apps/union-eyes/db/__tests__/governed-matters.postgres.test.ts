@@ -1,0 +1,188 @@
+/**
+ * Governed matters on the canonical schema, through the unmodified route handlers as the real runtime role.
+ *
+ * A confidential internal discipline matter: the handler opens it, the respondent becomes a party, a hearing is held on
+ * evidence, a decision is refused without the adopted authority or the decider's own office mandate and recorded with
+ * it, a revoked party loses the matter at once, and nobody outside the roster (another member, a steward, another
+ * organization) can read or list it. A member's own release-from-duty request, a statutory notice that cannot be filed
+ * before service, and storage that refuses every rewrite.
+ *
+ * Skipped unless UE_AUTHORITY_COMBINED_URL points at an ADMIN connection to a disposable, fully bootstrapped database.
+ */
+import { randomUUID } from 'node:crypto'
+import type pg from 'pg'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const URL = process.env.UE_AUTHORITY_COMBINED_URL
+
+vi.mock('@/db/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
+vi.mock('@/db', async () => ({ db: (await import('./native-route-harness')).ambientDb }))
+vi.mock('@/lib/db/with-rls-context', async () => (await import('./native-route-harness')).rlsContextModule)
+vi.mock('@/lib/audit/atomic-audit', async () => ({ persistAtomicAudit: (await import('./native-route-harness')).recordAudit }))
+vi.mock('@/lib/api/with-api', async () => ({ withApi: (await import('./native-route-harness')).emulatedWithApi }))
+
+const { harness } = await import('./native-route-harness')
+
+type Handler = (ctx: unknown) => Promise<Response>
+type Routes = Record<string, Record<string, Handler>>
+
+const routes: Routes | null = URL
+  ? {
+      rules: (await import('@/app/api/governance/authority/rules/route')) as never,
+      adoption: (await import('@/app/api/governance/authority/rules/[id]/adoption/route')) as never,
+      activate: (await import('@/app/api/governance/authority/rules/[id]/activate/route')) as never,
+      mandates: (await import('@/app/api/governance/authority/mandates/route')) as never,
+      mandateApproval: (await import('@/app/api/governance/authority/mandates/[id]/approval-request/route')) as never,
+      mandateAccept: (await import('@/app/api/governance/authority/mandates/[id]/accept/route')) as never,
+      decisions: (await import('@/app/api/governance/authority/approvals/[id]/decisions/route')) as never,
+      versions: (await import('@/app/api/governance/instruments/[kind]/[key]/versions/route')) as never,
+      approveVersion: (await import('@/app/api/governance/instruments/[kind]/[key]/versions/[versionId]/approve/route')) as never,
+      matters: (await import('@/app/api/governed-matters/route')) as never,
+      matter: (await import('@/app/api/governed-matters/[id]/route')) as never,
+      acts: (await import('@/app/api/governed-matters/[id]/acts/route')) as never,
+    }
+  : null
+
+describe.skipIf(!URL)('governed matters on the canonical schema', () => {
+  const tag = `gm${randomUUID().slice(0, 8)}`
+  const BRANCH = randomUUID()
+  const OTHER = randomUUID()
+  const who = (role: string, organizationId = BRANCH) => ({ id: `${tag}-${role}-${randomUUID().slice(0, 6)}`, organizationId, role })
+  const pres = who('president')
+  const vp = who('vice_president')
+  const treas = who('secretary_treasurer')
+  const stew = who('steward')
+  const mem = who('member')
+  const other = who('member')
+  const foreignPres = who('president', OTHER)
+  let admin: pg.Client
+
+  const minutesAgo = () => new Date(Date.now() - 60_000).toISOString()
+  const daysAhead = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString()
+
+  async function call(route: string, actor: { id: string; organizationId: string }, options: { body?: unknown; params?: Record<string, string>; method?: string; search?: string } = {}) {
+    const handler = routes![route][options.method ?? 'POST']
+    const response = await handler({
+      request: new Request(`http://localhost/api/test${options.search ?? ''}`, { method: options.method ?? 'POST' }),
+      organizationId: actor.organizationId,
+      userId: actor.id,
+      body: options.body,
+      params: options.params ?? {},
+    })
+    const json = (await response.json()) as { data?: Record<string, unknown>; code?: string }
+    return { status: response.status, data: (json.data ?? {}) as Record<string, any>, code: json.code }
+  }
+
+  const newOrganization = (id: string, name: string) =>
+    admin.query(
+      `INSERT INTO organizations (id, name, slug, organization_type, hierarchy_path, hierarchy_level, sectors, clc_affiliated, member_count, active_member_count, settings, features_enabled, status, created_at, updated_at, remittance_day)
+       VALUES ($1,$2,$3,'local','{}',0,'{}',false,0,0,'{}','{}','active',now(),now(),1)`,
+      [id, name, `${name.toLowerCase().replace(/\W+/g, '-')}-${tag}-${id.slice(0, 6)}`],
+    )
+
+  async function adopt(domain: string, operation: string) {
+    const id = String((await admin.query(`SELECT id::text AS id FROM ue_authority_issuance_rules WHERE organization_id = $1 AND domain = $2 AND operation = $3 AND status = 'draft' ORDER BY version DESC LIMIT 1`, [BRANCH, domain, operation])).rows[0].id)
+    const req = await call('adoption', pres, { params: { id }, body: { sourceInstrument: `Synthetic bylaw ${domain}/${operation}`, namedApproverIds: [vp.id, treas.id] } })
+    expect(req.status).toBe(201)
+    for (const voter of [vp, treas]) expect((await call('decisions', voter, { params: { id: req.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('activate', vp, { params: { id }, body: { approvalRequestId: req.data.approvalRequestId } })).status).toBe(200)
+  }
+
+  let officeMandate = ''
+  const open = (actor: typeof pres, body: Record<string, unknown>) => call('matters', actor, { body: { operationId: randomUUID(), ...body } })
+  const act = (actor: typeof pres, matterId: string, expectedRevision: number, body: Record<string, unknown>) =>
+    call('acts', actor, { params: { id: matterId }, body: { operationId: randomUUID(), expectedRevision, evidenceRef: null, decisionMandateId: null, payload: {}, ...body } })
+  const read = (actor: typeof pres, matterId: string) => call('matter', actor, { method: 'GET', params: { id: matterId } })
+  const list = async (actor: typeof pres) => ((await call('matters', actor, { method: 'GET' })).data as unknown as Array<{ id: string }>).map((m) => m.id)
+
+  beforeAll(async () => {
+    admin = await harness.start(URL!)
+    await newOrganization(BRANCH, `Branch ${tag}`)
+    await newOrganization(OTHER, `Other ${tag}`)
+    for (const a of [pres, vp, treas, stew, mem, other, foreignPres]) await harness.setRole(a.id, a.organizationId, a.role)
+    // The organization adopts its issuance rules and installs an accepted executive office for the vice-president.
+    expect((await call('rules', pres, { body: { templates: 'default' } })).status).toBe(201)
+    await adopt('executive_office', 'issue')
+    officeMandate = randomUUID()
+    const fields = { holderUserId: vp.id, kind: 'executive_office', powers: ['approve'], sourceInstrument: 'Synthetic constitution art. 9', effectiveAt: minutesAgo(), expiresAt: daysAhead(300) }
+    const req = await call('mandateApproval', pres, { params: { id: officeMandate }, body: { ...fields, namedApproverIds: [treas.id] } })
+    expect((await call('decisions', treas, { params: { id: req.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('mandates', pres, { body: { ...fields, id: officeMandate, approvalRequestId: req.data.approvalRequestId } })).status).toBe(201)
+    expect((await call('mandateAccept', vp, { params: { id: officeMandate } })).status).toBe(200)
+  }, 180_000)
+
+  afterAll(async () => {
+    await admin?.end()
+    await harness.stop()
+  })
+
+  it('a decision is refused until the organization adopts who decides it', async () => {
+    const opened = await open(pres, { matterType: 'internal_discipline', title: 'Conduct complaint', subjectMemberUserId: mem.id, opening: { charges: 'Breach of the code of conduct', constitutionalRefs: ['Art. 12'] } })
+    expect(opened.status).toBe(201)
+    const id = opened.data.id as string
+    expect(opened.data.roster).toEqual([{ principalUserId: pres.id, role: 'handler' }, { principalUserId: mem.id, role: 'subject' }])
+    expect((await act(pres, id, 2, { act: 'hearing_held', payload: { summary: 'Heard' }, evidenceRef: 'minutes-1' })).code).toBe('OUT_OF_SEQUENCE')
+    expect((await act(pres, id, 2, { act: 'hearing_scheduled', payload: { hearingDay: '2026-06-01', bodyRef: 'Trial committee' } })).status).toBe(201)
+    expect((await act(pres, id, 3, { act: 'hearing_held', payload: { summary: 'Heard both sides' } })).code).toBe('EVIDENCE_REQUIRED')
+    expect((await act(pres, id, 3, { act: 'hearing_held', payload: { summary: 'Heard both sides' }, evidenceRef: 'minutes-1' })).status).toBe(201)
+    const refused = await act(pres, id, 4, { act: 'decided', payload: { outcome: 'reprimand', reasons: 'Found on the evidence' }, decisionMandateId: officeMandate })
+    expect(refused.code).toBe('DECISION_AUTHORITY_NOT_ADOPTED')
+    // Adopt the governed-matters policy through the versioned instrument and its kernel approval.
+    const content = { schema: 'ue.governed-matters.v1', types: {
+      internal_discipline: { decisions: { decided: { mandateKind: 'executive_office', power: 'approve' } } },
+      release_from_duty: { decisions: { decided: { mandateKind: 'executive_office', power: 'approve' } } },
+    } }
+    const appended = await call('versions', pres, { params: { kind: 'policy', key: 'governed-matters' }, body: { content, sourceInstrument: 'Synthetic executive resolution', namedApproverIds: [vp.id] } })
+    expect(appended.status).toBe(201)
+    expect((await call('decisions', vp, { params: { id: appended.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('approveVersion', pres, { params: { kind: 'policy', key: 'governed-matters', versionId: appended.data.versionId } })).status).toBe(200)
+    // The handler holds no office mandate: refused. The vice-president, granted onto the roster, decides under theirs.
+    expect((await act(pres, id, 4, { act: 'decided', payload: { outcome: 'reprimand', reasons: 'Found on the evidence' }, decisionMandateId: officeMandate })).code).toBe('DECISION_MANDATE_NOT_HELD')
+    expect((await act(pres, id, 4, { act: 'party_granted', payload: { principalUserId: vp.id, role: 'body_member' } })).status).toBe(201)
+    expect((await act(vp, id, 5, { act: 'decided', payload: { outcome: 'reprimand', reasons: 'Found on the evidence' } })).code).toBe('DECISION_MANDATE_REQUIRED')
+    const decided = await act(vp, id, 5, { act: 'decided', payload: { outcome: 'reprimand', reasons: 'Found on the evidence' }, decisionMandateId: officeMandate })
+    expect(decided.status).toBe(201)
+    expect(decided.data.acts.at(-1)).toMatchObject({ act: 'decided', decisionMandateId: officeMandate, recordedBy: vp.id })
+    // The respondent reads their own matter and may appeal; they never decide it.
+    expect((await read(mem, id)).data.lastAct).toBe('decided')
+    expect((await act(mem, id, 6, { act: 'appealed', payload: { grounds: 'The hearing refused my witness' } })).status).toBe(201)
+    // A revoked party loses the matter at once.
+    expect((await act(pres, id, 7, { act: 'party_revoked', payload: { principalUserId: vp.id, role: 'body_member' } })).status).toBe(201)
+    expect((await read(vp, id)).status).toBe(404)
+    expect(await list(vp)).not.toContain(id)
+    // Nobody outside the roster reads or lists it: another member, a steward, another organization.
+    for (const outsider of [other, stew, foreignPres]) {
+      expect((await read(outsider, id)).status).toBe(404)
+      expect(await list(outsider)).not.toContain(id)
+    }
+    expect(await list(mem)).toContain(id)
+    // Storage refuses every rewrite, even by the database owner.
+    await expect(admin.query(`UPDATE ue_governed_matter_acts SET payload='{}'::jsonb WHERE matter_id=$1`, [id])).rejects.toThrow(/GOVERNED_MATTER_APPEND_ONLY/)
+    await expect(admin.query(`DELETE FROM ue_governed_matters WHERE id=$1`, [id])).rejects.toThrow(/GOVERNED_MATTER_APPEND_ONLY/)
+  }, 120_000)
+
+  it('a member opens only their own release request, and a party they name decides it under the adopted authority', async () => {
+    expect((await open(mem, { matterType: 'release_from_duty', title: 'Union leave', subjectMemberUserId: other.id,
+      opening: { fromDay: '2026-07-01', toDay: '2026-07-03', purpose: 'Convention delegate', policyRef: 'Leave policy 4' } })).code).toBe('OWN_REQUEST_ONLY')
+    const opened = await open(mem, { matterType: 'release_from_duty', title: 'Union leave', subjectMemberUserId: mem.id,
+      opening: { fromDay: '2026-07-01', toDay: '2026-07-03', purpose: 'Convention delegate', policyRef: 'Leave policy 4' } })
+    expect(opened.status).toBe(201)
+    const id = opened.data.id as string
+    expect((await act(mem, id, 1, { act: 'decided', payload: { outcome: 'approved', reasons: 'Approving my own leave' }, decisionMandateId: officeMandate })).code).toBe('SELF_DECISION')
+    expect((await act(mem, id, 1, { act: 'party_granted', payload: { principalUserId: vp.id, role: 'handler' } })).status).toBe(201)
+    expect((await act(vp, id, 2, { act: 'decided', payload: { outcome: 'approved', reasons: 'Within the leave policy' }, decisionMandateId: officeMandate })).status).toBe(201)
+    expect((await read(other, id)).status).toBe(404)
+  }, 60_000)
+
+  it('a statutory notice cannot be filed before service, and a stale revision is refused', async () => {
+    const opened = await open(pres, { matterType: 'human_rights_notice', title: 'Notice to the commission', subjectMemberUserId: null,
+      opening: { recipientRef: 'Commission', statuteRef: 'Human rights act s. 40', relatedMatterRef: null } })
+    const id = opened.data.id as string
+    expect((await act(pres, id, 1, { act: 'notice_filed', payload: { filedDay: '2026-05-02', forumRef: 'Commission' }, evidenceRef: 'filing-1' })).code).toBe('OUT_OF_SEQUENCE')
+    expect((await act(pres, id, 1, { act: 'notice_served', payload: { servedDay: '2026-05-01', method: 'Registered mail' }, evidenceRef: 'receipt-1' })).status).toBe(201)
+    expect((await act(pres, id, 1, { act: 'notice_filed', payload: { filedDay: '2026-05-02', forumRef: 'Commission' }, evidenceRef: 'filing-1' })).code).toBe('MATTER_CHANGED')
+    const filed = await act(pres, id, 2, { act: 'notice_filed', payload: { filedDay: '2026-05-02', forumRef: 'Commission' }, evidenceRef: 'filing-1' })
+    expect(filed.data.closed).toBe(true)
+    expect((await act(pres, id, 3, { act: 'note_recorded', payload: { note: 'After filing' } })).code).toBe('MATTER_CLOSED')
+  }, 60_000)
+})

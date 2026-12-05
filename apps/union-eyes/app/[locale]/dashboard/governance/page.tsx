@@ -45,6 +45,11 @@ export default async function GovernanceOverviewPage({ params }: { params: Promi
           {french ? 'Ouvrir les pouvoirs de gouvernance' : 'Open governance authority'}
         </Link>
       </p>
+      <p>
+        <Link href={`/${locale}/dashboard/governance/matters`} className="text-sm font-medium underline">
+          {french ? 'Ouvrir les dossiers régis' : 'Open governed matters'}
+        </Link>
+      </p>
     </div>
   );
 }

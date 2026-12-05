@@ -22,6 +22,7 @@ export * from "./domains/member";           // Priority 1: Member profiles and u
 export * from "./domains/claims";           // Priority 2: Claims, grievances, deadlines
 export * from "./procedural-rules-schema";  // Procedural rule versions and grievance procedural facts (platform 0090)
 export * from "./member-lifecycle-schema"; // Documentary member facts, governed transfers and identity review
+export * from "./governed-matter-schema"; // Typed confidential matters, append-only acts and party register
 export * from "./representation-workflows-schema";  // Group grievance participants and representation records (platform 0091)
 export * from "./domains/agreements";       // Priority 3: Collective bargaining agreements
 export * from "./domains/finance";          // Priority 4: Financial transactions and accounting

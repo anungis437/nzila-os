@@ -4,6 +4,7 @@ import { CASE_DECISION_GUARDS } from './case-decision-guards'
 import type { PhysicalGuardContract } from './physical-guard-catalog'
 import { TENANT_EXIT_GUARDS, TENANT_EXIT_AUDIT_RETENTION_GUARDS } from './tenant-exit-guards'
 import { MEMBER_LIFECYCLE_GUARDS } from './member-lifecycle-guards'
+import { GOVERNED_MATTER_GUARDS } from './governed-matter-guards'
 import { RETAINED_EVIDENCE_GUARDS } from './retained-evidence-guards'
 import { DOCUMENT_ADMISSION_GUARDS } from './document-admission-guards'
 import { NOTIFICATION_PROVIDER_LEGACY_GUARDS } from './notification-provider-legacy-guard'
@@ -24,6 +25,7 @@ export const ENTERPRISE_WORKFLOW_GUARDS: readonly PhysicalGuardContract[] = [
   ...[TENANT_EXIT_GUARDS, TENANT_EXIT_AUDIT_RETENTION_GUARDS].map(contract => ({...contract,references:[{path:'apps/union-eyes/db/migrations-platform/0116_tenant_exit_selected_case_artifacts.sql',sha256:'e344ad0fc20911e1447709bc9bc8878c9a8aa726443e186154713221cc7c8e84'}]})),
   ...RETAINED_EVIDENCE_GUARDS,
   MEMBER_LIFECYCLE_GUARDS,
+  GOVERNED_MATTER_GUARDS,
   ...DOCUMENT_ADMISSION_GUARDS,
   ...NOTIFICATION_PROVIDER_LEGACY_GUARDS,
   {

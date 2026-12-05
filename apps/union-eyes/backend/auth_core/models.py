@@ -1144,3 +1144,6 @@ from .member_lifecycle_models import MemberLifecycleEvents, MemberTransferEvents
 
 # Private packet declarations confer no runtime or Django viewset authority.
 from .external_packet_models import ExternalPacketRequests, ExternalPacketEvents
+
+# Governed matters: typed confidential matters, append-only acts and party register; no viewset ingress is registered.
+from .governed_matter_models import GovernedMatters, GovernedMatterActs, GovernedMatterParties

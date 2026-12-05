@@ -5047,6 +5047,13 @@
    "trend_strength",
    "visualization_data"
   ],
+  "ue_governed_matter_acts": [
+   "decision_mandate_id",
+   "evidence_ref"
+  ],
+  "ue_governed_matters": [
+   "subject_member_user_id"
+  ],
   "ue_member_identity_review_events": [
    "note",
    "selected_member_id"
