@@ -144,7 +144,7 @@
     "public.user_signatures",
     "public.workplace_incidents"
   ],
-  "sourceSha256": "8c38ca023896c8d1b3cd7323e479d98a2eaacaa2590d631c8f3719b330a71c3b",
+  "sourceSha256": "426f4ec5650c523dba4ae498b2584cd6d0f220f7b79a0cbd710a457872005e53",
   "tables": [
     {
       "databaseCollation": {
@@ -85974,6 +85974,63 @@
           "sequence": null,
           "collation": null,
           "generated": ""
+        },
+        {
+          "name": "payload_expired_at",
+          "type": {
+            "kind": "b",
+            "name": "timestamptz",
+            "schema": "pg_catalog",
+            "element": null,
+            "modifier": -1,
+            "dimensions": 0,
+            "domainBase": null,
+            "enumLabels": [],
+            "domainChecks": [],
+            "domainNotNull": false,
+            "domainModifier": -1
+          },
+          "default": null,
+          "dropped": false,
+          "notNull": false,
+          "ordinal": 14,
+          "identity": "",
+          "sequence": null,
+          "collation": null,
+          "generated": ""
+        },
+        {
+          "name": "payload_expired_by",
+          "type": {
+            "kind": "b",
+            "name": "text",
+            "schema": "pg_catalog",
+            "element": null,
+            "modifier": -1,
+            "dimensions": 0,
+            "domainBase": null,
+            "enumLabels": [],
+            "domainChecks": [],
+            "domainNotNull": false,
+            "domainModifier": -1
+          },
+          "default": null,
+          "dropped": false,
+          "notNull": false,
+          "ordinal": 15,
+          "identity": "",
+          "sequence": null,
+          "collation": {
+            "name": "pg_catalog.default",
+            "ctype": null,
+            "collate": null,
+            "version": null,
+            "encoding": -1,
+            "provider": "d",
+            "icuLocale": null,
+            "deterministic": true
+          },
+          "generated": ""
         }
       ],
       "constraints": [
@@ -86040,6 +86097,30 @@
           "validated": true,
           "deferrable": false,
           "expression": "((((status)::text = 'pending'::text) AND (receipt_id IS NULL) AND (executed_by IS NULL) AND (executed_at IS NULL)) OR (((status)::text = 'executed'::text) AND (receipt_id IS NOT NULL) AND (executed_by IS NOT NULL) AND (executed_at IS NOT NULL)))",
+          "parentColumns": [],
+          "inheritanceCount": 0,
+          "nullsNotDistinct": false,
+          "exclusionOperators": []
+        },
+        {
+          "kind": "c",
+          "name": "ue_integration_inbound_deliveries_expiry_check",
+          "local": true,
+          "match": " ",
+          "delete": " ",
+          "parent": null,
+          "update": " ",
+          "columns": [
+            "payload_expired_at",
+            "payload_expired_by",
+            "status",
+            "payload"
+          ],
+          "deferred": false,
+          "noInherit": false,
+          "validated": true,
+          "deferrable": false,
+          "expression": "(((payload_expired_at IS NULL) = (payload_expired_by IS NULL)) AND ((payload_expired_at IS NULL) OR (((status)::text = 'executed'::text) AND (payload = '{}'::jsonb))))",
           "parentColumns": [],
           "inheritanceCount": 0,
           "nullsNotDistinct": false,

@@ -2504,6 +2504,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/integrations/inbound/webhooks/route.ts',
       'app/api/admin/integrations/inbound/sources/route.ts',
       'app/api/admin/integrations/inbound/sources/[sourceKey]/overview/route.ts',
+      'app/api/admin/integrations/inbound/sources/[sourceKey]/retention/route.ts',
       'app/api/admin/integrations/inbound/sources/[sourceKey]/revoke/route.ts',
       'app/api/admin/integrations/inbound/sources/[sourceKey]/credentials/route.ts',
       'app/api/admin/integrations/inbound/sources/[sourceKey]/deliveries/route.ts',
@@ -2524,6 +2525,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'components/admin/inbound-integration-console.tsx',
     ],
     evidence: [
+      'db/__tests__/inbound-integration-execution.postgres.test.ts — retention (platform 0123): an executed payload expires only 180 days after execution, keeping digest, receipt and who expired it; storage refuses an early or restoring change and any deletion; a pending delivery is never expired; quarantine review then reports SOURCE_RECORD_EXPIRED (admin-observations unit)',
       'app/api/__tests__/integrations-inbound-signed.route.test.ts — signature verified before the body is read, schema validation, records only for the verified connection',
       'app/api/__tests__/admin-integrations-inbound.route.test.ts; app/api/__tests__/inbound-admin-journey.route.test.ts — administrator and organization context on every route, pinned receipt retry, foreign/altered receipt refusal, preview returns codes only',
       'lib/integrations/inbound/__tests__/signed-delivery.test.ts; lib/integrations/inbound/__tests__/delivery-recovery.test.ts; lib/integrations/inbound/__tests__/outbox-recovery.test.ts — delivery verification and recovery units',

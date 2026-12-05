@@ -568,6 +568,31 @@ describe.skipIf(!URL)('durable inbound integration over the real case, receipt, 
     await expect(admin.query(`UPDATE ue_integration_source_credentials SET status = 'active', revoked_at = NULL, revoked_by = NULL WHERE key_id = $1`, [KEY])).rejects.toThrow(/UE_INTEGRATION_CREDENTIAL_IMMUTABLE/)
   })
 
+  it('expires an executed payload only past the retention period, keeping its digest and receipt, and never a pending one', async () => {
+    const SIGNED = `signed-${sfx}`
+    const expire = () => inTenantTx(ORG, (tx) => inbound!.expireRetainedInboundPayloads(tx, { organizationId: ORG, sourceKey: SIGNED, actorId: ADMIN }))
+    const row = () => one(`SELECT status, payload::text AS payload, payload_digest, receipt_id::text AS receipt, payload_expired_by FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)
+    const before = await row()
+    expect(before).toMatchObject({ status: 'executed', payload_expired_by: null })
+    // Inside the retention period nothing expires, and storage refuses a direct early expiry.
+    expect(await expire()).toEqual({ expired: 0 })
+    await expect(inTenantTx(ORG, (tx) => tx.execute(sql`UPDATE ue_integration_inbound_deliveries SET payload = '{}'::jsonb, payload_expired_at = clock_timestamp(), payload_expired_by = ${ADMIN} WHERE idempotency_key = 'sig-1'`)))
+      .rejects.toSatisfy((error: unknown) => /UE_INTEGRATION_DELIVERY_RETENTION_REFUSED/.test(String((error as { cause?: unknown }).cause ?? error)))
+    // Age the executed delivery on this disposable clone, then apply the rule.
+    await admin.query('ALTER TABLE ue_integration_inbound_deliveries DISABLE TRIGGER ue_integration_delivery_guard')
+    try { await admin.query(`UPDATE ue_integration_inbound_deliveries SET executed_at = executed_at - interval '200 days', received_at = received_at - interval '200 days' WHERE idempotency_key = 'sig-1'`) }
+    finally { await admin.query('ALTER TABLE ue_integration_inbound_deliveries ENABLE TRIGGER ue_integration_delivery_guard') }
+    expect(await expire()).toEqual({ expired: 1 })
+    expect(await row()).toEqual({ status: 'executed', payload: '{}', payload_digest: before.payload_digest, receipt: before.receipt, payload_expired_by: ADMIN })
+    expect(await count(`SELECT count(*)::int n FROM public.audit_logs WHERE organization_id = $1 AND action = 'integration.inbound_payload.expired'`, [ORG])).toBe(1)
+    // Expired once; nothing restores it, and nothing deletes the delivery.
+    expect(await expire()).toEqual({ expired: 0 })
+    await expect(admin.query(`UPDATE ue_integration_inbound_deliveries SET payload = '{"restored":true}'::jsonb WHERE idempotency_key = 'sig-1'`)).rejects.toThrow(/UE_INTEGRATION_DELIVERY/)
+    await expect(admin.query(`DELETE FROM ue_integration_inbound_deliveries WHERE idempotency_key = 'sig-1'`)).rejects.toThrow(/UE_INTEGRATION_DELIVERY_RETAINED/)
+    // A pending delivery is never expired, however old.
+    expect(await one(`SELECT count(*)::int n FROM ue_integration_inbound_deliveries WHERE status = 'pending' AND payload_expired_at IS NOT NULL`)).toEqual({ n: 0 })
+  })
+
   it('publishes one authorized source with atomic acknowledgement/audit and refuses publication after source revocation', async () => {
     const PUB = 'operator-publication'
     const { sourceId } = await inTenantTx(ORG, (tx) => inbound!.authorizeInboundSource(tx, { organizationId: ORG, sourceKey: PUB, actorId: ADMIN }))

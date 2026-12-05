@@ -4,10 +4,10 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 1022,
+    "mutationExports": 1023,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 708,
+      "GUARDED_SESSION": 709,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 282,
@@ -15,7 +15,7 @@
       "UNCLASSIFIED": 2
     },
     "guardedWithRouteTest": 610,
-    "guardedWithoutRouteTest": 98,
+    "guardedWithoutRouteTest": 99,
     "unclassified": [],
     "reviewedUnclassified": [
       "POST /api/icra/telemetry",
@@ -354,6 +354,12 @@
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 1
+    },
+    {
+      "route": "/api/admin/integrations/inbound/sources/[sourceKey]/retention",
+      "method": "POST",
+      "class": "GUARDED_SESSION",
+      "testFiles": 0
     },
     {
       "route": "/api/admin/integrations/inbound/sources/[sourceKey]/revoke",

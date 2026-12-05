@@ -138,7 +138,7 @@ it('returns durable metadata while redacting external event references, raw payl
 describe('source-bound quarantine review', () => {
   const receiptId = '33333333-3333-4333-8333-333333333333'
   const targetId = '44444444-4444-4444-8444-444444444444'
-  function store(storedRecord?: Record<string, unknown>) {
+  function store(storedRecord?: Record<string, unknown>, expired = false) {
     let resolved = false
     return {
       tx: {
@@ -148,8 +148,8 @@ describe('source-bound quarantine review', () => {
             return [
               { payload_digest: sha256(canonicalJson(original)), source_key: 'synthetic', rule },
             ]
-          if (text.includes('SELECT payload FROM ue_integration_inbound_deliveries'))
-            return storedRecord ? [{ payload: storedRecord }] : []
+          if (text.includes('FROM ue_integration_inbound_deliveries') && text.includes('SELECT payload'))
+            return storedRecord ? [{ payload: storedRecord, expired }] : []
           if (text.includes('SELECT r.id::text'))
             return [
               {
@@ -240,6 +240,8 @@ describe('source-bound quarantine review', () => {
         async () => true,
       ),
     ).toEqual({ candidate: null, code: 'SOURCE_RECORD_MISMATCH' })
+    // Past the retention period the original record is gone: reported as expired, never as a mismatch.
+    expect(await findQuarantineCandidate(store({}, true).tx as never, input, async () => true)).toEqual({ candidate: null, code: 'SOURCE_RECORD_EXPIRED' })
     const result = await findQuarantineCandidate(
       store(original).tx as never,
       input,

@@ -136,3 +136,33 @@ export async function revokeSourceCredential(
   })
   return { revoked: true }
 }
+
+/** Days an executed signed delivery keeps its original payload; the storage guard enforces the same period (platform 0123). */
+export const INBOUND_PAYLOAD_RETENTION_DAYS = 180
+
+/**
+ * Applies the retention rule to one source (INT-13): every executed delivery older than the retention period has its payload
+ * replaced by the empty object, keeping its digest, receipt and every other fact, with who expired it. Pending deliveries are never
+ * touched. One audit records the batch in the same transaction.
+ */
+export async function expireRetainedInboundPayloads(
+  tx: RLSTx,
+  input: { organizationId: string; sourceKey: string; actorId: string },
+): Promise<{ expired: number }> {
+  const expired = rowsOf<{ id: string }>(await tx.execute(sql`
+    UPDATE ue_integration_inbound_deliveries d
+    SET payload = '{}'::jsonb, payload_expired_at = clock_timestamp(), payload_expired_by = ${input.actorId}
+    FROM ue_integration_sources s
+    WHERE s.organization_id = ${input.organizationId}::uuid AND s.source_key = ${input.sourceKey}
+      AND d.organization_id = s.organization_id AND d.source_id = s.id
+      AND d.status = 'executed' AND d.payload_expired_at IS NULL
+      AND d.executed_at <= clock_timestamp() - make_interval(days => ${INBOUND_PAYLOAD_RETENTION_DAYS})
+    RETURNING d.id::text`))
+  if (expired.length > 0)
+    await persistAtomicAudit(tx, {
+      organizationId: input.organizationId, action: 'integration.inbound_payload.expired', resourceType: 'integration_source',
+      resourceId: input.sourceKey, userId: input.actorId,
+      details: { sourceKey: input.sourceKey, expired: expired.length, retentionDays: INBOUND_PAYLOAD_RETENTION_DAYS },
+    })
+  return { expired: expired.length }
+}

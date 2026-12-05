@@ -24,11 +24,11 @@ export type QuarantineDecision =
 
 export type QuarantineResolutionResult =
   | { resolved: true; resolutionId: string; decision: 'approved' | 'rejected'; identityLinkId: string | null }
-  | { resolved: false; code: 'NOT_QUARANTINED' | 'ALREADY_RESOLVED' | 'APPROVAL_NOT_SUPPORTED' | 'TARGET_NOT_ELIGIBLE' | 'AUTHORITY_DENIED' | 'ALREADY_LINKED' | 'REASON_REQUIRED' | 'SOURCE_RECORD_REQUIRED' | 'SOURCE_RECORD_MISMATCH' }
+  | { resolved: false; code: 'NOT_QUARANTINED' | 'ALREADY_RESOLVED' | 'APPROVAL_NOT_SUPPORTED' | 'TARGET_NOT_ELIGIBLE' | 'AUTHORITY_DENIED' | 'ALREADY_LINKED' | 'REASON_REQUIRED' | 'SOURCE_RECORD_REQUIRED' | 'SOURCE_RECORD_MISMATCH' | 'SOURCE_RECORD_EXPIRED' }
 
 async function matchQuarantineSourceRecord(tx: RLSTx, input: {
   organizationId: string; receiptId: string; reviewerId: string; sourceRecord?: Record<string, unknown>;
-}): Promise<{ candidate: { id: string; title: string } | null; code?: 'SOURCE_RECORD_MISMATCH' | 'SOURCE_RECORD_REQUIRED' }> {
+}): Promise<{ candidate: { id: string; title: string } | null; code?: 'SOURCE_RECORD_MISMATCH' | 'SOURCE_RECORD_REQUIRED' | 'SOURCE_RECORD_EXPIRED' }> {
   const [receipt] = rowsOf<{ payload_digest: string; source_key: string; rule: MappingRuleDefinition }>(await tx.execute(sql`
     SELECT r.payload_digest, s.source_key, m.rule FROM ue_integration_inbound_receipts r
     JOIN ue_integration_sources s ON s.organization_id=r.organization_id AND s.id=r.source_id
@@ -39,8 +39,10 @@ async function matchQuarantineSourceRecord(tx: RLSTx, input: {
   let sourceRecord = input.sourceRecord
   if (!sourceRecord) {
     // A signed inbox already retains the original bytes behind its immutable payload/digest contract. Never return them.
-    const [stored] = rowsOf<{ payload: Record<string, unknown> }>(await tx.execute(sql`
-      SELECT payload FROM ue_integration_inbound_deliveries WHERE organization_id=${input.organizationId}::uuid AND receipt_id=${input.receiptId}::uuid LIMIT 1`))
+    const [stored] = rowsOf<{ payload: Record<string, unknown>; expired: boolean }>(await tx.execute(sql`
+      SELECT payload, payload_expired_at IS NOT NULL AS expired FROM ue_integration_inbound_deliveries WHERE organization_id=${input.organizationId}::uuid AND receipt_id=${input.receiptId}::uuid LIMIT 1`))
+    // Past the retention period the original bytes are gone: say so instead of reporting a mismatch.
+    if (stored?.expired) return { candidate: null, code: 'SOURCE_RECORD_EXPIRED' }
     sourceRecord = stored?.payload
   }
   if (!sourceRecord || typeof sourceRecord !== 'object' || Array.isArray(sourceRecord)) return { candidate: null, code: 'SOURCE_RECORD_REQUIRED' }

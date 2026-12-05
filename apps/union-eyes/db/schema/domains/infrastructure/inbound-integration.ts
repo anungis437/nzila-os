@@ -167,6 +167,8 @@ export const ueIntegrationInboundDeliveries = pgTable('ue_integration_inbound_de
   receiptId: uuid('receipt_id'),
   executedBy: text('executed_by'),
   executedAt: timestamp('executed_at', { withTimezone: true }),
+  payloadExpiredAt: timestamp('payload_expired_at', { withTimezone: true }),
+  payloadExpiredBy: text('payload_expired_by'),
 }, (table) => [
   uniqueIndex('ue_integration_inbound_deliveries_key_idx').on(table.organizationId, table.sourceId, table.idempotencyKey),
   index('ue_integration_inbound_deliveries_pending_idx').on(table.organizationId, table.status, table.receivedAt),
@@ -175,6 +177,8 @@ export const ueIntegrationInboundDeliveries = pgTable('ue_integration_inbound_de
   check('ue_integration_inbound_deliveries_key_check', sql`length(btrim(${table.idempotencyKey})) > 0`),
   check('ue_integration_inbound_deliveries_executed_check', sql`(${table.status} = 'pending' AND ${table.receiptId} IS NULL AND ${table.executedBy} IS NULL AND ${table.executedAt} IS NULL)
     OR (${table.status} = 'executed' AND ${table.receiptId} IS NOT NULL AND ${table.executedBy} IS NOT NULL AND ${table.executedAt} IS NOT NULL)`),
+  check('ue_integration_inbound_deliveries_expiry_check', sql`(${table.payloadExpiredAt} IS NULL) = (${table.payloadExpiredBy} IS NULL)
+  AND (${table.payloadExpiredAt} IS NULL OR (${table.status} = 'executed' AND ${table.payload} = '{}'::jsonb))`),
   foreignKey({ name: 'ue_integration_inbound_deliveries_source_fk', columns: [table.organizationId, table.sourceId], foreignColumns: [ueIntegrationSources.organizationId, ueIntegrationSources.id] }),
   foreignKey({ name: 'ue_integration_inbound_deliveries_credential_fk', columns: [table.credentialId], foreignColumns: [ueIntegrationSourceCredentials.id] }),
 ])

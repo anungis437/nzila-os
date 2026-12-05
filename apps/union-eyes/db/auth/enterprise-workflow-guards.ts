@@ -282,6 +282,10 @@ export const ENTERPRISE_WORKFLOW_GUARDS: readonly PhysicalGuardContract[] = [
       {
         "path": "apps/union-eyes/db/migrations-platform/0092_inbound_signed_delivery.sql",
         "sha256": "2873f18a9a93f2bd1d0a9c846d87e5a81c99d153d27203b97b5ec5007bf2d4cd"
+      },
+      {
+        "path": "apps/union-eyes/db/migrations-platform/0123_inbound_payload_retention.sql",
+        "sha256": "d8e1f2de2f5253dc31e186ac2a72062d179ab771a455ef9315f9dc845839f0c9"
       }
     ],
     "tables": [
@@ -323,7 +327,7 @@ export const ENTERPRISE_WORKFLOW_GUARDS: readonly PhysicalGuardContract[] = [
       },
       {
         "name": "ue_integration_delivery_guard",
-        "body": "\nBEGIN\n  IF TG_OP = 'UPDATE' AND to_jsonb(NEW) = to_jsonb(OLD) THEN RETURN NEW; END IF;\n  IF TG_OP = 'DELETE' THEN\n    RAISE EXCEPTION 'UE_INTEGRATION_DELIVERY_RETAINED' USING ERRCODE = '42501';\n  END IF;\n  IF OLD.status <> 'pending' OR NEW.status <> 'executed'\n     OR (to_jsonb(NEW) - ARRAY['status','receipt_id','executed_by','executed_at'])\n        IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status','receipt_id','executed_by','executed_at']) THEN\n    RAISE EXCEPTION 'UE_INTEGRATION_DELIVERY_IMMUTABLE' USING ERRCODE = '42501';\n  END IF;\n  RETURN NEW;\nEND ",
+        "body": "\nBEGIN\n  IF TG_OP = 'UPDATE' AND to_jsonb(NEW) = to_jsonb(OLD) THEN RETURN NEW; END IF;\n  IF TG_OP = 'DELETE' THEN\n    RAISE EXCEPTION 'UE_INTEGRATION_DELIVERY_RETAINED' USING ERRCODE = '42501';\n  END IF;\n  IF OLD.status = 'executed' AND OLD.payload_expired_at IS NULL AND NEW.payload_expired_at IS NOT NULL THEN\n    IF NEW.payload <> '{}'::jsonb OR NEW.payload_expired_by IS DISTINCT FROM NULLIF(current_setting('app.current_user_id', true), '')\n       OR NEW.payload_expired_at > clock_timestamp() OR OLD.executed_at > clock_timestamp() - interval '180 days'\n       OR (to_jsonb(NEW) - ARRAY['payload','payload_expired_at','payload_expired_by'])\n          IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['payload','payload_expired_at','payload_expired_by']) THEN\n      RAISE EXCEPTION 'UE_INTEGRATION_DELIVERY_RETENTION_REFUSED' USING ERRCODE = '42501';\n    END IF;\n    RETURN NEW;\n  END IF;\n  IF OLD.status <> 'pending' OR NEW.status <> 'executed'\n     OR (to_jsonb(NEW) - ARRAY['status','receipt_id','executed_by','executed_at'])\n        IS DISTINCT FROM (to_jsonb(OLD) - ARRAY['status','receipt_id','executed_by','executed_at']) THEN\n    RAISE EXCEPTION 'UE_INTEGRATION_DELIVERY_IMMUTABLE' USING ERRCODE = '42501';\n  END IF;\n  RETURN NEW;\nEND ",
         "returns": "trigger",
         "args": "",
         "volatility": "v",
