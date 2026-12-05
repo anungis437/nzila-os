@@ -4415,7 +4415,7 @@
       "route": "/api/members/merge",
       "method": "POST",
       "class": "REFUSAL_STUB",
-      "testFiles": 0
+      "testFiles": 1
     },
     {
       "route": "/api/members/search",
