@@ -39,6 +39,9 @@ describe('member rights determination', () => {
     expect(unknown.representation.reasons).toEqual(['FACT_UNKNOWN:represented_worker'])
     const review = by(determineMemberRights({ facts: [fact('represented_worker', 'represented', 'requires_review')], employment: [], policy: adopted(policy) }))
     expect(review.representation.outcome).toBe('requires_review')
+    // Two current, conflicting determinations of one fact are escalated as a conflict, never resolved by picking one.
+    const conflicting = by(determineMemberRights({ facts: [fact('represented_worker', 'represented'), fact('represented_worker', 'not_represented')], employment: [], policy: adopted(policy) }))
+    expect(conflicting.representation).toMatchObject({ outcome: 'requires_review', reasons: ['FACT_CONFLICT:represented_worker'] })
   })
 
   it('strike and ratification eligibility follows active bargaining-unit employment in the units of the matter', () => {
