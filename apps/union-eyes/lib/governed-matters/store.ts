@@ -8,7 +8,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
-import { drizzleExecutor } from '@/lib/authority/store/route-adapter'
+import { drizzleExecutor, kernelDeps } from '@/lib/authority/store/route-adapter'
+import { changeMandate } from '@/lib/authority/store/lifecycle'
 import { readInstrumentHistory } from '@/lib/authority/store/governance-instruments'
 import { loadHolderMandates } from '@/lib/authority/store/facts'
 import { assessMandate } from '@/lib/authority/common'
@@ -350,6 +351,8 @@ export async function recordActIn(tx: RLSTx, actor: MatterActor, matterId: strin
   const role = roster ? String(admission.payload.role) : ''
   if (roster) {
     const current = rosterOf(matter.acts).get(principal)
+    if (input.act === 'party_revoked' && role === 'subject' && type.subjectPermanent)
+      throw new GovernedMatterError(409, 'SUBJECT_IS_PERMANENT', 'The member this matter concerns stays on its roster.')
     if (input.act === 'party_revoked' && principal === actor.userId)
       throw new GovernedMatterError(409, 'SELF_REVOCATION', 'Another handler ends your role on this matter.')
     if (input.act === 'party_revoked' && current !== role)
@@ -364,5 +367,33 @@ export async function recordActIn(tx: RLSTx, actor: MatterActor, matterId: strin
     admission.decision ? input.decisionMandateId : null, input.operationId)
   if (roster)
     await insertParty(tx, actor, matterId, revision, principal, role, input.act === 'party_granted' ? 'granted' : 'revoked', input.operationId)
+  if (type.key === 'excluded_management_appointment') await applyOfficeSuspension(tx, actor, matter, input.act, admission.payload)
   return readMatterIn(tx, actor, matterId)
+}
+
+/**
+ * The offices an excluded-management appointment suspends are the subject's own office mandates, paused and later resumed through
+ * the kernel under the organization's active 'suspend' rule, in the same transaction as the act: a refused change refuses the act.
+ */
+async function applyOfficeSuspension(tx: RLSTx, actor: MatterActor, matter: MatterView, act: string, payload: Record<string, unknown>) {
+  const ids = act === 'offices_suspended'
+    ? (payload.officeMandateIds as string[])
+    : act === 'reinstated'
+      ? matter.acts.filter((a) => a.act === 'offices_suspended').flatMap((a) => a.payload.officeMandateIds as string[])
+      : []
+  if (!ids.length) return
+  if (!ids.every((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))
+    throw new GovernedMatterError(409, 'NOT_AN_OFFICE_OF_THE_SUBJECT', 'A mandate named here is not a mandate id.')
+  const exec = drizzleExecutor(tx)
+  const named = rows<{ id: string; kind: string; status: string; principal_user_id: string }>(await tx.execute(sql`SELECT id::text, kind, status, principal_user_id
+      FROM public.ue_authority_mandates WHERE organization_id = ${actor.organizationId}::uuid AND id = ANY(${`{${[...new Set(ids)].join(',')}}`}::uuid[]) AND revoked_at IS NULL`))
+  for (const id of new Set(ids)) {
+    const mandate = named.find((m) => m.id === id && m.principal_user_id === matter.subjectMemberUserId)
+    if (!mandate || mandate.kind === 'emergency_access')
+      throw new GovernedMatterError(409, 'NOT_AN_OFFICE_OF_THE_SUBJECT', 'Each mandate named must be an office the member this matter concerns holds.')
+    const change = act === 'offices_suspended' ? 'suspend' : 'resume'
+    if (change === 'suspend' ? mandate.status !== 'active' : mandate.status !== 'suspended')
+      throw new GovernedMatterError(409, 'OFFICE_STATE_CHANGED', `An office named here is no longer ${change === 'suspend' ? 'active' : 'suspended'}.`)
+    await changeMandate(exec, kernelDeps, { organizationId: actor.organizationId, issuerUserId: actor.userId, mandateId: id, change })
+  }
 }

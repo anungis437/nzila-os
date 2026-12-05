@@ -51,6 +51,8 @@ export interface MatterTypeDefinition {
   /** The opener's own first roster entry: the person handling it, or the member it concerns opening their own request. */
   openerRole: 'handler' | 'subject'
   subjectRequired: boolean
+  /** The subject's roster role cannot be revoked: what the matter does to them stays visible to them, and to checks run as them. */
+  subjectPermanent?: boolean
   opening: z.ZodTypeAny
   acts: Readonly<Record<string, ActDefinition>>
 }
@@ -473,6 +475,31 @@ const TYPES: MatterTypeDefinition[] = [
         evidenceRequired: true,
         terminal: true,
         check: (ctx) => recorded(ctx, 'nomination_recorded').some((h) => h.payload.nomineeUserId === ctx.payload.successorUserId) ? null : 'the successor was not nominated',
+      },
+    },
+  },
+  {
+    // A member temporarily appointed to an excluded-management position cannot hold union office meanwhile. The suspension
+    // pauses the named office mandates through the kernel and denies title-gated routes until an empowered office reinstates.
+    key: 'excluded_management_appointment',
+    requirement: 'UEQ-GOV-20',
+    label: { en: 'Excluded-management appointment', fr: 'Nomination à un poste exclu' },
+    openerRole: 'handler',
+    subjectRequired: true,
+    subjectPermanent: true,
+    opening: z.object({ position: ref, reason: text, effectiveFromDay: day, effectiveUntilDay: day }).strict()
+      .refine((o) => o.effectiveUntilDay > o.effectiveFromDay, 'the appointment must end after it starts'),
+    acts: {
+      offices_suspended: {
+        payload: z.object({ officeMandateIds: z.array(z.string().uuid()).min(1).max(20), reasons: text }).strict(),
+        decision: true,
+        check: (ctx) => recorded(ctx, 'offices_suspended').length ? 'the offices are already suspended' : null,
+      },
+      reinstated: {
+        payload: z.object({ reasons: text }).strict(),
+        after: ['offices_suspended'],
+        decision: true,
+        terminal: true,
       },
     },
   },

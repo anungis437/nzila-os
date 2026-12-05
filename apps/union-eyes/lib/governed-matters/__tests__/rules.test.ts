@@ -24,8 +24,21 @@ const base = {
 
 describe('governed matter act admission', () => {
   it('defines each governed matter type once, bound to the requirement it serves', () => {
-    expect(MATTER_TYPE_KEYS.length).toBe(19)
+    expect(MATTER_TYPE_KEYS.length).toBe(20)
     for (const key of MATTER_TYPE_KEYS) expect(MATTER_TYPES[key].requirement).toMatch(/^UEQ-/)
+  })
+
+  it('an excluded-management appointment must end after it starts, and both its decisions need adopted authority', () => {
+    const type = MATTER_TYPES.excluded_management_appointment
+    const opening = { position: 'Acting manager', reason: 'Temporary vacancy', effectiveFromDay: '2026-07-01' }
+    expect(type.opening.safeParse({ ...opening, effectiveUntilDay: '2026-06-30' }).success).toBe(false)
+    expect(type.opening.safeParse({ ...opening, effectiveUntilDay: '2026-09-30' }).success).toBe(true)
+    expect(Object.keys((type.opening as unknown as { shape: object }).shape)).toEqual(['position', 'reason', 'effectiveFromDay', 'effectiveUntilDay'])
+    const suspend = { officeMandateIds: ['11111111-1111-4111-8111-111111111111'], reasons: 'Appointment to management' }
+    expect(admitAct({ ...base, type, history: [opened()], act: 'offices_suspended', payload: suspend, decisionMandateId: 'm' }))
+      .toEqual({ ok: false, refusal: 'DECISION_AUTHORITY_NOT_ADOPTED' })
+    expect(admitAct({ ...base, type, history: [opened()], act: 'reinstated', payload: { reasons: 'Appointment ended' }, decisionMandateId: 'm' }))
+      .toMatchObject({ ok: false, refusal: 'OUT_OF_SEQUENCE' })
   })
 
   it('refuses a decision when the organization adopted no authority for it, and when no mandate is named', () => {

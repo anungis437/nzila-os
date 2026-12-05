@@ -25,9 +25,18 @@ describe('F06 audit reads, aliases and read-only GETs', () => {
 
   // DEF-0B8-JUR-INVESTIGATIONS-PATH-IS-THE-CASE-COLLECTION-NO-INVESTIGATION-RECORD,
   // DEF-0B8-JUR-INVESTIGATIONS-AUDIT-PATH-RETURNS-THE-WHOLE-ORGANIZATION-AUDIT-LOG, DEF-0B8-JUR-ALIAS-WRAPPERS-CARRY-AN-ALWAYS-TRUE-ORG-GUARD
-  it.each(['investigations', 'investigations/audit'])('%s answers 501 and no longer delegates to another route', (route) => {
-    const source = read(`app/api/${route}/route.ts`)
+  it('investigations/audit answers 501 and no longer delegates to another route', () => {
+    const source = read('app/api/investigations/audit/route.ts')
     expect(source).toContain('ApiError.notImplemented(')
+    expect(source).not.toContain('requireOrgAccess')
+    expect(source).not.toMatch(/Delegate(GET|POST)/)
+  })
+
+  // SVC-07: investigations is now its own record, a restricted governed matter visible only to its roster (native: governed-matters.postgres.test.ts).
+  it('investigations serves restricted investigation records, never the case collection', () => {
+    const source = read('app/api/investigations/route.ts')
+    expect(source).toContain("'restricted_investigation'")
+    expect(source).toContain('@/lib/governed-matters/store')
     expect(source).not.toContain('requireOrgAccess')
     expect(source).not.toMatch(/Delegate(GET|POST)/)
   })

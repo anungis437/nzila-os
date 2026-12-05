@@ -42,6 +42,7 @@ const routes: Routes | null = URL
       acts: (await import('@/app/api/governed-matters/[id]/acts/route')) as never,
       investigations: (await import('@/app/api/investigations/route')) as never,
       report: (await import('@/app/api/governed-matters/report/route')) as never,
+      bylaws: (await import('@/app/api/governance/bylaws/route')) as never,
     }
   : null
 
@@ -253,4 +254,61 @@ describe.skipIf(!URL)('governed matters on the canonical schema', () => {
     expect((await call('report', mem, { method: 'GET', search: '?matterType=accommodation' })).data).toMatchObject({ total: 0 })
     expect((await call('report', other, { method: 'GET', search: '?matterType=accommodation' })).data).toMatchObject({ total: 0 })
   }, 60_000)
+
+  it('an excluded-management appointment suspends the member\'s offices and title-gated routes until an empowered office reinstates them', async () => {
+    // The secretary-treasurer receives an executive office of their own; the organization adopts the kernel suspend rule for offices.
+    const treasOffice = randomUUID()
+    const fields = { holderUserId: treas.id, kind: 'executive_office', powers: ['approve'], sourceInstrument: 'Synthetic constitution art. 10', effectiveAt: minutesAgo(), expiresAt: daysAhead(300) }
+    const req = await call('mandateApproval', pres, { params: { id: treasOffice }, body: { ...fields, namedApproverIds: [vp.id] } })
+    expect((await call('decisions', vp, { params: { id: req.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('mandates', pres, { body: { ...fields, id: treasOffice, approvalRequestId: req.data.approvalRequestId } })).status).toBe(201)
+    expect((await call('mandateAccept', treas, { params: { id: treasOffice } })).status).toBe(200)
+    await adopt('executive_office', 'suspend')
+    const content = { schema: 'ue.governed-matters.v1', types: {
+      excluded_management_appointment: { decisions: {
+        offices_suspended: { mandateKind: 'executive_office', power: 'approve' },
+        reinstated: { mandateKind: 'executive_office', power: 'approve' },
+      } },
+    } }
+    const appended = await call('versions', pres, { params: { kind: 'policy', key: 'governed-matters' }, body: { content, sourceInstrument: 'Synthetic executive resolution 3', namedApproverIds: [vp.id] } })
+    expect((await call('decisions', vp, { params: { id: appended.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('approveVersion', pres, { params: { kind: 'policy', key: 'governed-matters', versionId: appended.data.versionId } })).status).toBe(200)
+
+    // A title-gated (steward) route: served, or refused with the wrapper's forbidden error.
+    const bylaws = async (actor: typeof pres): Promise<string> => {
+      try {
+        await routes!.bylaws.GET({ request: new Request('http://localhost/api/test'), organizationId: actor.organizationId, userId: actor.id, params: {} })
+        return 'served'
+      } catch (error) {
+        return String((error as { code?: string }).code ?? 'error')
+      }
+    }
+    expect(await bylaws(vp)).toBe('served')
+    expect((await open(pres, { matterType: 'excluded_management_appointment', title: 'Acting payroll manager', subjectMemberUserId: vp.id,
+      opening: { position: 'Acting payroll manager', reason: 'Temporary vacancy in management', effectiveFromDay: '2026-08-01', effectiveUntilDay: '2026-07-01' } })).code).toBe('INVALID_OPENING')
+    const opened = await open(pres, { matterType: 'excluded_management_appointment', title: 'Acting payroll manager', subjectMemberUserId: vp.id,
+      opening: { position: 'Acting payroll manager', reason: 'Temporary vacancy in management', effectiveFromDay: '2026-07-01', effectiveUntilDay: '2026-09-30' } })
+    expect(opened.status).toBe(201)
+    const id = opened.data.id as string
+    expect((await act(pres, id, 2, { act: 'party_granted', payload: { principalUserId: treas.id, role: 'body_member' } })).status).toBe(201)
+    // Only an office the subject holds can be named; the decider needs the adopted power.
+    expect((await act(treas, id, 3, { act: 'offices_suspended', payload: { officeMandateIds: [treasOffice], reasons: 'Appointment to excluded management' }, decisionMandateId: treasOffice })).code).toBe('NOT_AN_OFFICE_OF_THE_SUBJECT')
+    expect((await act(pres, id, 3, { act: 'offices_suspended', payload: { officeMandateIds: [officeMandate], reasons: 'Appointment to excluded management' }, decisionMandateId: officeMandate })).code).toBe('DECISION_MANDATE_NOT_HELD')
+    const suspended = await act(treas, id, 3, { act: 'offices_suspended', payload: { officeMandateIds: [officeMandate], reasons: 'Appointment to excluded management' }, decisionMandateId: treasOffice })
+    expect(suspended.status).toBe(201)
+    expect((await admin.query(`SELECT status FROM ue_authority_mandates WHERE id = $1`, [officeMandate])).rows[0].status).toBe('suspended')
+    // The suspended officer's title opens no title-gated route; membership routes still serve them.
+    expect(await bylaws(vp)).toBe('FORBIDDEN')
+    expect(await bylaws(treas)).toBe('served')
+    expect((await read(vp, id)).status).toBe(200)
+    // The subject stays on the roster, cannot reinstate themselves, and a party without the adopted power cannot either.
+    expect((await act(pres, id, 4, { act: 'party_revoked', payload: { principalUserId: vp.id, role: 'subject' } })).code).toBe('SUBJECT_IS_PERMANENT')
+    expect((await act(vp, id, 4, { act: 'reinstated', payload: { reasons: 'My appointment ended' }, decisionMandateId: officeMandate })).code).toBe('SELF_DECISION')
+    expect((await act(pres, id, 4, { act: 'reinstated', payload: { reasons: 'Appointment ended' }, decisionMandateId: treasOffice })).code).toBe('DECISION_MANDATE_NOT_HELD')
+    const reinstated = await act(treas, id, 4, { act: 'reinstated', payload: { reasons: 'Appointment ended on schedule' }, decisionMandateId: treasOffice })
+    expect(reinstated.status).toBe(201)
+    expect(reinstated.data.closed).toBe(true)
+    expect((await admin.query(`SELECT status FROM ue_authority_mandates WHERE id = $1`, [officeMandate])).rows[0].status).toBe('active')
+    expect(await bylaws(vp)).toBe('served')
+  }, 120_000)
 })

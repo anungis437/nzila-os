@@ -523,6 +523,31 @@ export function withApi<
         }
       }
 
+      // ── 4a. Office suspension (excluded-management appointment) ─────────
+      // A title gate above membership is closed to a member whose offices are suspended; measured in their own tenant
+      // transaction, and a check that cannot run refuses rather than admits.
+      const titleGated = (minRoleLevel !== null && minRoleLevel > ROLE_HIERARCHY.member)
+        || (allowedRoles?.some((role) => role !== 'member') ?? false);
+      if (user && titleGated && resolvedOrganizationId && currentStateContextEnabled() && user.isSystemAdmin !== true) {
+        let suspended: boolean;
+        try {
+          const { withRLSContext } = await import('@/lib/db/with-rls-context');
+          const { officeSuspendedIn } = await import('@/lib/governed-matters/office-suspension');
+          const organizationId = resolvedOrganizationId;
+          suspended = await withRLSContext({ organizationId }, (tx) => officeSuspendedIn(tx, organizationId, user.id));
+        } catch {
+          return standardErrorResponse(ErrorCode.SERVICE_UNAVAILABLE, 'Office standing could not be verified', undefined, traceId);
+        }
+        if (suspended) {
+          return standardErrorResponse(
+            ErrorCode.INSUFFICIENT_PERMISSIONS,
+            'Your union offices are suspended during an excluded-management appointment',
+            { code: 'OFFICE_SUSPENDED' },
+            traceId,
+          );
+        }
+      }
+
       // ── 4b. Org-scope enforcement ─────────────────────────────────────
       if (requireOrg && user && !resolvedOrganizationId) {
         return standardErrorResponse(

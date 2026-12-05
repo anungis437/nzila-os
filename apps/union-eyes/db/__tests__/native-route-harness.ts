@@ -277,6 +277,21 @@ export function emulatedWithApi(config: EmulatedConfig, handler: (ctx: Context) 
         throw ApiError.forbidden()
       }
     }
+    // As production does: a title gate above membership is closed to a member whose offices an excluded-management appointment suspends.
+    const titleGated = (required ? await (async () => {
+      const { ROLE_HIERARCHY } = await import('@/lib/api-auth-guard')
+      const levels = ROLE_HIERARCHY as Record<string, number>
+      return (levels[required] ?? 0) > levels.member
+    })() : false) || (config.auth?.roles?.some((role) => role !== 'member') ?? false)
+    if (titleGated && ctx.userId && ctx.organizationId) {
+      const { officeSuspendedIn } = await import('@/lib/governed-matters/office-suspension')
+      const organizationId = ctx.organizationId
+      const userId = ctx.userId
+      if (await harness.tenant(RUNTIME_ROLE, organizationId, userId, (tx) => officeSuspendedIn(tx as never, organizationId, userId))) {
+        const { ApiError } = await import('@/lib/api/errors')
+        throw ApiError.forbidden()
+      }
+    }
     // Mirror production's bounded clone read and schema validation. Legacy
     // handlers retain their original request stream; ctx.body is never a caller URL bypass.
     const request = ctx.request as Request | undefined

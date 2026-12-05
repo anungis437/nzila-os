@@ -11,6 +11,8 @@ vi.mock('@/lib/db/with-rls-context', () => ({
 }))
 vi.mock('@/db/tenant-context-storage', () => ({ getActiveTenantDb: () => undefined }))
 vi.mock('@/lib/auth/canonical-context', () => ({ withCanonicalApiContext: (callback: () => unknown) => callback() }))
+// Office standing (an excluded-management suspension) is decided in its own tests; nobody here is suspended.
+vi.mock('@/lib/governed-matters/office-suspension', () => ({ officeSuspendedIn: async () => false }))
 vi.mock('@/lib/rate-limiter', () => ({ checkRateLimit: async () => ({ allowed: true }), createRateLimitHeaders: () => ({}), RATE_LIMITS: { DEFAULT_API_ORG: {} } }))
 vi.mock('@/services/platform-economics/entitlement-guard', () => ({ requireEntitlement: vi.fn() }))
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))

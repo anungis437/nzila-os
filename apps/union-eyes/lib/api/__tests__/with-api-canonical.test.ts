@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   legacyOrganization: vi.fn(),
   legacyRole: vi.fn(),
   requestScope: vi.fn(),
+  suspended: vi.fn(),
 }))
 vi.mock('@/lib/api-auth-guard', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/api-auth-guard')>(),
@@ -24,6 +25,7 @@ vi.mock('@/lib/organization-utils', () => ({
 }))
 vi.mock('@/lib/auth/rbac-server', () => ({ getUserRole: mocks.legacyRole }))
 vi.mock('@/lib/auth/canonical-context', () => ({ withCanonicalApiContext: mocks.requestScope }))
+vi.mock('@/lib/governed-matters/office-suspension', () => ({ officeSuspendedIn: mocks.suspended }))
 vi.mock('@/lib/rate-limiter', () => ({
   checkRateLimit: async () => ({ allowed: true }),
   createRateLimitHeaders: () => ({}),
@@ -60,8 +62,27 @@ describe('opt-in canonical API authority', () => {
     mocks.legacyRole.mockResolvedValue('app_owner')
     mocks.legacyOrganization.mockResolvedValue('foreign-legacy-organization')
     mocks.requestScope.mockImplementation(async callback => callback())
+    mocks.suspended.mockResolvedValue(false)
   })
   afterEach(() => vi.unstubAllEnvs())
+
+  it('closes a title gate to a member whose offices are suspended, and fails closed when that cannot be read', async () => {
+    mocks.user.mockResolvedValue({ ...user, role: 'steward' })
+    const handler = vi.fn(async () => ({ served: true }))
+    expect((await withApi({ auth: { minRole: 'steward' } }, handler)(request())).status).toBe(200)
+    expect(mocks.suspended).toHaveBeenCalledWith(undefined, user.organizationId, user.id)
+    mocks.suspended.mockResolvedValueOnce(true)
+    const refused = await withApi({ auth: { minRole: 'steward' } }, handler)(request())
+    expect(refused.status).toBe(403)
+    expect((await refused.json()).message).toMatch(/offices are suspended/)
+    mocks.suspended.mockRejectedValueOnce(new Error('unreadable'))
+    expect((await withApi({ auth: { minRole: 'steward' } }, handler)(request())).status).toBe(503)
+    expect(handler).toHaveBeenCalledTimes(1)
+    // A route open to every member does not consult office standing.
+    mocks.suspended.mockClear()
+    expect((await withApi({ auth: { minRole: 'member' } }, handler)(request())).status).toBe(200)
+    expect(mocks.suspended).not.toHaveBeenCalled()
+  })
 
   it('requires canonical transaction context without relying on the legacy opt-in', async () => {
     const response = await withApi({}, async () => ({ own: true }))(request())
