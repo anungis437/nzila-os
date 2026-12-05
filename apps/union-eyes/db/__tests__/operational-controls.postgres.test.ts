@@ -766,4 +766,48 @@ describe.skipIf(!URL)('operational controls on a dedicated real canonical Postgr
     await expect(context(SECOND,ORG_A,tx=>alerts.readControlledInAppAlertTest(tx,{organizationId:ORG_A,userId:SECOND},receipt.id))).rejects.toMatchObject({code:'not_found'})
     } finally {await admin.query('DROP POLICY ue_native_alert_broad_insert ON alert_rules;DROP POLICY ue_native_alert_broad_insert ON alert_executions')}
   })
+
+  it('pages the configured on-call endpoint after an incident commits and records the delivery outcome, delivered or not', async () => {
+    const { createServer } = await import('node:http')
+    const { createHmac } = await import('node:crypto')
+    const { dispatchOnCallAlert } = await import('@/lib/operations/on-call-alert')
+    const received: Array<{ body: string; headers: Record<string, string | string[] | undefined> }> = []
+    let answer = 202
+    const server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (chunk) => { body += chunk })
+      req.on('end', () => { received.push({ body, headers: req.headers }); res.statusCode = answer; res.end() })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as { port: number }).port
+    const secret = 'on-call-native-secret-'.padEnd(40, 'x')
+    const env = { UE_ON_CALL_WEBHOOK_URL: `http://127.0.0.1:${port}/page`, UE_ON_CALL_WEBHOOK_SECRET: secret }
+    try {
+      const page = async () => {
+        const created = await create()
+        const incident = created.incident as { id: string; kind: string; severity: string; created_at: Date | string }
+        const dispatch = await dispatchOnCallAlert({ id: incident.id, organizationId: ORG_A, kind: incident.kind, severity: incident.severity,
+          createdAt: new Date(incident.created_at).toISOString() }, { env })
+        await context(ADMIN, ORG_A, (tx) => incidents.recordOnCallDispatch(tx, actor, incident.id, dispatch))
+        return { id: incident.id, dispatch }
+      }
+      const delivered = await page()
+      expect(delivered.dispatch).toMatchObject({ attempted: true, delivered: true, status: 202 })
+      const request = received.at(-1)!
+      expect(JSON.parse(request.body)).toMatchObject({ incidentId: delivered.id, organizationId: ORG_A, severity: 'high' })
+      expect(request.body).not.toContain('Controlled synthetic incident')
+      expect(request.headers['x-ue-signature']).toBe(`sha256=${createHmac('sha256', secret).update(`${request.headers['x-ue-timestamp']}.${request.body}`).digest('hex')}`)
+      expect((await admin.query("SELECT action FROM audit_logs WHERE organization_id=$1 AND resource_id=$2 AND action LIKE 'operations.incident.on_call_%'", [ORG_A, delivered.id])).rows)
+        .toEqual([{ action: 'operations.incident.on_call_delivered' }])
+      answer = 503
+      const refused = await page()
+      expect(refused.dispatch).toMatchObject({ attempted: true, delivered: false, status: 503, reason: 'refused_by_endpoint' })
+      expect((await admin.query("SELECT action, details->>'reason' AS reason FROM audit_logs WHERE organization_id=$1 AND resource_id=$2 AND action LIKE 'operations.incident.on_call_%'", [ORG_A, refused.id])).rows)
+        .toEqual([{ action: 'operations.incident.on_call_not_delivered', reason: 'refused_by_endpoint' }])
+      // Another organization cannot record a delivery against this organization's incident.
+      await expect(context(OTHER, ORG_B, (tx) => incidents.recordOnCallDispatch(tx, { userId: OTHER, organizationId: ORG_B }, refused.id, refused.dispatch))).rejects.toBeTruthy()
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
 })

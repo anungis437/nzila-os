@@ -97,6 +97,28 @@ export async function createOperationalIncident(
   })
   return { incident: incidentView(created), duplicate: false }
 }
+/** The outcome of an on-call delivery, recorded after the incident committed: an audited fact, never an assumed success. */
+export async function recordOnCallDispatch(
+  tx: RLSTx,
+  actor: OperationalActor,
+  incidentId: string,
+  dispatch: { attempted: boolean; delivered: boolean; status: number | null; reason: string; at: string },
+) {
+  await requireOperationalAdministrator(tx, actor)
+  const [found] = rows<{ id: string }>(
+    await tx.execute(sql`SELECT id::text FROM public.ue_operational_incidents WHERE organization_id=${actor.organizationId}::uuid AND id=${incidentId}::uuid`),
+  )
+  if (!found) return fail('not_found')
+  await persistAtomicAudit(tx, {
+    organizationId: actor.organizationId,
+    userId: actor.userId,
+    action: dispatch.delivered ? 'operations.incident.on_call_delivered' : 'operations.incident.on_call_not_delivered',
+    resourceType: 'ue_operational_incidents',
+    resourceId: incidentId,
+    details: { attempted: dispatch.attempted, delivered: dispatch.delivered, status: dispatch.status, reason: dispatch.reason, at: dispatch.at },
+  })
+  return dispatch
+}
 export async function changeOperationalIncident(
   tx: RLSTx,
   actor: OperationalActor,

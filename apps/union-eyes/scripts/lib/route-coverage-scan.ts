@@ -25,7 +25,7 @@ export interface RouteEntry {
   guard: RouteGuard
   kernel: boolean
   /** A governed policy that is not the kernel (the kernel has no resource of this kind), with its own proofs. */
-  subordinate: 'THREAD_POLICY' | 'EXTERNAL_AUTHORITY' | null
+  subordinate: 'THREAD_POLICY' | 'EXTERNAL_AUTHORITY' | 'GOVERNED_MATTER_POLICY' | null
   data: RouteData
   audit: RouteAudit
 }
@@ -117,10 +117,13 @@ interface DelegatedRouteBoundary {
   calls: readonly string[]
   factory: boolean
   kernel: boolean
-  subordinate?: 'EXTERNAL_AUTHORITY'
+  subordinate?: 'EXTERNAL_AUTHORITY' | 'GOVERNED_MATTER_POLICY'
   audit?: 'ATOMIC_SERVICE'
 }
 export const DELEGATED_ROUTE_BOUNDARIES: readonly DelegatedRouteBoundary[] = [
+  // Restricted investigations are governed matters, not cases: visible only to their party roster (storage guard and RLS, cache 0086),
+  // with decisions decided under adopted kernel mandates (db/__tests__/governed-matters.postgres.test.ts).
+  { module: '@/lib/governed-matters/store', calls: ['openMatterIn', 'listMattersIn'], factory: false, kernel: false, subordinate: 'GOVERNED_MATTER_POLICY', audit: 'ATOMIC_SERVICE' },
   { module: '@/lib/institution-exit/http', calls: ['institutionExitRoute'], factory: true, kernel: false },
   { module: '@/lib/documents/formal-case-document', calls: ['acceptFormalCaseDocumentIntake'], factory: false, kernel: true },
   { module: '@/lib/representation-workflows/external-recipient-link-service', calls: ['recordExternalRecipientLink', 'readExternalRecipientContext', 'readExternalRecipientLink', 'listExternalRecipientLinks'], factory: false, kernel: true },
@@ -498,6 +501,8 @@ export function scanRoutes(root: string): RouteEntry[] {
           ? 'THREAD_POLICY'
           : /withExternalMatterResourceAuth/.test(source) || delegatedRouteBoundaries(source).some(boundary => boundary.subordinate === 'EXTERNAL_AUTHORITY')
             ? 'EXTERNAL_AUTHORITY'
+            : delegatedRouteBoundaries(source).some(boundary => boundary.subordinate === 'GOVERNED_MATTER_POLICY')
+              ? 'GOVERNED_MATTER_POLICY'
             : null) as RouteEntry['subordinate'],
         data: dataOf(source, guard),
         audit: auditOf(relative(api, file).split(sep).join('/'), source, guard, mutating, reachable(root, file, source, 3)),

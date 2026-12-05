@@ -215,7 +215,7 @@ describe('GDPR requests and consents', () => {
   it('does not withdraw another organization consent or change another organization request', async () => {
     const [consent] = await db
       .insert(schema.userConsents)
-      .values({ userId: USER, organizationId: ORG_A, consentType: 'marketing', status: 'granted', legalBasis: 'consent', processingPurpose: 'x', consentVersion: '1', consentText: 'I consent' } as never)
+      .values({ userId: USER, organizationId: ORG_A, consentType: 'marketing', status: 'granted', legalBasis: 'consent', processingPurpose: 'x', consentVersion: '1', consentText: 'I consent', grantedAt: new Date() } as never)
       .returning();
     const [request] = await db
       .insert(schema.gdprDataRequests)

@@ -47,9 +47,9 @@
   "mutatingByData": {
    "AMBIENT_DB": 1,
    "CRUD_TENANT_TX": 80,
-   "NONE": 387,
+   "NONE": 385,
    "SYSTEM_CONTEXT": 59,
-   "TENANT_TX": 285
+   "TENANT_TX": 287
   }
  },
  "routes": [
@@ -9021,8 +9021,8 @@
    "mutating": true,
    "guard": "WITH_API",
    "kernel": false,
-   "subordinate": null,
-   "data": "NONE",
+   "subordinate": "GOVERNED_MATTER_POLICY",
+   "data": "TENANT_TX",
    "audit": "ATOMIC_SERVICE"
   },
   {
@@ -10150,8 +10150,8 @@
    "mutating": true,
    "guard": "WITH_API",
    "kernel": false,
-   "subordinate": null,
-   "data": "NONE",
+   "subordinate": "GOVERNED_MATTER_POLICY",
+   "data": "TENANT_TX",
    "audit": "ATOMIC_SERVICE"
   },
   {

@@ -72,7 +72,8 @@ function source(path: string): string {
 const PARENT_OWNED_COHORT = [
   { table: 'clause_embeddings', runtime: ['SELECT'] },
   { table: 'correspondence_recipients', runtime: ['SELECT', 'INSERT'] },
-  { table: 'voter_eligibility', runtime: ['SELECT'] },
+  // The eligibility snapshot (lib/voting/eligibility-snapshot.ts) records each member's eligibility in the organization's tenant transaction.
+  { table: 'voter_eligibility', runtime: ['SELECT', 'INSERT'] },
   { table: 'policy_exceptions', runtime: ['SELECT'] },
 ] as const;
 

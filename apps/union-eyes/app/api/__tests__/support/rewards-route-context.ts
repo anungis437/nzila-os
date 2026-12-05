@@ -11,6 +11,8 @@ const ports = vi.hoisted(() => ({
 vi.mock('@/db', () => ({ db: new Proxy({}, { get: () => ports.query }) }))
 // Transport port only. Production withApi + canonical actor/org/role checks and
 // actual service entry guards remain real; no financial result is fabricated.
+// Office standing (an excluded-management suspension) has its own tests; nobody here is suspended.
+vi.mock('@/lib/governed-matters/office-suspension', () => ({ officeSuspendedIn: async () => false }))
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (_scope: unknown, operation: (tx: object) => Promise<unknown>) => {
     ports.transactions()

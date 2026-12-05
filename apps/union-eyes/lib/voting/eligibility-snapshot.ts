@@ -12,6 +12,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { ApiError } from '@/lib/api/errors'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
+import { sqlIn } from '@/lib/db/sql-in'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { determineMemberRights, RIGHTS_POLICY_KEY, type EmploymentFact } from '@/lib/membership/lifecycle/rights-policy'
 import type { FactEvent } from '@/lib/membership/lifecycle/contract'
@@ -28,8 +29,6 @@ export type EligibilitySnapshotInput = z.infer<typeof eligibilitySnapshotInput>
 
 const rows = <T>(r: unknown): T[] => (Array.isArray(r) ? r : ((r as { rows?: T[] }).rows ?? [])) as T[]
 const MAX_MEMBERS = 20_000
-/** drizzle expands a JS array into a parameter list; bind validated UUIDs as one array literal instead. */
-const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
 
 export interface EligibilitySnapshot {
   sessionId: string
@@ -73,9 +72,9 @@ export async function deriveEligibilitySnapshotIn(
     await tx.execute(sql`SELECT m.id::text, m.user_id AS "userId" FROM public.organization_members m
       WHERE m.organization_id=${actor.organizationId}::uuid AND m.deleted_at IS NULL AND m.created_at <= ${cutoff.toISOString()}::timestamptz
         AND (${include === null} OR EXISTS (SELECT FROM public.member_employment e WHERE e.organization_id=m.organization_id AND e.member_id=m.id
-              AND e.bargaining_unit_id = ANY(${uuidArray(include ?? [])}::uuid[])))
+              AND ${sqlIn(sql`e.bargaining_unit_id`, include ?? [])}))
         AND NOT EXISTS (SELECT FROM public.member_employment e WHERE e.organization_id=m.organization_id AND e.member_id=m.id
-              AND e.bargaining_unit_id = ANY(${uuidArray(exclude)}::uuid[]))
+              AND ${sqlIn(sql`e.bargaining_unit_id`, exclude)})
       ORDER BY m.id LIMIT ${MAX_MEMBERS + 1}`),
   )
   if (members.length > MAX_MEMBERS) throw ApiError.badRequest('The membership is too large for one snapshot; narrow it by bargaining unit.')

@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import type { RLSTx } from '@/lib/db/with-rls-context'
 import { persistAtomicAudit } from '@/lib/audit/atomic-audit'
+import { sqlIn } from '@/lib/db/sql-in'
 import { drizzleExecutor, kernelDeps } from '@/lib/authority/store/route-adapter'
 import { changeMandate } from '@/lib/authority/store/lifecycle'
 import { readInstrumentHistory } from '@/lib/authority/store/governance-instruments'
@@ -387,7 +388,7 @@ async function applyOfficeSuspension(tx: RLSTx, actor: MatterActor, matter: Matt
     throw new GovernedMatterError(409, 'NOT_AN_OFFICE_OF_THE_SUBJECT', 'A mandate named here is not a mandate id.')
   const exec = drizzleExecutor(tx)
   const named = rows<{ id: string; kind: string; status: string; principal_user_id: string }>(await tx.execute(sql`SELECT id::text, kind, status, principal_user_id
-      FROM public.ue_authority_mandates WHERE organization_id = ${actor.organizationId}::uuid AND id = ANY(${`{${[...new Set(ids)].join(',')}}`}::uuid[]) AND revoked_at IS NULL`))
+      FROM public.ue_authority_mandates WHERE organization_id = ${actor.organizationId}::uuid AND ${sqlIn(sql`id`, [...new Set(ids)])} AND revoked_at IS NULL`))
   for (const id of new Set(ids)) {
     const mandate = named.find((m) => m.id === id && m.principal_user_id === matter.subjectMemberUserId)
     if (!mandate || mandate.kind === 'emergency_access')

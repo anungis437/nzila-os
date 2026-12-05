@@ -2636,6 +2636,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     title: 'Operational and privacy incident register with accountable ownership',
     state: 'LIMITED',
     ownedBy: [
+      'lib/operations/on-call-alert.ts',
       'app/api/admin/operations/incidents/route.ts',
       'app/api/admin/operations/incidents/[id]/route.ts',
       'lib/operations/incident-control.ts',
@@ -2643,6 +2644,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'components/operations/operational-controls.tsx',
     ],
     evidence: [
+      'db/__tests__/operational-controls.postgres.test.ts — a high incident commits, then pages a configured loopback on-call endpoint with an HMAC-signed body carrying identifiers, kind and severity only; delivered and refused (503) outcomes are each recorded as an audit fact; another organization cannot record against it. lib/operations/__tests__/on-call-alert.test.ts — threshold, https-only configuration, signature and truthful outcomes',
       'lib/operations/__tests__/incident-control.pglite.test.ts — accountable ownership, containment/remediation, version conflicts, audit rollback and constrained closure against PGlite',
       'db/__tests__/operational-controls.postgres.test.ts — FORCE RLS against foreign tenants, restricted intake, concurrent duplicate convergence on a disposable native PostgreSQL (skipped without a database URL)',
       'app/api/__tests__/new-route-auth-denials.route.test.ts — unauthenticated callers reach no effect port',
