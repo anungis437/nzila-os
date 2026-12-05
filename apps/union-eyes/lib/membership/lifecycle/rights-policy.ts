@@ -29,7 +29,12 @@ const factCondition = z
       if (!(factValues[v.facet] as readonly string[]).includes(value) || value === 'unknown')
         c.addIssue({ code: 'custom', message: `unsupported value ${value} for ${v.facet}` })
   })
-const employmentCondition = z.object({ kind: z.literal('bargaining_unit_employment') }).strict()
+/** In-scope bargaining-unit employment in an admitted status. By default only active employment; an adopted policy may also admit
+ * workforce-adjusted (laid-off with recall) or on-leave members for an event. */
+export const ADMISSIBLE_EMPLOYMENT_STATUSES = ['active', 'on_leave', 'layoff'] as const
+const employmentCondition = z
+  .object({ kind: z.literal('bargaining_unit_employment'), admitStatuses: z.array(z.enum(ADMISSIBLE_EMPLOYMENT_STATUSES)).min(1).max(3).optional() })
+  .strict()
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'casual', 'seasonal', 'temporary', 'contract', 'probationary'] as const
 /** The employment types an adopted policy admits (e.g. term, casual or probationary members); evaluated on in-scope employment. */
 const employmentTypeCondition = z.object({ kind: z.literal('employment_type'), anyOf: z.array(z.enum(EMPLOYMENT_TYPES)).min(1).max(7) }).strict()
@@ -96,8 +101,11 @@ export function determineMemberRights(input: {
       } else if (c.kind === 'bargaining_unit_employment') {
         const units = input.unitIds ? new Set(input.unitIds) : null
         const inScope = input.employment.filter((e) => e.bargainingUnitId && (!units || units.has(e.bargainingUnitId)))
+        const admitted: readonly string[] = c.admitStatuses ?? ['active']
         if (inScope.length === 0) failed.push('NO_BARGAINING_UNIT_EMPLOYMENT')
-        else if (!inScope.some((e) => e.employmentStatus === 'active')) failed.push('BARGAINING_UNIT_EMPLOYMENT_NOT_ACTIVE')
+        else if (inScope.some((e) => !e.employmentStatus)) review.push('EMPLOYMENT_STATUS_UNKNOWN')
+        else if (!inScope.some((e) => admitted.includes(String(e.employmentStatus))))
+          failed.push(admitted.length === 1 ? 'BARGAINING_UNIT_EMPLOYMENT_NOT_ACTIVE' : `EMPLOYMENT_STATUS_NOT_ADMITTED:${inScope.map((e) => e.employmentStatus).join('|')}`)
       } else if (c.kind === 'employment_type') {
         const units = input.unitIds ? new Set(input.unitIds) : null
         const active = input.employment.filter((e) => e.employmentStatus === 'active' && (!units || (e.bargainingUnitId && units.has(e.bargainingUnitId))))

@@ -219,4 +219,21 @@ describe.skipIf(!URL)('member rights determination under an adopted policy', () 
     const foreign = await thrown(call('rights', foreignAdmin, { method: 'GET', params: { id: MEMBER_ROW } }))
     expect(foreign?.code ?? foreign?.statusCode ?? foreign?.status).toMatch(/NOT_FOUND|404/)
   })
+
+  it('a laid-off (workforce-adjusted) member votes in an event only under a policy adopted to admit that status', async () => {
+    await operator.query(
+      `INSERT INTO member_employment(organization_id, member_id, bargaining_unit_id, employment_status, hire_date, seniority_date, job_title)
+       VALUES ($1,$2,$3,'layoff','2019-01-01','2019-01-01','Synthetic role')`,
+      [BRANCH, PEER_ROW, UNIT],
+    )
+    const snapshotUnder = async (content: unknown, title: string) => {
+      await adopt(content)
+      const session = await call('sessions', admin, { body: { title: `${title} ${tag}`, type: 'ratification', meetingType: 'ratification' } })
+      return (await call('eligibility', admin, { params: { id: session.data.id }, body: { cutoffAt: new Date().toISOString(), right: 'democratic_vote', unitIds: [UNIT] } })).data
+    }
+    expect(await snapshotUnder({ schema: 'ue.member-rights.v1', rights: { democratic_vote: { allOf: [{ kind: 'bargaining_unit_employment' }] } } }, 'Active only'))
+      .toMatchObject({ eligible: 1, notEligible: 1 })
+    expect(await snapshotUnder({ schema: 'ue.member-rights.v1', rights: { democratic_vote: { allOf: [{ kind: 'bargaining_unit_employment', admitStatuses: ['active', 'layoff'] }] } } }, 'Adjusted admitted'))
+      .toMatchObject({ eligible: 2, notEligible: 0 })
+  })
 })

@@ -9,6 +9,7 @@
 import { useState } from 'react'
 import { factKinds, factValues, type FactKind } from '@/lib/membership/lifecycle/contract'
 import {
+  ADMISSIBLE_EMPLOYMENT_STATUSES,
   EMPLOYMENT_TYPES,
   MEMBER_RIGHTS,
   RIGHTS_POLICY_SCHEMA,
@@ -49,7 +50,9 @@ export function RightsPolicyEditor({ initial, name = 'content' }: { initial: unk
         ? `${t('Employment type', 'Type d’emploi')} ∈ {${c.anyOf.map(human).join(', ')}}`
         : c.kind === 'attestation'
           ? `${t('Attestation held', 'Attestation détenue')}: ${human(c.name)}`
-          : t('Employed in a bargaining unit in scope', 'Employé dans une unité de négociation visée')
+          : c.admitStatuses
+            ? `${t('Employed in a bargaining unit in scope, status', 'Employé dans une unité de négociation visée, statut')} ∈ {${c.admitStatuses.map(human).join(', ')}}`
+            : t('Employed in a bargaining unit in scope', 'Employé dans une unité de négociation visée')
 
   return (
     <div className="space-y-3">
@@ -90,14 +93,19 @@ function ConditionBuilder({ right, onAdd }: { right: MemberRight; onAdd: (c: Rig
   const [values, setValues] = useState<string[]>([])
   const [attestation, setAttestation] = useState('')
   const toggle = (value: string) => setValues((v) => (v.includes(value) ? v.filter((x) => x !== value) : [...v, value]))
-  const choices: readonly string[] = kind === 'fact' ? factValues[facet].filter((v) => v !== 'unknown') : kind === 'employment_type' ? EMPLOYMENT_TYPES : []
+  const choices: readonly string[] = kind === 'fact' ? factValues[facet].filter((v) => v !== 'unknown')
+    : kind === 'employment_type' ? EMPLOYMENT_TYPES
+    : kind === 'bargaining_unit_employment' ? ADMISSIBLE_EMPLOYMENT_STATUSES
+    : []
   const id = `rights-${right}`
 
   function add() {
     if (kind === 'fact' && values.length > 0) onAdd({ kind, facet, anyOf: values })
     else if (kind === 'employment_type' && values.length > 0) onAdd({ kind, anyOf: values as (typeof EMPLOYMENT_TYPES)[number][] })
     else if (kind === 'attestation' && /^[a-z][a-z0-9_]{1,63}$/.test(attestation)) onAdd({ kind, name: attestation })
-    else if (kind === 'bargaining_unit_employment') onAdd({ kind })
+    // No status ticked admits active employment only, as the policy reads with no statuses named.
+    else if (kind === 'bargaining_unit_employment')
+      onAdd(values.length ? { kind, admitStatuses: values as (typeof ADMISSIBLE_EMPLOYMENT_STATUSES)[number][] } : { kind })
     else return
     setValues([])
     setAttestation('')

@@ -40,4 +40,18 @@ describe('member rights policy editor', () => {
     fireEvent.click(representation.getByRole('button', { name: 'Add condition' }))
     expect(screen.getByRole('alert')).toHaveTextContent('representation may not depend on good standing')
   })
+
+  it('admits workforce-adjusted employment for an event only when that status is ticked', () => {
+    const { container } = render(<RightsPolicyEditor initial={undefined} />)
+    const vote = right('strike ratification vote')
+    const kind = vote.getByLabelText('Add a condition')
+    fireEvent.change(kind, { target: { value: 'bargaining_unit_employment' } })
+    fireEvent.click(vote.getByLabelText('active'))
+    fireEvent.click(vote.getByLabelText('layoff'))
+    fireEvent.click(vote.getByRole('button', { name: 'Add condition' }))
+    const composed = content(container)
+    expect(rightsPolicySchema.safeParse(composed).success).toBe(true)
+    expect(composed.rights.strike_ratification_vote).toEqual({ allOf: [{ kind: 'bargaining_unit_employment', admitStatuses: ['active', 'layoff'] }] })
+    expect(vote.getByText(/status ∈ \{active, layoff\}/)).toBeInTheDocument()
+  })
 })

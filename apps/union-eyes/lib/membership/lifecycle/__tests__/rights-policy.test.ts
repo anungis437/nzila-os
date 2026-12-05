@@ -70,3 +70,19 @@ describe('employment type admission', () => {
     expect(run(null)).toMatchObject({ outcome: 'requires_review', reasons: ['EMPLOYMENT_TYPE_UNKNOWN'] })
   })
 })
+
+describe('employment status admission for an event', () => {
+  const run = (policy: RightsPolicy, employmentStatus: string) =>
+    by(determineMemberRights({ facts: [], employment: [{ bargainingUnitId: UNIT, employmentStatus, employmentType: 'full_time' }], policy: adopted(policy) })).democratic_vote
+  const activeOnly: RightsPolicy = { schema: 'ue.member-rights.v1', rights: { democratic_vote: { allOf: [{ kind: 'bargaining_unit_employment' }] } } }
+  const adjusted: RightsPolicy = { schema: 'ue.member-rights.v1', rights: { democratic_vote: { allOf: [{ kind: 'bargaining_unit_employment', admitStatuses: ['active', 'layoff'] }] } } }
+  it('admits workforce-adjusted members only when the adopted policy names that status', () => {
+    expect(run(activeOnly, 'layoff')).toMatchObject({ outcome: 'not_eligible', reasons: ['BARGAINING_UNIT_EMPLOYMENT_NOT_ACTIVE'] })
+    expect(run(adjusted, 'layoff').outcome).toBe('eligible')
+    expect(run(adjusted, 'terminated')).toMatchObject({ outcome: 'not_eligible', reasons: ['EMPLOYMENT_STATUS_NOT_ADMITTED:terminated'] })
+  })
+  it('refuses a policy that admits a status outside the admissible set', () => {
+    const bad = { schema: 'ue.member-rights.v1', rights: { democratic_vote: { allOf: [{ kind: 'bargaining_unit_employment', admitStatuses: ['terminated'] }] } } }
+    expect(by(determineMemberRights({ facts: [], employment: [], policy: adopted(bad as unknown as RightsPolicy) })).democratic_vote.outcome).toBe('policy_invalid')
+  })
+})
