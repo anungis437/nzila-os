@@ -129,6 +129,20 @@ describe('isFeatureEnabled', () => {
     expect(result).toBe(true);
   });
 
+  it('caches a tenant decision under a key naming that tenant, so another organization never reads it', async () => {
+    const store = new Map<string, unknown>()
+    mockCacheGet.mockImplementation(async (key: string) => (store.has(key) ? store.get(key) : null))
+    mockCacheSet.mockImplementation(async (key: string, value: unknown) => { store.set(key, value); return true })
+    mockFindFirst.mockResolvedValue({ name: 'beta', enabled: false, type: 'boolean', allowedUsers: null, allowedOrganizations: ['org-a'], percentage: null })
+    expect(await isFeatureEnabled('beta', { organizationId: 'org-a' })).toBe(true)
+    expect(await isFeatureEnabled('beta', { organizationId: 'org-b' })).toBe(false)
+    const keys = mockCacheSet.mock.calls.map(([key]) => String(key))
+    expect(keys).toHaveLength(2)
+    expect(keys[0]).toContain('org-a')
+    expect(keys[1]).toContain('org-b')
+    expect(mockCacheGet.mock.calls.map(([key]) => String(key)).filter((key) => key.includes('org-b')).every((key) => !key.includes('org-a'))).toBe(true)
+  });
+
   it('returns true when org is in allowedOrganizations', async () => {
     mockFindFirst.mockResolvedValue({
       name: 'beta', enabled: false, type: 'boolean',
