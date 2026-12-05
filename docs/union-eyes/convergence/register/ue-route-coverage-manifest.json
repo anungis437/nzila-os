@@ -1,7 +1,7 @@
 {
  "register": "UE-CONV-K-008",
  "summary": {
-  "routes": 1164,
+  "routes": 1165,
   "mutating": 812,
   "kernel": 118,
   "byGuard": {
@@ -16,7 +16,7 @@
    "ROLE_AUTH": 104,
    "SESSION_AUTH": 67,
    "WEBHOOK_SIGNATURE": 5,
-   "WITH_API": 538,
+   "WITH_API": 539,
    "WITH_API_PUBLIC": 2
   },
   "mutatingByGuard": {
@@ -8990,6 +8990,18 @@
   },
   {
    "route": "governed-matters/[id]/route.ts",
+   "methods": [
+    "GET"
+   ],
+   "mutating": false,
+   "guard": "WITH_API",
+   "kernel": false,
+   "subordinate": null,
+   "data": "NONE",
+   "audit": "READ_ONLY"
+  },
+  {
+   "route": "governed-matters/report/route.ts",
    "methods": [
     "GET"
    ],

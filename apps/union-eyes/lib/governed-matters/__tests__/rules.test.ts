@@ -122,8 +122,8 @@ describe('democratic governance matters', () => {
   it('a convention credentials delegates once, closes resolutions at the adopted deadline and only to credentialed delegates', () => {
     const opening = { conventionDay: '2026-09-20', agendaItems: ['Resolutions'] }
     const policyIn = withParams('convention', { resolutionDeadlineDays: 30, quorum: 1 })
-    const credentialed = [opened(opening), { act: 'delegate_credentialed', revision: 2, payload: { delegateUserId: 'd-1', seat: 'delegate', eligibilitySnapshotRef: 's' } }]
-    expect(admit('convention', credentialed, 'delegate_credentialed', { delegateUserId: 'd-1', seat: 'alternate', eligibilitySnapshotRef: 's' }, opening, policyIn, { evidenceRef: 'c' }))
+    const credentialed = [opened(opening), { act: 'delegate_credentialed', revision: 2, payload: { delegateUserId: 'd-1', seat: 'delegate', eligibilitySessionId: '0b0e5b9e-0c1a-4f6e-8d2a-3e4f5a6b7c8d' } }]
+    expect(admit('convention', credentialed, 'delegate_credentialed', { delegateUserId: 'd-1', seat: 'alternate', eligibilitySessionId: '0b0e5b9e-0c1a-4f6e-8d2a-3e4f5a6b7c8d' }, opening, policyIn, { evidenceRef: 'c' }))
       .toMatchObject({ detail: /already credentialed/ })
     const resolution = { resolutionRef: 'R-1', submittedDay: '2026-09-01', submittedByUserId: 'd-1', text: 'Be it resolved' }
     expect(admit('convention', credentialed, 'resolution_submitted', resolution, opening, policyIn)).toMatchObject({ detail: /30 days/ })

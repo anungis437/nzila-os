@@ -317,7 +317,8 @@ const TYPES: MatterTypeDefinition[] = [
     opening: z.object({ conventionDay: day, agendaItems: z.array(ref).min(1).max(200) }).strict(),
     acts: {
       delegate_credentialed: {
-        payload: z.object({ delegateUserId: member, seat: z.enum(['delegate', 'alternate']), eligibilitySnapshotRef: ref }).strict(),
+        // The store verifies the delegate is recorded eligible in that session's eligibility snapshot.
+        payload: z.object({ delegateUserId: member, seat: z.enum(['delegate', 'alternate']), eligibilitySessionId: z.string().uuid() }).strict(),
         evidenceRequired: true,
         check: (ctx) => recorded(ctx, 'delegate_credentialed').some((h) => h.payload.delegateUserId === ctx.payload.delegateUserId)
           ? 'this member is already credentialed' : null,

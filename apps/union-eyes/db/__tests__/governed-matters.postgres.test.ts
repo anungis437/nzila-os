@@ -41,6 +41,7 @@ const routes: Routes | null = URL
       matter: (await import('@/app/api/governed-matters/[id]/route')) as never,
       acts: (await import('@/app/api/governed-matters/[id]/acts/route')) as never,
       investigations: (await import('@/app/api/investigations/route')) as never,
+      report: (await import('@/app/api/governed-matters/report/route')) as never,
     }
   : null
 
@@ -226,5 +227,30 @@ describe.skipIf(!URL)('governed matters on the canonical schema', () => {
     const id = opened.data.id as string
     expect((await act(mem, id, 2, { act: 'material_received', payload: { classification: 'classified', description: 'Investigation report' }, evidenceRef: 'doc-1' })).code).toBe('HANDLER_REQUIRED')
     expect((await act(pres, id, 2, { act: 'material_received', payload: { classification: 'classified', description: 'Investigation report' }, evidenceRef: 'doc-1' })).status).toBe(201)
+  }, 60_000)
+
+  it('a convention credentials only a delegate recorded eligible in the named snapshot, and a handler report is de-identified', async () => {
+    const session = randomUUID()
+    await admin.query(`INSERT INTO voting_sessions (id, organization_id, title, type, meeting_type, created_by) VALUES ($1, $2, 'Convention delegates', 'convention', 'convention', $3)`, [session, BRANCH, pres.id])
+    // The snapshot names the member's roster row; the canonical identity the harness seeds has none, so the roster row is made here.
+    const memberRow = (await admin.query(`INSERT INTO organization_members (organization_id, user_id, name, email, role, status) VALUES ($1, $2, 'Synthetic delegate', $3, 'member', 'active') RETURNING id`,
+      [BRANCH, treas.id, `${treas.id}@example.test`])).rows[0].id
+    await admin.query(`INSERT INTO voter_eligibility (session_id, member_id, is_eligible) VALUES ($1, $2, true)`, [session, memberRow])
+    const convention = await open(pres, { matterType: 'convention', title: 'Biennial convention', subjectMemberUserId: null, opening: { conventionDay: '2026-09-20', agendaItems: ['Resolutions'] } })
+    const cid = convention.data.id as string
+    expect((await act(pres, cid, 1, { act: 'delegate_credentialed', payload: { delegateUserId: stew.id, seat: 'delegate', eligibilitySessionId: session }, evidenceRef: 'credential-1' })).code).toBe('NOT_IN_ELIGIBILITY_SNAPSHOT')
+    expect((await act(pres, cid, 1, { act: 'delegate_credentialed', payload: { delegateUserId: treas.id, seat: 'delegate', eligibilitySessionId: session }, evidenceRef: 'credential-2' })).status).toBe(201)
+
+    const accommodation = await open(pres, { matterType: 'accommodation', title: 'Workstation accommodation', subjectMemberUserId: mem.id,
+      opening: { needSummary: 'Ergonomic workstation', restrictedMedicalDetail: 'Synthetic lumbar condition' } })
+    expect(accommodation.status).toBe(201)
+    const report = await call('report', pres, { method: 'GET', search: '?matterType=accommodation' })
+    expect(report.status).toBe(200)
+    expect(report.data).toMatchObject({ matterType: 'accommodation', open: 1, closed: 0 })
+    const text = JSON.stringify(report.data)
+    for (const secret of ['lumbar', mem.id, 'Workstation', accommodation.data.id as string]) expect(text.toLowerCase()).not.toContain(secret.toLowerCase())
+    // The member it concerns reads their own matter but is no handler: their report counts nothing.
+    expect((await call('report', mem, { method: 'GET', search: '?matterType=accommodation' })).data).toMatchObject({ total: 0 })
+    expect((await call('report', other, { method: 'GET', search: '?matterType=accommodation' })).data).toMatchObject({ total: 0 })
   }, 60_000)
 })

@@ -264,6 +264,44 @@ async function requireNamedMembers(tx: RLSTx, actor: MatterActor, payload: Recor
   }
 }
 
+/** A delegate is selected from an eligibility snapshot: they must be recorded eligible in that session of this organization. */
+async function requireSnapshotEligible(tx: RLSTx, actor: MatterActor, sessionId: string, delegateUserId: string) {
+  const [row] = rows<{ eligible: boolean }>(await tx.execute(sql`SELECT EXISTS(SELECT FROM public.voter_eligibility ve
+      JOIN public.voting_sessions vs ON vs.id = ve.session_id
+      JOIN public.organization_members om ON om.id = ve.member_id AND om.organization_id = vs.organization_id
+     WHERE vs.organization_id = ${actor.organizationId}::uuid AND ve.session_id = ${sessionId}::uuid
+       AND om.user_id = ${delegateUserId} AND ve.is_eligible IS TRUE) AS eligible`))
+  if (row?.eligible !== true)
+    throw new GovernedMatterError(409, 'NOT_IN_ELIGIBILITY_SNAPSHOT', 'The delegate is not recorded eligible in that eligibility snapshot.')
+}
+
+export interface MatterReport {
+  matterType: string
+  total: number
+  open: number
+  closed: number
+  byLastAct: Record<string, number>
+  byOutcome: Record<string, number>
+}
+
+/**
+ * A de-identified report over the matters of one type the caller handles: counts by state, last act and decided outcome.
+ * No identity, title, subject or content leaves the store (SVC-08: medical details stay with the authorized representative).
+ */
+export async function reportMattersIn(tx: RLSTx, actor: MatterActor, matterType: string): Promise<MatterReport> {
+  typeOf(matterType)
+  const summaries = (await listMattersIn(tx, actor, { matterType })).filter((m) => m.myRole === 'handler')
+  const report: MatterReport = { matterType, total: summaries.length, open: 0, closed: 0, byLastAct: {}, byOutcome: {} }
+  for (const summary of summaries) {
+    if (summary.closed) report.closed++
+    else report.open++
+    report.byLastAct[summary.lastAct] = (report.byLastAct[summary.lastAct] ?? 0) + 1
+    const decided = (await readActs(tx, summary.id)).filter((a) => typeof a.payload.outcome === 'string').at(-1)
+    if (decided) report.byOutcome[String(decided.payload.outcome)] = (report.byOutcome[String(decided.payload.outcome)] ?? 0) + 1
+  }
+  return report
+}
+
 async function requireDecisionMandate(tx: RLSTx, actor: MatterActor, matter: MatterView, mandateId: string, authority: { mandateKind: string; power: string }) {
   if (matter.subjectMemberUserId === actor.userId || matter.myRole === 'subject')
     throw new GovernedMatterError(403, 'SELF_DECISION', 'The member a matter concerns cannot decide it.')
@@ -304,6 +342,8 @@ export async function recordActIn(tx: RLSTx, actor: MatterActor, matterId: strin
     throw new GovernedMatterError(admission.refusal === 'HANDLER_REQUIRED' || admission.refusal === 'DECISION_MANDATE_REQUIRED' ? 403 : 409,
       admission.refusal, admission.detail ?? admission.refusal)
   await requireNamedMembers(tx, actor, admission.payload)
+  if (typeof admission.payload.eligibilitySessionId === 'string')
+    await requireSnapshotEligible(tx, actor, admission.payload.eligibilitySessionId, String(admission.payload.delegateUserId))
   if (admission.decision) await requireDecisionMandate(tx, actor, matter, input.decisionMandateId!, admission.decision)
   const roster = input.act === 'party_granted' || input.act === 'party_revoked'
   const principal = roster ? String(admission.payload.principalUserId) : ''
