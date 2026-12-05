@@ -309,7 +309,8 @@ async function requireDecisionMandate(tx: RLSTx, actor: MatterActor, matter: Mat
   const mandates = await loadHolderMandates(drizzleExecutor(tx), actor.organizationId, actor.userId)
   const now = new Date()
   const held = mandates.find((m) => m.id === mandateId && m.kind === authority.mandateKind && m.powers.includes(authority.power)
-    && (!m.scope.resourceIds?.length || m.scope.resourceIds.includes(matter.id))
+    // A mandate bound to specific resources decides this matter if it names the matter, or names the organization as a whole.
+    && (!m.scope.resourceIds?.length || m.scope.resourceIds.includes(matter.id) || m.scope.resourceIds.includes(actor.organizationId))
     && assessMandate(m, actor.organizationId, now).effective)
   if (!held) throw new GovernedMatterError(403, 'DECISION_MANDATE_NOT_HELD', 'A current, accepted mandate with the adopted decision power is required.')
 }

@@ -53,6 +53,8 @@ export interface MatterTypeDefinition {
   subjectRequired: boolean
   /** The subject's roster role cannot be revoked: what the matter does to them stays visible to them, and to checks run as them. */
   subjectPermanent?: boolean
+  /** Groups of decisions belonging to distinct authority domains: the adopted policy must name a different mandate kind for each. */
+  separatedDecisions?: readonly (readonly string[])[]
   opening: z.ZodTypeAny
   acts: Readonly<Record<string, ActDefinition>>
 }
@@ -476,6 +478,34 @@ const TYPES: MatterTypeDefinition[] = [
         terminal: true,
         check: (ctx) => recorded(ctx, 'nomination_recorded').some((h) => h.payload.nomineeUserId === ctx.payload.successorUserId) ? null : 'the successor was not nominated',
       },
+    },
+  },
+  {
+    // Board and national-executive responsibilities are distinct authority domains: each is decided by its own act, under the
+    // mandate kind the organization adopts for it, and the policy may not give both to one kind. Equity monitoring grants are
+    // reviewed by the board.
+    key: 'board_resolution',
+    requirement: 'UEQ-GOV-10',
+    label: { en: 'Board or executive resolution', fr: 'Résolution du conseil ou de l’exécutif' },
+    openerRole: 'handler',
+    subjectRequired: false,
+    separatedDecisions: [['board_decided', 'executive_decided']],
+    opening: z.object({ responsibility: z.enum(['board', 'national_executive', 'equity_grant_review']), summary: text, equityGrantRef: ref.nullable() }).strict()
+      .refine((o) => (o.responsibility === 'equity_grant_review') === (o.equityGrantRef !== null), 'an equity grant review names the grant, and only it does'),
+    acts: {
+      board_decided: {
+        ...decided([], z.enum(['adopted', 'rejected', 'grant_continued', 'grant_revoked'])),
+        check: (ctx) => {
+          if (ctx.opening.responsibility === 'national_executive') return 'a national-executive responsibility is not decided by the board'
+          const grantOutcome = ['grant_continued', 'grant_revoked'].includes(String(ctx.payload.outcome))
+          return grantOutcome === (ctx.opening.responsibility === 'equity_grant_review') ? null : 'the outcome does not fit this responsibility'
+        },
+      },
+      executive_decided: {
+        ...decided([], z.enum(['adopted', 'rejected'])),
+        check: (ctx) => ctx.opening.responsibility === 'national_executive' ? null : 'a board responsibility is not decided by the national executive',
+      },
+      closed: { payload: none, after: ['board_decided', 'executive_decided'], terminal: true },
     },
   },
   {

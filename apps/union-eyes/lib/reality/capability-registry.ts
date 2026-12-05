@@ -1317,6 +1317,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'lib/governed-matters/store.ts',
       'lib/governed-matters/http.ts',
       'lib/governed-matters/office-suspension.ts',
+      'lib/governance/instrument-content.ts',
     ],
     evidence: [
       'lib/governed-matters/__tests__/rules.test.ts — decision refused without adopted authority or a named mandate; procedure order; service before filing with evidence; policy-grievance remedy restriction; classified material only by a designated handler; closed matters accept only a governed reopening; roster from acts; invalid policies refused',
@@ -1325,6 +1326,8 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'db/__tests__/governed-matters.postgres.test.ts (democratic) — adopted parameters enforced through storage (quorum refused, out-of-agenda motion refused), a non-member nominee refused',
       'db/__tests__/governed-matters.postgres.test.ts (excluded management) — an excluded-management appointment suspends the subject\'s named office mandate through the kernel suspend rule under an adopted decision power, closes title-gated routes to them (membership routes still serve), keeps them on the roster, refuses self-reinstatement and an unempowered reinstatement, and reinstatement restores the office and the routes',
       'lib/api/__tests__/with-api-canonical.test.ts — a title gate above membership refuses a suspended officer and fails closed (503) when office standing cannot be read; membership routes do not consult it',
+      'db/__tests__/governed-matters.postgres.test.ts (board and executive) — a policy binding board and national-executive decisions to one mandate kind is refused at append; the executive office cannot decide a board resolution or an equity-grant review, the board seat (an organization-scoped governance-review mandate, which the kernel keeps segregated from executive and financial authority) cannot decide an executive one',
+      'db/__tests__/member-rights-policy.postgres.test.ts — an unreadable rights policy is refused when proposed (INSTRUMENT_CONTENT_INVALID), so nothing is adopted',
       'components/governed-matters/__tests__/matter-console.test.tsx — forms rendered from the enforced schemas, exact read-back of every act (controlled HTTP, not served browser evidence)',
     ],
     targetWave: 9,

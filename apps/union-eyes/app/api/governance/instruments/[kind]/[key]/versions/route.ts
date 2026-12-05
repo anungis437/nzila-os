@@ -15,6 +15,7 @@ import { appendInstrumentVersion, readInstrumentHistory } from '@/lib/authority/
 import { kernelDeps } from '@/lib/authority/store/route-adapter'
 import { GOVERNANCE_AUTHORITY_AUTH, parseBody, requireActor, runAuthority } from '@/lib/governance/authority-route-support'
 import { appendInstrumentBody, instrumentParams } from '@/lib/governance/authority-route-schemas'
+import { instrumentContentProblem } from '@/lib/governance/instrument-content'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,6 +39,8 @@ export const POST = withApi(
     if (!instrument.success) return badInstrument()
     const parsed = parseBody(body, appendInstrumentBody)
     if (!parsed.ok) return parsed.response
+    const problem = instrumentContentProblem(instrument.data.kind, instrument.data.key, parsed.data.content)
+    if (problem) return NextResponse.json({ success: false, error: 'VALIDATION_ERROR', code: 'INSTRUMENT_CONTENT_INVALID', message: problem }, { status: 400 })
     return runAuthority(actor, (exec, tx) =>
       appendInstrumentVersion(exec, kernelDeps, {
         organizationId: actor.organizationId, authorUserId: actor.userId, ...instrument.data,

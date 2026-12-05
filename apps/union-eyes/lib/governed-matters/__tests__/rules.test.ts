@@ -24,8 +24,31 @@ const base = {
 
 describe('governed matter act admission', () => {
   it('defines each governed matter type once, bound to the requirement it serves', () => {
-    expect(MATTER_TYPE_KEYS.length).toBe(20)
+    expect(MATTER_TYPE_KEYS.length).toBe(21)
     for (const key of MATTER_TYPE_KEYS) expect(MATTER_TYPES[key].requirement).toMatch(/^UEQ-/)
+  })
+
+  it('keeps board and national-executive responsibilities in distinct authority domains', () => {
+    const shared = { schema: 'ue.governed-matters.v1', types: { board_resolution: { decisions: {
+      board_decided: { mandateKind: 'executive_office', power: 'approve' }, executive_decided: { mandateKind: 'executive_office', power: 'approve' } } } } }
+    const parsed = governedMatterPolicySchema.safeParse(shared)
+    expect(parsed.success).toBe(false)
+    expect(JSON.stringify(parsed.error?.issues)).toContain('must be decided under different mandate kinds')
+    const separated = { schema: 'ue.governed-matters.v1', types: { board_resolution: { decisions: {
+      board_decided: { mandateKind: 'governance_review', power: 'issue_finding' }, executive_decided: { mandateKind: 'executive_office', power: 'approve' } } } } }
+    expect(governedMatterPolicySchema.safeParse(separated).success).toBe(true)
+    const type = MATTER_TYPES.board_resolution
+    const openedAs = (responsibility: string, equityGrantRef: string | null = null) => ({ act: 'opened', revision: 1, payload: { responsibility, summary: 'Synthetic resolution', equityGrantRef } })
+    const policy = governedMatterPolicySchema.parse(separated)
+    const decide = (responsibility: string, act: string, outcome: string, grant: string | null = null) =>
+      admitAct({ ...base, type, policy, history: [openedAs(responsibility, grant)], openingPayload: openedAs(responsibility, grant).payload, act, payload: { outcome, reasons: 'Recorded reasons' }, decisionMandateId: 'm' })
+    expect(decide('board', 'board_decided', 'adopted')).toMatchObject({ ok: true, decision: { mandateKind: 'governance_review' } })
+    expect(decide('board', 'executive_decided', 'adopted')).toMatchObject({ ok: false, refusal: 'PRECONDITION_FAILED' })
+    expect(decide('national_executive', 'board_decided', 'adopted')).toMatchObject({ ok: false, refusal: 'PRECONDITION_FAILED' })
+    expect(decide('national_executive', 'executive_decided', 'adopted')).toMatchObject({ ok: true, decision: { mandateKind: 'executive_office' } })
+    expect(decide('equity_grant_review', 'board_decided', 'grant_revoked', 'grant-1')).toMatchObject({ ok: true })
+    expect(decide('equity_grant_review', 'board_decided', 'adopted', 'grant-1')).toMatchObject({ ok: false, refusal: 'PRECONDITION_FAILED' })
+    expect(type.opening.safeParse({ responsibility: 'equity_grant_review', summary: 'Review', equityGrantRef: null }).success).toBe(false)
   })
 
   it('an excluded-management appointment must end after it starts, and both its decisions need adopted authority', () => {

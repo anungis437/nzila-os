@@ -135,11 +135,13 @@ describe.skipIf(!URL)('member rights determination under an adopted policy', () 
     expect(Object.values(r.by).map((d) => d.outcome)).toEqual(['no_adopted_policy', 'no_adopted_policy', 'no_adopted_policy', 'no_adopted_policy'])
   })
 
-  it('an adopted policy that makes representation depend on good standing cannot be applied', async () => {
-    const version = await adopt({ schema: 'ue.member-rights.v1', rights: { representation: { allOf: [{ kind: 'fact', facet: 'standing', anyOf: ['in_standing'] }] } } })
+  it('a policy that makes representation depend on good standing cannot be proposed, so nothing is adopted', async () => {
+    const refused = await call('versions', admin, { params: KEY, body: { content: { schema: 'ue.member-rights.v1', rights: { representation: { allOf: [{ kind: 'fact', facet: 'standing', anyOf: ['in_standing'] }] } } }, sourceInstrument: 'Synthetic bylaw: membership rights', namedApproverIds: [vp.id] } })
+    expect(refused.status).toBe(400)
+    expect(refused.code).toBe('INSTRUMENT_CONTENT_INVALID')
     const r = await rights(admin)
-    expect(r.data.policy.version).toBe(version)
-    expect(new Set(Object.values(r.by).map((d) => d.outcome))).toEqual(new Set(['policy_invalid']))
+    expect(r.data.policy).toBeNull()
+    expect(new Set(Object.values(r.by).map((d) => d.outcome))).toEqual(new Set(['no_adopted_policy']))
   })
 
   it('a missing payroll deduction never removes representation; each right is decided from its own facts', async () => {

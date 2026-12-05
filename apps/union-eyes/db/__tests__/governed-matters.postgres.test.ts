@@ -311,4 +311,45 @@ describe.skipIf(!URL)('governed matters on the canonical schema', () => {
     expect((await admin.query(`SELECT status FROM ue_authority_mandates WHERE id = $1`, [officeMandate])).rows[0].status).toBe('active')
     expect(await bylaws(vp)).toBe('served')
   }, 120_000)
+
+  it('board and national-executive responsibilities are decided under distinct mandates, and the board reviews equity grants', async () => {
+    // A board seat: a governance-review mandate for the steward, issued under the adopted rule with an independent approval.
+    await adopt('governance_review', 'issue')
+    const boardSeat = randomUUID()
+    const fields = { holderUserId: stew.id, kind: 'governance_review', powers: ['issue_finding'], scope: { resourceIds: [BRANCH] }, sourceInstrument: 'Synthetic bylaw art. 20 (board)', effectiveAt: minutesAgo(), expiresAt: daysAhead(300) }
+    const req = await call('mandateApproval', pres, { params: { id: boardSeat }, body: { ...fields, namedApproverIds: [vp.id] } })
+    expect(req.status).toBe(201)
+    expect((await call('decisions', vp, { params: { id: req.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('mandates', pres, { body: { ...fields, id: boardSeat, approvalRequestId: req.data.approvalRequestId } })).status).toBe(201)
+    expect((await call('mandateAccept', stew, { params: { id: boardSeat } })).status).toBe(200)
+    const propose = (decisions: Record<string, { mandateKind: string; power: string }>) =>
+      call('versions', pres, { params: { kind: 'policy', key: 'governed-matters' }, body: { content: { schema: 'ue.governed-matters.v1', types: { board_resolution: { decisions } } }, sourceInstrument: 'Synthetic executive resolution 4', namedApproverIds: [vp.id] } })
+    // One mandate kind for both responsibilities is refused before it can be proposed.
+    const merged = await propose({ board_decided: { mandateKind: 'executive_office', power: 'approve' }, executive_decided: { mandateKind: 'executive_office', power: 'approve' } })
+    expect(merged.status).toBe(400)
+    expect(merged.code).toBe('INSTRUMENT_CONTENT_INVALID')
+    const appended = await propose({ board_decided: { mandateKind: 'governance_review', power: 'issue_finding' }, executive_decided: { mandateKind: 'executive_office', power: 'approve' } })
+    expect(appended.status).toBe(201)
+    expect((await call('decisions', vp, { params: { id: appended.data.approvalRequestId }, body: { decision: 'approved' } })).status).toBe(201)
+    expect((await call('approveVersion', pres, { params: { kind: 'policy', key: 'governed-matters', versionId: appended.data.versionId } })).status).toBe(200)
+
+    const resolution = async (responsibility: string, equityGrantRef: string | null = null) => {
+      const opened = await open(pres, { matterType: 'board_resolution', title: `Resolution ${responsibility}`, subjectMemberUserId: null, opening: { responsibility, summary: 'Synthetic resolution', equityGrantRef } })
+      expect(opened.status).toBe(201)
+      const id = opened.data.id as string
+      for (const party of [vp, stew]) expect((await act(pres, id, (await read(pres, id)).data.revision as number, { act: 'party_granted', payload: { principalUserId: party.id, role: 'body_member' } })).status).toBe(201)
+      return id
+    }
+    const board = await resolution('board')
+    // The executive title holds no board mandate: refused. The board seat decides.
+    expect((await act(vp, board, 3, { act: 'board_decided', payload: { outcome: 'adopted', reasons: 'Executive attempt' }, decisionMandateId: officeMandate })).code).toBe('DECISION_MANDATE_NOT_HELD')
+    expect((await act(stew, board, 3, { act: 'executive_decided', payload: { outcome: 'adopted', reasons: 'Wrong domain' }, decisionMandateId: boardSeat })).code).toBe('PRECONDITION_FAILED')
+    expect((await act(stew, board, 3, { act: 'board_decided', payload: { outcome: 'adopted', reasons: 'Board resolution carried' }, decisionMandateId: boardSeat })).status).toBe(201)
+    const executive = await resolution('national_executive')
+    expect((await act(stew, executive, 3, { act: 'executive_decided', payload: { outcome: 'adopted', reasons: 'Board attempt' }, decisionMandateId: boardSeat })).code).toBe('DECISION_MANDATE_NOT_HELD')
+    expect((await act(vp, executive, 3, { act: 'executive_decided', payload: { outcome: 'adopted', reasons: 'Executive decision' }, decisionMandateId: officeMandate })).status).toBe(201)
+    const review = await resolution('equity_grant_review', 'equity-grant-synthetic-1')
+    expect((await act(vp, review, 3, { act: 'board_decided', payload: { outcome: 'grant_continued', reasons: 'Executive attempt' }, decisionMandateId: officeMandate })).code).toBe('DECISION_MANDATE_NOT_HELD')
+    expect((await act(stew, review, 3, { act: 'board_decided', payload: { outcome: 'grant_revoked', reasons: 'Purpose no longer met' }, decisionMandateId: boardSeat })).status).toBe(201)
+  }, 120_000)
 })

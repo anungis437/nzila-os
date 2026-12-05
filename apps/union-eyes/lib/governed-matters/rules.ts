@@ -36,6 +36,12 @@ export const governedMatterPolicySchema = z
       for (const act of Object.keys(entry.decisions))
         if (!actDefinition(definition, act)?.decision)
           ctx.addIssue({ code: 'custom', path: ['types', type, 'decisions', act], message: `${act} is not a decision of ${type}` })
+      // Distinct authority domains: decisions the type separates may never be adopted under the same mandate kind.
+      for (const group of definition.separatedDecisions ?? []) {
+        const kinds = group.map((act) => entry.decisions[act]?.mandateKind).filter((kind) => typeof kind === 'string')
+        if (new Set(kinds).size !== kinds.length)
+          ctx.addIssue({ code: 'custom', path: ['types', type, 'decisions'], message: `${group.join(' and ')} must be decided under different mandate kinds` })
+      }
     }
   })
 export type GovernedMatterPolicy = z.infer<typeof governedMatterPolicySchema>
