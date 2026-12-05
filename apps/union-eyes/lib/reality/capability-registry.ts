@@ -1308,6 +1308,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/governed-matters/route.ts',
       'app/api/governed-matters/[id]/route.ts',
       'app/api/governed-matters/[id]/acts/route.ts',
+      'app/api/investigations/route.ts',
       'app/[locale]/dashboard/governance/matters/page.tsx',
       'components/governed-matters/matter-console.tsx',
       'lib/governed-matters/definitions.ts',
@@ -1326,7 +1327,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
     notes:
       'Storage: platform 0121 and cache 0086 (append-only matters, acts and party register; party-only visibility without self-referencing policies; roster changes must match a recorded act; mandatory same-transaction audit). ' +
       'Who decides is configuration: the adopted policy/governed-matters instrument names the mandate kind and power per decision; with none adopted, decisions are refused. ' +
-      'Board/executive separation, signing delegation and parent trusteeship are kernel concerns tracked separately. A de-identified organization-wide accommodation report is not built. Live voting, ballot casting and certification are not activated; election conduct records method, window, nominations, acclamation, counts, results and appeals. Not staging-proven; no served HTTP or browser run on the exact candidate.',
+      'Board/executive separation, signing delegation and parent trusteeship are kernel concerns tracked separately. /api/investigations serves restricted-investigation matters (its evidence, timeline and audit sub-routes stay 501: the matter act log is the record). A de-identified organization-wide accommodation report is not built. Live voting, ballot casting and certification are not activated; election conduct records method, window, nominations, acclamation, counts, results and appeals. Not staging-proven; no served HTTP or browser run on the exact candidate.',
   },
   {
     id: 'UE-GOV-VOTING-ELIGIBILITY-AND-DECISION-RULES',

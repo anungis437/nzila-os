@@ -40,6 +40,7 @@ const routes: Routes | null = URL
       matters: (await import('@/app/api/governed-matters/route')) as never,
       matter: (await import('@/app/api/governed-matters/[id]/route')) as never,
       acts: (await import('@/app/api/governed-matters/[id]/acts/route')) as never,
+      investigations: (await import('@/app/api/investigations/route')) as never,
     }
   : null
 
@@ -212,4 +213,18 @@ describe.skipIf(!URL)('governed matters on the canonical schema', () => {
     expect((await act(pres, vid, 3, { act: 'nomination_recorded', payload: { nomineeUserId: foreignPres.id, nominatorRef: 'Floor' } })).code).toBe('NOT_AN_ACTIVE_MEMBER')
     expect((await act(pres, vid, 3, { act: 'nomination_recorded', payload: { nomineeUserId: treas.id, nominatorRef: 'Floor' } })).status).toBe(201)
   }, 90_000)
+
+  it('/api/investigations serves restricted investigations: opened by a handler, listed only to its roster', async () => {
+    const opened = await call('investigations', pres, { body: { operationId: randomUUID(), title: 'Workplace investigation', subjectMemberUserId: mem.id,
+      opening: { summary: 'Employer investigation interview', employerRef: 'Employer A' } } })
+    expect(opened.status).toBe(201)
+    expect(opened.data.matterType).toBe('restricted_investigation')
+    const listed = async (actor: typeof pres) => ((await call('investigations', actor, { method: 'GET' })).data as unknown as Array<{ id: string; matterType: string }>)
+    expect((await listed(mem)).map((m) => m.id)).toContain(opened.data.id)
+    expect((await listed(pres)).every((m) => m.matterType === 'restricted_investigation')).toBe(true)
+    expect((await listed(other)).map((m) => m.id)).not.toContain(opened.data.id)
+    const id = opened.data.id as string
+    expect((await act(mem, id, 2, { act: 'material_received', payload: { classification: 'classified', description: 'Investigation report' }, evidenceRef: 'doc-1' })).code).toBe('HANDLER_REQUIRED')
+    expect((await act(pres, id, 2, { act: 'material_received', payload: { classification: 'classified', description: 'Investigation report' }, evidenceRef: 'doc-1' })).status).toBe(201)
+  }, 60_000)
 })

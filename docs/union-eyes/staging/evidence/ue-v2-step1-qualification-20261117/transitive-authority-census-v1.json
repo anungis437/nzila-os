@@ -7,14 +7,14 @@
     "mutationExports": 1020,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 705,
+      "GUARDED_SESSION": 706,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
-      "REFUSAL_STUB": 283,
+      "REFUSAL_STUB": 282,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 606,
+    "guardedWithRouteTest": 607,
     "guardedWithoutRouteTest": 99,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -4180,8 +4180,8 @@
     {
       "route": "/api/investigations",
       "method": "POST",
-      "class": "REFUSAL_STUB",
-      "testFiles": 0
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
     },
     {
       "route": "/api/jurisdiction/clc-compliance",

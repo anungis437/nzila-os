@@ -1,26 +1,34 @@
 /**
- * GET POST /api/investigations
+ * GET  /api/investigations — the restricted disciplinary investigations the caller is a live party to.
+ * POST /api/investigations — open one: the caller becomes its designated handler; the member it concerns becomes a party.
  *
- * Not implemented. This path advertises an operation of its own but was an alias of the case collection (no investigation record exists, and a create made a case). It answered with that other behaviour as though
- * it were the operation, so it now answers HTTP 501 and changes and returns nothing.
+ * An investigation is a governed matter of type `restricted_investigation` (lib/governed-matters): kept apart from
+ * grievances, visible only to its roster, with classified material recorded only by a designated handler.
  */
-import { withApi, ApiError } from '@/lib/api/framework';
+import { z } from 'zod'
+import { withApi } from '@/lib/api/framework'
+import { parseBody, requireActor } from '@/lib/governance/authority-route-support'
+import { GOVERNED_MATTER_AUTH, openMatterBody, runMatter } from '@/lib/governed-matters/http'
+import { listMattersIn, openMatterIn } from '@/lib/governed-matters/store'
 
-export const dynamic = 'force-dynamic';
+export const dynamic = 'force-dynamic'
 
-const handler = withApi(
-  {
-    auth: { required: true, minRole: 'member' },
-    openapi: {
-      tags: ['Not implemented'],
-      summary: '/api/investigations (not implemented)',
-      description: 'Not implemented: answers 501.',
-    },
+const openInvestigationBody = openMatterBody.omit({ matterType: true })
+
+export const GET = withApi(
+  { auth: GOVERNED_MATTER_AUTH, rlsOrgContext: false, query: z.object({}).strict(), openapi: { tags: ['Governance'], summary: 'List restricted investigations' } },
+  async ({ organizationId, userId }) => {
+    const actor = requireActor({ organizationId, userId })
+    return runMatter(actor, (tx) => listMattersIn(tx, actor, { matterType: 'restricted_investigation' }))
   },
-  async () => {
-    throw ApiError.notImplemented('/api/investigations is not implemented: it performed no operation of its own.');
-  },
-);
+)
 
-export const GET = handler;
-export const POST = handler;
+export const POST = withApi(
+  { auth: GOVERNED_MATTER_AUTH, rlsOrgContext: false, openapi: { tags: ['Governance'], summary: 'Open a restricted investigation' } },
+  async ({ body, organizationId, userId }) => {
+    const actor = requireActor({ organizationId, userId })
+    const parsed = parseBody(body, openInvestigationBody)
+    if (!parsed.ok) return parsed.response
+    return runMatter(actor, (tx) => openMatterIn(tx, actor, { ...parsed.data, matterType: 'restricted_investigation' }), 201)
+  },
+)
