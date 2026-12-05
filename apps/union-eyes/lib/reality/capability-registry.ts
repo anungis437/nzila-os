@@ -2306,10 +2306,12 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/grievances/[id]/group-participants/route.ts',
       'app/api/grievances/[id]/group-participants/[participantId]/withdraw/route.ts',
       'lib/representation-workflows/service.ts',
+      'lib/representation-workflows/signing-delegation.ts',
       'lib/representation-workflows/case-decisions.ts',
       'components/procedure/representation-console.tsx',
     ],
     evidence: [
+      'db/__tests__/governance-authority-routes.postgres.test.ts — a union signature needs a live, accepted case:sign_on_behalf delegation from a current executive office: refused without one, before acceptance, for another holder and after revocation (native); lib/representation-workflows/__tests__/service.pglite.test.ts — an executive title alone never signs a final-level handoff',
       'app/api/__tests__/representation-workflows.route.test.ts — wrapper membership/entitlement, body validation, caller-organization binding and service refusals mapped to 404/403/409 with mocked service ports',
       'lib/representation-workflows/__tests__/service.pglite.test.ts; lib/representation-workflows/__tests__/case-decisions.test.ts; lib/representation-workflows/__tests__/case-decisions-deadline-source.pglite.test.ts — consent per participant, approvals by distinct people, abandonment/beyond-control findings bound to the adopted source',
       'db/__tests__/representation-workflows.postgres.test.ts — FORCE RLS and cross-organization refusal on a disposable native PostgreSQL (skipped without a database URL)',

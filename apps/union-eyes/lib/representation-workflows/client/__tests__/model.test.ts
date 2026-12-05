@@ -56,6 +56,7 @@ describe('staff documentary forms and actual API contracts', () => {
       'final_level_handoff',
       {
         signedOnDay: '2026-11-29',
+        signingDelegationId: UUID,
         receivingComponentRef: 'component',
         packetDocumentRefs: 'doc1\ndoc2',
         summary: 'Actual signed handoff',

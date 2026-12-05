@@ -29,6 +29,13 @@ vi.mock('@/lib/procedural-rules/grievance-procedure', () => ({
   }),
 }))
 vi.mock('@/lib/auth/canonical-bootstrap', () => ({ currentStateContextEnabled: () => false }))
+// The signing check reads the authority kernel, which this PGlite schema does not carry; it is proven natively in
+// db/__tests__/governance-authority-routes.postgres.test.ts. Here: only the named live delegation signs.
+const SIGNING_DELEGATION = '7a1f0c2e-5b3d-4e8f-9a6b-1c2d3e4f5a6b'
+vi.mock('../signing-delegation', () => ({
+  signingDelegationRefusalIn: async (_tx: unknown, _actor: unknown, id: unknown) =>
+    typeof id !== 'string' ? 'signing_delegation_required' : id === SIGNING_DELEGATION ? null : 'signing_delegation_invalid',
+}))
 vi.mock('@/lib/db/with-rls-context', () => ({
   withRLSContext: async (...a: unknown[]) => {
     const db = state.db as {
@@ -304,6 +311,7 @@ describe('filing paths and approvals', () => {
 describe('final-level handoff', () => {
   const handoff = {
     signedOnDay: '2027-05-01',
+    signingDelegationId: SIGNING_DELEGATION,
     receivingComponentRef: 'national-component',
     packetDocumentRefs: ['doc-1', 'doc-2'],
     summary: 'Referred to the final level',
@@ -343,6 +351,14 @@ describe('final-level handoff', () => {
     expect((await svc.readRepresentationRecords(steward, GROUP)).handoffs).toEqual([
       { recordId: h.recordId, received: true },
     ])
+  })
+
+  it('an executive title alone never signs: the signatory names a live signing delegation', async () => {
+    const svc = await import('../service')
+    const { signingDelegationId: _named, ...unsigned } = handoff
+    await expect(svc.recordRepresentation(president, GROUP, 'final_level_handoff', { ...unsigned, signingDelegationId: '0b0e5b9e-0c1a-4f6e-8d2a-3e4f5a6b7c8d' }, null))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(svc.recordRepresentation(president, GROUP, 'final_level_handoff', unsigned, null)).rejects.toBeTruthy()
   })
 
   it('a handoff packet needs at least one document', async () => {

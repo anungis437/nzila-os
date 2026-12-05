@@ -16,6 +16,7 @@
  * Authority: the authority kernel decides per grievance (case:read_internal to read, case:transition to record). A grievance
  * the caller cannot read answers 404. Offices are read from the caller's active membership on the server, never from input.
  */
+import { signingDelegationRefusalIn } from './signing-delegation'
 import { prepareCaseDecisionIn, lockCaseDecisionReadSetIn } from './case-decisions'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
@@ -398,6 +399,14 @@ export async function recordRepresentation(
         await refuse(
           'signatory_holds_no_executive_office',
           'A final-level handoff is signed by a holder of an executive office.',
+          'forbidden',
+        )
+      // The office title alone never signs for the union: the signatory names their explicit signing delegation.
+      const signing = await signingDelegationRefusalIn(tx, actor, data.signingDelegationId)
+      if (signing)
+        await refuse(
+          signing,
+          'A final-level handoff is signed under the signatory\'s own live, accepted signing delegation from a current executive office.',
           'forbidden',
         )
     }

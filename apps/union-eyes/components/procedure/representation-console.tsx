@@ -749,6 +749,7 @@ function RecordFields({ kind, view }: { kind: RecordKind; view: RepresentationDi
             name="signedOnDay"
             label={t('Actual signed date', 'Date réelle de signature')}
           />
+          <SigningDelegationChoice />
           <Field
             required
             name="receivingComponentRef"
@@ -976,5 +977,37 @@ function displayValue(value: unknown, t: Words): string {
   return t(
     'Detailed source record; consult the authorized record.',
     'Source détaillée; consultez le dossier autorisé.',
+  )
+}
+
+/** The signatory's own live signing delegations: a title alone never signs for the union. */
+function SigningDelegationChoice() {
+  const t = useProcedureWords()
+  const [options, setOptions] = useState<Array<{ id: string; label: string }> | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/governance/authority/mandates', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
+      .then(async (r) => (r.ok ? ((await r.json()) as { data?: unknown }).data : []))
+      .then((data) => {
+        const rows = z.array(z.object({ id: z.string(), instrumentType: z.string(), role: z.string(), kind: z.string(), powers: z.array(z.string()), effective: z.boolean() }).passthrough())
+          .catch([]).parse(data)
+        setOptions(rows.filter((r) => r.instrumentType === 'delegation' && r.role === 'holder' && r.effective && r.powers.includes('case:sign_on_behalf'))
+          .map((r) => ({ id: r.id, label: r.kind })))
+      })
+      .catch(() => { if (!controller.signal.aborted) setOptions([]) })
+    return () => controller.abort()
+  }, [])
+  if (options === null) return <p role="status">{t('Loading your signing delegations…', 'Chargement de vos délégations de signature…')}</p>
+  if (options.length === 0)
+    return (
+      <p role="alert">
+        {t('You hold no live signing delegation. An executive office must delegate case:sign_on_behalf to you, and you must accept it, before you sign for the union.',
+          'Vous ne détenez aucune délégation de signature en vigueur. Une fonction exécutive doit vous déléguer case:sign_on_behalf, et vous devez l’accepter, avant de signer au nom du syndicat.')}
+      </p>
+    )
+  return (
+    <Select required name="signingDelegationId" label={t('Signing delegation', 'Délégation de signature')}>
+      {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+    </Select>
   )
 }

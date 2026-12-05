@@ -177,6 +177,7 @@ export function recordFromForm(kind: RecordKind, form: FormData) {
     filing_approval: () => ({ decision: 'approve', note: optional(form, 'note') }),
     final_level_handoff: () => ({
       signedOnDay: text(form, 'signedOnDay'),
+      signingDelegationId: text(form, 'signingDelegationId'),
       receivingComponentRef: text(form, 'receivingComponentRef'),
       packetDocumentRefs: lines(text(form, 'packetDocumentRefs')),
       summary: text(form, 'summary'),

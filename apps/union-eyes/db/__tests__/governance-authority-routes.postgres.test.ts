@@ -113,7 +113,7 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
     expect(req.status).toBe(201)
     expect((await call('decisions', approver, { id: req.data.approvalRequestId, body: { decision: 'approved' } })).status).toBe(201)
     const issued = await call('mandates', pres, { body: { ...fields, id, approvalRequestId: req.data.approvalRequestId } })
-    expect(issued.status).toBe(201)
+    expect(issued.status, issued.code).toBe(201)
     return { id, approvalRequestId: req.data.approvalRequestId as string, fields }
   }
 
@@ -361,4 +361,28 @@ describe.skipIf(!URL)('governance authority routes on the combined schema', () =
       await admin.query(`UPDATE user_management.organization_users SET is_active = true WHERE user_id = $1 AND organization_id = $2`, [treas.id, BRANCH])
     }
   }, 60_000)
+
+  it('a union signature needs a live, accepted signing delegation from a current executive office; a title alone signs nothing', async () => {
+    const { signingDelegationRefusalIn } = await import('@/lib/representation-workflows/signing-delegation')
+    const { withRLSContext } = await import('@/lib/db/with-rls-context')
+    const check = async (who: typeof pres, id: unknown) => {
+      await harness.declareCaller(who.id, BRANCH, who.role)
+      return withRLSContext({ organizationId: BRANCH, userId: who.id }, (tx) => signingDelegationRefusalIn(tx as never, { organizationId: BRANCH, userId: who.id }, id))
+    }
+    // A fresh office holder, so the proof does not depend on the instruments earlier tests left behind.
+    const officer = who('vice_president')
+    await harness.setRole(officer.id, officer.organizationId, officer.role)
+    const source = await installOffice(officer, stew)
+    expect((await call('mandateAccept', officer, { id: source.id })).status).toBe(200)
+    const issued = await call('delegations', officer, { body: { delegateUserId: treas.id, office: 'Vice-president', actions: ['case:sign_on_behalf'], resourceTypes: ['case'], effectiveAt: minutesAgo(), expiresAt: daysAhead(30) } })
+    expect(issued.status).toBe(201)
+    const id = issued.data.delegationId as string
+    expect(await check(pres, undefined)).toBe('signing_delegation_required')
+    expect(await check(pres, id)).toBe('signing_delegation_invalid')
+    expect(await check(treas, id)).toBe('signing_delegation_invalid')
+    expect((await call('delegationAccept', treas, { id })).status).toBe(200)
+    expect(await check(treas, id)).toBeNull()
+    expect((await call('delegationRevoke', officer, { id })).status).toBe(200)
+    expect(await check(treas, id)).toBe('signing_delegation_invalid')
+  }, 90_000)
 })

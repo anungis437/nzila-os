@@ -47,6 +47,7 @@ export const RECORD_PAYLOAD_SCHEMAS = {
   final_level_handoff: z
     .object({
       signedOnDay: day,
+      signingDelegationId: z.string().uuid(),
       receivingComponentRef: ref,
       packetDocumentRefs: z.array(ref).min(1).max(200),
       summary: text,
