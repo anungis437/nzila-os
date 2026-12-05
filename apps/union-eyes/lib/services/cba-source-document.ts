@@ -328,3 +328,65 @@ export async function readAgreementSource(
     })
   })
 }
+
+/**
+ * An extraction-versus-rendering discrepancy of an admitted source (UEQ-SRC-01): text extracted from the source differs from
+ * what the document renders (a table, a footnote, a French passage). While one is open, no rule may be drafted, reviewed or
+ * adopted against this agreement edition (lib/procedural-rules/agreement-edition.ts refuses the edition capture). A source
+ * administrator records it; a different administrator resolves it. Both are versioned writes with a same-transaction audit.
+ */
+export const SourceDiscrepancySchema = z.object({
+  state: z.enum(['open', 'resolved']),
+  description: z.string().trim().min(3).max(2000),
+  recordedBy: z.string().min(1),
+  recordedAt: z.string(),
+  resolution: z.string().trim().min(3).max(2000).nullable(),
+  resolvedBy: z.string().min(1).nullable(),
+  resolvedAt: z.string().nullable(),
+}).strict()
+export type SourceDiscrepancy = z.infer<typeof SourceDiscrepancySchema>
+export const SourceDiscrepancyActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('record_discrepancy'), expectedCbaVersion: z.number().int().positive(), description: z.string().trim().min(3).max(2000) }).strict(),
+  z.object({ action: z.literal('resolve_discrepancy'), expectedCbaVersion: z.number().int().positive(), resolution: z.string().trim().min(3).max(2000) }).strict(),
+])
+export type SourceDiscrepancyAction = z.infer<typeof SourceDiscrepancyActionSchema>
+
+export async function changeAgreementSourceDiscrepancy(
+  actor: AgreementSourceActor,
+  agreementId: string,
+  input: SourceDiscrepancyAction,
+): Promise<{ agreementId: string; agreementVersion: number; discrepancy: SourceDiscrepancy }> {
+  return withRLSContext({ organizationId: actor.organizationId }, async (tx) => {
+    const agreement = await requireAgreementSourceAdministratorIn(tx, actor, agreementId)
+    if (Number(agreement.version) !== input.expectedCbaVersion) throw ApiError.conflict('The agreement changed; reload before recording.')
+    const [row] = await rows<{ discrepancy: unknown }>(tx, sql`SELECT structured_data->'sourceDiscrepancy' AS discrepancy FROM collective_agreements
+      WHERE id = ${agreementId}::uuid AND organization_id = ${actor.organizationId}::uuid`)
+    const current = row?.discrepancy == null ? null : SourceDiscrepancySchema.safeParse(row.discrepancy)
+    if (current && !current.success) throw ApiError.conflict('The recorded source discrepancy requires review.')
+    const open = current?.success && current.data.state === 'open' ? current.data : null
+    const now = new Date().toISOString()
+    let discrepancy: SourceDiscrepancy
+    if (input.action === 'record_discrepancy') {
+      if (open) throw ApiError.conflict('A source discrepancy is already open for this agreement.', { code: 'source_discrepancy_already_open' })
+      discrepancy = { state: 'open', description: input.description, recordedBy: actor.userId, recordedAt: now, resolution: null, resolvedBy: null, resolvedAt: null }
+    } else {
+      if (!open) throw ApiError.conflict('No source discrepancy is open for this agreement.', { code: 'source_discrepancy_not_open' })
+      if (open.recordedBy === actor.userId)
+        throw ApiError.forbidden('Another administrator resolves a source discrepancy you recorded.')
+      discrepancy = { ...open, state: 'resolved', resolution: input.resolution, resolvedBy: actor.userId, resolvedAt: now }
+    }
+    const [updated] = await rows<{ version: number }>(tx, sql`UPDATE collective_agreements
+      SET structured_data = jsonb_set(COALESCE(structured_data, '{}'::jsonb), '{sourceDiscrepancy}', ${JSON.stringify(discrepancy)}::jsonb),
+          version = version + 1, last_modified_by = ${actor.userId}, updated_at = now()
+      WHERE id = ${agreementId}::uuid AND organization_id = ${actor.organizationId}::uuid AND version = ${input.expectedCbaVersion} RETURNING version`)
+    if (!updated) throw ApiError.conflict('The agreement changed before the discrepancy was recorded.')
+    await persistAtomicAudit(tx, {
+      ...actor,
+      action: input.action === 'record_discrepancy' ? 'cba.source_discrepancy.recorded' : 'cba.source_discrepancy.resolved',
+      resourceType: 'collective_agreements',
+      resourceId: agreementId,
+      details: { agreementVersion: updated.version, state: discrepancy.state, recordedBy: discrepancy.recordedBy, resolvedBy: discrepancy.resolvedBy },
+    })
+    return { agreementId, agreementVersion: updated.version, discrepancy }
+  })
+}

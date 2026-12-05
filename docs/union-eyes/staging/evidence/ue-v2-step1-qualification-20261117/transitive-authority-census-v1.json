@@ -4,17 +4,17 @@
   "scope": "app/api mutation exports (POST/PUT/PATCH/DELETE)",
   "proxyAuthenticatesApi": false,
   "summary": {
-    "mutationExports": 1021,
+    "mutationExports": 1022,
     "byClass": {
       "CAPABILITY_TOKEN": 22,
-      "GUARDED_SESSION": 707,
+      "GUARDED_SESSION": 708,
       "PUBLIC_INTAKE_GUARDED": 4,
       "PUBLIC_REGISTRY": 3,
       "REFUSAL_STUB": 282,
       "SIGNED_OR_SECRET": 1,
       "UNCLASSIFIED": 2
     },
-    "guardedWithRouteTest": 609,
+    "guardedWithRouteTest": 610,
     "guardedWithoutRouteTest": 98,
     "unclassified": [],
     "reviewedUnclassified": [
@@ -1578,6 +1578,12 @@
       "method": "POST",
       "class": "GUARDED_SESSION",
       "testFiles": 0
+    },
+    {
+      "route": "/api/cbas/[id]/source-document",
+      "method": "PATCH",
+      "class": "GUARDED_SESSION",
+      "testFiles": 1
     },
     {
       "route": "/api/cbas/[id]/source-document",

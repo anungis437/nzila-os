@@ -714,6 +714,18 @@ describe('authoritative agreement edition and actual case linkage', () => {
     expect((await store.getRuleSet(ORG_A, draft.id))?.status).toBe('draft');
   });
 
+  it('an open extraction-versus-rendering discrepancy quarantines the source: no rule is drafted, reviewed or bound until it is resolved', async () => {
+    const draft = await newAgreementDraft(editionPointer());
+    const discrepancy = { state: 'open', description: 'Rendered table differs from extraction', recordedBy: 'steward-a', recordedAt: '2026-12-05T00:00:00Z', resolution: null, resolvedBy: null, resolvedAt: null };
+    await pg.query(`UPDATE collective_agreements SET structured_data = jsonb_set(COALESCE(structured_data,'{}'::jsonb), '{sourceDiscrepancy}', $2::jsonb) WHERE id = $1`, [CBA_A, JSON.stringify(discrepancy)]);
+    const store = await import('../store');
+    await expect(store.transitionRuleSet(ORG_A, human(REVIEWER), draft.id, 'reviewed', 'review while quarantined')).rejects.toMatchObject({ details: { code: 'agreement_source_discrepancy_open' } });
+    expect((await store.getRuleSet(ORG_A, draft.id))?.status).toBe('draft');
+    await expect(newAgreementDraft(editionPointer())).rejects.toMatchObject({ details: { code: 'agreement_source_discrepancy_open' } });
+    await pg.query(`UPDATE collective_agreements SET structured_data = jsonb_set(structured_data, '{sourceDiscrepancy,state}', '"resolved"') WHERE id = $1`, [CBA_A]);
+    await expect(store.transitionRuleSet(ORG_A, human(REVIEWER), draft.id, 'reviewed', 'reviewed after resolution')).resolves.toBeTruthy();
+  });
+
   it('refuses a stale clean-scan record when the source document no longer passes current classification', async () => {
     const { ruleSetId } = await adoptedRegimeA();
     await pg.query("UPDATE documents SET privacy_label='privileged' WHERE id=$1", [sourceFixtures[0].source.documentId]);

@@ -3642,6 +3642,7 @@
    "route": "cbas/[id]/source-document/route.ts",
    "methods": [
     "GET",
+    "PATCH",
     "POST"
    ],
    "mutating": true,

@@ -2288,6 +2288,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'app/api/grievances/[id]/procedure/facts/route.ts',
       'app/api/grievances/[id]/procedure/facts/[factId]/void/route.ts',
       'app/api/grievances/[id]/procedure/exceptions/[exceptionId]/route.ts',
+      'lib/services/cba-source-document.ts',
       'lib/procedural-rules/store.ts',
       'lib/procedural-rules/grievance-procedure.ts',
       'lib/procedural-rules/engine.ts',
@@ -2296,6 +2297,7 @@ export const CAPABILITY_REGISTRY: readonly Capability[] = [
       'components/procedure/case-procedure-console.tsx',
     ],
     evidence: [
+      'lib/procedural-rules/__tests__/procedural-store.pglite.test.ts — an open extraction-versus-rendering discrepancy of the agreement source refuses drafting and review until resolved; lib/services/__tests__/cba-source-document.pglite.test.ts — recorded by one source administrator, resolved only by another, each versioned and audited, nothing written when the audit fails (PATCH /api/cbas/[id]/source-document)',
       'app/api/__tests__/procedural-rules.route.test.ts — wrapper authentication, role floors, entitlement, body validation before service calls and caller-organization binding with mocked service ports',
       'lib/procedural-rules/__tests__/engine.golden.test.ts; lib/procedural-rules/__tests__/procedural-store.pglite.test.ts; lib/procedural-rules/__tests__/case-source.pglite.test.ts — day counting, versioned rule/calendar lifecycle and case-source binding against PGlite',
       'db/__tests__/procedural-rules.postgres.test.ts; db/__tests__/case-procedure-sources.postgres.test.ts — FORCE RLS tenant isolation and case procedure sources on a disposable native PostgreSQL (skipped without a database URL)',

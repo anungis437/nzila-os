@@ -292,3 +292,39 @@ describe('agreement source publication from an accepted canonical version', () =
     ).toEqual(new Set())
   })
 })
+
+describe('extraction-versus-rendering source discrepancy', () => {
+  const second = { organizationId: ORG, userId: 'steward-second' }
+  const addSecond = () => pg.exec(`INSERT INTO organization_members VALUES ('${ORG}','steward-second','steward','active',NULL);
+    INSERT INTO user_management.users VALUES ('steward-second',true,'active'); INSERT INTO user_management.organization_users VALUES ('steward-second','${ORG}','steward',true);`)
+
+  it('is recorded by one administrator and resolved only by another, each with its audit and a new agreement version', async () => {
+    await addSecond()
+    const { changeAgreementSourceDiscrepancy } = await import('../cba-source-document')
+    const recorded = await changeAgreementSourceDiscrepancy(actor, CBA, { action: 'record_discrepancy', expectedCbaVersion: 1, description: 'The wage table renders three rows; extraction holds two' })
+    expect(recorded).toMatchObject({ agreementVersion: 2, discrepancy: { state: 'open', recordedBy: 'steward-source' } })
+    await expect(changeAgreementSourceDiscrepancy(actor, CBA, { action: 'record_discrepancy', expectedCbaVersion: 2, description: 'Second record' }))
+      .rejects.toMatchObject({ details: { code: 'source_discrepancy_already_open' } })
+    await expect(changeAgreementSourceDiscrepancy(actor, CBA, { action: 'resolve_discrepancy', expectedCbaVersion: 2, resolution: 'Own resolution' }))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(changeAgreementSourceDiscrepancy(second, CBA, { action: 'resolve_discrepancy', expectedCbaVersion: 1, resolution: 'Stale' }))
+      .rejects.toMatchObject({ code: 'CONFLICT' })
+    const resolved = await changeAgreementSourceDiscrepancy(second, CBA, { action: 'resolve_discrepancy', expectedCbaVersion: 2, resolution: 'Re-extracted from the rendered table and compared' })
+    expect(resolved).toMatchObject({ agreementVersion: 3, discrepancy: { state: 'resolved', recordedBy: 'steward-source', resolvedBy: 'steward-second' } })
+    expect((await cba()).structured_data).toMatchObject({ unrelatedMetadata: 'preserved', sourceDiscrepancy: { state: 'resolved' } })
+    expect((await pg.query<{ action: string }>('SELECT action FROM source_audits ORDER BY action')).rows.map((r) => r.action))
+      .toEqual(['cba.source_discrepancy.recorded', 'cba.source_discrepancy.resolved'])
+  })
+
+  it('writes nothing when its audit cannot be recorded, and a member without agreement administration cannot record one', async () => {
+    const { changeAgreementSourceDiscrepancy } = await import('../cba-source-document')
+    state.failAudit = true
+    await expect(changeAgreementSourceDiscrepancy(actor, CBA, { action: 'record_discrepancy', expectedCbaVersion: 1, description: 'Footnote missing from extraction' })).rejects.toThrow()
+    expect((await cba())).toMatchObject({ version: 1, structured_data: { unrelatedMetadata: 'preserved' } })
+    expect((await cba()).structured_data).not.toHaveProperty('sourceDiscrepancy')
+    await pg.exec(`INSERT INTO user_management.users VALUES ('plain-member',true,'active'); INSERT INTO user_management.organization_users VALUES ('plain-member','${ORG}','member',true);`)
+    await expect(changeAgreementSourceDiscrepancy({ organizationId: ORG, userId: 'plain-member' }, CBA, { action: 'record_discrepancy', expectedCbaVersion: 1, description: 'Not mine to record' }))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})
+

@@ -35,11 +35,15 @@ interface AgreementRow {
 /** The caller supplies only an identity/version/hash expectation. Snapshot fields always come from the tenant store. */
 export async function captureAgreementEditionIn(tx: RLSTx, organizationId: string, pointer: AgreementEditionPointer): Promise<AgreementEditionSnapshot> {
   const [agreement] = await rows<AgreementRow>(tx, sql`SELECT id::text, cba_number, title, jurisdiction, language, employer_id,
-    effective_date, expiry_date, document_hash, CASE WHEN raw_text IS NULL THEN NULL ELSE encode(sha256(convert_to(raw_text, 'UTF8')), 'hex') END AS raw_text_digest, version, structured_data->'proceduralSource' AS source_admission FROM collective_agreements
+    effective_date, expiry_date, document_hash, CASE WHEN raw_text IS NULL THEN NULL ELSE encode(sha256(convert_to(raw_text, 'UTF8')), 'hex') END AS raw_text_digest, version, structured_data->'proceduralSource' AS source_admission, structured_data->'sourceDiscrepancy'->>'state' AS discrepancy_state FROM collective_agreements
     WHERE id = ${pointer.agreementId}::uuid AND organization_id = ${organizationId}::uuid FOR SHARE`);
   if (!agreement) throw ApiError.notFound('Agreement edition');
   if (!agreement.document_hash || !/^[a-f0-9]{64}$/.test(agreement.document_hash)) {
     throw ApiError.conflict('The agreement has no recorded content hash; source review is required.', { code: 'agreement_content_evidence_required' });
+  }
+  // An extraction-versus-rendering discrepancy quarantines the source: nothing is encoded from it until it is resolved.
+  if ((agreement as { discrepancy_state?: string | null }).discrepancy_state === 'open') {
+    throw ApiError.conflict('An extraction-versus-rendering discrepancy of this agreement source is open; resolve it before encoding rules.', { code: 'agreement_source_discrepancy_open' });
   }
   if (Number(agreement.version) !== pointer.version || agreement.document_hash !== pointer.documentHash) {
     throw ApiError.conflict('The agreement version or content hash changed; review the actual edition.', { code: 'agreement_edition_changed' });
