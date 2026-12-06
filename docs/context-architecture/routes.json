@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "routes": [
+    {
+      "id": "platform",
+      "purpose": "Shared architecture and change impact",
+      "sources": [
+        "ARCHITECTURE.md",
+        "packages/platform-contracts/src/registry.ts",
+        "scripts/architecture-layer-check.ts"
+      ]
+    },
+    {
+      "id": "portfolio",
+      "purpose": "All products and engines; derive membership from canonical catalog",
+      "sources": [
+        "governance/portfolio/product-catalog.json",
+        "packages/platform-contracts/src/registry.ts"
+      ]
+    },
+    {
+      "id": "union-eyes",
+      "purpose": "Union Eyes engineering and gate context; preserve required read order",
+      "sources": [
+        "docs/union-eyes/README.md",
+        "docs/union-eyes/reality-remediation/25_UE_SAAS_OPERATIONAL_READINESS_RERUN.md",
+        "apps/union-eyes/lib/reality/capability-registry.ts"
+      ]
+    },
+    {
+      "id": "civic",
+      "purpose": "CIVIC and OCI positioning boundary",
+      "sources": [
+        "docs/CIVIC_OCI_ALIGNMENT.md",
+        "governance/portfolio/product-catalog.json"
+      ]
+    },
+    {
+      "id": "institutional-engineering",
+      "purpose": "Doctrine and controlled vocabulary",
+      "sources": [
+        "docs/institutional-engineering/glossary/controlled-glossary.md"
+      ]
+    },
+    {
+      "id": "agent-governance",
+      "purpose": "Engineering skills, workflow and external tool trust",
+      "sources": [
+        ".agents/skills/README.md",
+        "docs/categories/platform-and-operations/ai-dev-agents/agent-operating-model.md",
+        "docs/architecture/AGENT_TOOL_FABRIC.md"
+      ]
+    },
+    {
+      "id": "context-convergence",
+      "purpose": "Convergence contract, status and acceptance",
+      "sources": [
+        "docs/context-architecture/CONTEXT.md",
+        "docs/context-architecture/qualification.md",
+        "docs/context-architecture/workstreams/README.md"
+      ]
+    }
+  ]
+}
