@@ -4,7 +4,7 @@ Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch he
 
 | ID | Required proof | State |
 | --- | --- | --- |
-| ICM-01 | Tracked-path classification census, coverage and unresolved cases | OPEN |
+| ICM-01 | Tracked-path classification census, coverage and unresolved cases | OPEN — [complete tree observation](tree-census-receipt.json); unclassified disposition and full checkout reproduction pending |
 | ICM-02 | Canonical route validation, missing/escaping path rejection, agent host parity | OPEN |
 | ICM-03 | Complete workspace dependency graph and change-impact validation against existing architecture rules | OPEN |
 | ICM-04 | Two independent agent hosts resume an interrupted workstream from files only | OPEN |
@@ -20,7 +20,8 @@ Reproduction: run the context validator at a clean candidate checkout; preserve 
 ## Candidate commands
 
 ```sh
-node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs
+node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs
+node tooling/scripts/context-assurance.mjs HEAD
 node tooling/scripts/context-contracts.mjs --all HEAD
 node tooling/scripts/context-contracts.mjs union-eyes HEAD claude
 node tooling/scripts/context-plan.mjs institutional-engineering HEAD

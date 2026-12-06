@@ -49,3 +49,11 @@ At candidate 84ca8623d4ff4f3a44f2e46b4e5ae99efda0d886, the implementation blob r
 - Explicit Union Eyes Demo context route added using the observed demo README and manifest; operational and demo artifacts retain independent discovery. CIVIC source order now includes the portfolio interpretation README before the catalog.
 - Prior hosted run 47654421883/job 146097466345 still failed and returned BlobNotFound when requesting logs. No root cause established, no retry requested. Workflow includes new product contract tests and parity check; no hosted PASS asserted.
 - All qualification rows remain OPEN. Full repository inventory, actual product-plan walks, host parity and dynamic-product drift integration remain outstanding.
+
+## Consolidated assurance and full-tree observation — 2026-12-06
+
+- Exact previous candidate 84c966cd7fafda43dc2db06ea71ff2755f0f9425: all eight previously tested source/test blobs were verified by git hash-object; combined Node 22.16.0 execution: 24 passed, zero failed.
+- New consolidated suite: 26 passed, zero failed (including dynamic-product drift and full structural assurance on synthetic Git fixtures). Tested local new blobs: context-drift.mjs 0e50368d902690ab9db46cd6727b254a2672195e; context-assurance.mjs d9ffdbbcbbe5a34806b6910754c7dc6c6e954521; context-assurance.test.mjs 066b78358f9c494f8c21939245a1a28ca6f6fce9. Commit blob verification required after publication.
+- [Tree census receipt](tree-census-receipt.json) records the non-truncated full tree, 23,329 tracked files, 261 matching workspace manifests, 17 resolving explicit routes, and 90 computed metadata read plans (64 over budget, including every generated product/host plan). These are direct remote tree observations, not an execution of the full manifest graph or actual agent sessions. No silent budget waiver.
+- Hosted run 47654848232: raw Jobs API returns a failed job with no steps or runner name and two seconds elapsed. Cause UNKNOWN; no additional failed-run retry requested. Consolidated workflow retains existing skill validation and combined regressions and replaces redundant tree scans with one structural assurance command. No hosted PASS asserted.
+- All gates remain OPEN; unclassified disposition, full dependency graph, scoped retrieval efficiency, independent hosts and institutional semantic proof remain pending.

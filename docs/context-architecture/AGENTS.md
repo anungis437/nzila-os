@@ -11,3 +11,5 @@ For any catalog product, run `node tooling/scripts/context-contracts.mjs <produc
 - Context convergence: read [qualification.md](qualification.md); advance only with evidence.
 
 Report exact commit, route, authority sources, gaps and next executable action. Do not equate navigation with authorization or a source snapshot with runtime proof.
+
+For consolidated structural assurance, run `node tooling/scripts/context-assurance.mjs HEAD`. It evaluates all explicit and generated product plans in both supported metadata modes, reports discovery debt, and never qualifies the programme. The observed full-tree plan budget is a blocker for efficiency qualification: use scoped source retrieval where available, not an inflated ceiling or omitted policy.

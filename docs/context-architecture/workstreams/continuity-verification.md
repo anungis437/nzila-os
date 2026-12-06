@@ -12,7 +12,7 @@ The existing [handoff template](continuity-template.md) and canonical programme 
 node tooling/scripts/context-drift.mjs context-convergence <prior-sha> <current-sha> generic docs/context-architecture/qualification.md
 ```
 
-Use the correct product route and canonical register for the actual workstream. The register must be a regular tracked file at both selected commits; otherwise recover it from the independently authorized evidence store, and treat comparison as unresolved. No external evidence is automatically fetched.
+Use the correct product route and canonical register for the actual workstream. For generated product contracts use `product:<id>` in place of the explicit route ID; this compares product binding, declared engine and reverse dependency context as well as policy sources, workspace configuration and the register. Unbound products or divergent root policies fail closed. It does not replace authenticated owner or evidence checks. The register must be a regular tracked file at both selected commits; otherwise recover it from the independently authorized evidence store, and treat comparison as unresolved. No external evidence is automatically fetched.
 
 | Exit | Result | Response |
 | --- | --- | --- |

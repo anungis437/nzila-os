@@ -43,7 +43,7 @@ export function snapshot(cwd, plan, register) {
 }
 
 export function compareSnapshots(before, after) {
-  if (before.route!==after.route || before.host!==after.host || before.register?.path!==after.register?.path) throw new Error('Incompatible snapshots')
+  if (before.route!==after.route || before.host!==after.host || before.register?.path!==after.register?.path || (before.kind??'route')!==(after.kind??'route')) throw new Error('Incompatible snapshots')
   const changes=[]
   const compare=(kind,a,b)=>{
     const old=new Map(a.map(x=>[x.path,x])), next=new Map(b.map(x=>[x.path,x]))
@@ -58,21 +58,33 @@ export function compareSnapshots(before, after) {
   compare('source',before.sources,after.sources)
   compare('catalog',before.controls,after.controls)
   compare('register',before.register?[before.register]:[],after.register?[after.register]:[])
-  return {from:before.commit,to:after.commit,route:before.route,host:before.host,changes,
+  if (JSON.stringify(before.product??null)!==JSON.stringify(after.product??null)) changes.push({kind:'product',change:'MODIFIED'})
+  return {from:before.commit,to:after.commit,route:before.route,host:before.host,kind:before.kind??'route',changes,
     status:changes.length?'CONTEXT_DRIFT_REVIEW_REQUIRED':before.commit!==after.commit?'CANDIDATE_CHANGED_REVALIDATE':'SAME_CANDIDATE',
     authority:'discovery-only',qualification:'NOT_PROVEN',note:'No status or authorization is inherited. Reconcile current branch, dirty worktree, evidence, and applicable permissions before acting.'}
 }
 
 export async function inspect(cwd,route,from,to,host='generic',register) {
-  if (!id(route) || !['generic','claude'].includes(host) || (register!==undefined&&!safePath(register))) throw new Error('Invalid route, host or register')
+  const product = typeof route==='string' && route.startsWith('product:')
+  const selector = product ? route.slice(8) : route
+  if (!id(selector) || !['generic','claude'].includes(host) || (register!==undefined&&!safePath(register))) throw new Error('Invalid route, host or register')
   const {runPlan}=await import('./context-plan.mjs')
   const baseline=commitId(cwd,from), candidate=commitId(cwd,to)
-  return compareSnapshots(snapshot(cwd,runPlan(cwd,route,baseline,host),register),snapshot(cwd,runPlan(cwd,route,candidate,host),register))
+  if (!product) return compareSnapshots(snapshot(cwd,runPlan(cwd,selector,baseline,host),register),snapshot(cwd,runPlan(cwd,selector,candidate,host),register))
+  const {inspectProducts}=await import('./context-contracts.mjs')
+  const at=async commit=>{
+    const result=await inspectProducts(cwd,selector,commit,host)
+    if (result.rootPolicyParity!=='MATCH' || result.contract.binding!=='MANIFEST_OBSERVED') throw new Error('Unresolved product binding or root policy parity')
+    const value=snapshot(cwd,{...result.plan,commit},register)
+    value.controls.push(trackedBlob(cwd,commit,'pnpm-workspace.yaml'))
+    return {...value,kind:'product',product:result.contract}
+  }
+  return compareSnapshots(await at(baseline),await at(candidate))
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
-    if (process.argv.length<5 || process.argv.length>7) throw new Error('Usage: node tooling/scripts/context-drift.mjs <route> <from> <to> [generic|claude] [register-path]')
+    if (process.argv.length<5 || process.argv.length>7) throw new Error('Usage: node tooling/scripts/context-drift.mjs <route|product:id> <from> <to> [generic|claude] [register-path]')
     const report=await inspect(process.cwd(),...process.argv.slice(2))
     process.stdout.write(JSON.stringify(report,null,2)+'\n')
     if (report.status!=='SAME_CANDIDATE') process.exitCode=2

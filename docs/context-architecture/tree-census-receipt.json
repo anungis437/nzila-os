@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "kind": "historical-observation",
+  "authority": "discovery-only",
+  "commit": "84c966cd7fafda43dc2db06ea71ff2755f0f9425",
+  "tree": "4b51cd2c585b8baefdcca9ff648204448292a17a",
+  "truncated": false,
+  "method": "GitHub recursive Git tree metadata, exact candidate; reproduce audited classification, workspace selection, and scoped source size calculations. No full checkout or workspace manifest content parsing.",
+  "trackedFiles": 23329,
+  "directories": 6243,
+  "classification": {
+    "application-or-package": 16097,
+    "knowledge-or-governance": 3550,
+    "automation-or-check": 1378,
+    "evidence-or-output": 971,
+    "historical-candidate": 466,
+    "unclassified": 464,
+    "catalog-candidate": 389,
+    "instruction-contract": 14
+  },
+  "workspaceManifests": {
+    "total": 261,
+    "appsIncludingNested": 29,
+    "packages": 225,
+    "services": 3,
+    "tooling": 4,
+    "directApps": 28,
+    "nested": [
+      "apps/union-eyes/services/financial-service/package.json"
+    ],
+    "missingCatalogAppPaths": 0,
+    "uncataloguedDirectAppPaths": 0
+  },
+  "explicitRoutes": {
+    "total": 17,
+    "allSourcesRegular": true
+  },
+  "rootPolicyParity": "MATCH",
+  "plans": {
+    "total": 90,
+    "overBudget": 64,
+    "groups": [
+      {
+        "kind": "route",
+        "host": "generic",
+        "count": 17,
+        "over": 4,
+        "minBytes": 5382,
+        "maxBytes": 174961
+      },
+      {
+        "kind": "route",
+        "host": "claude",
+        "count": 17,
+        "over": 4,
+        "minBytes": 8246,
+        "maxBytes": 177825
+      },
+      {
+        "kind": "product",
+        "host": "generic",
+        "count": 28,
+        "over": 28,
+        "minBytes": 97900,
+        "maxBytes": 318760
+      },
+      {
+        "kind": "product",
+        "host": "claude",
+        "count": 28,
+        "over": 28,
+        "minBytes": 100764,
+        "maxBytes": 321624
+      }
+    ],
+    "defaultBudget": {
+      "files": 12,
+      "bytes": 65536
+    },
+    "limitations": "Planned complete blob sizes and path existence, not observed agent token consumption; no independent host walk. Product plans require scoped retrieval improvement."
+  },
+  "unclassifiedLargestRoots": {
+    "tech-repo-scaffold": 142,
+    "migrations": 56,
+    "platform": 40,
+    "infrastructure": 36,
+    "services": 35,
+    "content": 18,
+    "tests": 18,
+    "fixtures": 16,
+    "security": 13,
+    "templates": 9
+  },
+  "hostedObservation": {
+    "run": 47654848232,
+    "job": 146098796155,
+    "conclusion": "failure",
+    "steps": 0,
+    "runnerNamePresent": false,
+    "startedAt": "2026-12-06T13:25:00Z",
+    "completedAt": "2026-12-06T13:25:02Z",
+    "cause": "UNKNOWN"
+  },
+  "qualification": "NOT_PROVEN"
+}
