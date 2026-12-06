@@ -16,3 +16,13 @@ Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch he
 Measure distinct files read, bytes/tokens where available, time to identify next action, incorrect authority/status claims, and missed mandatory dependencies. Use synthetic or public repository context only. For each run retain candidate SHA, agent/host, task, expected authoritative sources, actual reads, actions, results and evidence. A structural script PASS is not a semantic walk PASS. No merges or runtime changes are implied.
 
 Reproduction: run the context validator at a clean candidate checkout; preserve output as governed evidence, run existing agent-skill validation and mandated repository checks. Independent reviewers must challenge stale status, conflicting instructions, broken/escaping links, cross-product impact and attempted privilege escalation.
+
+## Candidate commands
+
+```sh
+node --test tooling/scripts/context-inventory.test.mjs
+node tooling/scripts/context-inventory.mjs HEAD > /tmp/nzila-context-inventory.json
+node tooling/scripts/check-agent-skills.mjs
+```
+
+The inventory reads the committed tree (not dirty files) and direct app/package manifests. Its classifications are heuristics, not retention or archival decisions; declared dependency edges are not runtime call graphs. Missing routes, unmatched catalog entries, unclassified files and unresolved workspace references are explicit discovery debt. Keep generated inventory private until path-level disclosure is reviewed. Do not treat this limited map as full monorepo or institutional qualification.
