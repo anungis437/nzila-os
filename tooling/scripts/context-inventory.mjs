@@ -74,15 +74,59 @@ export function buildGraph(manifests) {
   return { nodes: [...byName.values()].map(({name,path}) => ({name,path})).sort((a,b)=>cmp(a.name,b.name)), edges, unresolved }
 }
 
+// Deliberately support only the audited workspace YAML subset. Fail on drift,
+// rather than silently pretending to understand arbitrary YAML or glob syntax.
+export function workspacePatterns(text) {
+  const lines = text.split(/\r?\n/).map(x=>x.trim()).filter(x=>x && !x.startsWith('#'))
+  if (lines.shift() !== 'packages:' || !lines.length) throw new Error('Unsupported pnpm workspace format')
+  return lines.map(line=>{
+    const m = /^-\s+["']?(!?[a-zA-Z0-9._*-]+(?:\/[a-zA-Z0-9._*-]+)*)["']?$/.exec(line)
+    if (!m || m[1].replace(/^!/,'').split('/').some(p=>p==='.' || p==='..' || (p.includes('*') && p!=='*'))) throw new Error('Unsupported workspace pattern')
+    return m[1]
+  })
+}
+
+export function selectWorkspaces(paths, patterns) {
+  const matches = (dir, pattern) => {
+    const parts = dir.split('/'), expected = pattern.split('/')
+    return parts.length===expected.length && expected.every((p,i)=>p==='*' || p===parts[i])
+  }
+  return paths.filter(path=>{
+    if (!path.endsWith('/package.json')) return false
+    const dir=path.slice(0,-'/package.json'.length)
+    return patterns.some(p=>!p.startsWith('!') && matches(dir,p)) && !patterns.some(p=>p.startsWith('!') && matches(dir,p.slice(1)))
+  })
+}
+
+// Includes the changed workspace itself. Cycles are finite; unknown input is rejected.
+export function reverseImpact(graph, names) {
+  const known = new Set(graph.nodes.map(n=>n.name))
+  const reverse = new Map()
+  for (const edge of graph.edges) {
+    if (!reverse.has(edge.to)) reverse.set(edge.to,new Set())
+    reverse.get(edge.to).add(edge.from)
+  }
+  const visited = new Set(), queue = [...names]
+  for (const name of names) if (!known.has(name)) throw new Error('Unknown workspace: '+name)
+  for (let i=0;i<queue.length;i++) {
+    const name=queue[i]
+    if (visited.has(name)) continue
+    visited.add(name)
+    for (const consumer of reverse.get(name)??[]) if (!visited.has(consumer)) queue.push(consumer)
+  }
+  return [...visited].sort(cmp)
+}
+
 export function run(cwd, ref = 'HEAD') {
   if (typeof ref !== 'string' || ref.startsWith('-')) throw new Error('Invalid ref')
   const sha = git(['rev-parse', '--verify', ref + '^{commit}'], cwd).trim()
   if (!/^[a-f0-9]{40,64}$/.test(sha)) throw new Error('Invalid commit')
   const entries = parseTree(git(['ls-tree', '-r', '-z', '--full-tree', sha], cwd))
-  const readJson = path => {
+  const readText = path => {
     if (!safePath(path) || !['100644','100755'].includes(entries.get(path)?.mode)) throw new Error('Missing regular JSON source: ' + path)
-    return JSON.parse(git(['show', sha + ':' + path], cwd))
+    return git(['show', sha + ':' + path], cwd)
   }
+  const readJson = path => JSON.parse(readText(path))
   const routes = readJson(routeFile)
   const errors = validateRoutes(routes, entries)
   if (errors.length) throw new Error(errors.join('\n'))
@@ -92,11 +136,14 @@ export function run(cwd, ref = 'HEAD') {
   const classification = paths.map(path => ({ path, category: classify(path, entries.get(path)) }))
   const counts = {}
   for (const item of classification) counts[item.category] = (counts[item.category] ?? 0) + 1
-  const manifests = paths.filter(path => /^(apps|packages)\/[^/]+\/package\.json$/.test(path) && ['100644','100755'].includes(entries.get(path).mode)).map(path => ({...readJson(path), path}))
+  const patterns = workspacePatterns(readText('pnpm-workspace.yaml'))
+  const selected = selectWorkspaces(paths, patterns)
+  const manifests = selected.map(path => ({...readJson(path), path}))
   const graph = buildGraph(manifests)
-  const appIds = manifests.filter(m=>m.path.startsWith('apps/')).map(m=>m.path.split('/')[1])
-  return { schemaVersion: 1, commit: sha, authority: 'discovery-only', scope: 'tracked paths and direct apps/packages manifests; declared dependencies only',
+  const appIds = manifests.filter(m=>/^apps\/[^/]+\/package\.json$/.test(m.path)).map(m=>m.path.split('/')[1])
+  return { schemaVersion: 1, commit: sha, authority: 'discovery-only', scope: 'tracked paths and audited pnpm workspace patterns; declared dependencies only', workspacePatterns: patterns,
     counts, classification, graph,
+    reverseImpact: graph.nodes.map(n=>({workspace:n.name, affected:reverseImpact(graph,[n.name])})),
     portfolio: products.map(p=>({ id:p.id, directAppMatch:appIds.includes(p.id), route:routes.routes.some(r=>r.id===p.id)?p.id:null })),
     uncataloguedApps: appIds.filter(id=>!products.some(p=>p.id===id)),
     qualification: 'NOT_PROVEN' }
