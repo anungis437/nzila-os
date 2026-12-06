@@ -15,6 +15,7 @@
       "id": "portfolio",
       "purpose": "All products and engines; derive membership from canonical catalog",
       "sources": [
+        "governance/portfolio/README.md",
         "governance/portfolio/product-catalog.json",
         "packages/platform-contracts/src/registry.ts"
       ]
@@ -40,7 +41,11 @@
       "id": "institutional-engineering",
       "purpose": "Doctrine and controlled vocabulary",
       "sources": [
-        "docs/institutional-engineering/glossary/controlled-glossary.md"
+        "docs/institutional-engineering/README.md",
+        "docs/institutional-engineering/governance/IEBOK-0-series-charter.md",
+        "docs/institutional-engineering/governance/IEBOK-CORPUS-INVENTORY.md",
+        "docs/institutional-engineering/glossary/controlled-glossary.md",
+        "docs/institutional-engineering/governance/corpus-qualification-program.md"
       ]
     },
     {
@@ -59,6 +64,80 @@
         "docs/context-architecture/CONTEXT.md",
         "docs/context-architecture/qualification.md",
         "docs/context-architecture/workstreams/README.md"
+      ]
+    },
+    {
+      "id": "nzila-doctrine",
+      "purpose": "Proprietary Nzila doctrine and separately governed implementation profile",
+      "sources": [
+        "docs/doctrine/DOCTRINE_GOVERNANCE.md",
+        "docs/doctrine/DOCTRINE.md",
+        "docs/nzila/institutional-engineering/nzila-implementation-profile.md"
+      ]
+    },
+    {
+      "id": "corpus-provenance",
+      "purpose": "Historical Seed Corpus and unresolved matters, without inferring adoption",
+      "sources": [
+        "docs/institutional-engineering/README.md",
+        "docs/institutional-engineering/governance/SEED-CORPUS-REGISTER.md",
+        "docs/institutional-engineering/registries/unresolved-matters.md"
+      ]
+    },
+    {
+      "id": "corporate-governance",
+      "purpose": "Discover corporate policies, business intelligence and controls; index is a historical discovery aid",
+      "sources": [
+        "governance/README.md",
+        "governance/docs/CORPORATE_INDEX.md"
+      ]
+    },
+    {
+      "id": "commercial-context",
+      "purpose": "Separate portfolio inventory, current commercial spine and product positioning",
+      "sources": [
+        "governance/portfolio/README.md",
+        "docs/CIVIC_OCI_ALIGNMENT.md",
+        "docs/categories/products-and-market/README.md"
+      ]
+    },
+    {
+      "id": "platform-operations",
+      "purpose": "Discover operational and governance documentation without assuming historical runbooks remain current",
+      "sources": [
+        "docs/categories/platform-and-operations/README.md",
+        "governance/README.md"
+      ]
+    },
+    {
+      "id": "portfolio-evidence",
+      "purpose": "Find existing generated evidence indexes; verify candidate and date before reliance",
+      "sources": [
+        "governance/portfolio/README.md",
+        "docs/proof-center/portfolio-proof-index.md"
+      ]
+    },
+    {
+      "id": "stakeholders",
+      "purpose": "Audience-specific context discovery; not approval for external disclosure",
+      "sources": [
+        "docs/categories/stakeholders/README.md"
+      ]
+    },
+    {
+      "id": "engineering-process",
+      "purpose": "Existing AI development workflow and runner",
+      "sources": [
+        "docs/categories/platform-and-operations/ai-dev-agents/agent-operating-model.md",
+        "scripts/ai-agent-runner.ts"
+      ]
+    },
+    {
+      "id": "tool-trust-process",
+      "purpose": "Governed provider discovery, trust evaluation and policy eligibility; execution remains separately controlled",
+      "sources": [
+        "docs/architecture/AGENT_TOOL_FABRIC.md",
+        ".agents/skills/nzila-tool-fabric-review/SKILL.md"
       ]
     }
   ]
