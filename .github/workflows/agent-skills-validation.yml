@@ -11,6 +11,7 @@ on:
       - '.github/skills/**'
       - 'tooling/scripts/check-agent-skills.mjs'
       - 'tooling/scripts/context-inventory*.mjs'
+      - 'tooling/scripts/context-plan*.mjs'
       - 'docs/context-architecture/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
@@ -31,6 +32,7 @@ on:
       - '.github/skills/**'
       - 'tooling/scripts/check-agent-skills.mjs'
       - 'tooling/scripts/context-inventory*.mjs'
+      - 'tooling/scripts/context-plan*.mjs'
       - 'docs/context-architecture/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
@@ -56,8 +58,13 @@ jobs:
       - name: Validate agent skill structure and metadata
         run: node tooling/scripts/check-agent-skills.mjs
       - name: Validate context inventory regression tests
-        run: node --test tooling/scripts/context-inventory.test.mjs
+        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs
       - name: Generate committed context inventory (private temporary file)
         run: |
           node tooling/scripts/context-inventory.mjs HEAD > "$RUNNER_TEMP/nzila-context-inventory.json"
           node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nzila-context-inventory.json","utf8")); console.log(JSON.stringify({commit:r.commit,tracked:r.classification.length,workspaces:r.graph.nodes.length,edges:r.graph.edges.length,unresolved:r.graph.unresolved.length,products:r.portfolio.length,qualification:r.qualification}))'
+
+      - name: Validate context process and read-plan metadata
+        run: |
+          node tooling/scripts/context-plan.mjs institutional-engineering HEAD > "$RUNNER_TEMP/nzila-context-plan.json"
+          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nzila-context-plan.json","utf8")); console.log(JSON.stringify({commit:p.commit,fileCount:p.fileCount,totalBytes:p.totalBytes,budget:p.budget.status,qualification:p.qualification}))'
