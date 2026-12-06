@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { safePath, parseTree, validateRoutes, buildGraph, classify, run, workspacePatterns, selectWorkspaces, reverseImpact } from './context-inventory.mjs'
+import { safePath, parseTree, validateRoutes, buildGraph, classify, run, workspacePatterns, selectWorkspaces, reverseImpact, portfolioRoutes } from './context-inventory.mjs'
 
 const tree = new Map([['docs/a.md',{mode:'100644'}],['docs/link.md',{mode:'120000'}]])
 const catalog = sources => ({schemaVersion:1,authority:'discovery-only',routes:[{id:'one',purpose:'test',sources}]})
@@ -52,7 +52,7 @@ test('inventory reads the selected commit, not mutable checkout files',()=>{
     put('docs/context-architecture/routes.json',JSON.stringify(catalog(['docs/a.md'])))
     put('docs/a.md','fixture')
     put('pnpm-workspace.yaml','packages:\n  - "apps/*"\n  - "packages/*"\n')
-    put('governance/portfolio/product-catalog.json',JSON.stringify({products:[{id:'a'},{id:'missing'}]}))
+    put('governance/portfolio/product-catalog.json',JSON.stringify({products:[{id:'a'},{id:'missing'}],engines:[{id:'shared',consumers:['a','unknown']}]}))
     put('apps/a/package.json',JSON.stringify({name:'a',dependencies:{b:'workspace:*',c:'workspace:*'}}))
     put('packages/b/package.json',JSON.stringify({name:'b'}))
     git('add','.')
@@ -64,6 +64,8 @@ test('inventory reads the selected commit, not mutable checkout files',()=>{
     assert.deepEqual(report.graph.edges,[{from:'a',to:'b',kind:'dependencies'}])
     assert.equal(report.graph.unresolved.length,1)
     assert.equal(report.portfolio[1].directAppMatch,false)
+    assert.equal(report.portfolio[0].routing,'DISCOVERY_CANDIDATE')
+    assert.deepEqual(report.engines[0].unresolvedConsumers,['unknown'])
     assert.equal(report.qualification,'NOT_PROVEN')
     assert.deepEqual(run(root,sha),report)
     put('docs/context-architecture/routes.json','invalid JSON')
@@ -88,4 +90,17 @@ test('reverse impact handles transitive consumers, cycles and unknown workspaces
   assert.deepEqual(reverseImpact(graph,['d']),['d'])
   assert.deepEqual(reverseImpact(graph,['c','d']),['a','b','c','d'])
   assert.throws(()=>reverseImpact(graph,['missing']))
+})
+
+test('portfolio routes preserve explicit ordering and flag missing bindings',()=>{
+  const entries = new Map([['apps/a/package.json',{mode:'100644'}],['apps/a/AGENTS.md',{mode:'100644'}],['apps/a/README.md',{mode:'120000'}]])
+  const routes={routes:[{id:'a',sources:['docs/first.md','docs/second.md']}]}
+  const products=[{id:'a'},{id:'b'}]
+  const engines=[{id:'engine',consumers:['a','not-listed']}]
+  const result=portfolioRoutes(products,engines,routes,entries,[{name:'a',path:'apps/a/package.json'}])
+  assert.deepEqual(result.products[0].sources,['docs/first.md','docs/second.md','governance/portfolio/product-catalog.json','apps/a/AGENTS.md','apps/a/package.json'])
+  assert.equal(result.products[0].routing,'EXPLICIT')
+  assert.equal(result.products[1].routing,'UNBOUND')
+  assert.deepEqual(result.engines[0].unresolvedConsumers,['not-listed'])
+  assert.throws(()=>portfolioRoutes([{id:'../bad'}],[],routes,entries,[]))
 })
