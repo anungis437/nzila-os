@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "kind": "historical-source-reconciliation",
+  "observedCommit": "18b8c48ae6f9b80582a2725ae316274cc9f5e0a6",
+  "manifestObservationCommit": "30a11767d8b8c61f191faeb8429724884b77faa4",
+  "registryBlob": "a6e0fe547eb4fa823584b05631730a81f09fefc4",
+  "catalogBlob": "bd26eef98924eca519df67dca35a93f5b974a229",
+  "manifestReceiptBlob": "5e0204453db7bfb8882bc359eb9f7e558f933ac3",
+  "method": "Extract direct literal id, packageName and owner declarations from canonical TypeScript app registry; compare to catalog and prior manifest receipt; compare observed commit to baseline for binding source changes.",
+  "limitations": "Static source observation, not execution of registry schema validation, runtime proof, owner acceptance or complete workspace census. Declared owner is not a permission grant. Product status descriptions may be stale; inspect current product proof.",
+  "counts": {
+    "catalog": 28,
+    "registry": 28,
+    "packageMatches": 28
+  },
+  "products": [
+    {
+      "id": "union-eyes",
+      "registryPackageName": "@nzila/union-eyes",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/union-eyes/package.json",
+      "manifestBlob": "6b8fc84fb616b85eec56ff935ce1072d94d0428b",
+      "manifestPackageName": "@nzila/union-eyes",
+      "packageMatch": true
+    },
+    {
+      "id": "union-eyes-demo",
+      "registryPackageName": "@nzila/union-eyes-demo",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/union-eyes-demo/package.json",
+      "manifestBlob": "e73579e597b7283420e74ac5dc3e56a204657bee",
+      "manifestPackageName": "@nzila/union-eyes-demo",
+      "packageMatch": true
+    },
+    {
+      "id": "flow",
+      "registryPackageName": "@nzila/flow",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/flow/package.json",
+      "manifestBlob": "9c328bbf57fed5003fc8727bb6d622f409fed0b0",
+      "manifestPackageName": "@nzila/flow",
+      "packageMatch": true
+    },
+    {
+      "id": "console",
+      "registryPackageName": "@nzila/console",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/console/package.json",
+      "manifestBlob": "b11faf25b7d18b5f789862c5bf57bf1eedde68a2",
+      "manifestPackageName": "@nzila/console",
+      "packageMatch": true
+    },
+    {
+      "id": "web",
+      "registryPackageName": "@nzila/web",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/web/package.json",
+      "manifestBlob": "ceabf298a8b52e0d96d049ffa0e9b877fbdfbabd",
+      "manifestPackageName": "@nzila/web",
+      "packageMatch": true
+    },
+    {
+      "id": "control-plane",
+      "registryPackageName": "@nzila/control-plane",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/control-plane/package.json",
+      "manifestBlob": "f9fb5d5ec17e68dc9cdb8a0a5764a369e30ebd57",
+      "manifestPackageName": "@nzila/control-plane",
+      "packageMatch": true
+    },
+    {
+      "id": "partners",
+      "registryPackageName": "@nzila/partners",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/partners/package.json",
+      "manifestBlob": "913e0e93dbb953db404ec7e632125285797d755c",
+      "manifestPackageName": "@nzila/partners",
+      "packageMatch": true
+    },
+    {
+      "id": "cfo",
+      "registryPackageName": "@nzila/cfo",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/cfo/package.json",
+      "manifestBlob": "65d752b14f01ec2153cff1de4fb6a354a8dd3e3f",
+      "manifestPackageName": "@nzila/cfo",
+      "packageMatch": true
+    },
+    {
+      "id": "zonga",
+      "registryPackageName": "@nzila/zonga",
+      "declaredOwner": "zonga-team",
+      "manifestPath": "apps/zonga/package.json",
+      "manifestBlob": "a2026019829237b672af57c145f0f2e2d6499c42",
+      "manifestPackageName": "@nzila/zonga",
+      "packageMatch": true
+    },
+    {
+      "id": "agrimo",
+      "registryPackageName": "@nzila/agrimo",
+      "declaredOwner": "agri-team",
+      "manifestPath": "apps/agrimo/package.json",
+      "manifestBlob": "6d39d35a54a50664c84ebd05a710ab74224f3d8a",
+      "manifestPackageName": "@nzila/agrimo",
+      "packageMatch": true
+    },
+    {
+      "id": "trade",
+      "registryPackageName": "@nzila/trade",
+      "declaredOwner": "trade-team",
+      "manifestPath": "apps/trade/package.json",
+      "manifestBlob": "b2411af158da7cddbeeb9457072daa40f17c8a81",
+      "manifestPackageName": "@nzila/trade",
+      "packageMatch": true
+    },
+    {
+      "id": "cora",
+      "registryPackageName": "@nzila/cora",
+      "declaredOwner": "agri-team",
+      "manifestPath": "apps/cora/package.json",
+      "manifestBlob": "599fd4568dbe55174845c062b889614e4417dbf8",
+      "manifestPackageName": "@nzila/cora",
+      "packageMatch": true
+    },
+    {
+      "id": "nacp-exams",
+      "registryPackageName": "@nzila/nacp-exams",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/nacp-exams/package.json",
+      "manifestBlob": "8df21812312765bf77795232a9fb831163e01715",
+      "manifestPackageName": "@nzila/nacp-exams",
+      "packageMatch": true
+    },
+    {
+      "id": "weekone",
+      "registryPackageName": "@nzila/weekone",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/weekone/package.json",
+      "manifestBlob": "599357924c6312034d7502a88e9f801decf4119c",
+      "manifestPackageName": "@nzila/weekone",
+      "packageMatch": true
+    },
+    {
+      "id": "veridian-site",
+      "registryPackageName": "@nzila/veridian-site",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/veridian-site/package.json",
+      "manifestBlob": "b231c9077820c0469e17d939f8e58ba398891b57",
+      "manifestPackageName": "@nzila/veridian-site",
+      "packageMatch": true
+    },
+    {
+      "id": "veridian-care",
+      "registryPackageName": "@nzila/veridian-care",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/veridian-care/package.json",
+      "manifestBlob": "53d5b29580c82b86f605fe7e4882306cd7e26d42",
+      "manifestPackageName": "@nzila/veridian-care",
+      "packageMatch": true
+    },
+    {
+      "id": "veridian-admin",
+      "registryPackageName": "@nzila/veridian-admin",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/veridian-admin/package.json",
+      "manifestBlob": "6b38945a7eb67f4708ca43c73a466a4d415f8159",
+      "manifestPackageName": "@nzila/veridian-admin",
+      "packageMatch": true
+    },
+    {
+      "id": "test-scaffold-gp",
+      "registryPackageName": "@nzila/test-scaffold-gp",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/test-scaffold-gp/package.json",
+      "manifestBlob": "e36f92a1c5ac06dc6e3d8f1b6de7f105bf99f8c4",
+      "manifestPackageName": "@nzila/test-scaffold-gp",
+      "packageMatch": true
+    },
+    {
+      "id": "mobility",
+      "registryPackageName": "@nzila/mobility",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/mobility/package.json",
+      "manifestBlob": "9aa02d068462448a857ae17f79e173ad6a392338",
+      "manifestPackageName": "@nzila/mobility",
+      "packageMatch": true
+    },
+    {
+      "id": "mobility-client-portal",
+      "registryPackageName": "@nzila/mobility-client-portal",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/mobility-client-portal/package.json",
+      "manifestBlob": "37541d99e2a9af89cf69cad29e0f9ba94dea13fa",
+      "manifestPackageName": "@nzila/mobility-client-portal",
+      "packageMatch": true
+    },
+    {
+      "id": "maestria",
+      "registryPackageName": "@nzila/maestria",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/maestria/package.json",
+      "manifestBlob": "224f05d5ebd2e506e3a0efc4c09d7633c378212a",
+      "manifestPackageName": "@nzila/maestria",
+      "packageMatch": true
+    },
+    {
+      "id": "abr",
+      "registryPackageName": "@nzila/abr",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/abr/package.json",
+      "manifestBlob": "889437382ca071502c558bddb11023e2911947e4",
+      "manifestPackageName": "@nzila/abr",
+      "packageMatch": true
+    },
+    {
+      "id": "platform-admin",
+      "registryPackageName": "@nzila/platform-admin",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/platform-admin/package.json",
+      "manifestBlob": "4dc6060c8bd2b0538892dea3a34318886a88b931",
+      "manifestPackageName": "@nzila/platform-admin",
+      "packageMatch": true
+    },
+    {
+      "id": "orchestrator-api",
+      "registryPackageName": "@nzila/orchestrator-api",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/orchestrator-api/package.json",
+      "manifestBlob": "e9b051c74a7e9bae4aa7fa8c68c68116e250f2ec",
+      "manifestPackageName": "@nzila/orchestrator-api",
+      "packageMatch": true
+    },
+    {
+      "id": "nzila-hq",
+      "registryPackageName": "@nzila/nzila-hq",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/nzila-hq/package.json",
+      "manifestBlob": "3c67708396653f39f2521aad201f50d8f3cc0c18",
+      "manifestPackageName": "@nzila/nzila-hq",
+      "packageMatch": true
+    },
+    {
+      "id": "trustcore",
+      "registryPackageName": "@nzila/trustcore",
+      "declaredOwner": "trustcore-team",
+      "manifestPath": "apps/trustcore/package.json",
+      "manifestBlob": "f7075db6e641eb123fa187864dd42a2867038275",
+      "manifestPackageName": "@nzila/trustcore",
+      "packageMatch": true
+    },
+    {
+      "id": "trustcore-trustops",
+      "registryPackageName": "@nzila/trustcore-trustops-app",
+      "declaredOwner": "trustcore-team",
+      "manifestPath": "apps/trustcore-trustops/package.json",
+      "manifestBlob": "b7ddb6a65d19cd50096d4710cc69e8206a21e71a",
+      "manifestPackageName": "@nzila/trustcore-trustops-app",
+      "packageMatch": true
+    },
+    {
+      "id": "civic",
+      "registryPackageName": "@nzila/civic",
+      "declaredOwner": "platform-core",
+      "manifestPath": "apps/civic/package.json",
+      "manifestBlob": "6f726faa7c27e69f8433407f4e301c3d4ae8c913",
+      "manifestPackageName": "@nzila/civic",
+      "packageMatch": true
+    }
+  ],
+  "qualification": "NOT_PROVEN"
+}
