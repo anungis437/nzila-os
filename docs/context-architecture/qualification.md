@@ -8,7 +8,7 @@ Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch he
 | ICM-02 | Canonical route validation, missing/escaping path rejection, agent host parity | OPEN |
 | ICM-03 | Complete workspace dependency graph and change-impact validation against existing architecture rules | OPEN |
 | ICM-04 | Two independent agent hosts resume an interrupted workstream from files only | OPEN |
-| ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN — [28/28 direct manifests observed at baseline](portfolio-baseline-receipt.json); ownership and walks pending |
+| ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN — [28/28 direct manifests observed](portfolio-baseline-receipt.json) and [28/28 declared registry/package matches](registry-reconciliation-receipt.json); owner disposition, independent walks and uncatalogued workspace census pending |
 | ICM-06 | Knowledge, records and institutional context maps with provenance and privacy checks | OPEN |
 | ICM-07 | Negative tests, drift detection, context budget and existing CI controls | OPEN |
 | ICM-08 | Adversarial independent walk: orient, act, verify, report; compare read volume and correctness to baseline | OPEN |
@@ -20,7 +20,9 @@ Reproduction: run the context validator at a clean candidate checkout; preserve 
 ## Candidate commands
 
 ```sh
-node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs
+node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs
+node tooling/scripts/context-contracts.mjs --all HEAD
+node tooling/scripts/context-contracts.mjs union-eyes HEAD claude
 node tooling/scripts/context-plan.mjs institutional-engineering HEAD
 node tooling/scripts/context-plan.mjs nzila-doctrine HEAD claude
 node tooling/scripts/context-inventory.mjs HEAD > /tmp/nzila-context-inventory.json
