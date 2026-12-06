@@ -1,6 +1,6 @@
 # NZ-ICM qualification register
 
-Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch head before every test. Overall gate: NOT_PROVEN. No product or deployment gate is changed.
+Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch head before every test. Overall gate: NOT_PROVEN. [Initial structural receipt](initial-structural-receipt.md) records partial evidence, not qualification. No product or deployment gate is changed.
 
 | ID | Required proof | State |
 | --- | --- | --- |
