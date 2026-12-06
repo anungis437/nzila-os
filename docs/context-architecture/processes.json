@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "processes": [
+    {
+      "id": "engineering-delivery",
+      "route": "engineering-process",
+      "source": "docs/categories/platform-and-operations/ai-dev-agents/agent-operating-model.md",
+      "boundary": "Existing fail-fast runner and human trust-critical approvals remain controlling.",
+      "stages": [
+        {
+          "id": "01-repo-analyst",
+          "input": "Scoped mandate and current repository",
+          "output": "Evidence-backed findings",
+          "check": "Actual files and scope established"
+        },
+        {
+          "id": "02-implementation",
+          "input": "Approved findings",
+          "output": "Scoped changes",
+          "check": "Existing controls preserved"
+        },
+        {
+          "id": "03-qa",
+          "input": "Candidate changes",
+          "output": "API/E2E and QA results",
+          "check": "Required RBAC, Decision and NAR expectations evaluated"
+        },
+        {
+          "id": "04-security-governance",
+          "input": "Candidate and QA evidence",
+          "output": "Security and governance findings",
+          "check": "Authorization, tenant isolation and integrity verified"
+        },
+        {
+          "id": "05-docs-release",
+          "input": "Validated implementation",
+          "output": "Updated documentation and evidence references",
+          "check": "Docs match actual implementation"
+        },
+        {
+          "id": "06-final-qa",
+          "input": "All required validation receipts",
+          "output": "Existing GO/NO-GO decision",
+          "check": "No blocking validation failures; trust-critical human approval retained"
+        }
+      ]
+    },
+    {
+      "id": "corpus-qualification",
+      "route": "institutional-engineering",
+      "source": "docs/institutional-engineering/governance/corpus-qualification-program.md",
+      "boundary": "Proposed programme; steward confirmation and decision authority remain separate. No stage is implied by a later state.",
+      "stages": [
+        {
+          "id": "01-recovered-source",
+          "input": "Recovered artifact and provenance",
+          "output": "Recovered source disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "02-editorial-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Editorial review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "03-technical-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Technical review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "04-architectural-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Architectural review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "05-evidence-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Evidence review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "06-cross-reference-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Cross-reference review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "07-terminology-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Terminology review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "08-originality-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Originality review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "09-nzila-alignment-review",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Nzila alignment review disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "10-approved-canon",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Approved canon disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "11-candidate-standard",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Candidate standard disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "12-adopted-by-nzila",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Adopted by Nzila disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "13-implemented",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Implemented disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        },
+        {
+          "id": "14-validated",
+          "input": "Prior-stage evidence plus current artifact edition",
+          "output": "Validated disposition",
+          "check": "Required independent evidence and applicable steward/decision authority; consult source for actual gate"
+        }
+      ]
+    },
+    {
+      "id": "tool-harness-generation",
+      "route": "tool-trust-process",
+      "source": "docs/architecture/AGENT_TOOL_FABRIC.md",
+      "boundary": "Generation ends at a candidate, not approved execution. Installation and execution remain closed under existing broker gate.",
+      "stages": [
+        {
+          "id": "01-requested",
+          "input": "Capability gap",
+          "output": "Scoped generation request",
+          "check": "Desired/prohibited effects and requirements documented"
+        },
+        {
+          "id": "02-generation-authorised",
+          "input": "Request",
+          "output": "Independent authorization",
+          "check": "Requester cannot authorize own request"
+        },
+        {
+          "id": "03-generated",
+          "input": "Authorized source",
+          "output": "Generated candidate",
+          "check": "Candidate does not exceed request; no publication"
+        },
+        {
+          "id": "04-in-review",
+          "input": "Generated candidate",
+          "output": "Code, security, capability, test and provenance review",
+          "check": "Independent review; rejection remains possible"
+        },
+        {
+          "id": "05-ready-for-trust-evaluation",
+          "input": "All five gate receipts",
+          "output": "Candidate eligible for separate trust evaluation",
+          "check": "Register as DISCOVERED; no install or execution authority"
+        }
+      ]
+    }
+  ]
+}
