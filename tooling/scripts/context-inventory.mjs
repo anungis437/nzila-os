@@ -2,6 +2,7 @@
 // Read-only context inventory; no checkout, network, package execution or secret reads.
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { classifyAdditional } from './context-structure-core.mjs'
 
 const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0
@@ -52,7 +53,7 @@ export function classify(path, entry) {
   if (/^(apps|packages)\//.test(path)) return 'application-or-package'
   if (/^(scripts|tooling|\.github\/workflows)\//.test(path)) return 'automation-or-check'
   if (/^(governance|docs|ops)\//.test(path)) return 'knowledge-or-governance'
-  return 'unclassified'
+  return classifyAdditional(path)
 }
 
 export function buildGraph(manifests) {
@@ -80,9 +81,9 @@ export function workspacePatterns(text) {
   const lines = text.split(/\r?\n/).map(x=>x.trim()).filter(x=>x && !x.startsWith('#'))
   if (lines.shift() !== 'packages:' || !lines.length) throw new Error('Unsupported pnpm workspace format')
   return lines.map(line=>{
-    const m = /^-\s+["']?(!?[a-zA-Z0-9._*-]+(?:\/[a-zA-Z0-9._*-]+)*)["']?$/.exec(line)
-    if (!m || m[1].replace(/^!/,'').split('/').some(p=>p==='.' || p==='..' || (p.includes('*') && p!=='*'))) throw new Error('Unsupported workspace pattern')
-    return m[1]
+    const m = /^-\s+(["']?)(!?[a-zA-Z0-9._*-]+(?:\/[a-zA-Z0-9._*-]+)*)\1$/.exec(line)
+    if (!m || m[2].replace(/^!/,'').split('/').some(p=>p==='.' || p==='..' || (p.includes('*') && p!=='*'))) throw new Error('Unsupported workspace pattern')
+    return m[2]
   })
 }
 

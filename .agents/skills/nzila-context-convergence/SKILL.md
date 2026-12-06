@@ -23,3 +23,7 @@ Commands: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts
 ### Scoped initial retrieval
 
 Use `node tooling/scripts/context-retrieve.mjs product:<id> HEAD generic orientation` for product discovery. Read every FULL item in order at the pinned commit, review SCOPED payloads only as orientation, and preserve the original blob identities for drift checks. Use full mode for canonical source changes and decisions requiring complete context. Treat budget exceptions and parser fallback as review requirements, not permission to skip policy. Keep projections in the authorized working context; do not publish their contents.
+
+### Structural change impact
+
+Run `node tooling/scripts/context-structure.mjs HEAD` for repository-wide manifest/lock/registry and structural surface discovery. Inspect only the relevant workspace and reverse-impact rows. Preserve unresolved layer rules, registry declarations and engine bindings as review items. Apply existing source-level architecture and deployment gates; the structural report is not runtime proof.

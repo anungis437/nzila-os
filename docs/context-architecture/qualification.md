@@ -4,9 +4,9 @@ Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch he
 
 | ID | Required proof | State |
 | --- | --- | --- |
-| ICM-01 | Tracked-path classification census, coverage and unresolved cases | OPEN — [complete tree observation](tree-census-receipt.json); unclassified disposition and full checkout reproduction pending |
+| ICM-01 | Tracked-path classification census, coverage and unresolved cases | OPEN — [Batch 02 structural observation](batch02-structure-receipt.json): 23,336 tracked paths classified, zero unknown; full checkout and hosted reproduction pending |
 | ICM-02 | Canonical route validation, missing/escaping path rejection, agent host parity | OPEN |
-| ICM-03 | Complete workspace dependency graph and change-impact validation against existing architecture rules | OPEN |
+| ICM-03 | Complete workspace dependency graph and change-impact validation against existing architecture rules | OPEN — 261 manifests and root, 813 internal edges, 824 lock links; [layer and semantic review](structural-contract.md) and existing source-level gates pending |
 | ICM-04 | Two independent agent hosts resume an interrupted workstream from files only | OPEN |
 | ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN — [28/28 direct manifests observed](portfolio-baseline-receipt.json) and [28/28 declared registry/package matches](registry-reconciliation-receipt.json); owner disposition, independent walks and uncatalogued workspace census pending |
 | ICM-06 | Knowledge, records and institutional context maps with provenance and privacy checks | OPEN |
@@ -20,7 +20,8 @@ Reproduction: run the context validator at a clean candidate checkout; preserve 
 ## Candidate commands
 
 ```sh
-node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs
+node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs tooling/scripts/context-structure.test.mjs
+node tooling/scripts/context-structure.mjs HEAD > /tmp/nzila-context-structure.json
 node tooling/scripts/context-retrieve.mjs product:union-eyes HEAD claude orientation
 node tooling/scripts/context-assurance.mjs HEAD
 node tooling/scripts/context-contracts.mjs --all HEAD

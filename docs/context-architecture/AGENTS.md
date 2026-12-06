@@ -17,3 +17,7 @@ For consolidated structural assurance, run `node tooling/scripts/context-assuran
 ## Scoped orientation retrieval
 
 Use `node tooling/scripts/context-retrieve.mjs product:<id> HEAD generic orientation` (or `claude`) for initial product discovery. The compact JSON provides selected canonical records with original path and blob metadata. Read every `FULL` source at the pinned commit, in order; an `IDENTICAL_ALIAS` retains the second root policy identity without loading identical bytes twice. `SCOPED` is for orientation only. Use `full` for registry/catalog edits, cross-product decisions, authorization, security, implementation or acceptance requiring complete canonical sources. Do not copy projections into committed catalogs, logs, or unapproved agent services. Budget exceptions require review; do not truncate mandatory content. See [retrieval contract](retrieval-contract.md).
+
+## Repository structural impact
+
+For workspace, migration, API, event, integration or deployment changes, run `node tooling/scripts/context-structure.mjs HEAD` in the authorized checkout. Use the affected workspace's reverse-impact rows, manifest/lock relationship evidence and nearest-workspace surface map; consult the existing architecture, dependency, migration, registry and environment controls. Review [structural-contract.md](structural-contract.md) for outstanding layer/registry/engine dispositions. Keep the path-level report private; no manifest relationship or source path proves a live call, deployment or authorization.
