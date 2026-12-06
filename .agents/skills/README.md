@@ -12,6 +12,7 @@ This folder is the canonical, version-controlled collection of project Agent Ski
 | [nzila-governance-evidence](nzila-governance-evidence/SKILL.md) | Evidence-backed issue and gate status |
 | [nzila-tool-fabric-review](nzila-tool-fabric-review/SKILL.md) | MCP/CLI/skills provider trust review |
 | [nzila-runtime-acceptance](nzila-runtime-acceptance/SKILL.md) | Environment-specific journey and release proof |
+| [nzila-context-convergence](nzila-context-convergence/SKILL.md) | Context routing, cross-product impact and governed agent takeover |
 
 ## External skill
 
