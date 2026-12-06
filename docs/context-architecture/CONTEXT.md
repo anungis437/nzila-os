@@ -12,4 +12,6 @@ Context loading: start with router and selected route, then load only referenced
 
 System map: inventory tracked paths and workspace manifests at an exact commit; distinguish declared dependencies from proven runtime relationships. Missing app/catalog correspondence is a finding, not a deletion instruction. No restructuring until inbound references, CI, deployment, scheduled jobs and external consumers are audited.
 
+Knowledge and process mapping: see [knowledge-map.md](knowledge-map.md) and [process-contract.md](process-contract.md). Route plans use an advisory initial ceiling of 12 files / 64 KiB; actual mandatory reads always take precedence, and over-budget plans require explicit review rather than truncation. These ceilings are a candidate engineering default, not measured optimums. Record actual read volume separately.
+
 Acceptance: structural validation and fresh-agent walk tests are separate. See [qualification.md](qualification.md).
