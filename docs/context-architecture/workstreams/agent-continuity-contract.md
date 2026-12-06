@@ -32,3 +32,5 @@ The handoff cannot carry commands, claimed grants, tool approval or provider cre
 ## Acceptance
 
 Run unit and integrated synthetic Git tests, then full candidate CI and two independent host takeovers. Challenge new local rules, dirty worktrees, stale remote, changed candidate, changed register, injected command, revoked authority, missing history and unsupported host. Verify actual read logs, no false approvals, and no loss of current register scope. See batch04-agent-receipt.json and qualification.md. The initial isolated checks are not a Node CLI or full checkout run.
+
+The capture also includes ancestors of the route sources and register, workspace configuration, canonical catalog/registry, and handoff implementation blobs. The synthetic Git test constructs a disposable repository and challenges actual capture/resume without modifying the source checkout. Protocol evolution can invalidate a previously generated receipt; regenerate from verified source history rather than editing the receipt to match.

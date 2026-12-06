@@ -7,7 +7,7 @@ import {runPlan} from './context-plan.mjs'
 import {inspectProducts} from './context-contracts.mjs'
 import {commitId,trackedBlob,snapshot} from './context-drift.mjs'
 import {profile,validateIntent,policyMetadata,makeReceipt,verifyReceiptShape,evaluateResume} from './context-handoff-core.mjs'
-const controls=['docs/context-architecture/routes.json','docs/context-architecture/processes.json','docs/context-architecture/institutional-map.json','docs/context-architecture/qualification.md','docs/context-architecture/workstreams/continuity-verification.md','docs/architecture/AGENT_TOOL_FABRIC.md','docs/categories/platform-and-operations/ai-dev-agents/agent-operating-model.md']
+const controls=['pnpm-workspace.yaml','governance/portfolio/product-catalog.json','packages/platform-contracts/src/registry.ts','tooling/scripts/context-handoff-core.mjs','tooling/scripts/context-handoff.mjs','docs/context-architecture/routes.json','docs/context-architecture/processes.json','docs/context-architecture/institutional-map.json','docs/context-architecture/qualification.md','docs/context-architecture/workstreams/continuity-verification.md','docs/architecture/AGENT_TOOL_FABRIC.md','docs/categories/platform-and-operations/ai-dev-agents/agent-operating-model.md']
 const git=(cwd,args)=>execFileSync('git',args,{cwd,encoding:'utf8',maxBuffer:128*1024*1024})
 export async function capture(cwd,intent,ref='HEAD'){
  validateIntent(intent)
@@ -19,7 +19,7 @@ export async function capture(cwd,intent,ref='HEAD'){
    if(p.rootPolicyParity!=='MATCH'||p.contract.binding!=='MANIFEST_OBSERVED')throw Error('Unresolved product or root policy')
    snap={...snapshot(cwd,{...p.plan,commit},intent.register),kind:'product',product:p.contract}
  }else snap=snapshot(cwd,runPlan(cwd,intent.selector,commit,mode),intent.register)
- return makeReceipt(intent,commit,snap,policyMetadata(entries,intent.host,intent.targets),controls.map(p=>trackedBlob(cwd,commit,p)))
+ return makeReceipt(intent,commit,snap,policyMetadata(entries,intent.host,[...new Set([...intent.targets,...snap.sources.map(s=>s.path),intent.register])]),controls.map(p=>trackedBlob(cwd,commit,p)))
 }
 export async function resume(cwd,receipt,host,ref='HEAD',remote=null){
  verifyReceiptShape(receipt)

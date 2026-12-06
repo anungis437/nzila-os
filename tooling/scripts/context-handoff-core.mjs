@@ -111,7 +111,7 @@ export function evaluateResume(receipt,regenerated,current,working){
  if(current.intent.selector!==receipt.intent.selector||current.intent.register!==receipt.intent.register||current.intent.workstream!==receipt.intent.workstream||current.intent.nextActionId!==receipt.intent.nextActionId||JSON.stringify(current.intent.targets)!==JSON.stringify(receipt.intent.targets))throw Error("Handoff scope changed");
  const sourceChanges=compareMetadata(receipt.snapshot.sources,current.snapshot.sources),policyChanges=compareMetadata(receipt.policies,current.policies),controlChanges=compareMetadata(receipt.controls,current.controls),registerChanges=compareMetadata([receipt.snapshot.register],[current.snapshot.register]);
  const orderedSourceChange=JSON.stringify(receipt.snapshot.sources.map(s=>s.path))!==JSON.stringify(current.snapshot.sources.map(s=>s.path));
- const productChanged=JSON.stringify(receipt.snapshot.product??null)!==JSON.stringify(current.snapshot.product??null);
+ const productChanged=JSON.stringify(receipt.snapshot.product??null)!==JSON.stringify(current.snapshot.product??null)||receipt.snapshot.kind!==current.snapshot.kind;
  const reasons=[];
  if(working.dirty)reasons.push("DIRTY_WORKTREE_PRESERVE");
  if(working.remote===null)reasons.push("REMOTE_HEAD_UNVERIFIED");

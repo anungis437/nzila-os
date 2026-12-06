@@ -47,5 +47,17 @@
     "No authenticated remote or authorization proof",
     "Full Node regression, integrated Git CLI, hosted validation pending",
     "Tool Fabric broker remains HOLD"
+  ],
+  "hostedObservation": {
+    "commit": "0bbf44b3e7d7584f86d4ae0b0baeb93721adc825",
+    "run": 47658418963,
+    "job": 146110133646,
+    "conclusion": "failure",
+    "logs": "BlobNotFound; cause unknown"
+  },
+  "additionalCandidateChecks": [
+    "Source and register ancestor policies included",
+    "Control drift includes workspace configuration, catalog, registry and handoff implementation",
+    "Real synthetic Git integration test authored; not executed in this session"
   ]
 }
