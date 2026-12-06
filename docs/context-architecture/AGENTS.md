@@ -25,3 +25,7 @@ For workspace, migration, API, event, integration or deployment changes, run `no
 ## Institutional intelligence
 
 Use [institutional-map.json](institutional-map.json) to select the relevant bundle and route. Run `node tooling/scripts/context-knowledge.mjs HEAD` for aggregate validation. Read the actual canonical source and applicable local policies. No route grants access, disclosure, adoption or runtime authority. Keep path-level reports local to an authorized checkout.
+
+## Cross-agent continuity
+
+Use [agent continuity contract](workstreams/agent-continuity-contract.md) and the existing canonical register. Capture and resume metadata with `context-handoff.mjs` in an authorized checkout; review target policies and independently verify remote, authority and evidence. No receipt authorizes execution or replaces a register. Host profiles are unqualified until independently tested.

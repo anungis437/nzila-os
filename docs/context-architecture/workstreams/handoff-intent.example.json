@@ -1,0 +1,10 @@
+{
+  "host": "codex",
+  "selector": "context-convergence",
+  "register": "docs/context-architecture/qualification.md",
+  "workstream": "nz-icm",
+  "nextActionId": "icm-04",
+  "targets": [
+    "tooling/scripts/context-handoff.mjs"
+  ]
+}

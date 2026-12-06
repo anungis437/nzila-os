@@ -18,6 +18,14 @@ on:
       - 'tooling/scripts/context-retrieve*.mjs'
       - 'tooling/scripts/context-structure*.mjs'
       - 'tooling/scripts/context-knowledge*.mjs'
+      - 'tooling/scripts/context-handoff*.mjs'
+      - '.cursor/rules/**'
+      - '.claude/**'
+      - '.codex/**'
+      - '.github/instructions/**'
+      - '**/AGENTS.md'
+      - '**/AGENTS.override.md'
+      - '**/CLAUDE.md'
       - 'pnpm-lock.yaml'
       - 'package.json'
       - 'platform/registry/*.json'
@@ -52,6 +60,14 @@ on:
       - 'tooling/scripts/context-retrieve*.mjs'
       - 'tooling/scripts/context-structure*.mjs'
       - 'tooling/scripts/context-knowledge*.mjs'
+      - 'tooling/scripts/context-handoff*.mjs'
+      - '.cursor/rules/**'
+      - '.claude/**'
+      - '.codex/**'
+      - '.github/instructions/**'
+      - '**/AGENTS.md'
+      - '**/AGENTS.override.md'
+      - '**/CLAUDE.md'
       - 'pnpm-lock.yaml'
       - 'package.json'
       - 'platform/registry/*.json'
@@ -84,7 +100,7 @@ jobs:
       - name: Validate agent skill structure and metadata
         run: node tooling/scripts/check-agent-skills.mjs
       - name: Validate context inventory regression tests
-        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs tooling/scripts/context-structure.test.mjs tooling/scripts/context-knowledge.test.mjs
+        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs tooling/scripts/context-structure.test.mjs tooling/scripts/context-knowledge.test.mjs tooling/scripts/context-handoff.test.mjs
       - name: Consolidated structural context assurance
         run: |
           node tooling/scripts/context-assurance.mjs HEAD > "$RUNNER_TEMP/nzila-context-assurance.json"

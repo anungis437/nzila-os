@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "qualification": "NOT_PROVEN",
+  "observedAt": "d861ae7df886e5507e7c7a2a4754baa45b9d8456",
+  "hostProfiles": [
+    "codex",
+    "claude",
+    "cursor",
+    "augment",
+    "kilo",
+    "copilot",
+    "chatgpt",
+    "generic"
+  ],
+  "rootPolicyObservation": {
+    "agents": "fe6aa01670ab8c645727b8d98fb65badd9765eb1",
+    "claude": "fe6aa01670ab8c645727b8d98fb65badd9765eb1",
+    "status": "MATCH"
+  },
+  "checks": {
+    "runtime": "JavaScript isolate executing same pure functions serialized to core; not Node CLI or repository CI",
+    "passed": [
+      "all eight profiles are explicit",
+      "same candidate never grants execution",
+      "local ancestor policies included for new target",
+      "cursor rule surfaced",
+      "unsupported host rejected",
+      "injected command rejected",
+      "authority field rejected",
+      "unsafe paths rejected",
+      "symlink policies rejected",
+      "root parity rejected",
+      "forged receipt rejected",
+      "dirty worktree held",
+      "unknown remote held",
+      "stale remote held",
+      "changed candidate revalidation",
+      "host transition reviewed",
+      "register drift exposed",
+      "scope substitution rejected"
+    ],
+    "failed": 0
+  },
+  "limitations": [
+    "No actual host cold-start or effective settings verified",
+    "No authenticated remote or authorization proof",
+    "Full Node regression, integrated Git CLI, hosted validation pending",
+    "Tool Fabric broker remains HOLD"
+  ]
+}
