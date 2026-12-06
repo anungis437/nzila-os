@@ -27,3 +27,7 @@ Use `node tooling/scripts/context-retrieve.mjs product:<id> HEAD generic orienta
 ### Structural change impact
 
 Run `node tooling/scripts/context-structure.mjs HEAD` for repository-wide manifest/lock/registry and structural surface discovery. Inspect only the relevant workspace and reverse-impact rows. Preserve unresolved layer rules, registry declarations and engine bindings as review items. Apply existing source-level architecture and deployment gates; the structural report is not runtime proof.
+
+## Institutional intelligence
+
+Use the institutional map and selected route in `docs/context-architecture/` for doctrine, IEBOK, proprietary method, corporate, commercial, finance, operational and evidence discovery. Run `node tooling/scripts/context-knowledge.mjs HEAD`. A historical record, source presence, conceptual alignment, ingestion and adoption are distinct. Read governing sources, verify authority and keep sensitive records in authorized stores. Do not copy restricted context or infer deployment readiness.

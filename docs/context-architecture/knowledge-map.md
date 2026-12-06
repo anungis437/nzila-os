@@ -23,3 +23,11 @@ This map is a discovery layer, not a new corpus, knowledge graph, adoption decis
 - Indexes can be stale or contain unresolved links. Resolve each target at the selected candidate, check applicable local policy, and report gaps. Do not repair unrelated references without scoped review.
 
 Process context is represented in [processes.json](processes.json); the original process owner and source continue to determine real gate status.
+
+## Batch 03 — executable institutional discovery
+
+Select one of eight bundles in [institutional-map.json](institutional-map.json), then use the smallest applicable route in [routes.json](routes.json). Run `node tooling/scripts/context-knowledge.mjs HEAD` for aggregate validation; use `--private` only in an authorized checkout. The map binds original paths to observed Git blobs, source roles, lifecycle annotations and disclosure-review requirements. These annotations are not new lifecycle or owner decisions. Review changed anchors and affected relationships against actual source text. Matching Git metadata proves identity, not semantic validity.
+
+OCI contains OCRA; CIVIC and CLEAR retain the canonical audience and method boundaries. SAGE design and source presence remain distinct from runtime proof. IEBOK ingestion is not adoption, validation or publication. Historical corporate index entries and scoped directories are checked against the selected commit; path existence does not prove current policy, financial actuals or authority. Keep private records in existing approved stores; neither a route nor a record map authorizes transfer or disclosure.
+
+See [Batch 03 receipt](batch03-institutional-receipt.json). External-store metadata, individual owner/lifecycle confirmation, independent semantic walks and hosted qualification remain open. The initial receipt covers only retrieved repository subtrees and the SAGE manifest; regenerate on a complete checkout before dispositioning unresolved paths.
