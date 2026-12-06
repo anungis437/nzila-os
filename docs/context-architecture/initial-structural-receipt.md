@@ -17,3 +17,11 @@ No real repository census, full existing CI, host discovery test, independent se
 ## Regression suite expansion
 
 At candidate 84ca8623d4ff4f3a44f2e46b4e5ae99efda0d886, the implementation blob remained cdb4d490b0d54d9fb249ed7e5abf913107141ddc and the expanded test blob was 5b0b4e4e7c87af5415d3647e6153c9037e37ff54. Both locally reproduced files matched Git blob hashes. Node v22.16.0: 7 tests passed, zero failed, including committed synthetic Git fixture, duplicate route and unauthorized authority rejection. CI wiring is added in 387e1d0b9fda4a10481a512b97ec94d0ca9265aa; live CI and full census results are not asserted in this receipt.
+
+## Workspace and portfolio expansion — 2026-12-06
+
+- Actual baseline workspace configuration blob: 9e5a2c43bc8a3dddbd4537bb099a8aca02e6a1dd. It contains apps, nested application services, packages, services, tooling and two exclusions. Previous direct-app/package scan was incomplete.
+- Tested candidate d687720bbf2eb9a27ab635d52a3d1060989ff440: inventory blob 084b8c6f61a5cf5bb1baca19d0fc3974b5f4ec1b; test blob 7e734babe9a641f96fd9ba00c127ef25d6f0952f. Both reproduced local files matched Git blob hashes. Node 22.16.0: 10 tests passed, zero failed.
+- Tests now cover actual workspace pattern types, exclusions, transitive consumer traversal including cycles, explicit route precedence, unbound products, invalid identifiers and unresolved engine consumers. Catalog membership observed at the pinned baseline: 28 products, four engines; no assertion that all product bindings or runtime relationships are verified.
+- Prior hosted runs 47651069251 and 47651082449 failed; logs for jobs 146087001929 and 146087044030 both returned BlobNotFound. Root cause remains UNKNOWN. Workspace coverage defect independently corrected; do not claim it caused either failure. Full-tree execution and independent walk still OPEN.
+- Workflow scope now includes pnpm-workspace.yaml and nested app/service/tooling manifests. No runtime or production changes.
