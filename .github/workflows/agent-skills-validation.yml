@@ -12,6 +12,7 @@ on:
       - 'tooling/scripts/check-agent-skills.mjs'
       - 'tooling/scripts/context-inventory*.mjs'
       - 'tooling/scripts/context-plan*.mjs'
+      - 'tooling/scripts/context-drift*.mjs'
       - 'docs/context-architecture/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
@@ -33,6 +34,7 @@ on:
       - 'tooling/scripts/check-agent-skills.mjs'
       - 'tooling/scripts/context-inventory*.mjs'
       - 'tooling/scripts/context-plan*.mjs'
+      - 'tooling/scripts/context-drift*.mjs'
       - 'docs/context-architecture/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
@@ -58,7 +60,7 @@ jobs:
       - name: Validate agent skill structure and metadata
         run: node tooling/scripts/check-agent-skills.mjs
       - name: Validate context inventory regression tests
-        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs
+        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs
       - name: Generate committed context inventory (private temporary file)
         run: |
           node tooling/scripts/context-inventory.mjs HEAD > "$RUNNER_TEMP/nzila-context-inventory.json"
