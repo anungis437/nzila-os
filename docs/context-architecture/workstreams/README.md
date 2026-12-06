@@ -11,7 +11,7 @@ Before taking over: verify remote head and local worktree separately; protect co
 - 03 System map — declared dependency inventory; process and impact proof pending.
 - 04 Continuity — this contract; live cross-agent takeover pending.
 - 05 Portfolio — catalog-driven enumeration; individual product walk coverage pending.
-- 06 Institutional knowledge — doctrine route; knowledge/record map qualification pending.
+- 06 Institutional knowledge — [knowledge navigation](../knowledge-map.md), [process contract](../process-contract.md), and context read planner implemented; semantic record and privacy qualification pending.
 - 07 Assurance — structural tooling candidate; CI and adversarial evidence pending.
 - 08 Qualification — independent cold-start tests pending.
 
