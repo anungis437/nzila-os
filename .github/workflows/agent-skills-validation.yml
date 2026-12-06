@@ -10,6 +10,13 @@ on:
       - '.codex/skills/**'
       - '.github/skills/**'
       - 'tooling/scripts/check-agent-skills.mjs'
+      - 'tooling/scripts/context-inventory*.mjs'
+      - 'docs/context-architecture/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'governance/portfolio/product-catalog.json'
+      - 'apps/*/package.json'
+      - 'packages/*/package.json'
       - '.github/workflows/agent-skills-validation.yml'
   push:
     paths:
@@ -20,6 +27,13 @@ on:
       - '.codex/skills/**'
       - '.github/skills/**'
       - 'tooling/scripts/check-agent-skills.mjs'
+      - 'tooling/scripts/context-inventory*.mjs'
+      - 'docs/context-architecture/**'
+      - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'governance/portfolio/product-catalog.json'
+      - 'apps/*/package.json'
+      - 'packages/*/package.json'
       - '.github/workflows/agent-skills-validation.yml'
 
 permissions:
@@ -35,4 +49,9 @@ jobs:
         run: node --version
       - name: Validate agent skill structure and metadata
         run: node tooling/scripts/check-agent-skills.mjs
-
+      - name: Validate context inventory regression tests
+        run: node --test tooling/scripts/context-inventory.test.mjs
+      - name: Generate committed context inventory (private temporary file)
+        run: |
+          node tooling/scripts/context-inventory.mjs HEAD > "$RUNNER_TEMP/nzila-context-inventory.json"
+          node --input-type=module -e 'import fs from "node:fs"; const r=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nzila-context-inventory.json","utf8")); console.log(JSON.stringify({commit:r.commit,tracked:r.classification.length,workspaces:r.graph.nodes.length,edges:r.graph.edges.length,unresolved:r.graph.unresolved.length,products:r.portfolio.length,qualification:r.qualification}))'
