@@ -1,0 +1,653 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "observedAt": "811d1fef137034a6f5d001de7d581ec3bbc0bf67",
+  "anchors": [
+    {
+      "id": "doctrine-control",
+      "path": "docs/doctrine/DOCTRINE_GOVERNANCE.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "85e7c2daef41652e0ac8895cb792228529f758d3"
+    },
+    {
+      "id": "doctrine",
+      "path": "docs/doctrine/DOCTRINE.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "7cf8c78e10782220b1acaa395d69cb02d612be84"
+    },
+    {
+      "id": "constitution",
+      "path": "docs/doctrine/constitution.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "212d593ab04902e901a5811cf06663a1180b2159"
+    },
+    {
+      "id": "traceability",
+      "path": "docs/doctrine/DOCTRINE_TRACEABILITY.md",
+      "role": "MAPPING",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "cfbf0be7e4b778c046c803d91a4293096eebf466"
+    },
+    {
+      "id": "corpus",
+      "path": "docs/institutional-engineering/README.md",
+      "role": "INDEX",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "f65a76544af1c2c9f394100a87295d4541e8c236"
+    },
+    {
+      "id": "inventory",
+      "path": "docs/institutional-engineering/governance/IEBOK-CORPUS-INVENTORY.md",
+      "role": "INDEX",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "44b09b6f7bfeaa48f1cec2ca889647d671ec3d3c"
+    },
+    {
+      "id": "provenance",
+      "path": "docs/institutional-engineering/governance/provenance-register.md",
+      "role": "PROVENANCE",
+      "lifecycle": "OBSERVED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "5ee166504939b88f528fe47f06b8779d98f3d110"
+    },
+    {
+      "id": "ingestion",
+      "path": "docs/institutional-engineering/governance/ingestion-decision-record.md",
+      "role": "PROVENANCE",
+      "lifecycle": "OBSERVED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "308984f7518ff1f5bf80cb1b0025eb7b9be230d9"
+    },
+    {
+      "id": "charter",
+      "path": "docs/institutional-engineering/governance/IEBOK-0-series-charter.md",
+      "role": "INFORMATIVE",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "54e0237751555122ee4b7466243f09bfc2843695"
+    },
+    {
+      "id": "foundation-1",
+      "path": "docs/institutional-engineering/foundations/IEBOK-I.1-institutional-engineering/IEBOK-I.1-institutional-engineering.md",
+      "role": "INFORMATIVE",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "50ed33ab3cac88d77565e47cd095a875ca9dc973"
+    },
+    {
+      "id": "foundation-2",
+      "path": "docs/institutional-engineering/foundations/IEBOK-I.2-institutional-architecture/IEBOK-I.2-institutional-architecture.md",
+      "role": "INFORMATIVE",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "bdf47314c00b1c185f5909e8b15d3f7b0e46e270"
+    },
+    {
+      "id": "foundation-3",
+      "path": "docs/institutional-engineering/foundations/IEBOK-I.3-institutional-systems/IEBOK-I.3-institutional-systems.md",
+      "role": "INFORMATIVE",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "f61bfd901b9a8e4745e6747c7662fdda20f62c4c"
+    },
+    {
+      "id": "seed",
+      "path": "docs/institutional-engineering/governance/SEED-CORPUS-REGISTER.md",
+      "role": "INDEX",
+      "lifecycle": "HISTORICAL",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "6ad939990f44b1f41842da28f28888da2dee65b6"
+    },
+    {
+      "id": "qualification",
+      "path": "docs/institutional-engineering/governance/corpus-qualification-program.md",
+      "role": "PROCESS",
+      "lifecycle": "PROPOSED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "a48fa498db827a96dc533c8b85bb31500ffc2933"
+    },
+    {
+      "id": "glossary",
+      "path": "docs/institutional-engineering/glossary/controlled-glossary.md",
+      "role": "INDEX",
+      "lifecycle": "WORKING_DRAFT",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "8b954c38cfe4c391a9afea579a3531dbff3e4abc"
+    },
+    {
+      "id": "unresolved",
+      "path": "docs/institutional-engineering/registries/unresolved-matters.md",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "d06f9e766d88074400bf56a9d2b5eae49a7f953e"
+    },
+    {
+      "id": "profile",
+      "path": "docs/nzila/institutional-engineering/nzila-implementation-profile.md",
+      "role": "MAPPING",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "0f4fe17fd050053d8f2a93d8670fffb424dc8da9"
+    },
+    {
+      "id": "claims",
+      "path": "docs/nzila/institutional-engineering/INSTE-CLAIMS-BOUNDARY.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "8daec7452730c23f343219f08d80fcc777dbeba7"
+    },
+    {
+      "id": "crosswalk",
+      "path": "docs/nzila/institutional-engineering/INSTE-NZILA-CROSSWALK.md",
+      "role": "MAPPING",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "7aa4f8bc9b0e4019bb2e463578f5bd92a23a274a"
+    },
+    {
+      "id": "no-rewrite",
+      "path": "docs/nzila/institutional-engineering/method-no-rewrite-findings.md",
+      "role": "OBSERVATION",
+      "lifecycle": "HISTORICAL",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "b6ce373185c8d37695d9a8b79dc6f910076b250f"
+    },
+    {
+      "id": "oci",
+      "path": "docs/oci/OCI_METHOD.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "f3203b2110678d675271033e087d34a8a884ff32"
+    },
+    {
+      "id": "oci-ledger",
+      "path": "docs/oci/SUPERSEDED.md",
+      "role": "SUPERSESSION",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "f9b96ff7ca0dc0c94c5a87b49495d80de5819b05"
+    },
+    {
+      "id": "civic",
+      "path": "docs/CIVIC_OCI_ALIGNMENT.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "df88be89bdb548fbb8a1c06313894766b7071f79"
+    },
+    {
+      "id": "clear",
+      "path": "docs/public-service/clear-method-canonical.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "f942e3a65cd91a7fd070dac480e60fb27ffdb042"
+    },
+    {
+      "id": "sage",
+      "path": "docs/public-service/sage-workspace-canonical.md",
+      "role": "DESIGN",
+      "lifecycle": "PROPOSED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "f94a7df01a9c545f54df2dd5fa568c01fab34cd3"
+    },
+    {
+      "id": "sage-blueprint",
+      "path": "docs/public-service/sage-world-class-implementation-blueprint.md",
+      "role": "DESIGN",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "INTERNAL_ONLY",
+      "observedBlob": "6d4fc94098b8287cb94f5d57fc28a4f389d2c4b8"
+    },
+    {
+      "id": "sage-manifest",
+      "path": "packages/sage-core/package.json",
+      "role": "SOURCE_PRESENCE",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "31bf2f67ddea22ba5dfb2688b211bad5dd7d3715"
+    },
+    {
+      "id": "manual",
+      "path": "docs/public-service/operations/README.md",
+      "role": "PROCESS",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "INTERNAL_ONLY",
+      "observedBlob": "ff6c554f6390962fe1789715c05bfb617ccb5b1d"
+    },
+    {
+      "id": "corporate-index",
+      "path": "governance/docs/CORPORATE_INDEX.md",
+      "role": "INDEX",
+      "lifecycle": "HISTORICAL",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "085be00f5dff1c35094f1ace94caa160cd70f0ca"
+    },
+    {
+      "id": "governance",
+      "path": "governance/README.md",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "1163b8c652289256c7b1f2b259441f8b192a59fd"
+    },
+    {
+      "id": "finance",
+      "path": "governance/corporate/finance/README.md",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "90eb522c29431078650a7e702590dc132a5af3df"
+    },
+    {
+      "id": "operations",
+      "path": "governance/corporate/operations/README.md",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "9411964ed025e44272317f14c13e44edd1affab7"
+    },
+    {
+      "id": "portfolio",
+      "path": "governance/portfolio/README.md",
+      "role": "CONTROL",
+      "lifecycle": "CONTROLLED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "d1a3ea4af0a9aeeae905a5e38b2b0c8c13fa9e35"
+    },
+    {
+      "id": "portfolio-catalog",
+      "path": "governance/portfolio/product-catalog.json",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "bd26eef98924eca519df67dca35a93f5b974a229"
+    },
+    {
+      "id": "proof-index",
+      "path": "docs/proof-center/portfolio-proof-index.md",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "d2f4ee57484da94a19ab9f6cb543639361742948"
+    },
+    {
+      "id": "business",
+      "path": "governance/business/README.md",
+      "role": "INDEX",
+      "lifecycle": "REVIEW_REQUIRED",
+      "access": "REVIEW_REQUIRED",
+      "observedBlob": "44480084700f942f72e9ad105415f9c0e095cb94"
+    }
+  ],
+  "bundles": [
+    {
+      "id": "doctrine",
+      "routeIds": [
+        "nzila-doctrine",
+        "doctrine-traceability"
+      ],
+      "anchorIds": [
+        "doctrine-control",
+        "doctrine",
+        "constitution",
+        "traceability"
+      ],
+      "scopes": [
+        "docs/doctrine"
+      ]
+    },
+    {
+      "id": "iebok",
+      "routeIds": [
+        "institutional-engineering",
+        "corpus-provenance",
+        "corpus-lineage"
+      ],
+      "anchorIds": [
+        "corpus",
+        "inventory",
+        "provenance",
+        "ingestion",
+        "charter",
+        "foundation-1",
+        "foundation-2",
+        "foundation-3",
+        "seed",
+        "qualification",
+        "glossary",
+        "unresolved",
+        "profile",
+        "claims",
+        "crosswalk",
+        "no-rewrite"
+      ],
+      "scopes": [
+        "docs/institutional-engineering",
+        "docs/nzila/institutional-engineering"
+      ]
+    },
+    {
+      "id": "methods",
+      "routeIds": [
+        "oci-method",
+        "ocra-method",
+        "civic",
+        "clear-sage",
+        "public-service-operations"
+      ],
+      "anchorIds": [
+        "oci",
+        "oci-ledger",
+        "civic",
+        "clear",
+        "sage",
+        "sage-blueprint",
+        "sage-manifest",
+        "manual",
+        "claims",
+        "no-rewrite"
+      ],
+      "scopes": [
+        "docs/oci",
+        "docs/public-service",
+        "packages/sage-core"
+      ]
+    },
+    {
+      "id": "corporate",
+      "routeIds": [
+        "corporate-governance"
+      ],
+      "anchorIds": [
+        "corporate-index",
+        "governance"
+      ],
+      "scopes": [
+        "governance/corporate"
+      ]
+    },
+    {
+      "id": "commercial",
+      "routeIds": [
+        "commercial-context",
+        "business-records"
+      ],
+      "anchorIds": [
+        "governance",
+        "business",
+        "portfolio",
+        "portfolio-catalog"
+      ],
+      "scopes": [
+        "governance/business",
+        "governance/commercial"
+      ]
+    },
+    {
+      "id": "finance",
+      "routeIds": [
+        "finance-records"
+      ],
+      "anchorIds": [
+        "governance",
+        "finance",
+        "corporate-index"
+      ],
+      "scopes": [
+        "governance/corporate/finance",
+        "governance/foundations/capital",
+        "governance/foundations/finops"
+      ]
+    },
+    {
+      "id": "operations",
+      "routeIds": [
+        "platform-operations",
+        "operating-records"
+      ],
+      "anchorIds": [
+        "governance",
+        "operations",
+        "manual"
+      ],
+      "scopes": [
+        "governance/corporate/operations",
+        "governance/sre",
+        "governance/release",
+        "governance/releases"
+      ]
+    },
+    {
+      "id": "evidence",
+      "routeIds": [
+        "portfolio-evidence",
+        "stakeholders"
+      ],
+      "anchorIds": [
+        "proof-index",
+        "portfolio",
+        "portfolio-catalog",
+        "claims"
+      ],
+      "scopes": [
+        "docs/proof-center",
+        "governance/reports",
+        "governance/portfolio",
+        "governance/security",
+        "governance/privacy",
+        "governance/exceptions",
+        "governance/foundations/knowledge"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "from": "doctrine-control",
+      "to": "doctrine",
+      "kind": "GOVERNS",
+      "basis": "doctrine-control",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "doctrine-control",
+      "to": "constitution",
+      "kind": "GOVERNS",
+      "basis": "doctrine-control",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "traceability",
+      "to": "doctrine",
+      "kind": "REFERENCES",
+      "basis": "traceability",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "seed",
+      "to": "doctrine",
+      "kind": "PRESERVES",
+      "basis": "seed",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "provenance",
+      "to": "charter",
+      "kind": "PROVENANCE",
+      "basis": "provenance",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "provenance",
+      "to": "foundation-1",
+      "kind": "PROVENANCE",
+      "basis": "provenance",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "provenance",
+      "to": "foundation-2",
+      "kind": "PROVENANCE",
+      "basis": "provenance",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "provenance",
+      "to": "foundation-3",
+      "kind": "PROVENANCE",
+      "basis": "provenance",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "inventory",
+      "to": "provenance",
+      "kind": "REFERENCES",
+      "basis": "corpus",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "crosswalk",
+      "to": "profile",
+      "kind": "ALIGNMENT_CANDIDATE",
+      "basis": "crosswalk",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "crosswalk",
+      "to": "oci",
+      "kind": "ALIGNMENT_CANDIDATE",
+      "basis": "crosswalk",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "crosswalk",
+      "to": "civic",
+      "kind": "ALIGNMENT_CANDIDATE",
+      "basis": "crosswalk",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "crosswalk",
+      "to": "sage",
+      "kind": "ALIGNMENT_CANDIDATE",
+      "basis": "crosswalk",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "claims",
+      "to": "profile",
+      "kind": "GOVERNS",
+      "basis": "claims",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "oci-ledger",
+      "to": "oci",
+      "kind": "SUPERSESSION_CONTEXT",
+      "basis": "oci-ledger",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "civic",
+      "to": "oci",
+      "kind": "AUDIENCE_FRAMING",
+      "basis": "civic",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "clear",
+      "to": "oci",
+      "kind": "METHOD_ARTICULATION",
+      "basis": "clear",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "sage",
+      "to": "clear",
+      "kind": "DESIGN_CONTINUATION",
+      "basis": "sage",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "sage-blueprint",
+      "to": "sage",
+      "kind": "DESIGN_CONTINUATION",
+      "basis": "sage-blueprint",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "sage-manifest",
+      "to": "sage-blueprint",
+      "kind": "SOURCE_CANDIDATE",
+      "basis": "sage-blueprint",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "manual",
+      "to": "sage",
+      "kind": "MANUAL_CONTEXT",
+      "basis": "manual",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "portfolio",
+      "to": "portfolio-catalog",
+      "kind": "INTERPRETATION_BOUNDARY",
+      "basis": "portfolio",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "corporate-index",
+      "to": "finance",
+      "kind": "HISTORICAL_DISCOVERY",
+      "basis": "corporate-index",
+      "status": "DISCOVERY_ONLY"
+    },
+    {
+      "from": "corporate-index",
+      "to": "operations",
+      "kind": "HISTORICAL_DISCOVERY",
+      "basis": "corporate-index",
+      "status": "DISCOVERY_ONLY"
+    }
+  ],
+  "unresolved": [
+    {
+      "id": "institutional-mechanics",
+      "basis": "inventory",
+      "status": "SOURCE_PENDING"
+    },
+    {
+      "id": "iebok-adoption",
+      "basis": "claims",
+      "status": "NOT_PROVEN"
+    },
+    {
+      "id": "sage-runtime",
+      "basis": "sage-blueprint",
+      "status": "NOT_PROVEN"
+    },
+    {
+      "id": "corporate-current-authority",
+      "basis": "corporate-index",
+      "status": "REVIEW_REQUIRED"
+    },
+    {
+      "id": "private-records",
+      "basis": "governance",
+      "status": "ACCESS_REVIEW_REQUIRED"
+    }
+  ]
+}

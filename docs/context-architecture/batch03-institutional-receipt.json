@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "qualification": "NOT_PROVEN",
+  "observedAt": "811d1fef137034a6f5d001de7d581ec3bbc0bf67",
+  "source": "Pinned GitHub docs and governance subtree metadata plus SAGE manifest; not a full checkout",
+  "summary": {
+    "anchors": 36,
+    "changedAnchors": 0,
+    "bundles": 8,
+    "relationships": 24,
+    "changedRelationships": 0,
+    "scopes": 23,
+    "emptyScopes": 1,
+    "corporateIndexLinks": 110,
+    "corporateFiles": 92,
+    "corporateDirectories": 11,
+    "corporateReview": 7,
+    "unresolved": 5
+  },
+  "routeCount": 26,
+  "checks": {
+    "runtime": "JavaScript isolate executing same pure functions serialized to proposed script; not Node CLI or repository CI",
+    "passed": [
+      "pinned metadata",
+      "authority escalation",
+      "corpus escalation",
+      "symlink rejected",
+      "repository escape rejected",
+      "directory link accepted",
+      "root-local link accepted",
+      "overstated relation",
+      "duplicate relation",
+      "source drift propagates",
+      "missing corporate link visible",
+      "missing route rejected"
+    ],
+    "failed": 0
+  },
+  "limitations": [
+    "No individual corporate record authority, current financial figures or external-store permissions verified",
+    "No source record bodies copied into map",
+    "Full checkout Node regression, hosted CI and owner review pending",
+    "Scope counts exclude files outside retrieved subtrees; review flags outside these roots are not missing-path determinations"
+  ],
+  "canonicalSourceChanges": 0
+}

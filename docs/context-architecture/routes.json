@@ -148,6 +148,90 @@
         "apps/union-eyes-demo/README.md",
         "apps/union-eyes-demo/package.json"
       ]
+    },
+    {
+      "id": "doctrine-traceability",
+      "purpose": "Declared doctrine and implementation mapping; no implementation claim",
+      "sources": [
+        "docs/doctrine/DOCTRINE_GOVERNANCE.md",
+        "docs/doctrine/DOCTRINE_TRACEABILITY.md",
+        "docs/nzila/institutional-engineering/INSTE-CLAIMS-BOUNDARY.md"
+      ]
+    },
+    {
+      "id": "corpus-lineage",
+      "purpose": "Ingestion and provenance; no adoption by ingestion",
+      "sources": [
+        "docs/institutional-engineering/governance/IEBOK-CORPUS-INVENTORY.md",
+        "docs/institutional-engineering/governance/provenance-register.md",
+        "docs/institutional-engineering/governance/ingestion-decision-record.md",
+        "docs/nzila/institutional-engineering/INSTE-CLAIMS-BOUNDARY.md"
+      ]
+    },
+    {
+      "id": "oci-method",
+      "purpose": "Canonical OCI method and supersession",
+      "sources": [
+        "docs/oci/OCI_METHOD.md",
+        "docs/oci/SUPERSEDED.md",
+        "docs/CIVIC_OCI_ALIGNMENT.md"
+      ]
+    },
+    {
+      "id": "ocra-method",
+      "purpose": "OCRA is Product 1 within OCI; preserve canonical method and supersession",
+      "sources": [
+        "docs/oci/OCI_METHOD.md",
+        "docs/oci/SUPERSEDED.md",
+        "docs/CIVIC_OCI_ALIGNMENT.md"
+      ]
+    },
+    {
+      "id": "clear-sage",
+      "purpose": "Method, design and source candidate; no launch claim",
+      "sources": [
+        "docs/CIVIC_OCI_ALIGNMENT.md",
+        "docs/public-service/clear-method-canonical.md",
+        "docs/public-service/sage-workspace-canonical.md",
+        "docs/public-service/sage-world-class-implementation-blueprint.md",
+        "packages/sage-core/package.json"
+      ]
+    },
+    {
+      "id": "public-service-operations",
+      "purpose": "Internal manual operating context; no external sharing",
+      "sources": [
+        "docs/public-service/operations/README.md",
+        "docs/public-service/clear-method-canonical.md",
+        "docs/public-service/sage-workspace-canonical.md"
+      ]
+    },
+    {
+      "id": "business-records",
+      "purpose": "Business and commercial records; verify dates and actuals",
+      "sources": [
+        "governance/README.md",
+        "governance/business/README.md",
+        "governance/portfolio/README.md"
+      ]
+    },
+    {
+      "id": "finance-records",
+      "purpose": "Finance and capital records; no audited actuals inferred",
+      "sources": [
+        "governance/README.md",
+        "governance/corporate/finance/README.md",
+        "governance/docs/CORPORATE_INDEX.md"
+      ]
+    },
+    {
+      "id": "operating-records",
+      "purpose": "Corporate operations and historical governance records",
+      "sources": [
+        "governance/README.md",
+        "governance/corporate/operations/README.md",
+        "governance/docs/CORPORATE_INDEX.md"
+      ]
     }
   ]
 }

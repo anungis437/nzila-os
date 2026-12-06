@@ -17,6 +17,7 @@ on:
       - 'tooling/scripts/context-assurance*.mjs'
       - 'tooling/scripts/context-retrieve*.mjs'
       - 'tooling/scripts/context-structure*.mjs'
+      - 'tooling/scripts/context-knowledge*.mjs'
       - 'pnpm-lock.yaml'
       - 'package.json'
       - 'platform/registry/*.json'
@@ -50,6 +51,7 @@ on:
       - 'tooling/scripts/context-assurance*.mjs'
       - 'tooling/scripts/context-retrieve*.mjs'
       - 'tooling/scripts/context-structure*.mjs'
+      - 'tooling/scripts/context-knowledge*.mjs'
       - 'pnpm-lock.yaml'
       - 'package.json'
       - 'platform/registry/*.json'
@@ -82,7 +84,7 @@ jobs:
       - name: Validate agent skill structure and metadata
         run: node tooling/scripts/check-agent-skills.mjs
       - name: Validate context inventory regression tests
-        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs tooling/scripts/context-structure.test.mjs
+        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs tooling/scripts/context-structure.test.mjs tooling/scripts/context-knowledge.test.mjs
       - name: Consolidated structural context assurance
         run: |
           node tooling/scripts/context-assurance.mjs HEAD > "$RUNNER_TEMP/nzila-context-assurance.json"
@@ -92,3 +94,6 @@ jobs:
         run: |
           node tooling/scripts/context-structure.mjs HEAD > "$RUNNER_TEMP/nzila-context-structure.json"
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nzila-context-structure.json","utf8")); console.log(JSON.stringify({commit:p.commit,tracked:Object.values(p.classification).reduce((a,b)=>a+b,0),unclassified:p.unclassified.length,workspaces:p.graph.nodes.length,edges:p.graph.edges.length,lockLinks:p.graph.lock.links.length,unresolved:p.graph.unresolved.length,layerBlocked:p.graph.architecture.blocked.length,layerReview:p.graph.architecture.outsideAllowlist.length,layerUnmapped:p.graph.architecture.unmapped.length,qualification:p.qualification}))'
+
+      - name: Institutional context metadata validation
+        run: node tooling/scripts/context-knowledge.mjs HEAD
