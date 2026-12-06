@@ -117,6 +117,29 @@ export function reverseImpact(graph, names) {
   return [...visited].sort(cmp)
 }
 
+// Catalog-derived routes are discovery candidates, not verified product contracts.
+// Explicit routes always take precedence; unbound products stay visible.
+export function portfolioRoutes(products, engines, routes, entries, manifests) {
+  const productIds = new Set(products.map(p=>p.id))
+  const explicit = new Map(routes.routes.map(r=>[r.id,r.sources]))
+  const regular = path => ['100644','100755'].includes(entries.get(path)?.mode)
+  const appById = new Map(manifests.filter(m=>/^apps\/[^/]+\/package\.json$/.test(m.path)).map(m=>[m.path.split('/')[1],m]))
+  const results = products.map(({id})=>{
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error('Invalid product ID')
+    const manifest = appById.get(id)
+    const candidates = manifest ? ['AGENTS.md','CONTEXT.md','README.md','package.json'].map(file=>'apps/'+id+'/'+file).filter(regular) : []
+    const sources = [...new Set([...(explicit.get(id)??[]),catalogFile,...candidates])]
+    return { id, directAppMatch:!!manifest, route:explicit.has(id)?id:null, routing:explicit.has(id)?'EXPLICIT':manifest?'DISCOVERY_CANDIDATE':'UNBOUND', sources, qualification:'NOT_PROVEN' }
+  })
+  const seen = new Set()
+  const engineRows = engines.map(engine=>{
+    if (!engine || typeof engine.id!=='string' || seen.has(engine.id) || !Array.isArray(engine.consumers) || engine.consumers.some(x=>typeof x!=='string')) throw new Error('Invalid engine catalog')
+    seen.add(engine.id)
+    return {id:engine.id, consumers:[...new Set(engine.consumers)].sort(cmp), unresolvedConsumers:engine.consumers.filter(x=>!productIds.has(x)).sort(cmp), qualification:'NOT_PROVEN'}
+  })
+  return { products:results, engines:engineRows }
+}
+
 export function run(cwd, ref = 'HEAD') {
   if (typeof ref !== 'string' || ref.startsWith('-')) throw new Error('Invalid ref')
   const sha = git(['rev-parse', '--verify', ref + '^{commit}'], cwd).trim()
@@ -130,7 +153,9 @@ export function run(cwd, ref = 'HEAD') {
   const routes = readJson(routeFile)
   const errors = validateRoutes(routes, entries)
   if (errors.length) throw new Error(errors.join('\n'))
-  const products = readJson(catalogFile).products
+  const catalog = readJson(catalogFile)
+  const products = catalog.products
+  if (!Array.isArray(catalog.engines)) throw new Error('Invalid portfolio engines')
   if (!Array.isArray(products) || new Set(products.map(p=>p.id)).size !== products.length || products.some(p=>typeof p.id !== 'string' || !p.id)) throw new Error('Invalid portfolio products')
   const paths = [...entries.keys()].sort(cmp)
   const classification = paths.map(path => ({ path, category: classify(path, entries.get(path)) }))
@@ -140,11 +165,12 @@ export function run(cwd, ref = 'HEAD') {
   const selected = selectWorkspaces(paths, patterns)
   const manifests = selected.map(path => ({...readJson(path), path}))
   const graph = buildGraph(manifests)
+  const coverage = portfolioRoutes(products,catalog.engines,routes,entries,manifests)
   const appIds = manifests.filter(m=>/^apps\/[^/]+\/package\.json$/.test(m.path)).map(m=>m.path.split('/')[1])
   return { schemaVersion: 1, commit: sha, authority: 'discovery-only', scope: 'tracked paths and audited pnpm workspace patterns; declared dependencies only', workspacePatterns: patterns,
     counts, classification, graph,
     reverseImpact: graph.nodes.map(n=>({workspace:n.name, affected:reverseImpact(graph,[n.name])})),
-    portfolio: products.map(p=>({ id:p.id, directAppMatch:appIds.includes(p.id), route:routes.routes.some(r=>r.id===p.id)?p.id:null })),
+    portfolio: coverage.products, engines: coverage.engines,
     uncataloguedApps: appIds.filter(id=>!products.some(p=>p.id===id)),
     qualification: 'NOT_PROVEN' }
 }
