@@ -8,7 +8,7 @@ Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch he
 | ICM-02 | Canonical route validation, missing/escaping path rejection, agent host parity | OPEN |
 | ICM-03 | Complete workspace dependency graph and change-impact validation against existing architecture rules | OPEN |
 | ICM-04 | Two independent agent hosts resume an interrupted workstream from files only | OPEN |
-| ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN |
+| ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN — [28/28 direct manifests observed at baseline](portfolio-baseline-receipt.json); ownership and walks pending |
 | ICM-06 | Knowledge, records and institutional context maps with provenance and privacy checks | OPEN |
 | ICM-07 | Negative tests, drift detection, context budget and existing CI controls | OPEN |
 | ICM-08 | Adversarial independent walk: orient, act, verify, report; compare read volume and correctness to baseline | OPEN |
