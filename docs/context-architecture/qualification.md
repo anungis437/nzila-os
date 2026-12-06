@@ -1,0 +1,18 @@
+# NZ-ICM qualification register
+
+Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch head before every test. Overall gate: NOT_PROVEN. No product or deployment gate is changed.
+
+| ID | Required proof | State |
+| --- | --- | --- |
+| ICM-01 | Tracked-path classification census, coverage and unresolved cases | OPEN |
+| ICM-02 | Canonical route validation, missing/escaping path rejection, agent host parity | OPEN |
+| ICM-03 | Complete workspace dependency graph and change-impact validation against existing architecture rules | OPEN |
+| ICM-04 | Two independent agent hosts resume an interrupted workstream from files only | OPEN |
+| ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN |
+| ICM-06 | Knowledge, records and institutional context maps with provenance and privacy checks | OPEN |
+| ICM-07 | Negative tests, drift detection, context budget and existing CI controls | OPEN |
+| ICM-08 | Adversarial independent walk: orient, act, verify, report; compare read volume and correctness to baseline | OPEN |
+
+Measure distinct files read, bytes/tokens where available, time to identify next action, incorrect authority/status claims, and missed mandatory dependencies. Use synthetic or public repository context only. For each run retain candidate SHA, agent/host, task, expected authoritative sources, actual reads, actions, results and evidence. A structural script PASS is not a semantic walk PASS. No merges or runtime changes are implied.
+
+Reproduction: run the context validator at a clean candidate checkout; preserve output as governed evidence, run existing agent-skill validation and mandated repository checks. Independent reviewers must challenge stale status, conflicting instructions, broken/escaping links, cross-product impact and attempted privilege escalation.
