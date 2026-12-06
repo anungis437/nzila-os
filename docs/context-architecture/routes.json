@@ -34,6 +34,7 @@
       "purpose": "CIVIC and OCI positioning boundary",
       "sources": [
         "docs/CIVIC_OCI_ALIGNMENT.md",
+        "governance/portfolio/README.md",
         "governance/portfolio/product-catalog.json"
       ]
     },
@@ -138,6 +139,14 @@
       "sources": [
         "docs/architecture/AGENT_TOOL_FABRIC.md",
         ".agents/skills/nzila-tool-fabric-review/SKILL.md"
+      ]
+    },
+    {
+      "id": "union-eyes-demo",
+      "purpose": "Separate demo artifact and fixture isolation; historical status requires candidate-specific evidence",
+      "sources": [
+        "apps/union-eyes-demo/README.md",
+        "apps/union-eyes-demo/package.json"
       ]
     }
   ]
