@@ -1645,5 +1645,72 @@
     "execution": "Node 22 local exact-file tests, including synthetic Git integration; verify committed blobs before branch publication."
   },
   "limitations": "Orientation planning estimates, not actual agent consumption; full read plans remain unchanged apart from explicit identical root alias delivery. Exception reasons require reviewer disposition. Independent agent hosts and hosted CI remain open.",
-  "qualification": "NOT_PROVEN"
+  "qualification": "NOT_PROVEN",
+  "publishedCandidateVerification": {
+    "commit": "93855e5c8c05009cff970462bad3147817bc2aca",
+    "tree": "c4358feaa9d0acf291b230c8b7f7e980cf900da0",
+    "manifestMatches": 28,
+    "plans": 90,
+    "estimatedOverBudget": 8,
+    "fullSourceBytes": 7611326,
+    "scopedSourceBytes": 2573330,
+    "estimatedInputBytes": 2734850,
+    "products": {
+      "plans": 56,
+      "estimatedOverBudget": 2,
+      "fullSourceBytes": 6227300,
+      "scopedSourceBytes": 1334572,
+      "estimatedInputBytes": 1442901
+    },
+    "projectionFallbacks": 0,
+    "method": "Rerun the exact published projection functions against actual candidate tree metadata and canonical blobs, reconcile 28 application manifest hashes to baseline and registry package names. Includes changed router and qualification text."
+  },
+  "combinedRegression": {
+    "commit": "93855e5c8c05009cff970462bad3147817bc2aca",
+    "node": "v22.16.0",
+    "git": "2.47.3",
+    "command": "node --test context-*.test.mjs",
+    "execution": "Local exact-file reconstruction, all six suites together, synthetic Git fixtures; no full monorepo checkout.",
+    "passed": 33,
+    "failed": 0,
+    "blobs": {
+      "context-assurance.mjs": "389db34124ef8ae1445cb1309dccb799ae53339c",
+      "context-assurance.test.mjs": "066b78358f9c494f8c21939245a1a28ca6f6fce9",
+      "context-contracts.mjs": "5d94a2b4b593cb5f02035b33361eddff25cba691",
+      "context-contracts.test.mjs": "11348e7ef753929f820ddde67b13e75fbe211e7d",
+      "context-drift.mjs": "0e50368d902690ab9db46cd6727b254a2672195e",
+      "context-drift.test.mjs": "33f983d8ff4bb4dbdce5915302c6a1519bd0105e",
+      "context-inventory.mjs": "084b8c6f61a5cf5bb1baca19d0fc3974b5f4ec1b",
+      "context-inventory.test.mjs": "7e734babe9a641f96fd9ba00c127ef25d6f0952f",
+      "context-plan.mjs": "110893b312122f9380f442ea4e15d42dcffa677a",
+      "context-plan.test.mjs": "daca37f6170e1df8f0e61247782f1093e230da3c",
+      "context-retrieve.mjs": "5032faaf1f35096d92e8f3dc25e2e1bb979c0663",
+      "context-retrieve.test.mjs": "75b97354ea6f286646f13984e4bdef37947fca2e"
+    }
+  },
+  "hostedObservation": {
+    "run": 47656011499,
+    "conclusion": "failure",
+    "jobs": [
+      {
+        "id": 146102445854,
+        "status": "completed",
+        "conclusion": "failure",
+        "steps": 0,
+        "runnerNamePresent": false,
+        "startedAt": "2026-12-06T13:36:58Z",
+        "completedAt": "2026-12-06T13:37:01Z"
+      }
+    ],
+    "cause": "UNKNOWN"
+  },
+  "batchDisposition": {
+    "implementation": "COMPLETE",
+    "structuralLocal": "PASS",
+    "sameTreePlanning": "PASS_WITH_EXCEPTIONS_REQUIRING_REVIEW",
+    "actualHostQualification": "OPEN",
+    "hostedCI": "FAIL",
+    "exceptionApproval": "NOT_RECORDED",
+    "overall": "NOT_PROVEN"
+  }
 }
