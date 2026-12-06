@@ -13,6 +13,8 @@ on:
       - 'tooling/scripts/context-inventory*.mjs'
       - 'tooling/scripts/context-plan*.mjs'
       - 'tooling/scripts/context-drift*.mjs'
+      - 'tooling/scripts/context-contracts*.mjs'
+      - 'packages/platform-contracts/src/registry.ts'
       - 'docs/context-architecture/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
@@ -35,6 +37,8 @@ on:
       - 'tooling/scripts/context-inventory*.mjs'
       - 'tooling/scripts/context-plan*.mjs'
       - 'tooling/scripts/context-drift*.mjs'
+      - 'tooling/scripts/context-contracts*.mjs'
+      - 'packages/platform-contracts/src/registry.ts'
       - 'docs/context-architecture/**'
       - 'AGENTS.md'
       - 'CLAUDE.md'
@@ -60,7 +64,7 @@ jobs:
       - name: Validate agent skill structure and metadata
         run: node tooling/scripts/check-agent-skills.mjs
       - name: Validate context inventory regression tests
-        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs
+        run: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs
       - name: Generate committed context inventory (private temporary file)
         run: |
           node tooling/scripts/context-inventory.mjs HEAD > "$RUNNER_TEMP/nzila-context-inventory.json"
@@ -70,3 +74,8 @@ jobs:
         run: |
           node tooling/scripts/context-plan.mjs institutional-engineering HEAD > "$RUNNER_TEMP/nzila-context-plan.json"
           node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nzila-context-plan.json","utf8")); console.log(JSON.stringify({commit:p.commit,fileCount:p.fileCount,totalBytes:p.totalBytes,budget:p.budget.status,qualification:p.qualification}))'
+
+      - name: Validate product context contracts and root policy parity
+        run: |
+          node tooling/scripts/context-contracts.mjs --all HEAD > "$RUNNER_TEMP/nzila-context-contracts.json"
+          node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+"/nzila-context-contracts.json","utf8")); console.log(JSON.stringify({commit:p.commit,products:p.contracts.length,bound:p.contracts.filter(c=>c.binding==="MANIFEST_OBSERVED").length,rootPolicyParity:p.rootPolicyParity,qualification:p.qualification}))'
