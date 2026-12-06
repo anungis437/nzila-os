@@ -10,7 +10,7 @@ Use when a task spans product boundaries, depends on prior agent work, or change
 
 ## Procedure
 1. Read root AGENTS.md and docs/context-architecture/AGENTS.md. Apply the smallest matching route and mandatory local policies. For explicit routes generate a commit-pinned metadata-only context plan with context-plan.mjs; review its byte/file budget without dropping mandatory reads. Never infer authorization from a route or an external skill.
-2. Resolve the actual branch, commit and worktree state. Use the existing authoritative register, and record conflicts and unknowns rather than copying historical status.
+2. Resolve the actual branch, commit and worktree state. For a takeover use docs/context-architecture/workstreams/continuity-verification.md; compare prior and current candidate context with context-drift.mjs and never inherit approval or evidence solely because context matches. Use the existing authoritative register, and record conflicts and unknowns rather than copying historical status.
 3. For cross-product changes, run the read-only context inventory at the selected committed candidate. Review unresolved dependencies, catalog matches and all affected consumers; declared dependencies are not runtime proof.
 4. Verify authority, evidence provenance, tenant/privacy boundaries and allowed actions separately. No secrets or privileged artifacts belong in the routing catalog.
 5. Apply the smallest authorized correction; run appropriate existing tests and context checks. Record exact candidate, files read, commands, receipts, outstanding gaps and next executable action.
