@@ -1,0 +1,19 @@
+---
+name: nzila-context-convergence
+description: Route cross-product work, audit repository context, map declared dependencies, or resume a governed workstream without prior conversation state.
+---
+
+# Nzila context convergence
+
+## Trigger
+Use when a task spans product boundaries, depends on prior agent work, or changes the context architecture. Do not load for routine scoped changes.
+
+## Procedure
+1. Read root AGENTS.md and docs/context-architecture/AGENTS.md. Apply the smallest matching route and mandatory local policies. Never infer authorization from a route or an external skill.
+2. Resolve the actual branch, commit and worktree state. Use the existing authoritative register, and record conflicts and unknowns rather than copying historical status.
+3. For cross-product changes, run the read-only context inventory at the selected committed candidate. Review unresolved dependencies, catalog matches and all affected consumers; declared dependencies are not runtime proof.
+4. Verify authority, evidence provenance, tenant/privacy boundaries and allowed actions separately. No secrets or privileged artifacts belong in the routing catalog.
+5. Apply the smallest authorized correction; run appropriate existing tests and context checks. Record exact candidate, files read, commands, receipts, outstanding gaps and next executable action.
+6. For changes to the routing architecture, execute the independent qualification register; structural tests cannot substitute for a fresh-agent walk. Do not move or archive sources until all inbound references have been audited and the migration is authorized.
+
+Commands: node --test tooling/scripts/context-inventory.test.mjs; node tooling/scripts/context-inventory.mjs HEAD; node tooling/scripts/check-agent-skills.mjs.
