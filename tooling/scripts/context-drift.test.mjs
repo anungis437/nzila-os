@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { execFileSync } from 'node:child_process'
-import { commitId, trackedBlob, snapshot, compareSnapshots } from './context-drift.mjs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { commitId, trackedBlob, snapshot, compareSnapshots, inspect } from './context-drift.mjs'
 
 const oid = c=>c.repeat(40)
 const blob=(path,c='a',mode='100644')=>({path,blob:oid(c),mode})
@@ -50,5 +50,28 @@ test('real Git metadata detects drift and refuses fabricated plans and nonregula
     assert.deepEqual(compareSnapshots(old,snapshot(root,plan(second),'register.json')).changes.map(x=>x.kind),['catalog','register'])
     rmSync(join(root,'register.json'));const third=commit('remove register')
     assert.throws(()=>snapshot(root,plan(third),'register.json'))
+  } finally {rmSync(root,{recursive:true,force:true})}
+})
+
+test('integrated plan regeneration detects newly scoped policies and CLI review status',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'nzila-resume-'))
+  const put=(path,text)=>{const target=join(root,path);mkdirSync(dirname(target),{recursive:true});writeFileSync(target,text)}
+  const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim()
+  const commit=message=>{git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.invalid','commit','-qm',message);return commitId(root,'HEAD')}
+  const cli=(...args)=>spawnSync(process.execPath,[new URL('./context-drift.mjs',import.meta.url).pathname,...args],{cwd:root,encoding:'utf8'})
+  try {
+    git('init','-q')
+    put('AGENTS.md','policy');put('CLAUDE.md','host policy');put('docs/context-architecture/AGENTS.md','router');put('docs/domain/a.md','source');put('register.json','register')
+    put('docs/context-architecture/routes.json',JSON.stringify({schemaVersion:1,authority:'discovery-only',routes:[{id:'sample',purpose:'fixture',sources:['docs/domain/a.md']}]}))
+    put('docs/context-architecture/processes.json',JSON.stringify({schemaVersion:1,authority:'discovery-only',processes:[{id:'sample-process',route:'sample',source:'docs/domain/a.md',boundary:'no authority',stages:[{id:'01-review',input:'candidate',output:'finding',check:'review'}]}]}))
+    const first=commit('baseline')
+    assert.equal(cli('sample',first,first,'claude','register.json').status,0)
+    put('docs/domain/CLAUDE.md','new local policy');const second=commit('new policy')
+    const report=await inspect(root,'sample',first,second,'claude','register.json')
+    assert.deepEqual(report.changes,[{kind:'source',path:'docs/domain/CLAUDE.md',change:'ADDED'}])
+    assert.equal(cli('sample',first,second,'claude','register.json').status,2)
+    assert.equal((await inspect(root,'sample',first,second,'generic','register.json')).status,'CANDIDATE_CHANGED_REVALIDATE')
+    assert.equal(cli('sample',first,second,'generic','missing.json').status,1)
+    assert.equal(cli('sample',first,second,'unknown').status,1)
   } finally {rmSync(root,{recursive:true,force:true})}
 })
