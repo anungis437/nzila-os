@@ -74,3 +74,7 @@ gstack moves from optional to required only if maintainers confirm:
   `UE_SAAS_OPERATIONAL_READINESS` reads `NO_GO`.
 - Never write `PROVEN_IN_STAGING`, `complete`, `green`, `ready`, or `delivered` for a Union Eyes
   capability unless every proof the programme requires for that claim is on file.
+
+## Context routing (candidate)
+
+For cross-product or interrupted work, use [docs/context-architecture/AGENTS.md](docs/context-architecture/AGENTS.md) to discover canonical sources. Existing mandatory reads, authority checks, and release gates remain binding. The context router does not grant authorization or supersede branch-specific evidence.
