@@ -20,7 +20,7 @@ Reproduction: run the context validator at a clean candidate checkout; preserve 
 ## Candidate commands
 
 ```sh
-node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs
+node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs
 node tooling/scripts/context-plan.mjs institutional-engineering HEAD
 node tooling/scripts/context-plan.mjs nzila-doctrine HEAD claude
 node tooling/scripts/context-inventory.mjs HEAD > /tmp/nzila-context-inventory.json
