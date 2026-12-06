@@ -33,3 +33,10 @@ At candidate 84ca8623d4ff4f3a44f2e46b4e5ae99efda0d886, the implementation blob r
 - No real repository context plan or entire tree inventory executed locally. Route sources were curated from retrieved repository content; independent semantic walks and all-route hosted validation remain OPEN. The 12-file/64-KiB default is advisory and not a measured efficiency target.
 - Run 47651886396, job 146089586937: failure, logs again returned BlobNotFound. Do not infer a root cause or CI success from standalone tests.
 - Existing IEBOK corpus status, Nzila doctrine authority, product/runtime gates and Tool Fabric broker boundary preserved; no corpus adoption, external publication or production action.
+
+## Context drift and continuity — 2026-12-06
+
+- Tested candidate 688b60e108bcf2d0e9a5d385f75dbffa41b54c3a. Locally executed files matched Git blob hashes: context-drift.mjs 43b1cd2a8c33e6a96b9055c68874865ec0e678a5; context-drift.test.mjs 33f983d8ff4bb4dbdce5915302c6a1519bd0105e; imported context-plan.mjs 110893b312122f9380f442ea4e15d42dcffa677a and context-inventory.mjs 084b8c6f61a5cf5bb1baca19d0fc3974b5f4ec1b. Node v22.16.0, Git 2.47.3. Command: node --test context-drift.test.mjs. Five passed, zero failed.
+- Two tests use real synthetic Git repositories, including the integrated CLI, actual plan regeneration, newly scoped Claude policy, modified register/catalog, dirty checkout isolation, missing/symlink/escaping path rejection, mismatched blob, and exit codes 0/1/2. Unit tests cover reordered sources and changed file mode. No independent coding agent takeover or real repository census was executed.
+- Run 47652363640, job 146091096637: failure; logs again returned BlobNotFound on this inspection. No retry of the failed run was requested. Root cause remains UNKNOWN. Existing hosted workflow now includes the drift regression suite; no hosted PASS asserted.
+- Context equality does not prove evidence freshness, runtime health, authority or authorization. A changed candidate requires revalidation even if the source plan is identical. All qualification rows remain OPEN.
