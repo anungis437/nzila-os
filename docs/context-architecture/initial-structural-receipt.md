@@ -57,3 +57,9 @@ At candidate 84ca8623d4ff4f3a44f2e46b4e5ae99efda0d886, the implementation blob r
 - [Tree census receipt](tree-census-receipt.json) records the non-truncated full tree, 23,329 tracked files, 261 matching workspace manifests, 17 resolving explicit routes, and 90 computed metadata read plans (64 over budget, including every generated product/host plan). These are direct remote tree observations, not an execution of the full manifest graph or actual agent sessions. No silent budget waiver.
 - Hosted run 47654848232: raw Jobs API returns a failed job with no steps or runner name and two seconds elapsed. Cause UNKNOWN; no additional failed-run retry requested. Consolidated workflow retains existing skill validation and combined regressions and replaces redundant tree scans with one structural assurance command. No hosted PASS asserted.
 - All gates remain OPEN; unclassified disposition, full dependency graph, scoped retrieval efficiency, independent hosts and institutional semantic proof remain pending.
+
+## Batch 01 — scoped retrieval
+
+Seven new local tests passed, including real Git retrieval, consolidated assurance and whole-blob drift integration. Tested blobs: context-retrieve.mjs 5032faaf1f35096d92e8f3dc25e2e1bb979c0663; context-retrieve.test.mjs 75b97354ea6f286646f13984e4bdef37947fca2e; context-assurance.mjs 389db34124ef8ae1445cb1309dccb799ae53339c. Exact committed hashes must match before publication.
+
+Same-tree comparison at ab137a993b50bfc1e555f570d32004563f32f0d4: 90 plans, 64 baseline over budget, 8 orientation content over budget, 8 over budget including compact envelope. 114 scoped source deliveries, 45 identical root aliases, 0 projection fallbacks. See batch01-retrieval-receipt.json for per-plan metrics and exception reasons. No budget increase, policy truncation or changed canonical sources. Prior run 47655213135 concluded failure. No hosted PASS or actual host efficiency claim; all gates remain OPEN.

@@ -19,3 +19,7 @@ Use when a task spans product boundaries, depends on prior agent work, or change
 For institutional knowledge or process work, use the knowledge map and process catalog; preserve the distinction between IEBOK working drafts, Nzila adoption, implementation and validated evidence. The process map is not executable or a gate decision.
 
 Commands: node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs; node tooling/scripts/context-plan.mjs institutional-engineering HEAD; node tooling/scripts/context-inventory.mjs HEAD; node tooling/scripts/check-agent-skills.mjs.
+
+### Scoped initial retrieval
+
+Use `node tooling/scripts/context-retrieve.mjs product:<id> HEAD generic orientation` for product discovery. Read every FULL item in order at the pinned commit, review SCOPED payloads only as orientation, and preserve the original blob identities for drift checks. Use full mode for canonical source changes and decisions requiring complete context. Treat budget exceptions and parser fallback as review requirements, not permission to skip policy. Keep projections in the authorized working context; do not publish their contents.

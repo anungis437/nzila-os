@@ -10,7 +10,7 @@ Baseline: 30a11767d8b8c61f191faeb8429724884b77faa4. Candidate: resolve branch he
 | ICM-04 | Two independent agent hosts resume an interrupted workstream from files only | OPEN |
 | ICM-05 | Every catalog product and unregistered workspace dispositioned with owner and walk result | OPEN — [28/28 direct manifests observed](portfolio-baseline-receipt.json) and [28/28 declared registry/package matches](registry-reconciliation-receipt.json); owner disposition, independent walks and uncatalogued workspace census pending |
 | ICM-06 | Knowledge, records and institutional context maps with provenance and privacy checks | OPEN |
-| ICM-07 | Negative tests, drift detection, context budget and existing CI controls | OPEN |
+| ICM-07 | Negative tests, drift detection, context budget and existing CI controls | OPEN — [scoped retrieval comparison](batch01-retrieval-receipt.json); independent host proof and hosted CI pending |
 | ICM-08 | Adversarial independent walk: orient, act, verify, report; compare read volume and correctness to baseline | OPEN |
 
 Measure distinct files read, bytes/tokens where available, time to identify next action, incorrect authority/status claims, and missed mandatory dependencies. Use synthetic or public repository context only. For each run retain candidate SHA, agent/host, task, expected authoritative sources, actual reads, actions, results and evidence. A structural script PASS is not a semantic walk PASS. No merges or runtime changes are implied.
@@ -20,7 +20,8 @@ Reproduction: run the context validator at a clean candidate checkout; preserve 
 ## Candidate commands
 
 ```sh
-node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs
+node --test tooling/scripts/context-inventory.test.mjs tooling/scripts/context-plan.test.mjs tooling/scripts/context-drift.test.mjs tooling/scripts/context-contracts.test.mjs tooling/scripts/context-assurance.test.mjs tooling/scripts/context-retrieve.test.mjs
+node tooling/scripts/context-retrieve.mjs product:union-eyes HEAD claude orientation
 node tooling/scripts/context-assurance.mjs HEAD
 node tooling/scripts/context-contracts.mjs --all HEAD
 node tooling/scripts/context-contracts.mjs union-eyes HEAD claude

@@ -13,3 +13,7 @@ For any catalog product, run `node tooling/scripts/context-contracts.mjs <produc
 Report exact commit, route, authority sources, gaps and next executable action. Do not equate navigation with authorization or a source snapshot with runtime proof.
 
 For consolidated structural assurance, run `node tooling/scripts/context-assurance.mjs HEAD`. It evaluates all explicit and generated product plans in both supported metadata modes, reports discovery debt, and never qualifies the programme. The observed full-tree plan budget is a blocker for efficiency qualification: use scoped source retrieval where available, not an inflated ceiling or omitted policy.
+
+## Scoped orientation retrieval
+
+Use `node tooling/scripts/context-retrieve.mjs product:<id> HEAD generic orientation` (or `claude`) for initial product discovery. The compact JSON provides selected canonical records with original path and blob metadata. Read every `FULL` source at the pinned commit, in order; an `IDENTICAL_ALIAS` retains the second root policy identity without loading identical bytes twice. `SCOPED` is for orientation only. Use `full` for registry/catalog edits, cross-product decisions, authorization, security, implementation or acceptance requiring complete canonical sources. Do not copy projections into committed catalogs, logs, or unapproved agent services. Budget exceptions require review; do not truncate mandatory content. See [retrieval contract](retrieval-contract.md).
