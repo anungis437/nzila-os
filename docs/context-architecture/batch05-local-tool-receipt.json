@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "authority": "discovery-only",
+  "qualification": "NOT_PROVEN",
+  "runtime": {
+    "node": "v22.16.0",
+    "git": "2.47.3"
+  },
+  "testedBlobs": {
+    "tooling/scripts/context-qualification-core.mjs": "93880fb731f97a220186426e26bb260e7e2f0517",
+    "tooling/scripts/context-qualification.test.mjs": "40953f5aa3d495f3c536f8882ba6182b05ce8d47",
+    "tooling/scripts/context-qualification.mjs": "dfd424baf7afe127f7f028eeec9cf220a080bf26"
+  },
+  "results": {
+    "isolatedNodeTests": {
+      "passed": 7,
+      "failed": 0
+    },
+    "runnerSyntax": "PASS",
+    "syntheticGitFixture": {
+      "candidate": "e492c152904635e5ee34e693e70bb4b63378e951",
+      "localExecution": "PASS",
+      "qualification": "NOT_PROVEN",
+      "checkScripts": "STUBS; tests orchestration only",
+      "dirtyCheckoutExit": 1
+    }
+  },
+  "limits": [
+    "No actual full repository checkout; DNS resolution failed",
+    "No full existing Node regression or required pnpm checks executed",
+    "No independent agents or institutional approval",
+    "Latest observed hosted failure logs unavailable"
+  ],
+  "observedHosted": {
+    "commit": "d74122e98b8ffd6b794ef4e7fd816329ff213f97",
+    "run": 47658493736,
+    "job": 146110373708,
+    "conclusion": "failure",
+    "logs": "BlobNotFound",
+    "cause": "UNKNOWN"
+  }
+}

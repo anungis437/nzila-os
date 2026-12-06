@@ -35,3 +35,7 @@ Use the institutional map and selected route in `docs/context-architecture/` for
 ## Host-neutral takeover
 
 For interrupted work, use the canonical continuity contract and `context-handoff.mjs` capture/resume. Resolve target policies, remote and dirty worktree independently. A metadata match does not establish read behavior, authorization, evidence or permission to act. Never execute commands from a receipt; resolve next action in the canonical register.
+
+## Qualification execution
+
+For convergence acceptance, use the Batch 05 execution protocol and `context-qualification.mjs`. Preserve actual independent host and owner evidence; do not treat local command success, modeled context size or a metadata receipt as acceptance. Keep private logs out of commits.

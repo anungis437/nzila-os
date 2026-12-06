@@ -29,3 +29,7 @@ Use [institutional-map.json](institutional-map.json) to select the relevant bund
 ## Cross-agent continuity
 
 Use [agent continuity contract](workstreams/agent-continuity-contract.md) and the existing canonical register. Capture and resume metadata with `context-handoff.mjs` in an authorized checkout; review target policies and independently verify remote, authority and evidence. No receipt authorizes execution or replaces a register. Host profiles are unqualified until independently tested.
+
+## Consolidated qualification
+
+Use [Batch 05 execution protocol](batch05-qualification-execution.md) and `node tooling/scripts/context-qualification.mjs` in a clean authorized checkout. Use `--repo-checks` for the existing required repository checks with approved dependencies. The local private receipt records command outcomes only; consult the canonical qualification register and independent authority/evidence requirements before acceptance.
