@@ -23,6 +23,7 @@ const required = new Set([
   'nzila-governance-evidence',
   'nzila-tool-fabric-review',
   'nzila-runtime-acceptance',
+  'nzila-context-convergence',
 ]);
 const errors = [];
 const skills = [];
