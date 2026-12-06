@@ -2,6 +2,8 @@
 
 Use the existing programme register wherever one exists. If there is no equivalent handoff record, use the [continuity template](continuity-template.md). Do not create a second source of mutable status. A handoff record must identify mandate, branch and exact candidate SHA, canonical requirements register, scope/exclusions, current gate, proof references with environment and candidate, unresolved dependencies, permitted actions, and next executable action.
 
+Apply the [continuity verification procedure](continuity-verification.md) before resuming an existing workstream.
+
 Before taking over: verify remote head and local worktree separately; protect concurrent changes; re-evaluate stale evidence; never infer permission from a handoff. If status cannot be established, mark UNKNOWN and continue unaffected authorized work. Sensitive receipts stay in approved evidence storage; refer by permitted identifier only.
 
 ## NZ-ICM convergence
