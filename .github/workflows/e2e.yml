@@ -133,7 +133,7 @@ jobs:
 
       - name: Set up Python 3.11 with the locked Django runtime (canonical runtime prerequisite)
         if: matrix.app == 'union-eyes'
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11.14'
           cache: pip
@@ -431,7 +431,7 @@ jobs:
           exit 1
 
       - name: Set up Python 3.11 with the locked Django runtime (canonical runtime prerequisite)
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.11.14'
           cache: pip
